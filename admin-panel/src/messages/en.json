@@ -3423,7 +3423,7 @@
       "orderDetails": {
         "title": "Checkout data",
         "missing": "Checkout details are incomplete.",
-        "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer"},
+        "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer", "form": "Paid without submitting the form: no terms acceptance or required answers"},
         "buyer": "Buyer",
         "recipient": "Recipient",
         "phone": "Phone",

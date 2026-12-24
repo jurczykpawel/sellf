@@ -4,7 +4,7 @@
  */
 const SHOP_KEYS = new Set([
   // Read or written by database functions
-  'access_on_placement', 'bump_count', 'bump_product_ids', 'bump_product_ids_full', 'checkout_holds', 'converted_from_pending',
+  'access_on_placement', 'bump_count', 'bump_product_ids', 'bump_product_ids_full', 'checkout_holds', 'converted_from_pending', 'form_confirmed',
   'coupon_id', 'coupon_not_redeemed', 'dispute_created', 'dispute_id', 'dispute_reason', 'dispute_status', 'event_ip', 'has_bump',
   'has_coupon', 'locale', 'oversold', 'reconciliation_reason',
   // Checkout metadata saved with the order, and what fulfilment reads from it

@@ -4523,3 +4523,123 @@ BEGIN
   END LOOP;
   RETURN json_build_object('success',true,'claimed_count',claimed,'user_email',email);
 END $$;
+
+-- Paid cart: the form leaves its mark on the order; a paid order without it is flagged for the seller.
+CREATE OR REPLACE FUNCTION public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text DEFAULT NULL::text, p_payment_intent_id text DEFAULT NULL::text, p_custom_field_values jsonb DEFAULT NULL::jsonb) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions; v_quantity integer; v_merged jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
+  IF p_details IS NULL OR jsonb_typeof(p_details) <> 'object'
+     OR p_product_id IS NULL OR p_quantity IS NULL OR p_quantity NOT BETWEEN 1 AND 100
+     OR (p_session_id IS NULL) = (p_payment_intent_id IS NULL)
+     OR (p_custom_field_values IS NOT NULL AND jsonb_typeof(p_custom_field_values) <> 'object') THEN
+    RAISE EXCEPTION 'Invalid order details' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO tx FROM public.payment_transactions
+    WHERE (session_id = p_session_id OR stripe_payment_intent_id = p_payment_intent_id)
+      AND product_id = p_product_id AND status = 'pending' FOR UPDATE;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  SELECT quantity INTO v_quantity FROM public.payment_line_items
+    WHERE transaction_id = tx.id AND product_id = p_product_id AND item_type = 'main_product';
+  IF v_quantity IS DISTINCT FROM p_quantity THEN RETURN -1; END IF;
+  v_merged := coalesce(tx.order_details, '{}'::jsonb) || p_details;
+  -- Same measure as the payment_transactions_order_details_check constraint.
+  IF octet_length(v_merged::text) > 65536 THEN
+    RAISE EXCEPTION 'details_too_large' USING ERRCODE = '54000';
+  END IF;
+  UPDATE public.payment_transactions
+  SET order_details = v_merged,
+      custom_field_values = coalesce(p_custom_field_values, custom_field_values),
+      metadata = coalesce(metadata, '{}'::jsonb) || '{"form_confirmed": true}'::jsonb,
+      updated_at = now()
+  WHERE id = tx.id;
+  RETURN 1;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.set_payment_order_buyer(p_buyer jsonb, p_session_id text DEFAULT NULL::text, p_payment_intent_id text DEFAULT NULL::text, p_only_if_missing boolean DEFAULT false) RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_rows integer;
+BEGIN
+  IF p_buyer IS NULL OR jsonb_typeof(p_buyer) <> 'object' THEN
+    RAISE EXCEPTION 'buyer must be a JSON object' USING ERRCODE = '22023';
+  END IF;
+  IF p_session_id IS NULL AND p_payment_intent_id IS NULL THEN
+    RAISE EXCEPTION 'session or payment intent id is required' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.payment_transactions
+  SET order_details = coalesce(order_details, '{}'::jsonb) || jsonb_build_object('buyer', p_buyer),
+      metadata = CASE WHEN p_only_if_missing THEN metadata ELSE coalesce(metadata, '{}'::jsonb) || '{"form_confirmed": true}'::jsonb END,
+      updated_at = now()
+  WHERE (session_id = p_session_id OR stripe_payment_intent_id = p_payment_intent_id)
+    AND CASE
+          WHEN p_only_if_missing THEN order_details -> 'buyer' IS NULL
+          ELSE status = 'pending'
+        END;
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  RETURN v_rows;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.mark_checkout_details_missing() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  profile jsonb;
+  module jsonb;
+  details jsonb := coalesce(NEW.order_details, '{}'::jsonb);
+  missing boolean := false;
+  missing_modules jsonb := '[]'::jsonb;
+  -- Only the shop's own checkout sets checkout_holds: there, Pay saves the form before the payment.
+  no_form boolean := coalesce(NEW.metadata ? 'checkout_holds' AND NOT NEW.metadata ? 'form_confirmed', false);
+BEGIN
+  SELECT checkout_profile INTO profile FROM public.products WHERE id = NEW.product_id;
+  IF profile IS NULL AND NOT no_form THEN
+    IF NEW.order_details ? 'details_missing' OR NEW.order_details ? 'missing_modules' THEN
+      NEW.order_details := NEW.order_details - 'details_missing' - 'missing_modules';
+    END IF;
+    RETURN NEW;
+  END IF;
+  FOR module IN SELECT value FROM jsonb_array_elements(coalesce(profile->'modules', '[]'::jsonb)) LOOP
+    missing := false;
+    CASE module->>'id'
+      WHEN 'buyer' THEN
+        missing := missing OR coalesce(jsonb_typeof(details->'buyer') <> 'object'
+          OR details->'buyer'->>'type' NOT IN ('person', 'organization'), true);
+      WHEN 'recipient' THEN
+        IF details->'buyer'->>'type' = 'organization' THEN
+          missing := missing OR coalesce(jsonb_typeof(details->'recipient'->'differs') <> 'boolean', true);
+        END IF;
+      WHEN 'quantity' THEN
+        missing := missing OR coalesce(jsonb_typeof(details->'quantity'->'value') <> 'number', true);
+      WHEN 'phone' THEN
+        IF (module->>'required')::boolean THEN
+          missing := missing OR coalesce(length(details->'phone'->>'value'), 0) = 0;
+        END IF;
+      WHEN 'participants' THEN
+        IF (module->>'required')::boolean THEN
+          missing := missing OR coalesce(jsonb_typeof(details->'participants'->'people') <> 'array', true);
+          IF jsonb_typeof(details->'participants'->'people') = 'array' THEN
+            missing := missing OR jsonb_array_length(details->'participants'->'people') = 0;
+          END IF;
+        END IF;
+      ELSE NULL;
+    END CASE;
+    IF missing THEN missing_modules := missing_modules || jsonb_build_array(module->>'id'); END IF;
+  END LOOP;
+  IF no_form THEN missing_modules := missing_modules || '["form"]'::jsonb; END IF;
+  NEW.order_details := details - 'details_missing' - 'missing_modules';
+  IF jsonb_array_length(missing_modules) > 0 THEN
+    NEW.order_details := NEW.order_details || jsonb_build_object('details_missing', true, 'missing_modules', missing_modules);
+  END IF;
+  RETURN NEW;
+END;
+$$;
