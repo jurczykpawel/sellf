@@ -11,7 +11,7 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 > 2. **Every tracking script tagged.** GTM + Meta Pixel render as `type="text/plain" data-category=... data-service=...`. cookieconsent rewrites them to executable scripts only on opt-in. Any future tracking script you add MUST follow this convention or it will run unconditionally and break compliance.
 > 3. **Informed copy.** The banner names each provider that is actually configured and its storage horizon (e.g. "Google Tag Manager — up to 24 months", "Meta Pixel — ~7 days"). Generic copy ("we use cookies") does **not** satisfy the GDPR Art. 7 "freely given, specific and informed" standard.
 > 4. **Re-consent.** The marketing footer (`LandingFooter`) carries a "Cookie preferences" button (`data-cc="show-preferencesModal"`) so visitors can withdraw consent as easily as they gave it (GDPR Art. 7(3)). Add the same button to any other globally visible chrome you ship.
-> 5. **Cookie policy in `/privacy`.** Sellf does NOT ship a privacy or cookie policy. `/privacy` and `/terms` redirect to admin-supplied `PRIVACY_URL` / `TERMS_URL`. You are responsible for publishing a cookie inventory (name, host, lifetime, purpose) there — the banner alone is not enough.
+> 5. **Cookie policy in `/privacy`.** `/privacy` and `/terms` redirect to the document addresses saved in the shop settings (fallback: `PRIVACY_POLICY_URL` / `TERMS_OF_SERVICE_URL`); Sellf can also generate both documents. Check that your privacy policy lists the cookies (name, host, lifetime, purpose) — the banner alone is not enough.
 
 **Umami exception.** Umami runs in cookieless mode (no client cookies, anonymous visitor hashing). Under ePrivacy Art. 5(3) + GDPR recital 30, purely anonymous analytics that store nothing on the device are exempt from consent. Sellf therefore loads the Umami script unconditionally and it is **not** listed in the consent banner.
 
@@ -235,7 +235,7 @@ When enabled, every interaction with the cookieconsent banner is logged via `POS
 }
 ```
 
-Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited to 30 requests/minute per IP.
+Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited to 30 requests per hour per client address.
 
 ---
 
@@ -246,11 +246,11 @@ Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited 
 ```
 User visits site
   → TrackingProvider renders in root layout
-  → cookieconsent loads + shows banner (if no sellf_consent cookie)
+  → cookieconsent loads + shows banner (if no sellf_consent_v3 cookie)
   → Scripts injected as type="text/plain" (blocked)
 
 User clicks "Accept All"
-  → cookieconsent sets cookie: sellf_consent = {"categories":["necessary","analytics","marketing"], "services":{"analytics":["gtm"],"marketing":["pixel"]}, ...}
+  → cookieconsent sets cookie: sellf_consent_v3 = {"categories":["necessary","analytics","marketing"], "services":{"analytics":["gtm"],"marketing":["pixel"]}, ...}
   → cookieconsent converts scripts from text/plain → text/javascript (executes them)
   → cookieconsent callback updates Google Consent Mode: analytics_storage → "granted"
   → POST /api/consent logs the choice (if consent_logging_enabled)
@@ -258,19 +258,19 @@ User clicks "Accept All"
 User clicks "Decline" / closes banner
   → Cookie set with all services = false
   → Scripts remain as text/plain (never execute)
-  → CAPI still sends Purchase/Lead (if send_conversions_without_consent = true)
+  → CAPI still sends Purchase/Lead in `limited` or `permissive` mode
 ```
 
 ### Script Injection
 
 `TrackingProvider` (`src/components/TrackingProvider.tsx`) injects scripts in this order:
 
-1. **Google Consent Mode V2 defaults** (always, before everything else)
-2. **cookieconsent config + library** (if `cookie_consent_enabled`)
-3. **GTM script** (managed by cookieconsent if consent enabled)
-4. **Meta Pixel script** (managed by cookieconsent if consent enabled)
-5. **Umami script** (managed by cookieconsent if consent enabled)
-6. **Custom scripts** (managed by cookieconsent based on category)
+1. **Google Consent Mode V2 defaults** (with GTM and the banner on, before everything else)
+2. **GTM script** (blocked until consent if the banner is on)
+3. **Meta Pixel script** (blocked until consent if the banner is on)
+4. **cookieconsent library + banner** (if `cookie_consent_enabled`)
+
+The Umami script loads on its own, outside the consent library.
 
 All IDs are validated before injection to prevent XSS:
 - GTM: `/^GTM-[A-Z0-9]{1,10}$/i`
@@ -296,10 +296,10 @@ After user interacts with cookieconsent, the callback updates consent:
 
 ```javascript
 gtag('consent', 'update', {
-  'analytics_storage': consent['google-tag-manager'] ? 'granted' : 'denied',
-  'ad_storage': consent['facebook-pixel'] ? 'granted' : 'denied',
-  'ad_user_data': consent['facebook-pixel'] ? 'granted' : 'denied',
-  'ad_personalization': consent['facebook-pixel'] ? 'granted' : 'denied',
+  'analytics_storage': analyticsAccepted ? 'granted' : 'denied',
+  'ad_storage': marketingAccepted ? 'granted' : 'denied',
+  'ad_user_data': marketingAccepted ? 'granted' : 'denied',
+  'ad_personalization': marketingAccepted ? 'granted' : 'denied',
 });
 ```
 
@@ -311,12 +311,12 @@ Facebook Conversions API sends events server-to-server, bypassing adblockers:
 Client: trackEvent('purchase', data)
   → POST /api/tracking/fb-capi
     → Server checks: fb_capi_enabled? capi_token exists?
-    → Server checks: hasConsent OR send_conversions_without_consent?
-    → If yes: POST https://graph.facebook.com/v18.0/{pixel_id}/events
+    → Server checks: marketing consent, or conversion_tracking_mode limited/permissive?
+    → If yes: POST https://graph.facebook.com/v25.0/{pixel_id}/events
 ```
 
 With consent: sends full data including `_fbc`, `_fbp` cookies for better matching.
-Without consent: sends hashed email + IP only (lower match rate but still valuable).
+Without consent, only `Purchase` and `Lead` can leave: `strict` sends nothing; `limited` and `permissive` send the signed-in buyer's hashed e-mail, IP and browser without `_fbc`/`_fbp`, and `limited` adds Limited Data Use.
 
 ### Event Tracking
 
@@ -326,9 +326,9 @@ Client-side tracking (`src/lib/tracking/client.ts`) provides:
 trackEvent(eventName, data, config)
 ```
 
-Before sending, it checks cookieconsent consent:
-- `hasFacebookConsent()` → reads `sellf_consent` cookie for `facebook-pixel`
-- `hasGTMConsent()` → reads `sellf_consent` cookie for `google-tag-manager`
+Before sending, it checks the consent of the active consent system:
+- `hasFacebookConsent()` → marketing category
+- `hasGTMConsent()` → analytics category
 
 Events are pushed to:
 1. GTM `dataLayer` (if GTM enabled + consent)
@@ -397,10 +397,10 @@ Visit your site in an incognito window — the cookieconsent banner should appea
 
 ### Check consent cookie
 
-Browser DevTools → Application → Cookies → look for `sellf_consent`:
+Browser DevTools → Application → Cookies → look for `sellf_consent_v3`:
 
 ```json
-{"google-tag-manager":true,"facebook-pixel":true,"umami-analytics":true}
+{"categories":["necessary","analytics","marketing"],"services":{"analytics":["gtm"],"marketing":["pixel"]}, …}
 ```
 
 ### Check scripts are blocked/unblocked
