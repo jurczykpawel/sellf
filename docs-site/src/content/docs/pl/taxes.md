@@ -19,6 +19,12 @@ składaniu zamówienia zapyta unijny VIES o numer VAT UE. Nigdy nie blokuje zam�
 po 3 sekundach albo przy awarii wynik to `unavailable`. Wynik trafia do `order_details`
 jako `tax_id_vies` (`valid`, `invalid`, `unavailable`) przy nabywcy.
 
+Przy stałych stawkach wynik zapisuje się przy jednorazowych zakupach produktów
+z profilem kasy (płatność kartą i przelew). Kasa produktu bez profilu nie pyta VIES
+i nie zapisuje `tax_id_vies`. Numer wpisany w polu numeru podatkowego rysowanym
+przez Stripe (osadzona kasa i subskrypcje, przy włączonym zbieraniu numeru) nie
+przechodzi przez sprawdzenie VIES w Sellf.
+
 W trybie **Stripe Tax** Sellf przekazuje adres i numer VAT UE nabywcy do Customer
 w Stripe. Stripe oblicza podatek i może zastosować odwrotne obciążenie dla
 kwalifikujących się transakcji B2B z innym krajem UE. Krajowy numer VAT nie
@@ -35,7 +41,8 @@ Włącz Stripe Tax, ustaw adres firmy i rejestracje podatkowe w Stripe, dobierz
 kody podatkowe produktów i wybierz Stripe Tax w ustawieniach podatków Sellf.
 Sprawdź zakup krajowy i zagraniczny B2B w trybie testowym.
 W trybie **stałej stawki lokalnej** obowiązuje skonfigurowana stawka niezależnie
-od zagranicznego numeru VAT. Nie ma automatycznego odwrotnego obciążenia ani VIES.
+od zagranicznego numeru VAT. Nie ma automatycznego odwrotnego obciążenia, a wynik
+VIES nie zmienia stawki.
 
 Gdy zapisany wynik Stripe zawiera `reverse_charge`, integracja Fakturowni wysyła
 stawkę NP i oznaczenie odwrotnego obciążenia. Sam podatek równy zero nie włącza

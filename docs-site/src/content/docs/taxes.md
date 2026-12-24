@@ -20,6 +20,12 @@ service about EU VAT numbers when the order is placed. It never blocks the order
 after 3 seconds or on an outage the result is `unavailable`. The result is stored as
 `tax_id_vies` (`valid`, `invalid`, `unavailable`) on the buyer in `order_details`.
 
+With fixed rates the result is saved for one-time purchases of products with a
+checkout profile (card payment and bank transfer). The checkout of a product without
+a profile does not ask VIES and saves no `tax_id_vies`. A number the buyer types into
+the tax ID field Stripe draws (embedded checkout and subscriptions, when tax ID
+collection is on) does not go through Sellf's VIES check.
+
 With **Stripe Tax**, Sellf sends the buyer's address and EU VAT number to the Stripe
 Customer. Stripe calculates tax and can apply reverse charge for eligible sales
 to businesses in another EU country. Domestic VAT numbers do not trigger cross-border
@@ -37,7 +43,8 @@ Enable Stripe Tax, configure the business address and tax registrations in Strip
 choose the correct product tax codes, and select Stripe Tax in Sellf's tax settings.
 Check both a domestic and an international business purchase in test mode.
 With **fixed local rates**, Sellf keeps the configured rate regardless of a foreign
-VAT number. There is no automatic reverse charge or VIES lookup in this mode.
+VAT number. There is no automatic reverse charge in this mode, and a VIES result
+does not change the rate.
 
 When Stripe returns `reverse_charge` in the saved tax result, the Fakturownia
 integration sends the NP rate and the reverse-charge annotation. Zero tax alone
