@@ -6,7 +6,7 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.12.6-blue)
+![Version](https://img.shields.io/badge/version-2026.12.6--rc.1-blue)
 ![Tests](https://img.shields.io/badge/Vitest%20tests-14,000%2B-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
