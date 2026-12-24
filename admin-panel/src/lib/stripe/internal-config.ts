@@ -7,7 +7,7 @@ import { ENV_CONFIG_SENTINEL, webhookSecretMatchesEnvKey } from '@/lib/stripe/we
 
 export { ENV_CONFIG_SENTINEL }
 
-async function readActiveStripeConfig(mode: StripeMode): Promise<StripeConfiguration | null> {
+async function readActiveStripeConfig(mode: StripeMode, onReadError?: () => void): Promise<StripeConfiguration | null> {
   try {
     const adminClient = createAdminClient()
     const { data, error } = await adminClient
@@ -20,11 +20,13 @@ async function readActiveStripeConfig(mode: StripeMode): Promise<StripeConfigura
     if (error) {
       if (error.code === 'PGRST116') return null
       console.error('[readActiveStripeConfig] DB error:', error)
+      onReadError?.()
       return null
     }
     return data as unknown as StripeConfiguration
   } catch (error) {
     console.error('[readActiveStripeConfig] Error:', error)
+    onReadError?.()
     return null
   }
 }
@@ -53,8 +55,8 @@ const webhookSecretOf = (config: StripeConfiguration): Encrypted => ({
   encryption_tag: config.webhook_signing_tag ?? null,
 })
 
-export async function getDecryptedStripeKeyInternal(mode: StripeMode): Promise<string | null> {
-  const config = await readActiveStripeConfig(mode)
+export async function getDecryptedStripeKeyInternal(mode: StripeMode, onReadError?: () => void): Promise<string | null> {
+  const config = await readActiveStripeConfig(mode, onReadError)
   if (!config || config.encryption_iv === ENV_CONFIG_SENTINEL) return null
   return decryptOrNull(config, STRIPE_DB_KEY_UNREADABLE, mode)
 }
