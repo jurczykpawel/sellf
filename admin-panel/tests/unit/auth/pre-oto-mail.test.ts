@@ -23,6 +23,7 @@ vi.mock('@/lib/payment/verify-payment', async original => {
   const actual = await original<typeof import('@/lib/payment/verify-payment')>();
   return { ...actual, verifyPaymentSession: async () => ({
     session_id: state.sessionId, status: recorded.checkout.status, payment_status: recorded.checkout.payment_status,
+    created: Math.floor(Date.now() / 1000),
     customer_email: state.email, scenario: 'subscription_guest', is_guest_purchase: true,
     send_magic_link: true, requires_login: true, oto_info: { has_oto: true, oto_product_slug: 'next-workshop' },
     // Checkout saves the buyer's language in the session metadata.

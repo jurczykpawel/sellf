@@ -24,6 +24,8 @@ import { PaymentStatus } from './types';
 
 /** How long after payment an order without a device hash still forwards the buyer's details. */
 const FIRST_RETURN_MS = 60 * 60 * 1000;
+/** How long after payment the page sends the sign-in link by itself: the sent marker is kept this long. */
+const AUTO_SEND_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface PageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -200,6 +202,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // resend, and a visitor who is not signed in sees a masked address (E3-B10, C-U7).
   const linkAlreadySent = paymentStatus === 'magic_link_sent' && !!customerEmail && !!paidAt
     && await wasPostCheckoutMailSent(customerEmail, product.slug, paidAt);
+  const autoSend = !linkAlreadySent && !!paidAt && Date.now() - paidAt.getTime() <= AUTO_SEND_MS;
   const isSignedInBuyer = !!user?.email && !!customerEmail && user.email.toLowerCase() === customerEmail.toLowerCase();
   const maskShownEmail = !isSignedInBuyer && !!customerEmail;
   // The buyer's address and name go on to the offer or thank-you URL only in the buyer's own browser:
@@ -305,7 +308,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       // verify-payment confirmed the Stripe session/intent, so no additional
       // captcha check is needed here — still per-email rate limited, since this
       // page can be reloaded any number of times with the same session_id.
-      if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent && verification) {
+      if (paymentStatus === 'magic_link_sent' && customerEmail && autoSend && verification) {
         const buyerLocale = await buyerOrderLocale(verification);
         const magicResult = await sendTrustedMagicLink({
           deviceBinding: orderDeviceBinding(verification.metadata),
@@ -374,7 +377,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       errorMessage={errorMessage}
       customerEmail={maskShownEmail ? maskEmail(customerEmail) : customerEmail}
       customerEmailMasked={maskShownEmail}
-      autoSendMagicLink={!linkAlreadySent}
+      autoSendMagicLink={autoSend}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}
