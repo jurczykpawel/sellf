@@ -36,8 +36,8 @@ export default {
     },
     {
       say: {
-        pl: 'Marta wysyła testerce ten sam kurs z kodem na sto procent. Cena spada do zera, płatność znika i zostaje pole na e-mail.',
-        en: 'Martha sends the tester the same course with a code for a hundred percent. The price drops to zero, the payment disappears and an email field stays.',
+        pl: 'Marta wysyła testerce ten sam kurs z kodem na sto procent. Płatność znika, zostaje pole na e-mail, a pod nim zniżka sto procent.',
+        en: 'Martha sends the tester the same course with a code for a hundred percent. The payment is gone, an email field stays, and below it the discount shows.',
       },
       shot: { name: 'krok-2-z-kodem', alt: { pl: 'Kasa z linku z kodem TEST100: zastosowany kod i pole na e-mail', en: 'Checkout from a link with the code TEST100: applied code and email field' } },
       async run(r, { locale, data, m }) {
@@ -47,7 +47,7 @@ export default {
         await r.arrive(r.page.getByRole('heading', { name: data.name }));
         const box = send.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
         await r.look(box);
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), box, r.page.getByText(code).first()], 16, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), box, r.page.getByText(m('checkout.discountApplied').replace('{discount}', '100%'))], 16, 440);
       },
     },
     {

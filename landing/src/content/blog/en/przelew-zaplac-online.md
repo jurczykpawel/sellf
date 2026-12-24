@@ -25,17 +25,17 @@ This is for a seller with a Polish company and a Polish bank account. Amounts ar
 
 Example: Tom sells a training seat for 400 zł. On a Friday evening a buyer orders it by bank transfer, then decides to pay right away and be done with it.
 
-1. After ordering they are on the page with the transfer details. Below them is the button **Pay online zł400.00**.
+1. After ordering they are on the page with the transfer details. Below them is the button **Pay online PLN 400.00**.
 2. They click it and land on Stripe’s payment page. The amount is the one from the order.
 3. They pay by card or another method shown there and return to their order. The status reads **Paid**.
 
-<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-1-zamowienie.webp" alt="Order page with transfer details and the Pay online button" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-1-zamowienie.webp" alt="Order page with transfer details and the Pay online button" width="859" height="1550" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-2-oplacone.webp" alt="The same order page with the status Paid" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-2-oplacone.webp" alt="The same order page with the status Paid" width="1018" height="240" loading="lazy" class="phone"></figure>
 
 On Tom’s side the order turns paid on its own. He clicks nothing in the panel.
 
-<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-3-platnosci.webp" alt="The seller’s Payments page with the paid order" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/en/krok-3-platnosci.webp" alt="The seller’s Payments page with the paid order" width="950" height="242" loading="lazy" class="phone"></figure>
 
 The buyer lands on the order page right after ordering. They also get its link by email if you have [buyer emails](https://docs.sellf.app/buyer-emails/) turned on.
 

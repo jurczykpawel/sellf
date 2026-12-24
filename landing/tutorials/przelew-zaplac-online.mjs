@@ -1,6 +1,8 @@
 /** Film and pictures of the post: a transfer order paid online from the order page, then the seller's Payments. */
-import Stripe from 'stripe';
+import { createRequire } from 'node:module';
 
+// The Stripe SDK is a dependency of the admin panel, not of the landing.
+const Stripe = createRequire(new URL('../../admin-panel/package.json', import.meta.url))('stripe');
 const slug = 'friday-training';
 let stripe;
 
@@ -36,10 +38,12 @@ export default {
       async run(r, { locale, data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         r.page.setDefaultTimeout(120_000);
+        // Stripe's page refuses the recorder's stylesheet under its content security policy.
+        await (await r.page.context().newCDPSession(r.page)).send('Page.setBypassCSP', { enabled: true });
         const { signTransferToken } = await import('../../admin-panel/src/lib/orders/transfer-token.ts');
         data.url = `/${locale}/order/${data.orderId}/transfer?token=${signTransferToken(data.orderId)}`;
         const button = payNow(r, m);
-        await r.go(data.url, button);
+        await r.go(data.url, r.page.getByRole('heading', { level: 1 }));
         const instructions = r.page.getByRole('region', { name: m('bankTransfer.instructions') });
         await r.look(instructions);
         await r.look(button);
@@ -51,11 +55,11 @@ export default {
         pl: 'Klika go i płaci kartą na stronie Stripe. Kwota jest ta sama co w zamówieniu, czterysta złotych, więc nie przepisuje numeru konta.',
         en: 'They click it and pay by card on Stripe’s page. The amount matches the order, four hundred złoty, and there is no account number to copy.',
       },
-      async run(r, { m }) {
+      async run(r, { data, m }) {
         stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
         await maskStripePage(r.page);
         await r.click(payNow(r, m), { act: async () => { await payNow(r, m).click(); await r.page.waitForURL(/checkout\.stripe\.com/, { timeout: 90_000 }); }, wide: true });
-        await payOnStripe(r);
+        await payOnStripe(r, data);
       },
     },
     {
@@ -65,7 +69,6 @@ export default {
       },
       shot: { name: 'krok-2-oplacone', alt: { pl: 'Ta sama strona zamówienia ze stanem Opłacone', en: 'The same order page with the status Paid' } },
       async run(r, { data, m }) {
-        await confirmPayment(r, data);
         const paid = r.page.getByText(m('bankTransfer.status_completed'), { exact: true }).first();
         await r.go(data.url, paid);
         await r.look(paid);
@@ -83,7 +86,14 @@ export default {
         const row = r.page.getByRole('row').filter({ hasText: data.email });
         await r.go(`/${locale}/dashboard/payments`, row);
         await r.look(row);
-        await r.shot(this.shot.name, [r.page.getByRole('row').first(), row.first()], 8, 800);
+        // Buyer, amount and status only, so the table stays readable on a phone.
+        const table = r.page.locator('table').filter({ hasText: data.email }).first();
+        await table.evaluate((el) => {
+          for (const line of el.querySelectorAll('tr')) [...line.children].forEach((cell, i) => (i < 1 || i > 3) && (cell.style.display = 'none'));
+          el.style.cssText = 'width:100%;min-width:0';
+          for (const cell of el.querySelectorAll('th,td')) cell.style.padding = '12px 8px';
+        });
+        await r.shot(this.shot.name, [table], 0, 480);
       },
     },
   ],
@@ -111,7 +121,7 @@ async function maskStripePage(page) {
 }
 
 /** The two layouts of hosted Checkout, as in admin-panel/tests/stripe-live/quick-pay.spec.ts. */
-async function payOnStripe(r) {
+async function payOnStripe(r, data) {
   const page = r.page;
   const classic = page.locator('input[name="cardNumber"]'), item = page.getByTestId('card-accordion-item');
   const frame = page.frameLocator('iframe[src*="elements-inner-habanero"]');
@@ -125,12 +135,12 @@ async function payOnStripe(r) {
   await root.locator(inPage ? 'input[name="cardExpiry"]' : 'input[name="expiry"]').fill('1234');
   await root.locator(inPage ? 'input[name="cardCvc"]' : 'input[name="cvc"]').fill('123');
   const name = root.locator(inPage ? 'input[name="billingName"]' : 'input[name="name"]');
-  if (await name.isVisible()) await name.fill('Anna Nowak');
+  if (await name.isVisible()) await name.fill(`${data.first} ${data.last}`);
   // Saving to Link would ask for a phone number.
   const link = root.getByRole('checkbox', { name: /save|zapisz/i });
   if ((await link.count()) && (await link.first().isChecked())) await link.first().uncheck({ force: true });
   const submit = inPage ? page.getByTestId('hosted-payment-submit-button') : frame.getByTestId('payment-form-submit-button');
-  await r.click(submit, { act: async () => { await submit.press('Enter'); await page.waitForURL(/\/order\/.*\/transfer\?token=/, { timeout: 120_000 }); }, wide: true });
+  await r.click(submit, { act: async () => { await submit.press('Enter'); await page.waitForURL(/\/order\/.*\/transfer\?token=/, { timeout: 120_000 }); await confirmPayment(r, data); await page.reload(); }, wide: true });
 }
 
 /** The recording stack gets no webhooks from the internet: fetch Stripe's real event and hand it to the shop, signed. */
@@ -144,7 +154,7 @@ async function confirmPayment(r, data) {
   }
   if (!event) throw new Error('Stripe has no checkout.session.completed for this order');
   const payload = JSON.stringify(event);
-  const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
+  const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
   const response = await r.page.request.post('/api/webhooks/stripe', { data: payload, headers: { 'content-type': 'application/json', 'stripe-signature': signature } });
   if (response.status() !== 200) throw new Error(`webhook ${response.status()}: ${await response.text()}`);
 }

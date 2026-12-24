@@ -28,13 +28,13 @@ Przykład: Tomek prowadzi szkolenia po 400 zł. Klientka w piątek wieczorem zam
 2. Klika go i przechodzi na stronę płatności Stripe. Kwota jest ta z zamówienia.
 3. Płaci kartą albo inną metodą, którą tam widzi, i wraca na swoje zamówienie. Stan to **Opłacone**.
 
-<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-1-zamowienie.webp" alt="Strona zamówienia z danymi do przelewu i przyciskiem Zapłać online" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-1-zamowienie.webp" alt="Strona zamówienia z danymi do przelewu i przyciskiem Zapłać online" width="859" height="1598" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-2-oplacone.webp" alt="Ta sama strona zamówienia ze stanem Opłacone" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-2-oplacone.webp" alt="Ta sama strona zamówienia ze stanem Opłacone" width="1018" height="317" loading="lazy" class="phone"></figure>
 
 U Tomka zamówienie samo przechodzi na opłacone. Nie klika nic w panelu.
 
-<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-3-platnosci.webp" alt="Płatności sprzedawcy: opłacone zamówienie klientki" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-zaplac-online/pl/krok-3-platnosci.webp" alt="Płatności sprzedawcy: opłacone zamówienie klientki" width="950" height="242" loading="lazy" class="phone"></figure>
 
 Do strony zamówienia klient trafia od razu po złożeniu zamówienia. Link do niej dostaje też mailem, jeśli masz włączone [maile do kupujących](https://docs.sellf.app/pl/buyer-emails/).
 

@@ -43,13 +43,13 @@ Example: Martha sells a course for $50 and wants to give it free to five testers
 3. She sets **Global Usage Limit** to 5, fills in **Valid Until** and ticks her course.
 4. She saves the coupon and sends the testers the course link with `?coupon=TEST100` at the end.
 
-A tester opens the link and sees the code applied and an email field. She clicks **Send magic link**, then the link in her inbox, and opens the course. There is no password to make up.
+A tester opens the link. The course price is still at the top, below it is an email field, and under that her code with “100% discount applied”. There is no card field. She clicks **Send magic link**, then the link in her inbox, and opens the course. There is no password to make up.
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-1-z-platnoscia.webp" alt="Checkout from a plain link: price $50 and payment" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-1-z-platnoscia.webp" alt="Checkout from a plain link: price $50 and payment" width="905" height="1130" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-2-z-kodem.webp" alt="Checkout from a link with the code TEST100: applied code and email field" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-2-z-kodem.webp" alt="Checkout from a link with the code TEST100: applied code and email field" width="974" height="1308" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-3-kurs.webp" alt="The open course after clicking the link in the message" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-3-kurs.webp" alt="The open course after clicking the link in the message" width="1046" height="360" loading="lazy" class="phone"></figure>
 
 ## What happens when the link gets passed on
 

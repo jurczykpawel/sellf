@@ -44,13 +44,13 @@ Przykład: Marta sprzedaje kurs za 200 zł i chce go dać pięciu testerkom za d
 3. W **Globalny limit użycia** wpisuje 5, ustawia datę w **Ważny do** i zaznacza swój kurs.
 4. Zapisuje kupon i wysyła testerkom link do kursu z dopiskiem `?coupon=TEST100`.
 
-Testerka otwiera link i widzi zastosowany kod oraz pole na e-mail. Klika **Wyślij magiczny link**, potem link w skrzynce i otwiera kurs. Hasła nie wymyśla.
+Testerka otwiera link. Na górze dalej widzi cenę kursu, pod nią pole na e-mail, a niżej swój kod z napisem „Zastosowano zniżkę 100%”. Pola na kartę nie ma. Klika **Wyślij magiczny link**, potem link w skrzynce i otwiera kurs. Hasła nie wymyśla.
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-1-z-platnoscia.webp" alt="Kasa ze zwykłego linku: cena 200 zł i płatność" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-1-z-platnoscia.webp" alt="Kasa ze zwykłego linku: cena 200 zł i płatność" width="905" height="1130" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-2-z-kodem.webp" alt="Kasa z linku z kodem TEST100: zastosowany kod i pole na e-mail" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-2-z-kodem.webp" alt="Kasa z linku z kodem TEST100: zastosowany kod i pole na e-mail" width="974" height="1308" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-3-kurs.webp" alt="Otwarty kurs po kliknięciu linku z wiadomości" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-3-kurs.webp" alt="Otwarty kurs po kliknięciu linku z wiadomości" width="1046" height="360" loading="lazy" class="phone"></figure>
 
 ## Co się dzieje, gdy link z kodem poleci dalej
 
