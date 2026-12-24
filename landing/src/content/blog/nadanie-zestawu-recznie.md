@@ -25,7 +25,7 @@ Dostęp po płatności gotówką dajesz w Sellfie z panelu: wybierasz osobę, wy
 Przykład: Ewa sprzedaje na targach rękodzieła zestaw trzech kursów szycia za 249 zł. Klientka płaci gotówką przy stoisku.
 
 1. Poproś ją, żeby zalogowała się w sklepie: wpisuje e-mail i klika link z wiadomości. Dopiero wtedy zobaczysz ją na liście.
-2. W panelu otwórz **Użytkownicy** i przy jej adresie kliknij **Zarządzaj dostępem**.
+2. W panelu otwórz **Użytkownicy** i przy jej adresie kliknij ikonę koła zębatego (**Zarządzaj dostępem**).
 3. Kliknij **Dodaj nowy dostęp** i w polu **Wybierz produkt** wskaż zestaw.
 4. Ustaw **Typ dostępu** i kliknij **Przyznaj dostęp**.
 

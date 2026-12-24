@@ -24,7 +24,7 @@ Access after a cash payment takes one short visit to the Sellf panel: pick the p
 Example: Emma sells a bundle of three sewing courses at a craft fair for $59. A customer pays cash at the stall.
 
 1. Ask them to sign in to your shop: they type their email and click the link in the message. Only then do you see them on the list.
-2. In the panel open **Users** and click **Manage Access** next to their address.
+2. In the panel open **Users** and click the gear icon (**Manage Access**) next to their address.
 3. Click **Add New Access** and pick the bundle under **Select Product**.
 4. Set the **Access Type** and click **Grant Access**.
 

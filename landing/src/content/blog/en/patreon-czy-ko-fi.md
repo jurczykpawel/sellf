@@ -32,13 +32,13 @@ Tom records a history podcast. 100 listeners want to pay $5 a month, or $500 tog
 
 Taxes and currency conversion are not included. Prices checked on 24 December 2026.
 
-With 20 listeners at $5 you keep: Patreon $81.10, Ko-fi $86, Ko-fi Gold $79, Sellf $84.40. With a small group, Ko-fi without Gold beats Sellf too. The fixed 30¢ on each payment means that at $5 the payment costs nearly as much as the platform fee.
+With 20 listeners at $5 you keep: Patreon $81.10, Ko-fi $86, Ko-fi Gold $79, Sellf $84.40. With a small group, Ko-fi without Gold beats Sellf too. The fixed 30¢ on each payment means that at $5 the payment costs nearly as much as Patreon’s fee.
 
 ## Ko-fi: check one switch first
 
 A new Ko-fi account has the “Get all of Ko-fi” mode on. Then 5% comes off one-off tips as well. You turn it off under **Settings > Payment**, and tips are then free of fees. Without the mode, though, there is no supporter-only content or post scheduling.
 
-Monthly support and memberships cost 5%, or 0% on the Gold plan for $12 a month. Gold pays off above $240 a month of such payments. If you want Gold, move to it before your first members: those who started through Stripe earlier keep paying 5% ([Ko-fi help](https://web.archive.org/web/20261219183121/https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee)).
+Monthly support and memberships cost 5%. The Gold plan, $12 a month, brings it to 0% once you turn that mode off. Gold pays off above $240 a month of such payments. If you want Gold, move to it before your first members: those who started through Stripe earlier keep paying 5% ([Ko-fi help](https://web.archive.org/web/20261219183121/https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee)).
 
 Money goes straight to your PayPal or Stripe, so you account for your sales yourself. The payment provider usually takes about 3% and 30¢. Polish złoty is not on the list of currencies ([Ko-fi pricing](https://ko-fi.com/pricing)).
 
@@ -58,7 +58,7 @@ Payment processing comes on top of the 10%: 2.9% and 30¢ when paid out in dolla
 
 - You count mostly on tips.
 - You want to pay less and account for sales yourself.
-- You need Discord roles or links with Twitch and YouTube.
+- You want a support button on your own site or to show support during a Twitch stream.
 
 ## A third way: a membership on your own page
 

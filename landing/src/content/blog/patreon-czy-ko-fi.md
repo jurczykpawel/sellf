@@ -33,13 +33,13 @@ Tomek nagrywa podcast o historii. 100 słuchaczy chce płacić po 5 $ miesięczn
 
 Rachunek nie obejmuje podatków ani przewalutowania. Przeliczenie po kursie 1 $ = 4,1542 zł (NBP, 23.12.2026), ceny sprawdzone 24.12.2026.
 
-Przy 20 słuchaczach po 5 $ zostaje: Patreon 81,10 $, Ko-fi 86 $, Ko-fi Gold 79 $, Sellf 84,40 $. Przy małej grupie Ko-fi bez Gold wygrywa także z Sellfem. Stałe 0,30 $ od każdej wpłaty sprawia, że przy 5 $ płatność kosztuje prawie tyle co prowizja.
+Przy 20 słuchaczach po 5 $ zostaje: Patreon 81,10 $, Ko-fi 86 $, Ko-fi Gold 79 $, Sellf 84,40 $. Przy małej grupie Ko-fi bez Gold wygrywa także z Sellfem. Stałe 0,30 $ od każdej wpłaty sprawia, że przy 5 $ płatność kosztuje prawie tyle co prowizja Patreona.
 
 ## Ko-fi: najpierw sprawdź jeden przełącznik
 
 Nowe konto Ko-fi ma włączony tryb „Get all of Ko-fi”. Wtedy 5% potrącane jest także od jednorazowych napiwków. Wyłączysz go w **Settings > Payment** i napiwki są wtedy bez prowizji. Bez tego trybu nie ma jednak treści tylko dla wspierających ani planowania postów.
 
-Stałe wpłaty i członkostwa to 5% albo plan Gold za 12 $ miesięcznie i 0%. Gold opłaca się od ponad 240 $ miesięcznie z takich wpłat. Jeśli chcesz Gold, przejdź na niego, zanim przyjdą pierwsi członkowie: ci założeni wcześniej przez Stripe dalej płacą 5% ([pomoc Ko-fi](https://web.archive.org/web/20261219183121/https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee)).
+Stałe wpłaty i członkostwa kosztują 5%. Plan Gold za 12 $ miesięcznie daje 0%, gdy wyłączysz ten tryb. Gold opłaca się od ponad 240 $ miesięcznie z takich wpłat. Jeśli chcesz Gold, przejdź na niego, zanim przyjdą pierwsi członkowie: ci założeni wcześniej przez Stripe dalej płacą 5% ([pomoc Ko-fi](https://web.archive.org/web/20261219183121/https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee)).
 
 Pieniądze trafiają od razu na Twój PayPal albo Stripe, więc sprzedaż rozliczasz sam. Operator płatności bierze zwykle ok. 3% i 0,30 $. Na liście walut nie ma złotówek ([cennik Ko-fi](https://ko-fi.com/pricing)).
 
@@ -59,7 +59,7 @@ Do opłaty 10% dochodzi obsługa płatności, przy wypłacie w dolarach 2,9% i 0
 
 - Liczysz przede wszystkim na napiwki.
 - Chcesz płacić mniej i sam rozliczać sprzedaż.
-- Potrzebujesz ról na Discordzie lub integracji z Twitchem i YouTube.
+- Chcesz wstawić przycisk wsparcia na własną stronę lub pokazywać wpłaty w transmisji na Twitchu.
 
 ## Trzecia droga: członkostwo na własnej stronie
 
