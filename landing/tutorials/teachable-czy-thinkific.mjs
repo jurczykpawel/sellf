@@ -10,8 +10,8 @@ const cdn = 'https://ola-lekcje.b-cdn.net';
 
 export default {
   data: {
-    pl: { currency: 'PLN', price: 149, name: 'Kurs akwareli: pierwsze pejzaże', about: 'Nagranie i karta ćwiczeń do pobrania.', video: 'Nagranie: niebo i horyzont', file: 'Karta ćwiczeń do wydruku', card: 'Akwarela 1' },
-    en: { currency: 'USD', price: 39, name: 'Watercolour course: first landscapes', about: 'A recording and a practice sheet to download.', video: 'Recording: sky and horizon', file: 'Printable practice sheet', card: 'Watercolour 1' },
+    pl: { currency: 'PLN', price: 149, name: 'Kurs akwareli: pierwsze pejzaże', about: 'Nagranie i karta ćwiczeń do pobrania.', video: 'Nagranie: niebo i horyzont', file: 'Karta ćwiczeń', card: 'Akwarela 1' },
+    en: { currency: 'USD', price: 39, name: 'Watercolour course: first landscapes', about: 'A recording and a practice sheet to download.', video: 'Recording: sky and horizon', file: 'Practice sheet', card: 'Watercolour 1' },
   },
 
   async seed(db, { currency, price, name, about, video, file }) {
@@ -33,6 +33,12 @@ export default {
       async run(r, { locale, data }) {
         await serveLessons(r.page, data);
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // The course has no picture; its empty frame would fill half of the screen.
+        await r.page.addInitScript(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display: none !important }');
+          document.adoptedStyleSheets = [sheet];
+        });
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.go(`/${locale}/p/${slug}`, title);
         await r.look(title);
@@ -65,7 +71,7 @@ export default {
         await player.waitFor();
         await r.click(player);
         await r.page.waitForTimeout(1500);
-        const download = r.page.getByText(data.file).first();
+        const download = r.page.getByText(data.file, { exact: true }).first();
         await r.look(download);
         await r.shot(this.shot.name, [card, download.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]')], 12, 390);
       },

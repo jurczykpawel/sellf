@@ -31,15 +31,15 @@ Ola otwiera sprzedaż kursu za 200 zł i chce dać czytelnikom newslettera 20% t
 4. **Ważny do:** poniedziałek. Kod przestaje działać w nocy z niedzieli na poniedziałek, więc cała niedziela jest jeszcze w promocji.
 5. **Ograniczenie produktu:** zaznacza swój kurs i klika **Zapisz kupon**.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-1-kupon.webp" alt="Formularz kuponu z kodem START20, limitem 30 i datą końca" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-1-kupon.webp" alt="Kupon z limitem 30 użyć, datą końca i zaznaczonym kursem" width="931" height="1318" loading="lazy" class="phone"></figure>
 
-Do maila wkleja link do kursu z dopiskiem `?coupon=START20`, na przykład `twojsklep.pl/p/kurs-wypiekow?coupon=START20`. Kupujący od razu widzi przekreśloną cenę i kod z rabatem na kasie. Kasa nie ma pustego pola na kod dla przypadkowych osób, więc nikt nie szuka kodów w sieci.
+Do maila wkleja link do kursu z dopiskiem `?coupon=START20`, na przykład `twojsklep.pl/p/kurs-wypiekow?coupon=START20`. Kupujący od razu widzi na kasie swój kod, rabat i niższą kwotę do zapłaty. Kasa nie ma pustego pola na kod dla przypadkowych osób, więc nikt nie szuka kodów w sieci.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-2-kasa.webp" alt="Kasa z zastosowanym kodem START20 i ceną 160 zł" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-2-kasa.webp" alt="Kasa z zastosowanym kodem START20 i ceną 160 zł" width="974" height="1246" loading="lazy" class="phone"></figure>
 
 W **Kuponach**, w kolumnie **Użycie**, masz licznik, po pierwszym zakupie 1 / 30.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-3-licznik.webp" alt="Lista kuponów z licznikiem użyć kodu START20" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-3-licznik.webp" alt="Lista kuponów z licznikiem użyć kodu START20" width="864" height="278" loading="lazy" class="phone"></figure>
 
 ## Rachunek dla 30 sprzedaży
 

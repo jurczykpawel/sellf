@@ -74,6 +74,6 @@ VAT od kupujących z UE [według pomocy Thinkific](https://support.thinkific.com
 
 Sellf nie ma quizów, certyfikatów, śledzenia postępu ani aplikacji. Przy programie Tomka wybierz jedną z dwóch platform powyżej. Jeśli jednak Twój kurs to nagrania i pliki do obejrzenia i pobrania, w Sellfie zrobisz z niego jeden produkt i sprzedasz bez prowizji. Przy 20 sprzedażach płacisz Stripe 92,42 $ i około 6 $ za mały serwer ([cennik Stripe](https://stripe.com/pricing), [cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets)), czyli zostaje 2881,58 $. Sellfa instalujesz u siebie, a VAT i faktury są po Twojej stronie.
 
-<figure><img src="/assets/blog/teachable-czy-thinkific/pl/krok-1-materialy.webp" alt="Kupiony kurs: nagranie i plik do pobrania" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/teachable-czy-thinkific/pl/krok-1-materialy.webp" alt="Kupiony kurs: nagranie i plik do pobrania" width="917" height="900" loading="lazy" class="phone"></figure>
 
 Jeden kurs i niższy koszt opisuje też porównanie [Teachable czy Podia](/blog/teachable-czy-podia/), a kroki dodania filmów [sprzedaż kursu wideo](/blog/sprzedaz-kursu-wideo/). Sprawdź również, [co Sellf daje za darmo i w Pro](/#pricing).

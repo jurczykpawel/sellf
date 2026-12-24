@@ -30,15 +30,15 @@ Ola opens sales of a $50 course and wants newsletter readers to pay 20% less, bu
 4. **Valid Until:** Monday. The code stops when Monday begins in UTC, which is Sunday evening in the US. To cover all of Sunday there, pick Tuesday.
 5. **Product Restriction:** she ticks her course and clicks **Save Coupon**.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-1-kupon.webp" alt="The coupon form with code START20, a limit of 30 and an end date" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-1-kupon.webp" alt="The coupon with a limit of 30 uses, an end date and the course ticked" width="931" height="1241" loading="lazy" class="phone"></figure>
 
-In the email she pastes the course link with `?coupon=START20` added, for example `yourshop.com/p/baking-course?coupon=START20`. The buyer sees the crossed out price and the code with its discount at checkout. There is no empty code box for passers by, so nobody goes hunting for codes online.
+In the email she pastes the course link with `?coupon=START20` added, for example `yourshop.com/p/baking-course?coupon=START20`. At checkout the buyer sees the code, the discount and the lower total right away. There is no empty code box for passers by, so nobody goes hunting for codes online.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-2-kasa.webp" alt="Checkout with the START20 code applied and a price of $40" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-2-kasa.webp" alt="Checkout with the START20 code applied and a price of $40" width="974" height="1246" loading="lazy" class="phone"></figure>
 
 In **Coupons**, the **Usage** column is your counter, 1 / 30 after the first sale.
 
-<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-3-licznik.webp" alt="The coupon list with the usage counter of START20" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-3-licznik.webp" alt="The coupon list with the usage counter of START20" width="864" height="278" loading="lazy" class="phone"></figure>
 
 ## The numbers for 30 sales
 

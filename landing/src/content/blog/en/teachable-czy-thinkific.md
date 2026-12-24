@@ -71,6 +71,6 @@ For buyers in the EU, [according to Thinkific’s help center](https://support.t
 
 Sellf has no quizzes, certificates, progress tracking or app. For Tom’s program, pick one of the two platforms above. But if your course is recordings and files to watch and download, in Sellf you make it one product and sell it with no commission. At 20 sales you pay Stripe $92.42 and about $6 for a small server ([Stripe pricing](https://stripe.com/pricing), [DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets)), so you keep $2,881.58. You install Sellf yourself, and sales tax and invoices are on your side.
 
-<figure><img src="/assets/blog/teachable-czy-thinkific/en/krok-1-materialy.webp" alt="The purchased course: a recording and a file to download" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/teachable-czy-thinkific/en/krok-1-materialy.webp" alt="The purchased course: a recording and a file to download" width="917" height="900" loading="lazy" class="phone"></figure>
 
 For one course and a lower cost, see also [Teachable vs Podia](/en/blog/teachable-czy-podia/), and for the steps of adding videos, [selling a video course](/en/blog/sprzedaz-kursu-wideo/). See also [what Sellf gives you free and in Pro](/en/#pricing).

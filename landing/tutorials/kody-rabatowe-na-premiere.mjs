@@ -42,7 +42,7 @@ export default {
         pl: 'Wpisz kod START20 i dwadzieścia procent. Ustaw limit trzydziestu użyć i datę końca. Data to poniedziałek, więc cała niedziela jest jeszcze w promocji. Zaznacz swój kurs i zapisz kupon.',
         en: 'Type the code START20 and twenty percent. Set a limit of thirty uses and an end date. The end date is Monday: the code stops as Monday begins, UTC time. Tick your course and save the coupon.',
       },
-      shot: { name: 'krok-1-kupon', alt: { pl: 'Formularz kuponu z kodem START20, limitem 30 i datą końca', en: 'The coupon form with code START20, a limit of 30 and an end date' } },
+      shot: { name: 'krok-1-kupon', alt: { pl: 'Kupon z limitem 30 użyć, datą końca i zaznaczonym kursem', en: 'The coupon with a limit of 30 uses, an end date and the course ticked' } },
       async run(r, { data, m }) {
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
         await r.type(r.page.locator('#coupon-code'), code);
@@ -52,8 +52,7 @@ export default {
         await r.click(until, { act: () => until.fill(monday()) });
         const product = r.page.getByRole('checkbox', { name: new RegExp(data.name) });
         await r.click(product);
-        const top = r.page.locator('#coupon-code').locator('xpath=..');
-        await r.shot(this.shot.name, [top, r.page.locator('#coupon-usage-limit').locator('xpath=..'), until.locator('xpath=..')], 16, 440);
+        await r.shot(this.shot.name, [r.page.locator('#coupon-usage-limit').locator('xpath=..'), until.locator('xpath=..'), product.locator('xpath=ancestor::div[1]')], 16, 440);
         const save = r.page.getByRole('button', { name: m('admin.coupons.form.save') });
         await r.click(save, { act: async () => { await save.click(); await save.waitFor({ state: 'detached' }); }, wide: true });
       },
