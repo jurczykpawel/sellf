@@ -12,12 +12,12 @@ import { z } from 'zod';
 /** What a theme file saved earlier may hold. */
 const cssColorPattern = /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|[a-z]+)$/;
 
-function isParseable(color: string): boolean {
+export function isParseableColor(color: string): boolean {
   try { parseColor(color); return true; } catch { return false; }
 }
 
 /** A theme being saved takes the colours the derived shades can be computed from. */
-const colorSchema = z.string().refine(isParseable, 'Invalid CSS color value');
+const colorSchema = z.string().refine(isParseableColor, 'Invalid CSS color value');
 const cssValueSchema = z.string().min(1).max(200);
 
 const colorsOf = (color: z.ZodType<string>) => z.object({
@@ -171,14 +171,14 @@ export function themeToCSS(theme: ThemeConfig, isDark: boolean): Record<string, 
 
   for (const key of ['accent', 'danger', 'warning', 'success'] as const) {
     const raw = colors[key];
-    if (!raw || !isParseable(raw)) continue;
+    if (!raw || !isParseableColor(raw)) continue;
 
     const backgrounds = [colors['bg-raised'], colors['bg-base'], colors['bg-deep']].filter(
-      (c): c is string => !!c && isParseable(c)
+      (c): c is string => !!c && isParseableColor(c)
     );
     if (raised) {
       const softTint = key === 'accent' ? colors['accent-soft'] : softTints[key];
-      if (softTint && isParseable(softTint) && isParseable(raised)) {
+      if (softTint && isParseableColor(softTint) && isParseableColor(raised)) {
         const badgeBg = compositeOver(parseColor(softTint), resolveOpaque(raised));
         backgrounds.push(`rgb(${badgeBg.r}, ${badgeBg.g}, ${badgeBg.b})`);
       }
@@ -197,7 +197,7 @@ export function themeToCSS(theme: ThemeConfig, isDark: boolean): Record<string, 
   // the ~300 call sites that currently hardcode `text-white` without editing each one.
   for (const key of ['accent', 'danger', 'warning', 'success'] as const) {
     const raw = colors[key];
-    if (!raw || !isParseable(raw)) continue;
+    if (!raw || !isParseableColor(raw)) continue;
     vars[`--sf-${key}-fg`] = pickReadableForeground(raw).color;
   }
 
