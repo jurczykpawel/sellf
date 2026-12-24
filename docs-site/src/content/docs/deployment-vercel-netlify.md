@@ -32,7 +32,7 @@ To switch from test mode to live payments later, you replace `sk_test_…` / `pk
 
 ---
 
-## Step 1 — Generate four secrets locally (1 min)
+## Step 1 — Generate three secrets locally (1 min)
 
 Sellf refuses to start in production without these. Run this in your terminal:
 
@@ -169,21 +169,21 @@ After migrations, refresh your deploy URL. The landing page should now load (no 
 
 1. Open `https://<your-deploy-url>/login` → sign up with your email. Click the magic link from your inbox. **With `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.**
 2. In the admin, open **Settings → Payments** (or `/dashboard/settings`).
-3. Find the **Stripe Webhook** card and click **Register webhook**.
+3. Find the **Webhook Endpoint** section and click **Create Webhook**.
 4. That's it. Sellf calls the Stripe API for you: creates the webhook endpoint pointing at your deploy URL, subscribes to all the events it needs, and stores the signing secret encrypted in your Supabase DB. No copy-pasting whsec_… values, no Stripe Dashboard hopping.
 
 > **Why this works:** Sellf reads the webhook signing secret from the database first, env var second. The admin click stores it encrypted in `stripe_configurations`, so `STRIPE_WEBHOOK_SECRET` env var is never needed.
 
-If you guessed `SITE_URL` wrong in Step 4: fix it now in your hosting platform's env settings and redeploy. The webhook URL is built from `SITE_URL`, so it has to be right before you click **Register webhook**.
+If you guessed `SITE_URL` wrong in Step 4: fix it now in your hosting platform's env settings and redeploy. The webhook URL is built from `SITE_URL`, so it has to be right before you click **Create Webhook**.
 
 ## Step 8 — Smoke test (2 min)
 
 You're already signed in as admin from Step 7. Now verify a real payment lands.
 
 1. Open `https://<your-deploy-url>/` — the Sellf landing page loads, no 500.
-2. Go to **/admin/products** → **New product** → fill in a test product with `price = 5` USD → save.
+2. Go to **/dashboard/products** → **Add Product** → fill in a test product with `price = 5` USD → save.
 3. Click the product slug to open the public page, then **Buy**. Use Stripe's test card: `4242 4242 4242 4242`, any future expiry, any CVC.
-4. After payment, you should land on the success page, see the product in **/my-products**, and see the transaction in **/admin/payments** (the webhook you registered in Step 7 is what writes this row).
+4. After payment, you should land on the success page, see the product in **/my-products**, and see the transaction in **/dashboard/payments** (the webhook you registered in Step 7 is what writes this row).
 
 If all of that works — you're live. 🎉
 
@@ -271,7 +271,7 @@ The `STRIPE_WEBHOOK_SECRET` env var doesn't match the secret on the live webhook
 
 Supabase free tier uses a low-priority SMTP relay. Two fixes:
 - Check spam folder (Gmail aggressively filters)
-- In Supabase Dashboard → **Authentication → Email Templates** configure your own SMTP (Resend, SendGrid, Postmark) — recommended for production anyway
+- In Supabase Dashboard → **Authentication → Emails → SMTP Settings** configure your own SMTP (Resend, SendGrid, Postmark) — recommended for production anyway
 
 ### Supabase project pauses after a week
 
@@ -295,7 +295,7 @@ The Supabase database stays the same — test and live payments are tracked side
 
 ## Appendix: Fully scripted deploy (for agents / CI)
 
-> **Note:** The scripted path below sets `STRIPE_WEBHOOK_SECRET` via env vars because Stripe CLI can read the secret in plain text after `webhook_endpoints create`. That works, but in the manual flow above we use the simpler DB-config path (admin clicks **Register webhook** and the secret is stored encrypted in Supabase). Both end up working the same — pick whichever fits your context.
+> **Note:** The scripted path below sets `STRIPE_WEBHOOK_SECRET` via env vars because Stripe CLI can read the secret in plain text after `webhook_endpoints create`. That works, but in the manual flow above we use the simpler DB-config path (admin clicks **Create Webhook** and the secret is stored encrypted in Supabase). Both end up working the same — pick whichever fits your context.
 
 ### Shortest path — use the StackPilot scripts
 
@@ -328,7 +328,7 @@ Below is the same flow expanded as bash commands you can paste one block at a ti
 ```bash
 set -e
 
-# === Step 1: Generate the four secrets ===
+# === Step 1: Generate the secrets ===
 CHECKOUT_BINDING_SECRET=$(openssl rand -base64 32)
 APP_ENCRYPTION_KEY=$(openssl rand -base64 32)
 LOGINWALL_SECRET=$(openssl rand -hex 32)
@@ -407,14 +407,26 @@ WH=$(stripe webhook_endpoints create --url="${SITE_URL}/api/webhooks/stripe" \
   --enabled-events="checkout.session.completed" \
   --enabled-events="checkout.session.expired" \
   --enabled-events="checkout.session.async_payment_succeeded" \
-  --enabled-events="checkout.session.async_payment_failed" \
+  --enabled-events="payment_intent.succeeded" \
+  --enabled-events="charge.refunded" \
+  --enabled-events="charge.updated" \
+  --enabled-events="refund.created" \
+  --enabled-events="refund.updated" \
+  --enabled-events="refund.failed" \
+  --enabled-events="charge.refund.updated" \
+  --enabled-events="charge.dispute.created" \
+  --enabled-events="charge.dispute.closed" \
   --enabled-events="customer.subscription.created" \
   --enabled-events="customer.subscription.updated" \
   --enabled-events="customer.subscription.deleted" \
   --enabled-events="customer.subscription.trial_will_end" \
-  --enabled-events="invoice.paid" --enabled-events="invoice.payment_failed" \
-  --enabled-events="payment_intent.succeeded" --enabled-events="payment_intent.payment_failed" \
-  --enabled-events="charge.refunded")
+  --enabled-events="customer.subscription.paused" \
+  --enabled-events="customer.subscription.resumed" \
+  --enabled-events="invoice.paid" \
+  --enabled-events="invoice.upcoming" \
+  --enabled-events="invoice.payment_succeeded" \
+  --enabled-events="invoice.payment_failed" \
+  --enabled-events="invoice.payment_action_required")
 WH_SECRET=$(echo "$WH" | jq -r .secret)
 
 # === Step 10: Replace the placeholder webhook secret + redeploy ===
@@ -442,12 +454,16 @@ The first time I tried this end-to-end the deploy died at the homepage with `Mis
 
 ## What about the `.env.example` file?
 
-[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) lists every optional env var Sellf supports (~30 of them). The 11 above are the minimum required for a working production deploy. Optional things you might want later:
+[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) lists every optional env var Sellf supports (~30 of them). The variables above are the minimum required for a working production deploy. Optional things you might want later:
 
 | Variable | What it adds |
 |----------|--------------|
 | `ALTCHA_HMAC_KEY` | Self-hosted CAPTCHA on checkout and magic-link requests (no Cloudflare needed) — `openssl rand -hex 32` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` + `CLOUDFLARE_TURNSTILE_SECRET_KEY` | Cloudflare Turnstile CAPTCHA instead of ALTCHA |
+| `GUS_API_KEY` | Polish company auto-fill in checkout (PL market only) |
+| `OAUTH_PROVIDERS` | Add Google/GitHub/Discord login on top of magic links |
+| `SELLF_EMBED_ALLOWED_ORIGINS` | If you embed checkout on external sites, list those domains here |
+| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | If you host product files on your own CDN |
 
 ### How captcha and magic links work
 
@@ -458,9 +474,5 @@ admin-panel/scripts/verify-auth-captcha.sh https://your-project.supabase.co <ano
 ```
 
 If you use a custom email template for magic links or signup confirmation, it must build the link from `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=magiclink` (or `type=signup`), not `{{ .ConfirmationURL }}`.
-| `GUS_API_KEY` | Polish company auto-fill in checkout (PL market only) |
-| `OAUTH_PROVIDERS` | Add Google/GitHub/Discord login on top of magic links |
-| `SELLF_EMBED_ALLOWED_ORIGINS` | If you embed checkout on external sites, list those domains here |
-| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | If you host product files on your own CDN |
 
-Add them later via the Vercel/Netlify env vars panel — no redeploy needed for runtime envs, just a restart.
+Add them later via the Vercel/Netlify env vars panel — then redeploy: Vercel and Netlify apply new values only to a new deployment.
