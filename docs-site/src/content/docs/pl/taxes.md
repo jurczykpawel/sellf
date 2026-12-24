@@ -22,9 +22,12 @@ jako `tax_id_vies` (`valid`, `invalid`, `unavailable`) przy nabywcy.
 W trybie **Stripe Tax** Sellf przekazuje adres i numer VAT UE nabywcy do Customer
 w Stripe. Stripe oblicza podatek i może zastosować odwrotne obciążenie dla
 kwalifikujących się transakcji B2B z innym krajem UE. Krajowy numer VAT nie
-uruchamia transgranicznego odwrotnego obciążenia. Stripe sprawdza numer w VIES,
-ale sposób naliczenia podatku zależy od wymaganego formatu również przy trwającej
-lub negatywnej weryfikacji urzędowej; sprzedawca odpowiada za sprawdzenie danych.
+uruchamia transgranicznego odwrotnego obciążenia. Numer z innego kraju UE niż
+siedziba firmy w Stripe Tax Sellf najpierw sprawdza w VIES, także bez
+`SELLF_VIES_CHECK_ENABLED`: numer, którego VIES nie zna, nie trafia do Stripe i VAT
+jest naliczany; gdy VIES nie odpowiada, numer jest wysyłany jak zwykle, a zamówienie
+ma `tax_id_vies: unavailable`. Numery zapisane wcześniej u klienta w Stripe, których
+obecne zamówienie nie podaje, są usuwane. Sprzedawca odpowiada za sprawdzenie danych.
 Zobacz [zasady Stripe dla UE](https://docs.stripe.com/tax/supported-countries/european-union)
 i [weryfikację numerów](https://docs.stripe.com/billing/customer/tax-ids).
 

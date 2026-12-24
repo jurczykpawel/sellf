@@ -23,9 +23,13 @@ after 3 seconds or on an outage the result is `unavailable`. The result is store
 With **Stripe Tax**, Sellf sends the buyer's address and EU VAT number to the Stripe
 Customer. Stripe calculates tax and can apply reverse charge for eligible sales
 to businesses in another EU country. Domestic VAT numbers do not trigger cross-border
-reverse charge. Stripe performs VIES verification, but tax treatment depends on
-the required number format even when government verification is still pending or
-unsuccessful; the seller remains responsible for checking buyer information.
+reverse charge. A number from an EU country other than the business address in
+Stripe Tax is first checked in VIES, also without `SELLF_VIES_CHECK_ENABLED`: a
+number VIES does not know is not sent to Stripe and VAT is charged; when VIES does
+not answer, the number is sent as usual and the order carries
+`tax_id_vies: unavailable`. Numbers saved earlier on the Stripe Customer that the
+current order does not give are removed. The seller remains responsible for checking
+buyer information.
 See [Stripe's EU rules](https://docs.stripe.com/tax/supported-countries/european-union)
 and [tax ID validation](https://docs.stripe.com/billing/customer/tax-ids).
 

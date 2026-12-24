@@ -5,6 +5,7 @@ import { refreshCheckoutConsent } from '@/lib/attribution/store';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { ORDER_DETAILS_TOO_LARGE_SQLSTATE } from '@/lib/checkout-modules/order-details';
 import { annotateViesStatus } from '@/lib/validation/vies';
+import type { ViesStatus } from '@/lib/validation/vies';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { getStripeServer } from '@/lib/stripe/server';
 import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier } from '@/lib/rate-limiting';
@@ -16,7 +17,7 @@ import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { assertStripeObjectOwnership } from '@/lib/api/ownership';
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
-import { applyBuyerTaxIdentityToCustomer } from '@/lib/stripe/buyer-tax-identity';
+import { prepareBuyerTaxIdentity } from '@/lib/stripe/buyer-tax-check';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
@@ -455,6 +456,14 @@ export async function POST(request: NextRequest) {
       });
       if (!result.success) return NextResponse.json({ success: false, errors: result.errors }, { status: result.status });
       await annotateViesStatus(result.details);
+      const party = result.details.buyer as Record<string, unknown> | undefined;
+      const text = (key: string) => typeof party?.[key] === 'string' ? party[key] as string : undefined;
+      const tax = stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)
+        ? await prepareBuyerTaxIdentity(stripe, {
+          country: text('country'), taxId: text('nip'), address: text('address'), city: text('city'), postalCode: text('postal_code'),
+        }, party?.tax_id_vies as ViesStatus | undefined)
+        : null;
+      if (tax?.vies && party) party.tax_id_vies = tax.vies;
       const rawQuantity = result.quantity;
       const detailsTooLarge = () => NextResponse.json({
         success: false, errors: [{ field: 'moduleValues', code: 'details_too_large' }],
@@ -486,19 +495,7 @@ export async function POST(request: NextRequest) {
       };
       if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata: profileMetadata });
       else await stripe.paymentIntents.update(stripeObjectId, { metadata: profileMetadata });
-      const party = result.details.buyer;
-      if (stripeTaxCustomerId && party && typeof party === 'object' && !Array.isArray(party)) {
-        if (shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)) {
-          const text = (key: string) => typeof party[key] === 'string' ? party[key] : undefined;
-          await applyBuyerTaxIdentityToCustomer({
-            stripe, customerId: stripeTaxCustomerId,
-            identity: {
-              country: text('country'), taxId: text('nip'), address: text('address'),
-              city: text('city'), postalCode: text('postal_code'),
-            },
-          });
-        }
-      }
+      if (tax) await tax.apply(stripeTaxCustomerId!);
       return await finish();
     }
     const { buyer, metadata, recipientToStore } = standard!;
@@ -511,15 +508,13 @@ export async function POST(request: NextRequest) {
     // computes the right jurisdiction and applies EU B2B reverse charge. This runs HERE — not at
     // session creation — because this is where the buyer's NIP/country actually arrive (on submit).
     // The Customer was attached at create-payment-intent (a session's customer can't be set later).
-    // Gated on stripe_tax; fail-safe (never blocks the metadata update or the payment).
-    if (stripeTaxCustomerId) {
-      if (shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)) {
-        await applyBuyerTaxIdentityToCustomer({
-          stripe,
-          customerId: stripeTaxCustomerId,
-          identity: { country: buyer.country || undefined, taxId: buyer.nip || undefined, address: buyer.address || undefined, city: buyer.city || undefined, postalCode: buyer.postal_code || undefined },
-        });
-      }
+    let viesStatus: ViesStatus | undefined;
+    if (stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)) {
+      const tax = await prepareBuyerTaxIdentity(stripe, {
+        country: buyer.country || undefined, taxId: buyer.nip || undefined, address: buyer.address || undefined, city: buyer.city || undefined, postalCode: buyer.postal_code || undefined,
+      });
+      await tax.apply(stripeTaxCustomerId);
+      viesStatus = tax.vies;
     }
 
     // The buyer details must be stored with the order before the payment can be confirmed;
@@ -531,7 +526,7 @@ export async function POST(request: NextRequest) {
       );
     try {
       const { data: savedRows, error: saveError } = await createAdminClient().rpc('set_payment_order_buyer', {
-        p_buyer: buyer,
+        p_buyer: viesStatus ? { ...buyer, tax_id_vies: viesStatus } : buyer,
         ...(isCheckoutSession ? { p_session_id: stripeObjectId } : { p_payment_intent_id: stripeObjectId }),
         p_only_if_missing: false,
       });

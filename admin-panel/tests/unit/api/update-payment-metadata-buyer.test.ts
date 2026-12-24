@@ -52,7 +52,9 @@ vi.mock('@/lib/stripe/server', () => ({
 vi.mock('@/lib/stripe/checkout-config', () => ({
   getCheckoutConfig: vi.fn().mockResolvedValue({ tax_mode: 'local' }),
 }));
-vi.mock('@/lib/stripe/buyer-tax-identity', () => ({ applyBuyerTaxIdentityToCustomer: vi.fn() }));
+vi.mock('@/lib/stripe/buyer-tax-identity', async (original) => ({ ...(await original<typeof import('@/lib/stripe/buyer-tax-identity')>()), applyBuyerTaxIdentityToCustomer: vi.fn() }));
+// VIES is a fake here: the numbers of these tests are invented.
+vi.mock('@/lib/validation/vies', async (original) => ({ ...(await original<typeof import('@/lib/validation/vies')>()), checkViesVat: async () => 'valid' as const }));
 
 vi.mock('@/lib/checkout-modules/registry', async original => {
   const actual = await original<typeof import('@/lib/checkout-modules/registry')>();

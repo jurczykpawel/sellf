@@ -1,6 +1,7 @@
 /**
- * Optional EU VAT check in VIES (European Commission REST API). Opt-in with
- * SELLF_VIES_CHECK_ENABLED=true. Never blocks an order: a timeout or an outage is
+ * EU VAT check in VIES (European Commission REST API). The order note is opt-in with
+ * SELLF_VIES_CHECK_ENABLED=true; with Stripe Tax a number from another EU country is always
+ * checked before it goes to Stripe (@see ../stripe/buyer-tax-check.ts). Never blocks an order: a timeout or an outage is
  * recorded as 'unavailable', and the number is stored either way. Server-only.
  *
  * @see ./tax-id.ts
