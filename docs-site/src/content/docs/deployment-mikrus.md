@@ -19,7 +19,7 @@ This guide covers deployment of Sellf on Mikrus.us VPS with optimized configurat
 > if you want full control over every step or need to debug a broken install.
 >
 > **Stripe webhook:** Whichever path you pick, register the webhook from the Sellf
-> admin (`Settings → Payments → Register webhook`) — no Stripe Dashboard hopping,
+> admin (`Settings → Payments → Webhook Endpoint → Create Webhook`) — no Stripe Dashboard hopping,
 > no `STRIPE_WEBHOOK_SECRET` env var to manage. The env var entry below is kept
 > for the env-config / CI deploy path.
 
@@ -167,7 +167,7 @@ APP_ENCRYPTION_KEY=
 LOGINWALL_SECRET=
 
 # Stripe — pk/sk required, webhook secret optional (auto-managed via
-# the admin's Register-webhook button by default — see top of this doc)
+# the admin's Create Webhook button by default — see top of this doc)
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_xxx
 STRIPE_SECRET_KEY=sk_live_xxx
 # STRIPE_WEBHOOK_SECRET=whsec_xxx   # env-config path only

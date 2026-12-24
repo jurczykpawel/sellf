@@ -145,7 +145,7 @@ sudo systemctl restart caddy
 
 **Easiest path — register from the Sellf admin (after Step 9 below):**
 
-After your first login as admin, open **Settings → Payments** in the Sellf admin. Two cards: paste your Stripe `pk_…` and `sk_…` into the API keys card, then click **Register webhook** in the second card. Sellf creates the endpoint on Stripe for you, subscribes to all the events, and stores the signing secret encrypted in your Supabase DB. No Dashboard hopping, no env-var edits.
+After your first login as admin, open **Settings → Payments** in the Sellf admin. Two cards: paste your Stripe `pk_…` and `sk_…` into the API keys card, then click **Create Webhook** in the **Webhook Endpoint** section. Sellf creates the endpoint on Stripe for you, subscribes to all the events, and stores the signing secret encrypted in your Supabase DB. No Dashboard hopping, no env-var edits.
 
 **Env-config path** — only needed if you can't (or don't want to) click in the admin (e.g. CI-driven Docker deploys):
 
