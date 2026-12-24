@@ -19,6 +19,13 @@ type Db = SupabaseClient<Database>;
 export type SubmitResult = { ok: true } | { ok: false; code: string; field?: string };
 const BATCH = 50;
 
+/** People the order was paid for: the main line, and the saved quantity only for an order without lines. */
+export async function orderSeats(db: Db, orderId: string, details: unknown): Promise<number> {
+  const { data, error } = await db.from('payment_line_items').select('quantity').eq('transaction_id', orderId).eq('item_type', 'main_product').maybeSingle();
+  if (error) throw new Error('Order lines unavailable');
+  return data?.quantity ?? Number((details as { quantity?: { value?: number } } | null)?.quantity?.value ?? 1);
+}
+
 /** Same rules as checkout (count, e-mail, duplicates), then one database call that also emits the webhook. */
 export async function submitParticipants(db: Db, orderId: string, quantity: number, people: unknown): Promise<SubmitResult> {
   const parsed = valueSchema({ id: 'participants', required: true, prefill_from_buyer: false }, { locale: 'en', currency: '', quantity }).safeParse(people);

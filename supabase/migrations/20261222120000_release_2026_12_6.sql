@@ -4403,3 +4403,78 @@ ALTER TABLE public.profiles ADD CONSTRAINT profiles_field_limits CHECK (
   AND concat_ws('', first_name, last_name, full_name, display_name, company_name, tax_id, address_line1, address_line2, city, state, zip_code, country, preferred_language, timezone) !~ '[[:cntrl:]]'
   AND length(avatar_url) <= 2048 AND avatar_url !~ '[[:cntrl:]]'
 ) NOT VALID;
+
+-- Paid cart: the participant list and the number of seats follow the lines that are paid.
+CREATE OR REPLACE FUNCTION public._apply_cart_version(p_transaction_id uuid, p_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  ver public.checkout_cart_versions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT ver FROM public.checkout_cart_versions
+    WHERE transaction_id = p_transaction_id AND version = p_version;
+  DELETE FROM public.payment_line_items WHERE transaction_id = p_transaction_id;
+  PERFORM public._insert_order_lines(p_transaction_id,
+    (SELECT upper(currency) FROM public.payment_transactions WHERE id = p_transaction_id), ver.lines, false);
+  UPDATE public.payment_transactions SET
+    amount = ver.amount,
+    coupon_id = ver.coupon_id,
+    metadata = coalesce(metadata, '{}'::jsonb) || ver.metadata,
+    updated_at = now()
+  WHERE id = p_transaction_id;
+  UPDATE public.payment_transactions t
+  SET order_details = (t.order_details - 'participants') || jsonb_build_object('quantity', jsonb_build_object('v', 1, 'value', l.quantity))
+  FROM public.payment_line_items l
+  WHERE t.id = p_transaction_id AND l.transaction_id = t.id AND l.item_type = 'main_product'
+    AND (t.order_details->'quantity'->>'value')::integer IS DISTINCT FROM l.quantity
+    AND t.order_details ? 'quantity';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.submit_order_participants(p_order_id uuid, p_people jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions; prod public.products; qty integer; person jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO tx FROM public.payment_transactions WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+  SELECT * INTO prod FROM public.products WHERE id = tx.product_id;
+  IF tx.status <> 'completed' THEN RETURN jsonb_build_object('ok', false, 'code', 'not_paid'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(prod.checkout_profile->'modules', '[]')) m
+      WHERE m->>'id' = 'participants' AND m->'allow_later' = 'true'::jsonb) THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'not_allowed');
+  END IF;
+  IF coalesce(jsonb_array_length(tx.order_details->'participants'->'people'), 0) > 0 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'already_complete');
+  END IF;
+  qty := coalesce((SELECT quantity FROM public.payment_line_items WHERE transaction_id = tx.id AND item_type = 'main_product'),
+    (tx.order_details->'quantity'->>'value')::integer, 1);
+  IF p_people IS NULL OR jsonb_typeof(p_people) <> 'array' OR jsonb_array_length(p_people) <> qty THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'participant_count');
+  END IF;
+  FOR person IN SELECT * FROM jsonb_array_elements(p_people) LOOP
+    IF jsonb_typeof(person) <> 'object' OR (SELECT count(*) FROM jsonb_object_keys(person)) <> 3
+       OR jsonb_typeof(person->'first_name') <> 'string' OR jsonb_typeof(person->'last_name') <> 'string'
+       OR jsonb_typeof(person->'email') <> 'string' OR length(person->>'email') > 254 THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid');
+    END IF;
+  END LOOP;
+  UPDATE public.payment_transactions SET
+    order_details = coalesce(order_details, '{}'::jsonb) || jsonb_build_object('participants', jsonb_build_object('v', 1, 'people', p_people)),
+    participants_completed_at = now(), updated_at = now()
+  WHERE id = tx.id;
+  INSERT INTO public.business_events(event_type, product_id, payload, deduplication_key)
+  VALUES ('order.participants_updated', tx.product_id, jsonb_build_object(
+    'customer', jsonb_build_object('userId', tx.user_id, 'email', tx.customer_email),
+    'order', jsonb_build_object('orderId', tx.id, 'orderNumber', tx.order_number, 'status', tx.status),
+    'product', jsonb_build_object('id', prod.id, 'name', prod.name, 'slug', prod.slug),
+    'orderDetails', jsonb_build_object('quantity', tx.order_details->'quantity', 'participants', jsonb_build_object('v', 1, 'people', p_people)),
+    'reason', 'participants_added_after_payment',
+    'actor', jsonb_build_object('type', 'customer', 'id', NULL),
+    'occurredAt', clock_timestamp()), 'order.participants_updated:' || tx.id)
+  ON CONFLICT (deduplication_key) DO NOTHING;
+  RETURN jsonb_build_object('ok', true);
+END $$;
