@@ -28,10 +28,16 @@ REVOKE EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid)
 GRANT EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) TO service_role;
 
 -- Accounts belong to the owner of the mailbox.
--- The first confirmation of an address starts the account without a password set before it. Accounts an
--- administrator creates as confirmed never get a confirmation mail and keep theirs.
+-- The first confirmation of an address starts the account without a password set before it, and without a
+-- provider sign-in whose address the provider did not confirm. Accounts an administrator creates as confirmed
+-- never get a confirmation mail and keep theirs. This runs before Auth marks the identities of the confirmed
+-- address as verified, so it cannot wait for the commit.
 CREATE FUNCTION private.clear_account_password() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
-BEGIN NEW.encrypted_password := ''; RETURN NEW; END $$;
+BEGIN
+  NEW.encrypted_password := '';
+  DELETE FROM auth.identities WHERE user_id = OLD.id AND provider <> 'email' AND identity_data->>'email_verified' IS DISTINCT FROM 'true';
+  RETURN NEW;
+END $$;
 CREATE TRIGGER clear_password_on_first_confirmation BEFORE UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW
   WHEN (OLD.email_confirmed_at IS NULL AND NEW.email_confirmed_at IS NOT NULL AND OLD.confirmation_sent_at IS NOT NULL)
   EXECUTE FUNCTION private.clear_account_password();

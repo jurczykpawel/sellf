@@ -121,6 +121,58 @@ describe('account of a confirmed address', () => {
   });
 });
 
+describe('linked sign-ins at the first confirmation', () => {
+  const idOf = (email: string) => sql(`SELECT id FROM auth.users WHERE email='${email}'`);
+  const providers = (email: string) => sql(`SELECT string_agg(provider,',' ORDER BY provider) FROM auth.identities WHERE user_id='${idOf(email)}'`);
+  const link = (email: string, data: Record<string, unknown>) => sql(`INSERT INTO auth.identities(user_id,provider,provider_id,identity_data,last_sign_in_at,created_at,updated_at)
+    VALUES('${idOf(email)}','github','${crypto.randomUUID()}','${JSON.stringify(data)}',now(),now(),now())`);
+  /** An account that waits for its first confirmation, with a GitHub sign-in already on it. */
+  async function waiting(name: string, data: (email: string) => Record<string, unknown>) {
+    const email = address(name);
+    expect((await auth('/signup', { email, password: PASSWORD })).status).toBe(200);
+    link(email, { sub: crypto.randomUUID(), ...data(email) });
+    return email;
+  }
+  const confirm = async (email: string) => auth('/verify', { type: 'email', token_hash: tokenIn((await newestMail(email)).HTML!) });
+
+  it.each([
+    ['the same address', (email: string) => ({ email, email_verified: false })],
+    ['another address', () => ({ email: `elsewhere-${run}@example.com`, email_verified: false })],
+    ['no statement about its address', (email: string) => ({ email })],
+  ])('drops an unconfirmed provider identity with %s, and the link signs in', async (name, data) => {
+    const email = await waiting(`unverified-${name.replaceAll(' ', '-')}`, data);
+    const signedIn = await confirm(email);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body.access_token).toBeTruthy();
+    expect(providers(email)).toBe('email');
+    await pause();
+    expect((await openOwnLink(email)).status).toBe(200);
+  });
+
+  it('keeps a provider identity whose address the provider confirmed', async () => {
+    const email = await waiting('verified', address => ({ email: address, email_verified: true }));
+    expect((await confirm(email)).status).toBe(200);
+    expect(providers(email)).toBe('email,github');
+  });
+
+  it('opens an account whose only sign-in was the unconfirmed provider, by link', async () => {
+    const email = await waiting('provider-only', address => ({ email: address, email_verified: false }));
+    sql(`DELETE FROM auth.identities WHERE user_id='${idOf(email)}' AND provider='email'`);
+    expect((await confirm(email)).status).toBe(200);
+    expect(providers(email)).toBe('');
+    await pause();
+    expect((await openOwnLink(email)).status).toBe(200);
+  });
+
+  it('leaves a confirmed account as it is at a later sign-in', async () => {
+    const email = address('confirmed-linked');
+    await db.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
+    link(email, { sub: crypto.randomUUID(), email, email_verified: false });
+    expect((await openOwnLink(email)).status).toBe(200);
+    expect(providers(email)).toBe('email,github');
+  });
+});
+
 describe('order content of an account mail', () => {
   it.each(['/otp', '/signup'])('is left out of a mail requested directly at %s', async path => {
     const [forged, plain] = [address(`direct${path.slice(1)}`), address(`plain${path.slice(1)}`)];

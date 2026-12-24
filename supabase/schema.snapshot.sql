@@ -144,7 +144,11 @@ CREATE FUNCTION private.clear_account_password() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-BEGIN NEW.encrypted_password := ''; RETURN NEW; END $$;
+BEGIN
+  NEW.encrypted_password := '';
+  DELETE FROM auth.identities WHERE user_id = OLD.id AND provider <> 'email' AND identity_data->>'email_verified' IS DISTINCT FROM 'true';
+  RETURN NEW;
+END $$;
 
 
 ALTER FUNCTION private.clear_account_password() OWNER TO postgres;
