@@ -191,7 +191,7 @@ sprzątanie i ograniczenia opisuje
 
 ## Zakres kopii przed aktualizacją
 
-Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia. Kopia bazy i powrót jednym przyciskiem są planowane na 2026.12.1.
+Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia.
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 
