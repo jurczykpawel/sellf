@@ -28,7 +28,7 @@ Olivia writes a blog about plants. She has written an e-book and wants to sell i
 2. Add your page address where your store is hosted, in the hosting settings. Enter only the start of it, such as `https://oliviasblog.com`, without the rest of the link, and restart the store. It is the `SELLF_EMBED_ALLOWED_ORIGINS` variable from the [installation guide](https://docs.sellf.app/deployment-vercel-netlify/).
 3. In the product menu choose **Generate embed checkout snippet** and click **Copy Code**.
 
-   <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/en/krok-1-kod.webp" alt="The window with the snippet to paste on your own page" width="874" height="370" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/en/krok-1-kod.webp" alt="The window with the snippet to paste on your own page" width="931" height="422" loading="lazy" class="phone"></figure>
 
 4. Paste the snippet into the page where the checkout should be. It looks like this:
 
@@ -45,7 +45,7 @@ If you prefer a small button to a full checkout, tick **Modal mode**. A click op
 
 **A paid product.** The checkout with the price and card fields appears where you pasted the snippet. After paying, the buyer lands on your store's page and gets a link by email to come back for the material.
 
-<figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/en/krok-2-kasa.webp" alt="Sellf checkout embedded under a blog article" width="917" height="2705" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/en/krok-2-kasa.webp" alt="Sellf checkout embedded under a blog article" width="917" height="3322" loading="lazy" class="phone"></figure>
 
 **Free material**, a product priced at $0. Instead of checkout there is an email field and a **Get access** button. After the click the reader sees “Check your email” and stays on your page. The link in the message opens the material. That is one way to collect addresses, for example [before a launch](/en/blog/maile-przed-premiera/).
 

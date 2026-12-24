@@ -62,12 +62,14 @@ export default {
         const row = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) }).locator('xpath=ancestor::tr[1]');
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
         const code = r.page.locator('pre code');
+        // The film's screen is low: the panel caps the dialog's height there and the snippet would hang below its white background.
+        await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
         await r.click(r.page.getByText(m('admin.products.generateEmbedSnippet'), { exact: true }), { wide: true });
         // The film runs on localhost; a reader's snippet carries the address of their shop.
         await code.evaluate((el) => (el.textContent = el.textContent.replace(/http:\/\/localhost:\d+/, 'https://shop.example.com')));
         await r.look(code);
         const copy = r.page.getByRole('button', { name: m('embedSnippet.copyCode') }).first();
-        await r.shot(this.shot.name, [r.page.getByText(m('embedSnippet.snippetLabel'), { exact: true }), code], 14, 440);
+        await r.shot(this.shot.name, [r.page.getByText(m('embedSnippet.snippetLabel'), { exact: true }), copy, r.page.locator('pre').filter({ has: r.page.locator('code') })], 14, 440);
         await r.click(copy, { wide: true });
       },
     },
@@ -87,6 +89,11 @@ export default {
         await email.waitFor({ timeout: 120_000 });
         // The last parts of Stripe's form arrive after the email field.
         await r.page.waitForTimeout(3000);
+        // Stripe offers a visitor from Poland złoty first; the English reader should see the dollar price.
+        if (data.currency === 'USD') {
+          await frame.getByText(`$${data.price}.00`).first().click();
+          await r.page.waitForTimeout(3000);
+        }
         await mask(r.page, data.site);
         // The blog has no React, so r.go and r.arrive would wait for hydration for ever.
         await r.look(r.page.locator('h1'));

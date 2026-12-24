@@ -29,7 +29,7 @@ Ola prowadzi blog o roślinach. Napisała e-booka i chce go sprzedawać pod arty
 2. Dopisz adres swojej strony tam, gdzie stoi Twój sklep, w ustawieniach hostingu. Wpisz sam początek, np. `https://blogoli.pl`, bez dalszej części linku, i uruchom sklep ponownie. To zmienna `SELLF_EMBED_ALLOWED_ORIGINS` z [instrukcji instalacji](https://docs.sellf.app/pl/deployment-vercel-netlify/).
 3. W menu przy produkcie wybierz **Generuj kod osadzania koszyka** i kliknij **Kopiuj kod**.
 
-   <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/pl/krok-1-kod.webp" alt="Okno z gotowym kodem do wklejenia na swoją stronę" width="874" height="370" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/pl/krok-1-kod.webp" alt="Okno z gotowym kodem do wklejenia na swoją stronę" width="931" height="422" loading="lazy" class="phone"></figure>
 
 4. Wklej fragment w treści strony, tam gdzie ma być kasa. Wygląda tak:
 
