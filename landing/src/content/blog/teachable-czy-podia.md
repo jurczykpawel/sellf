@@ -70,7 +70,7 @@ Obie platformy mają quizy i certyfikaty. Teachable wymienia certyfikaty przy pl
 
 Jeśli masz jeden kurs z nagraniami i własną stronę, możesz nie płacić abonamentu. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i sprzedajesz bez prowizji. Na tym samym przykładzie płacisz Stripe 34,42 $ i około 6 $ za mały serwer ([cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets), [cennik Stripe](https://stripe.com/pricing)). Sellfa instalujesz i aktualizujesz u siebie, a VAT i faktury są po Twojej stronie.
 
-<figure><img src="/assets/blog/teachable-czy-podia/pl/krok-1-moje-produkty.webp" alt="Kupiony kurs na liście Moje produkty" width="720" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/teachable-czy-podia/pl/krok-1-moje-produkty.webp" alt="Kupiony kurs na liście Moje produkty" width="782" height="994" loading="lazy" class="phone"></figure>
 
 Sellf pasuje, gdy kurs to kilka nagrań oglądanych we własnym tempie. Nie pasuje, gdy potrzebujesz lekcji z zapisywanym postępem, quizów, certyfikatów, aplikacji albo społeczności. Wtedy zostań przy Teachable lub Podii.
 

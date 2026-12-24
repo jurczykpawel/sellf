@@ -69,7 +69,7 @@ Both platforms offer quizzes and certificates. Teachable lists certificates on t
 
 If you have one course of recordings and your own website, you can skip the subscription. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and sell with no commission. In the same example you pay Stripe $34.42 and about $6 for a small server ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets), [Stripe pricing](https://stripe.com/pricing)). You install and update Sellf yourself, and sales tax and invoices are your job.
 
-<figure><img src="/assets/blog/teachable-czy-podia/en/krok-1-moje-produkty.webp" alt="The purchased course under My Products" width="720" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/teachable-czy-podia/en/krok-1-moje-produkty.webp" alt="The purchased course under My Products" width="782" height="994" loading="lazy" class="phone"></figure>
 
 Sellf fits when the course is a few recordings watched at one's own pace. It does not fit when you need lessons with saved progress, quizzes, certificates, an app or a community. Then stay with Teachable or Podia.
 

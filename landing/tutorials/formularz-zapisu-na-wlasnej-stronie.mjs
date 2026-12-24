@@ -77,7 +77,7 @@ export default {
         en: 'Paste them on your page where the checkout should be. The buyer types their email and pays by card right under your article.',
       },
       shot: { name: 'krok-2-kasa', alt: { pl: 'Kasa Sellfa osadzona pod artykułem na blogu', en: 'Sellf checkout embedded under a blog article' } },
-      async run(r, { m }) {
+      async run(r, { data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         // A hung field has to end the run with a picture, not hold the browser queue.
         r.page.setDefaultTimeout(120_000);
@@ -85,12 +85,14 @@ export default {
         const email = frame.locator('input[name="email"]');
         await r.page.goto(`${blog}/article`);
         await email.waitFor({ timeout: 120_000 });
+        // The last parts of Stripe's form arrive after the email field.
+        await r.page.waitForTimeout(3000);
+        await mask(r.page, data.site);
         // The blog has no React, so r.go and r.arrive would wait for hydration for ever.
         await r.look(r.page.locator('h1'));
         const embed = r.page.locator('[data-sellf-embed]');
         await r.look(embed.locator('iframe'));
         await r.shot(this.shot.name, [r.page.locator('h1'), embed], 12, 390);
-        const { clickStripePay } = await import('../../admin-panel/tests/helpers/checkout-intent.ts');
         const { declineLinkSignup } = await import('../../admin-panel/tests/helpers/stripe-link.ts');
         await r.type(email, 'anna@example.com');
         const card = frame.getByTestId('card-accordion-item');
@@ -105,7 +107,10 @@ export default {
         const pay = frame.getByTestId('hosted-payment-submit-button');
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         const act = async () => {
-          await clickStripePay(pay);
+          // Stripe's form grows after it scrolls into view, which would move the button from under the click.
+          await pay.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await r.page.waitForTimeout(2000);
+          await pay.click();
           await sent.waitFor({ timeout: 120_000 });
         };
         await r.click(pay, { act, wide: true });
@@ -146,6 +151,26 @@ export default {
     },
   ],
 };
+
+/** Stripe names the account behind the test keys and flags test mode; the film shows the made-up shop instead. */
+async function mask(page, site) {
+  for (const frame of page.frames().filter((f) => f.url().includes('stripe')))
+    await frame.evaluate((site) => {
+      const clean = () => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let node; (node = walker.nextNode()); ) {
+          if (/ sandbox/i.test(node.data)) node.data = node.data.replace(/( (?:w|at) ).+? sandbox/i, `$1${site}`);
+          if (!/^(test mode|sandbox|tryb testowy)$/i.test(node.data.trim())) continue;
+          // The whole badge: every wrapper that holds nothing but this label.
+          let badge = node.parentElement;
+          while (badge.parentElement !== document.body && badge.parentElement.textContent.trim() === node.data.trim()) badge = badge.parentElement;
+          badge.style.visibility = 'hidden';
+        }
+      };
+      clean();
+      new MutationObserver(clean).observe(document.body, { subtree: true, childList: true, characterData: true });
+    }, site).catch(() => {});
+}
 
 /** A made-up blog: two static pages with the snippet in each, on an origin of its own. */
 function serve() {
