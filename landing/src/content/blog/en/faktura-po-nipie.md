@@ -28,7 +28,7 @@ An example: Tom sells a training course for $100. A company in Poland buys it an
 
 Tom sets it up once:
 
-1. He gets a key to the GUS register. He writes to regon_bir@stat.gov.pl with his company details. The service is free, and the [GUS page](https://api.stat.gov.pl/Home/RegonApi) lists what to send (the page is in Polish).
+1. He gets a key to the GUS register. He writes to regon_bir@stat.gov.pl with his company details and the IP address of the server his store runs on. The service is free, and the [GUS page](https://api.stat.gov.pl/Home/RegonApi) lists what to send (the page is in Polish).
 2. In the panel he opens **Settings → Integrations → GUS** and pastes the key in **GUS REGON API Key**.
 3. He ticks **Enable automatic data fetching from GUS** and clicks **Save Configuration**.
 
@@ -54,7 +54,7 @@ For Tom that means fewer emails after the sale. The buyer sees at checkout what 
 
 ## The invoice after the purchase
 
-Sellf does not issue the invoice itself. A connected Fakturownia account does it, or you do it from the data under **Payments**: open the order and you see the company name, tax ID and address. These are the details the buyer confirmed at checkout, so you do not have to email them for a tax number. Before you start selling, place one test order and check what you see in the panel. That is what your accountant will get.
+Sellf does not issue the invoice itself. A connected Fakturownia account does it, or you do it from the data under **Payments**: open the order and you see the company name, tax ID and address. These are the details the buyer confirmed at checkout, so you do not have to email them for a tax number. Before you start selling, place one test order and check what you see in the panel.
 
 <figure><img src="/assets/blog/faktura-po-nipie/en/krok-3-panel.webp" alt="Payment details with the buyer's company name, tax ID and address" width="1" height="1" loading="lazy" class="phone"></figure>
 

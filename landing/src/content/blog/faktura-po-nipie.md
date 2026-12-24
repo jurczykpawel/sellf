@@ -27,7 +27,7 @@ Przykład: Tomek sprzedaje szkolenie za 400 zł. Kupuje je kadrowa z firmy, któ
 
 Tomek ustawia to raz:
 
-1. Zdobywa klucz do rejestru GUS. Pisze na regon_bir@stat.gov.pl i podaje dane swojej firmy. Usługa jest bezpłatna, a listę potrzebnych danych znajdzie na [stronie GUS](https://api.stat.gov.pl/Home/RegonApi).
+1. Zdobywa klucz do rejestru GUS. Pisze na regon_bir@stat.gov.pl i podaje dane swojej firmy i adres IP serwera, na którym działa sklep. Usługa jest bezpłatna, a listę potrzebnych danych znajdzie na [stronie GUS](https://api.stat.gov.pl/Home/RegonApi).
 2. W panelu otwiera **Ustawienia → Integracje → GUS** i wkleja klucz w polu **Klucz API GUS REGON**.
 3. Zaznacza **Włącz automatyczne pobieranie danych z GUS** i klika **Zapisz konfigurację**.
 
@@ -53,7 +53,7 @@ Dla Tomka to mniej maili po sprzedaży. Kadrowa widzi w kasie, co trafi do dokum
 
 ## Faktura po zakupie
 
-Sam Sellf nie wystawia faktury. Robi to podłączone konto Fakturowni albo Ty, z danych w **Płatnościach**: otwierasz zamówienie i widzisz nazwę firmy, NIP i adres. To te same dane, które klient potwierdził w kasie, więc nie piszesz do niego z prośbą o NIP. Zanim włączysz sprzedaż, złóż jedno próbne zamówienie i sprawdź, co widzisz w panelu. Zobaczysz wtedy to samo, co dostanie Twoja księgowość.
+Sam Sellf nie wystawia faktury. Robi to podłączone konto Fakturowni albo Ty, z danych w **Płatnościach**: otwierasz zamówienie i widzisz nazwę firmy, NIP i adres. To te same dane, które klient potwierdził w kasie, więc nie piszesz do niego z prośbą o NIP. Zanim włączysz sprzedaż, złóż jedno próbne zamówienie i sprawdź, co widzisz w panelu.
 
 <figure><img src="/assets/blog/faktura-po-nipie/pl/krok-3-panel.webp" alt="Szczegóły płatności z nazwą firmy, numerem NIP i adresem nabywcy" width="1" height="1" loading="lazy" class="phone"></figure>
 

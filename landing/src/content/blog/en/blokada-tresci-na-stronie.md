@@ -41,12 +41,12 @@ A buyer opens the lesson address, types their email and clicks the link in the m
 
 | Who opens the page | What they see |
 |---|---|
-| Guest | sign-in, then the lesson or the product page |
+| Guest | email sign-in; then the lesson if they bought it, otherwise the product page |
 | Signed in without a purchase | the product page |
 | Buyer | the lesson |
 | Buyer after access has expired | the product page |
 
-Someone who has not bought lands on the product page with the price and can join. Olivia does not have to explain where to buy the course: the answer appears at the moment someone wants to read the lesson.
+Someone who has not bought lands on the product page with the price and can buy the course. Olivia does not have to explain where to buy the course: the answer appears at the moment someone wants to read the lesson.
 
 <figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-3-produkt.webp" alt="The product page with a $19 price, where a visitor without a purchase ends up" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -54,7 +54,7 @@ To give access for a set time, set it on the product. That is how [30 day access
 
 ## Before you share the lesson address
 
-Check three things. First, open the lesson in a private window: the store’s sign-in should appear instead of the text. Second, buy the product as a test and sign in with the same email address. The lesson should open. Third, look at the page on a phone, because many readers will arrive from one.
+Check three things. First, open the lesson in a private window: the store’s sign-in should appear instead of the text. Second, get into the product with a [100% code](/en/blog/darmowy-dostep-bez-karty/), which is a $0 test purchase, and sign in with the same email address. The lesson should open. Third, look at the page on a phone, because many readers will arrive from one.
 
 A buyer has no password to remember. The address they bought with and one click on the link in the message are enough. Back in the same browser, they often see the lesson straight away. So Olivia does not send passwords or new links by hand, and the purchase in her store decides who gets in.
 

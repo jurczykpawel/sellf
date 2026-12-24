@@ -42,12 +42,12 @@ Kupująca otwiera adres lekcji, podaje e-mail i klika link z wiadomości. Wraca 
 
 | Kto otwiera stronę | Co widzi |
 |---|---|
-| Gość | logowanie, a po nim lekcję albo stronę produktu |
+| Gość | logowanie e-mailem; po nim lekcję, jeśli kupił, a w innym razie stronę produktu |
 | Zalogowany bez zakupu | stronę produktu |
 | Kupujący | lekcję |
 | Kupujący po wygaśnięciu dostępu | stronę produktu |
 
-Kto nie kupił, ląduje na stronie produktu z ceną i może dołączyć. Ola nie musi więc tłumaczyć nikomu, gdzie kupić kurs: odpowiedź pojawia się sama, dokładnie w chwili, gdy ktoś chce przeczytać lekcję.
+Kto nie kupił, ląduje na stronie produktu z ceną i może kupić kurs. Ola nie musi więc tłumaczyć nikomu, gdzie kupić kurs: odpowiedź pojawia się sama, dokładnie w chwili, gdy ktoś chce przeczytać lekcję.
 
 <figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-3-produkt.webp" alt="Strona produktu z ceną 79 zł, na którą trafia osoba bez zakupu" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -55,7 +55,7 @@ Jeśli chcesz dać dostęp na określony czas, ustaw go w produkcie. Tak działa
 
 ## Zanim podasz adres lekcji
 
-Sprawdź trzy rzeczy. Po pierwsze, otwórz lekcję w oknie prywatnym: zamiast treści powinno pojawić się logowanie do sklepu. Po drugie, kup produkt na próbę i zaloguj się tym samym adresem e-mail. Powinna otworzyć się lekcja. Po trzecie, zajrzyj na stronę na telefonie, bo wielu czytelników wejdzie właśnie z niego.
+Sprawdź trzy rzeczy. Po pierwsze, otwórz lekcję w oknie prywatnym: zamiast treści powinno pojawić się logowanie do sklepu. Po drugie, wejdź do produktu z [kodem na 100%](/blog/darmowy-dostep-bez-karty/), tak kupisz go na próbę za 0 zł, i zaloguj się tym samym adresem e-mail. Powinna otworzyć się lekcja. Po trzecie, zajrzyj na stronę na telefonie, bo wielu czytelników wejdzie właśnie z niego.
 
 Kupujący nie musi pamiętać hasła. Wystarczy adres, którym kupił, i kliknięcie linku z wiadomości. Jeśli wróci na tej samej przeglądarce, często zobaczy lekcję od razu. Ola nie wysyła więc nikomu haseł ani nowych linków ręcznie, a o dostępie decyduje zakup w jej sklepie.
 
