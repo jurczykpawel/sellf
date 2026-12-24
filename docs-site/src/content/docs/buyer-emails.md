@@ -59,6 +59,10 @@ In **My purchases**, subscription cards retain the purchased name, price, curren
 
 A paused offer keeps its recorded purchase and access in the buyer library, with a paused message instead of an unavailable content link. Archived content remains open to its buyers. For subscriptions created before this update, the summary uses the first saved positive paid invoice amount (including its VAT and discounts); if no paid invoice exists, it uses the catalogue terms available during the update.
 
+The page after payment sends the sign-in link by itself only for 7 days after payment. Later, the buyer presses **Resend login link**.
+
+The address of the one-time offer shown after a purchase carries the discount code, not the buyer's e-mail or name. The buyer's own browser receives them in a short-lived cookie, so the field is filled there and empty for anyone who opens a copied link. A browser without cookies shows the offer with an empty e-mail field.
+
 ## Refund decisions
 
 Buyers check a refund request’s status in **My purchases**. Sellf does not send a native Supabase email for approval or rejection. Optional decision emails depend on the seller’s webhook receiver: `refund.request_approved` and `refund.request_rejected` describe the decision; `refund.issued` describes the processor refund. Enabling Supabase buyer emails alone does not enable decision notifications. The request modal therefore does not promise an email response.

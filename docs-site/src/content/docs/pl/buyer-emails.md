@@ -59,6 +59,10 @@ W **Moich zakupach** karta subskrypcji zachowuje nazwę, cenę, walutę i okres 
 
 Przy wstrzymanej ofercie biblioteka zachowuje zakup i zapisany dostęp, ale zamiast linku do niedostępnej treści pokazuje informację o wstrzymaniu. Treść archiwalnego produktu nadal otwiera się kupującym. Dla subskrypcji sprzed tej aktualizacji podsumowanie używa kwoty pierwszego zapisanego dodatniego opłaconego rachunku (z VAT i rabatami); przy braku opłaconego rachunku używa warunków katalogowych dostępnych podczas aktualizacji.
 
+Strona po płatności sama wysyła link logowania tylko przez 7 dni od płatności. Później kupujący klika ponowne wysłanie linku.
+
+Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia kupującego. Przeglądarka kupującego dostaje je w krótkim ciasteczku, więc u niego pole jest wypełnione, a po otwarciu skopiowanego linku puste. Przeglądarka bez ciasteczek pokazuje ofertę z pustym polem e-mail.
+
 ## Decyzje o zwrotach
 
 Kupujący sprawdza status prośby o zwrot w **Moich zakupach**. Sellf nie wysyła natywnego maila Supabase o zatwierdzeniu ani odrzuceniu. Opcjonalne maile o decyzji zależą od odbiorcy webhooków sprzedawcy: `refund.request_approved` i `refund.request_rejected` opisują decyzję, a `refund.issued` opisuje zwrot u operatora płatności. Samo włączenie maili do kupujących przez Supabase nie uruchamia powiadomień o decyzji. Modal prośby nie obiecuje więc odpowiedzi e-mailem.
