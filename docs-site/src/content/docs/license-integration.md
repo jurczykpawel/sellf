@@ -480,7 +480,7 @@ webhooks) already ends with `&prefix=` set to the hash prefix of that license's 
 | `wrong_domain` | The application runs on a different domain than the one in the key | Issue a key for the right domain |
 | `revoked` | Refund, chargeback, manual revocation or ended subscription | Expected; show the buyer how to buy again |
 | JWKS returns `{"keys": []}` | Wrong seller ID, or no signing key yet | Generate a key in Sellf; check the ID |
-| `429` from Sellf | More than 60 requests per minute | Cache keys and revocation results |
+| `429` from Sellf | More than 60 requests per minute to the key list or the revocation list, or more than 10 key exchanges | Cache keys and revocation results |
 
 ## FAQ
 
