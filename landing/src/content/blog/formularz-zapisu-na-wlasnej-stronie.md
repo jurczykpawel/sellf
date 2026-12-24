@@ -1,5 +1,5 @@
 ---
-title: "Płatności na stronie internetowej, którą masz"
+title: "Płatności na stronie internetowej, którą już masz"
 keyword: "płatności na stronie internetowej"
 description: "Płatności na stronie internetowej bez przenosin do sklepu: włącz osadzanie w Sellfie, wklej fragment kodu i sprzedawaj albo zbieraj zapisy e-mail."
 date: 2026-12-24
@@ -26,7 +26,7 @@ Płatności na stronie internetowej, którą już masz, dodasz bez przenosin do 
 Ola prowadzi blog o roślinach. Napisała e-booka i chce go sprzedawać pod artykułem, który ludzie i tak czytają. Potrzebuje dwóch rzeczy: działającego sklepu Sellf i strony, na której da się wkleić kod. Sellf instaluje się u siebie, więc sklep stawiasz raz, a potem osadzasz z niego produkty.
 
 1. Otwórz produkt, znajdź sekcję **Osadzanie koszyka (embed)** i włącz **Pozwól osadzić koszyk tego produktu na cudzej stronie**. Zapisz.
-2. Dopisz adres swojej strony (z `https://`) do ustawień sklepu. To jedna linijka, opisana w [instrukcji instalacji](https://docs.sellf.app/pl/deployment-vercel-netlify/) jako `SELLF_EMBED_ALLOWED_ORIGINS`.
+2. Dopisz adres swojej strony tam, gdzie stoi Twój sklep, w ustawieniach hostingu. Wpisz sam początek, np. `https://blogoli.pl`, bez dalszej części linku, i uruchom sklep ponownie. To zmienna `SELLF_EMBED_ALLOWED_ORIGINS` z [instrukcji instalacji](https://docs.sellf.app/pl/deployment-vercel-netlify/).
 3. W menu przy produkcie wybierz **Generuj kod osadzania koszyka** i kliknij **Kopiuj kod**.
 
    <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/pl/krok-1-kod.webp" alt="Okno z gotowym kodem do wklejenia na swoją stronę" width="720" height="600" loading="lazy" class="phone"></figure>
@@ -44,7 +44,7 @@ Jeśli wolisz mały przycisk zamiast całej kasy, zaznacz **Tryb modal**. Klikni
 
 ## Co zobaczy czytelnik na Twojej stronie
 
-**Produkt płatny.** W miejscu wklejonego fragmentu pojawia się kasa z ceną i polami karty. Po płatności kupujący przechodzi na stronę Twojego sklepu i dostaje na e-mail link, którym wraca po materiał.
+**Produkt płatny.** W miejscu wklejonego fragmentu pojawia się kasa z ceną i polami karty. Przyjmuje też BLIK, jeśli włączysz go w Stripe. Po płatności kupujący przechodzi na stronę Twojego sklepu i dostaje na e-mail link, którym wraca po materiał.
 
 <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/pl/krok-2-kasa.webp" alt="Kasa Sellfa osadzona pod artykułem na blogu" width="720" height="1200" loading="lazy" class="phone"></figure>
 

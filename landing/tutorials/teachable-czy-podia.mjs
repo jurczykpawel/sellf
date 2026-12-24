@@ -44,8 +44,8 @@ export default {
     },
     {
       say: {
-        pl: 'Płaci kartą, a pieniądze idą na Twoje konto Stripe. Sellf nie bierze prowizji od sprzedaży.',
-        en: 'They pay by card, and the money goes to your Stripe account. Sellf takes no commission on the sale.',
+        pl: 'Płaci kartą, a pieniądze idą na Twoje konto Stripe. Sellf nie bierze prowizji od sprzedaży. Osobno płacisz Stripe za obsługę karty i kilka dolarów miesięcznie za serwer.',
+        en: 'They pay by card, and the money goes to your Stripe account. Sellf takes no commission on the sale. You pay Stripe for card processing and a few dollars a month for a server.',
       },
       async run(r, { locale, m }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));

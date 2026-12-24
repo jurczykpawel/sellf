@@ -25,7 +25,7 @@ You can add checkout to your website without moving it to a new store. In Sellf 
 Olivia writes a blog about plants. She has written an e-book and wants to sell it under an article people already read. She needs two things: a running Sellf store and a page where she can paste code. You host Sellf yourself, so you set up the store once and then embed its products.
 
 1. Edit the product, find **Embed checkout** and turn on **Allow embedding this product's checkout on a third-party page**. Save.
-2. Add your page address (starting with `https://`) to the store settings. It is one line, listed in the [installation guide](https://docs.sellf.app/deployment-vercel-netlify/) as `SELLF_EMBED_ALLOWED_ORIGINS`.
+2. Add your page address where your store is hosted, in the hosting settings. Enter only the start of it, such as `https://oliviasblog.com`, without the rest of the link, and restart the store. It is the `SELLF_EMBED_ALLOWED_ORIGINS` variable from the [installation guide](https://docs.sellf.app/deployment-vercel-netlify/).
 3. In the product menu choose **Generate embed checkout snippet** and click **Copy Code**.
 
    <figure><img src="/assets/blog/formularz-zapisu-na-wlasnej-stronie/en/krok-1-kod.webp" alt="The window with the snippet to paste on your own page" width="720" height="600" loading="lazy" class="phone"></figure>

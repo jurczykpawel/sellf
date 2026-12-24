@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Teachable czy Podia przy 20 sprzedażach kursu za 49 $ miesięcznie? Teachable w planie Builder kosztuje o 15 $ mniej niż Podia w planie Shaker i daje aplikacje dla kursantów. Podię wybierz, gdy w tym samym miejscu chcesz mieć stronę, maile i społeczność.
+Teachable czy Podia przy 20 sprzedażach kursu za 49 $ miesięcznie? Teachable w planie Builder kosztuje o 15 $ mniej niż Podia w planie Shaker i daje aplikacje dla kursantów. Podię wybierz, gdy w tym samym miejscu chcesz mieć stronę z blogiem i wydarzenia na żywo.
 
 <figure class="film">
 <player-stack src="/assets/blog/teachable-czy-podia/film-pl.mp4" poster="/assets/blog/teachable-czy-podia/film-pl.webp" title="Trzecia droga: jeden kurs w Sellfie"></player-stack>
@@ -22,7 +22,7 @@ Teachable czy Podia przy 20 sprzedażach kursu za 49 $ miesięcznie? Teachable w
 
 ## Teachable czy Podia przy 20 sprzedażach miesięcznie?
 
-Zosia nagrała pierwszy kurs i chce go sprzedawać po 49 $. Przy 20 sprzedażach to 980 $ przychodu w miesiącu. Ceny z [cennik Teachable](https://www.teachable.com/pricing) i [cennik Podii](https://www.podia.com/pricing), sprawdzone 24.12.2026, przy płatności za rok z góry:
+Zosia nagrała pierwszy kurs i chce go sprzedawać po 49 $. Przy 20 sprzedażach to 980 $ przychodu w miesiącu. Ceny z [cennika Teachable](https://www.teachable.com/pricing) i [cennika Podii](https://www.podia.com/pricing), sprawdzone 24.12.2026, przy płatności za rok z góry:
 
 | Plan | Abonament | Prowizja | Razem z kartą |
 |---|---|---|---|
@@ -30,6 +30,8 @@ Zosia nagrała pierwszy kurs i chce go sprzedawać po 49 $. Przy 20 sprzedażach
 | Teachable Builder | 69 $ | 0 $ | 103,42 $ |
 | Podia Mover | 42 $ | 49 $ | 125,42 $ |
 | Podia Shaker | 84 $ | 0 $ | 118,42 $ |
+
+W Teachable 0% prowizji obowiązuje, gdy płatności idą przez Teachable Payments. Sprzedawca z Polski może z nich korzystać ([lista krajów w pomocy Teachable](https://support.teachable.com/en/articles/15624639-set-up-teachable-payments-and-start-selling)).
 
 Obsługa karty to w każdym wierszu 34,42 $: 2,9% i 0,30 $ od każdej z 20 sprzedaży, czyli stawka dla kart z USA. Dla kart spoza USA Teachable podaje 3,9% i 0,30 $, a Podia pisze, że stawka może zależeć od kraju. Przy założeniu 1 $ to 4,1542 zł (kurs NBP z 23.12.2026) Teachable Builder kosztuje około 430 zł, a Podia Shaker około 492 zł.
 
@@ -39,27 +41,28 @@ Tańszy plan z prowizją przestaje się opłacać szybko. Builder jest tańszy o
 
 | Plan | Produkty | Adresy w mailingu |
 |---|---|---|
-| Teachable Starter | 5 | nie podaje |
+| Teachable Starter | 5 | bez maili |
 | Teachable Builder | 10 | nie podaje |
 | Teachable Growth | 50 | nie podaje |
 | Podia Mover | 50 | 100 |
 | Podia Shaker | 150 | 500 |
 | Podia Earthquaker | bez limitu | 1000 |
 
-Jeden kurs to jeden produkt, więc na start limit Ci nie przeszkodzi. Ważniejsza bywa lista mailowa: po przekroczeniu liczby adresów w planie Podia pozwala dokupić kolejne.
+Jeden kurs to jeden produkt, więc na start limit Ci nie przeszkodzi. Ważniejsza bywa lista mailowa: Teachable ma wbudowane maile od planu Builder, a w Podii po przekroczeniu liczby adresów dokupisz kolejne.
 
 ## Komu Teachable
 
 - Chcesz, żeby kursant miał aplikację na iPhone'a i Androida.
 - Wolisz niższy koszt przy 20 sprzedażach niż w Podii.
-- Chcesz, żeby platforma policzyła podatki od sprzedaży, VAT i GST przez Teachable Payments.
+- Sprzedajesz za granicę i chcesz, żeby platforma rozliczała tam VAT. Sprzedaż w swoim kraju [rozliczasz po swojej stronie](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax).
 
 ## Komu Podia
 
 - Nie masz jeszcze strony: Podia ma w każdym planie stronę, blog i własną domenę.
-- Chcesz wysyłać maile i prowadzić społeczność obok kursu, bez osobnych narzędzi.
+- Prowadzisz obok kursu wydarzenia na żywo i społeczność. Podia ma je w każdym planie, Teachable wymienia społeczność od Buildera.
 - Przenosisz materiały skądinąd: Podia deklaruje pomoc w przenosinach.
-- Program partnerski, oferty dodatkowe i PayPal są od planu Shaker.
+
+Maile, program partnerski i własną domenę Teachable daje od planu Builder. Oferty dodatkowe po zakupie ma w każdym planie, a w Podii zaczynają się od Shaker, tak jak program partnerski i PayPal.
 
 Obie platformy mają quizy i certyfikaty. Teachable wymienia certyfikaty przy planie Growth (139 $ miesięcznie przy płatności za rok), a Podia w opisie kursów, bez wskazania planu. Podia podaje „sales tax” dla 230 krajów, a czy sama jest sprzedawcą wobec klienta, nie podaje. BLIK ani polskiego panelu w obu cennikach nie ma.
 
