@@ -55,7 +55,7 @@ export default {
     {
       say: {
         pl: 'W menu przy produkcie wybierz Generuj kod osadzania koszyka. Potem skopiuj te dwie linijki. Adres swojej strony dopisujesz raz, w ustawieniach hostingu sklepu.',
-        en: 'In the product menu, choose Generate embed checkout snippet. Then copy these two lines. Add your page address once, in your store's hosting settings.',
+        en: 'In the product menu, choose Generate embed checkout snippet. Then copy these two lines. Add your page address once, in your store’s hosting settings.',
       },
       shot: { name: 'krok-1-kod', alt: { pl: 'Okno z gotowym kodem do wklejenia na swoją stronę', en: 'The window with the snippet to paste on your own page' } },
       async run(r, { data, m }) {
