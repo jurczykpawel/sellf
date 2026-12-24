@@ -83,8 +83,8 @@ in Actions: the logs of a public repository are public.
 
 `.github/scripts/scan_tracked_secrets.py` reads every tracked file with the rules of the public text guard
 (category `secret` only) and fails on a match, naming the file and the rule. A test value goes on its
-`ALLOWED` list as (path, rule). `verify-playerstack-bundle` removes the deploy key from the SSH agent
-right after the clone. `deploy-docs.yml` builds in a job without secrets and publishes the artifact
+`ALLOWED` list as (path, rule). `verify-playerstack-bundle` clones the public playerstack repository
+over HTTPS, without a key. `deploy-docs.yml` builds in a job without secrets and publishes the artifact
 from a second job that has the Cloudflare token and runs no repository or docs-site code.
 
 # Public text guard

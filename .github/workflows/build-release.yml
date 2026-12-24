@@ -159,16 +159,6 @@ jobs:
           bun-version: 1.4.3
           no-cache: true
 
-      - name: Install SSH deploy key (read-only to playerstack)
-        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.PLAYERSTACK_DEPLOY_KEY }}
-
-      - name: Trust github.com host key
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts
-
       - name: Extract pinned playerstack commit SHA from sellf
         id: pin
         shell: bash
@@ -186,10 +176,10 @@ jobs:
       - name: Clone playerstack repo at pinned SHA
         env:
           PLAYERSTACK_SHA: ${{ steps.pin.outputs.ps_sha }}
+          GIT_TERMINAL_PROMPT: '0'
         run: |
           set -euo pipefail
-          git clone --no-checkout git@github.com:jurczykpawel/playerstack.git /tmp/playerstack
-          ssh-add -D
+          git clone --no-checkout https://github.com/jurczykpawel/playerstack.git /tmp/playerstack
           cd /tmp/playerstack
           git checkout --detach "$PLAYERSTACK_SHA"
           echo "checked out: $(git rev-parse HEAD)"

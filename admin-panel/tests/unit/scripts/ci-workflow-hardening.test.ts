@@ -278,10 +278,12 @@ describe('release version inputs', () => {
 describe('a key is in a job only while it is used', () => {
   const deployDocs = parse(readFileSync(path.join(WORKFLOWS_DIR, 'deploy-docs.yml'), 'utf8'));
 
-  it('removes the playerstack key right after the clone, before any dependency code', () => {
-    const job = jobSource('verify-playerstack-bundle');
-    expect(job).toMatch(/git clone [^\n]+playerstack\.git \/tmp\/playerstack\n\s+ssh-add -D\n/);
-    expect(job.indexOf('ssh-add -D')).toBeLessThan(job.indexOf('bun install'));
+  it('clones the public playerstack repository without any key', () => {
+    const job = parse(buildRelease).jobs['verify-playerstack-bundle'];
+    expect(JSON.stringify(job)).not.toMatch(/secrets\.|ssh/i);
+    const clone = job.steps.find((step: { run?: string }) => step.run?.includes('git clone'));
+    expect(clone.run).toContain('git clone --no-checkout https://github.com/jurczykpawel/playerstack.git /tmp/playerstack\n');
+    expect(clone.env.GIT_TERMINAL_PROMPT).toBe('0');
   });
 
   it('builds the docs without the Cloudflare token', () => {
