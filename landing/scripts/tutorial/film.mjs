@@ -23,6 +23,17 @@ const partOf = (text, prompt) => (model.startsWith('gemini-3.8') ? { text, speec
 const languages = { pl: 'native neutral Polish', en: 'clear natural English' };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
+/** Some models answer with a WAV file. The voice is its `data` chunk only: Gemini signs the file in a chunk after it. */
+export function pcmOf(audio) {
+  if (audio.toString('latin1', 0, 4) !== 'RIFF') return audio;
+  for (let at = 12; at + 8 <= audio.length; ) {
+    const size = audio.readUInt32LE(at + 4);
+    if (audio.toString('latin1', at, at + 4) === 'data') return audio.subarray(at + 8, at + 8 + size);
+    at += 8 + size + (size % 2);
+  }
+  throw new Error('The WAV file has no data chunk');
+}
+
 /** One sentence as 16-bit mono PCM; the same text is read once and reused. */
 export async function speak(text, locale, cacheDir) {
   const prompt = `${direction(languages[locale])}\nOnly the TRANSCRIPT is spoken.\nTRANSCRIPT:\n${text}`;
@@ -44,9 +55,7 @@ export async function speak(text, locale, cacheDir) {
     const body = response.ok ? await response.json() : null;
     const data = body?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (data) {
-      // Some models answer with a WAV file: keep what follows its `data` chunk header.
-      const audio = Buffer.from(data, 'base64');
-      const pcm = audio.subarray(0, 4).toString() === 'RIFF' ? audio.subarray(audio.indexOf('data') + 8) : audio;
+      const pcm = pcmOf(Buffer.from(data, 'base64'));
       writeFileSync(`${file}.pcm`, pcm);
       writeFileSync(`${file}.json`, JSON.stringify(body.usageMetadata));
       return { pcm, usage: body.usageMetadata };
