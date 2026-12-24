@@ -25193,37 +25193,10 @@ CREATE POLICY "Admin update" ON public.attribution_settings FOR UPDATE TO authen
 
 
 --
--- Name: api_keys Admin users can delete their own API keys; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admin users can delete their own API keys" ON public.api_keys FOR DELETE TO authenticated USING ((admin_user_id IN ( SELECT admin_users.id
-   FROM public.admin_users
-  WHERE (admin_users.user_id = auth.uid()))));
-
-
---
--- Name: api_keys Admin users can insert their own API keys; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admin users can insert their own API keys" ON public.api_keys FOR INSERT TO authenticated WITH CHECK ((admin_user_id IN ( SELECT admin_users.id
-   FROM public.admin_users
-  WHERE (admin_users.user_id = auth.uid()))));
-
-
---
 -- Name: payment_method_config Admin users can update payment method config; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY "Admin users can update payment method config" ON public.payment_method_config FOR UPDATE TO authenticated USING (( SELECT public.is_admin() AS is_admin)) WITH CHECK (( SELECT public.is_admin() AS is_admin));
-
-
---
--- Name: api_keys Admin users can update their own API keys; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admin users can update their own API keys" ON public.api_keys FOR UPDATE TO authenticated USING ((admin_user_id IN ( SELECT admin_users.id
-   FROM public.admin_users
-  WHERE (admin_users.user_id = auth.uid()))));
 
 
 --
@@ -27045,6 +27018,22 @@ storage.vector_indexes | t | f
 cron.job | cron_job_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 cron.job_run_details | cron_job_run_details_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 -- privileges (object kind | object | grantee | privilege | grantor | grant option)
+column | public.api_keys.admin_user_id | authenticated | SELECT | postgres | -
+column | public.api_keys.created_at | authenticated | SELECT | postgres | -
+column | public.api_keys.expires_at | authenticated | SELECT | postgres | -
+column | public.api_keys.id | authenticated | SELECT | postgres | -
+column | public.api_keys.is_active | authenticated | SELECT | postgres | -
+column | public.api_keys.key_prefix | authenticated | SELECT | postgres | -
+column | public.api_keys.last_used_at | authenticated | SELECT | postgres | -
+column | public.api_keys.last_used_ip | authenticated | SELECT | postgres | -
+column | public.api_keys.name | authenticated | SELECT | postgres | -
+column | public.api_keys.rate_limit_per_minute | authenticated | SELECT | postgres | -
+column | public.api_keys.revoked_at | authenticated | SELECT | postgres | -
+column | public.api_keys.revoked_reason | authenticated | SELECT | postgres | -
+column | public.api_keys.rotated_from_id | authenticated | SELECT | postgres | -
+column | public.api_keys.rotation_grace_until | authenticated | SELECT | postgres | -
+column | public.api_keys.scopes | authenticated | SELECT | postgres | -
+column | public.api_keys.usage_count | authenticated | SELECT | postgres | -
 column | public.oto_offers.id | anon | SELECT | postgres | -
 column | public.oto_offers.id | authenticated | SELECT | postgres | -
 column | public.oto_offers.is_active | anon | SELECT | postgres | -
@@ -27175,6 +27164,21 @@ column | public.products.vat_exempt_note | anon | SELECT | postgres | -
 column | public.products.vat_exempt_note | authenticated | SELECT | postgres | -
 column | public.products.vat_rate | anon | SELECT | postgres | -
 column | public.products.vat_rate | authenticated | SELECT | postgres | -
+column | public.profiles.address_line1 | authenticated | UPDATE | postgres | -
+column | public.profiles.address_line2 | authenticated | UPDATE | postgres | -
+column | public.profiles.city | authenticated | UPDATE | postgres | -
+column | public.profiles.company_name | authenticated | UPDATE | postgres | -
+column | public.profiles.country | authenticated | UPDATE | postgres | -
+column | public.profiles.display_name | authenticated | UPDATE | postgres | -
+column | public.profiles.first_name | authenticated | UPDATE | postgres | -
+column | public.profiles.full_name | authenticated | UPDATE | postgres | -
+column | public.profiles.last_name | authenticated | UPDATE | postgres | -
+column | public.profiles.preferred_language | authenticated | UPDATE | postgres | -
+column | public.profiles.state | authenticated | UPDATE | postgres | -
+column | public.profiles.tax_id | authenticated | UPDATE | postgres | -
+column | public.profiles.timezone | authenticated | UPDATE | postgres | -
+column | public.profiles.updated_at | authenticated | UPDATE | postgres | -
+column | public.profiles.zip_code | authenticated | UPDATE | postgres | -
 column | public.shop_config.automatic_tax_enabled | anon | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.checkout_billing_address | anon | SELECT | postgres | -
@@ -29130,10 +29134,6 @@ table | public.api_key_audit_log | service_role | SELECT | postgres | -
 table | public.api_key_audit_log | service_role | TRIGGER | postgres | -
 table | public.api_key_audit_log | service_role | TRUNCATE | postgres | -
 table | public.api_key_audit_log | service_role | UPDATE | postgres | -
-table | public.api_keys | authenticated | DELETE | postgres | -
-table | public.api_keys | authenticated | INSERT | postgres | -
-table | public.api_keys | authenticated | SELECT | postgres | -
-table | public.api_keys | authenticated | UPDATE | postgres | -
 table | public.api_keys | postgres | DELETE | postgres | -
 table | public.api_keys | postgres | INSERT | postgres | -
 table | public.api_keys | postgres | REFERENCES | postgres | -
@@ -29919,7 +29919,6 @@ table | public.products | service_role | TRIGGER | postgres | -
 table | public.products | service_role | TRUNCATE | postgres | -
 table | public.products | service_role | UPDATE | postgres | -
 table | public.profiles | authenticated | SELECT | postgres | -
-table | public.profiles | authenticated | UPDATE | postgres | -
 table | public.profiles | postgres | DELETE | postgres | -
 table | public.profiles | postgres | INSERT | postgres | -
 table | public.profiles | postgres | REFERENCES | postgres | -

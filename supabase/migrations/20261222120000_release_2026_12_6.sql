@@ -5029,3 +5029,17 @@ $$;
 REVOKE SELECT ON public.payment_transactions FROM authenticated;
 GRANT SELECT (id, user_id, product_id, status, amount, currency, created_at, metadata, order_details, refunded_at,
   session_id, stripe_payment_intent_id) ON public.payment_transactions TO authenticated;
+
+-- API keys are written by the server only (licence, scopes and audit live there); the hash is never read back.
+REVOKE SELECT, INSERT, UPDATE, DELETE ON public.api_keys FROM authenticated;
+GRANT SELECT (id, name, key_prefix, admin_user_id, scopes, rate_limit_per_minute, is_active, expires_at, last_used_at,
+  last_used_ip, usage_count, rotated_from_id, rotation_grace_until, created_at, revoked_at, revoked_reason)
+  ON public.api_keys TO authenticated;
+DROP POLICY "Admin users can insert their own API keys" ON public.api_keys;
+DROP POLICY "Admin users can update their own API keys" ON public.api_keys;
+DROP POLICY "Admin users can delete their own API keys" ON public.api_keys;
+
+-- An account changes its profile in the fields of the profile form only.
+REVOKE UPDATE ON public.profiles FROM authenticated;
+GRANT UPDATE (first_name, last_name, full_name, display_name, company_name, tax_id, address_line1, address_line2, city,
+  state, zip_code, country, preferred_language, timezone, updated_at) ON public.profiles TO authenticated;
