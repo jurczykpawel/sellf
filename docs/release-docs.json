@@ -2390,5 +2390,6 @@
   "479986e3db5106ace691e3e86d96cdfd27534942": ["none — input validation detail"],
   "b1c3b3b63ece2f492a372bc5e26336d55201248f": ["bank-transfers.md"],
   "229b3dd750dd7ff566dfc1a3b3ec25deb018fc64": ["none — a key change on the same account keeps working without a new check"],
-  "c42da050d32b38ddb06a7528afba2f069b071336": ["webhooks.md"]
+  "c42da050d32b38ddb06a7528afba2f069b071336": ["webhooks.md"],
+  "3592f9d0b6d97312d606788b615c10b3d51c305b": ["custom-checkout.md", "webhooks.md"]
 }
