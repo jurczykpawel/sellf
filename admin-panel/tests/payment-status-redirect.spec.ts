@@ -1,3 +1,4 @@
+import { deviceBindingFor } from '../src/lib/auth/magic-link/device-binding';
 import { test, expect, Page } from '@playwright/test';
 import { setAuthSession, supabaseAdmin } from './helpers/admin-auth';
 import { deleteAuthUserByEmail, deleteCouponsForEmail } from './helpers/db-cleanup';
@@ -389,6 +390,41 @@ test.describe('Payment Status Redirect - Guest User', () => {
       // payment-status verification mints an OTO coupon for the buyer when the source
       // product has an active offer — this test's whole point is triggering that.
       await deleteCouponsForEmail(supabaseAdmin, GUEST_EMAIL);
+    }
+  });
+
+  test('offer after a guest purchase knows the e-mail only in the browser that bought', async ({ page, browser, baseURL }) => {
+    const sessionId = generateSessionId('guest_offer_mail');
+    const email = `offer-buyer-${Date.now()}@test.local`;
+    const device = 'd'.repeat(43);
+
+    try {
+      const order = await createMockPayment({ sessionId, productSlug: PRODUCTS.otoActive, email });
+      const { error } = await supabaseAdmin.from('payment_transactions')
+        .update({ metadata: { sf_device: deviceBindingFor(device) } }).eq('id', order.id);
+      expect(error).toBeNull();
+      await page.context().addCookies([{ name: 'sf_ml_dev', value: device, url: baseURL! }]);
+      const link = `/p/${PRODUCTS.otoActive}/payment-status?session_id=${sessionId}`;
+
+      await page.goto(link);
+      await page.waitForURL(new RegExp(`/checkout/${PRODUCTS.otoTarget}`), { timeout: 15000 });
+      await expect(page.getByTestId('oto-countdown-banner')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('input[type="email"]').first()).toHaveValue(email, { timeout: 15000 });
+      for (const part of ['email=', 'name=', 'purchase_return', sessionId, '/api/oto']) expect(page.url()).not.toContain(part);
+
+      const other = await browser.newContext({ baseURL });
+      try {
+        const copied = await other.newPage();
+        await copied.goto(link);
+        await copied.waitForURL(new RegExp(`/checkout/${PRODUCTS.otoTarget}`), { timeout: 15000 });
+        await expect(copied.locator('input[type="email"]').first()).toHaveValue('', { timeout: 15000 });
+        expect(await copied.content()).not.toContain(email);
+      } finally {
+        await other.close();
+      }
+    } finally {
+      await cleanupMockPayment(sessionId);
+      await deleteCouponsForEmail(supabaseAdmin, email);
     }
   });
 
