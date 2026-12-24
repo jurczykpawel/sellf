@@ -9,7 +9,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const auth = await authenticate(request, [API_SCOPES.PAYMENTS_WRITE]);
     const { id } = await params;
     const body = await parseJsonBody<Record<string, unknown>>(request);
-    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { ...body, action: 'mark-paid' });
+    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { ...body, action: 'mark-paid' },
+      auth.method === 'api_key' ? auth.apiKey.id : undefined);
     if (result.success) return jsonResponse(successResponse(result), request);
     // details.code names the refusal. Over the seat limit the request is valid but conflicts with the current state:
     // 409, resend with acceptOversold: true. Every other refusal is a validation error.

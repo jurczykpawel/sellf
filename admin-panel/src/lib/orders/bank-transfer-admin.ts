@@ -18,14 +18,14 @@ export const transferOperationSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('invoice-issued') }).strict(),
 ]);
 export interface TransferOperationResult { success: boolean; error?: string; code?: string; warning?: string; invoiceCorrectionRequired?: boolean }
-export async function operateTransfer(db: SupabaseClient<Database>, actor: string, id: string, input: unknown): Promise<TransferOperationResult> {
+export async function operateTransfer(db: SupabaseClient<Database>, actor: string, id: string, input: unknown, apiKeyId?: string): Promise<TransferOperationResult> {
   const parsed = transferOperationSchema.safeParse(input);
   if (!z.uuid().safeParse(id).success || !parsed.success) return { success: false, error: 'Invalid transfer operation' };
   const op = parsed.data;
   const { data, error } = await db.rpc('admin_bank_transfer_order', { p_id: id, p_actor: actor, p_action: op.action,
     p_amount: op.action === 'mark-paid' ? op.amount : undefined, p_paid_at: op.action === 'mark-paid' ? op.paidAt : undefined,
     p_reason: op.action === 'invoice-issued' ? undefined : op.reason, p_accept_cancelled: op.action === 'mark-paid' ? op.acceptCancelled === true : undefined,
-    p_accept_oversold: op.action === 'mark-paid' ? op.acceptOversold === true : undefined });
+    p_accept_oversold: op.action === 'mark-paid' ? op.acceptOversold === true : undefined, p_api_key_id: apiKeyId });
   if (error || !data || typeof data !== 'object' || Array.isArray(data) || data.success !== true) {
     const code = data && typeof data === 'object' && !Array.isArray(data) && typeof data.error === 'string' ? data.error : undefined;
     return { success: false, error: code === 'invoice_corrected' ? 'The invoice was corrected; issue a new order instead'

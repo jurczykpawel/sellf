@@ -137,9 +137,9 @@ export async function job() {
   const { runTransferJob } = await import('@/lib/orders/bank-transfer-service');
   return runTransferJob(db as never, 'transfer-reservations');
 }
-export async function operate(id: string, input: Record<string, unknown>) {
+export async function operate(id: string, input: Record<string, unknown>, apiKeyId?: string) {
   const { operateTransfer } = await import('@/lib/orders/bank-transfer-admin');
-  return operateTransfer(db as never, admin, id, input);
+  return operateTransfer(db as never, admin, id, input, apiKeyId);
 }
 export async function markPaid(id: string) {
   const amount = Math.round((await order(id)).amount);

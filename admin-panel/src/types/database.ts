@@ -5790,6 +5790,7 @@ export type Database = {
           p_action: string
           p_actor?: string
           p_amount?: number
+          p_api_key_id?: string
           p_id: string
           p_paid_at?: string
           p_reason?: string

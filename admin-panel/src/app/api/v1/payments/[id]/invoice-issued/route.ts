@@ -7,7 +7,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const auth = await authenticate(request, [API_SCOPES.PAYMENTS_WRITE]);
     const { id } = await params;
-    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { action: 'invoice-issued' });
+    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { action: 'invoice-issued' },
+      auth.method === 'api_key' ? auth.apiKey.id : undefined);
     return result.success ? jsonResponse(successResponse(result), request) : apiError(request, 'VALIDATION_ERROR', result.error!);
   } catch (error) { return handleApiError(error, request); }
 }

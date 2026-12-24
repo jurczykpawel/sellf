@@ -8,7 +8,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const auth = await authenticate(request, [API_SCOPES.PAYMENTS_WRITE]);
     const { id } = await params;
     const body = await parseJsonBody<Record<string, unknown>>(request);
-    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { ...body, action: 'cancel' });
+    const result = await operateTransfer(auth.supabase, auth.admin.userId, id, { ...body, action: 'cancel' },
+      auth.method === 'api_key' ? auth.apiKey.id : undefined);
     return result.success ? jsonResponse(successResponse(result), request) : apiError(request, 'VALIDATION_ERROR', result.error!);
   } catch (error) { return handleApiError(error, request); }
 }

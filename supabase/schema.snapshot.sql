@@ -1807,10 +1807,10 @@ END $$;
 ALTER FUNCTION public.add_event_contract_fields() OWNER TO postgres;
 
 --
--- Name: admin_bank_transfer_order(uuid, text, numeric, timestamp with time zone, text, uuid, boolean, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: admin_bank_transfer_order(uuid, text, numeric, timestamp with time zone, text, uuid, boolean, boolean, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric DEFAULT NULL::numeric, p_paid_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_reason text DEFAULT NULL::text, p_actor uuid DEFAULT NULL::uuid, p_accept_cancelled boolean DEFAULT false, p_accept_oversold boolean DEFAULT false) RETURNS jsonb
+CREATE FUNCTION public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric DEFAULT NULL::numeric, p_paid_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_reason text DEFAULT NULL::text, p_actor uuid DEFAULT NULL::uuid, p_accept_cancelled boolean DEFAULT false, p_accept_oversold boolean DEFAULT false, p_api_key_id uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -1857,7 +1857,7 @@ BEGIN
     END IF;
     IF reopen AND (result->>'success')::boolean THEN
       INSERT INTO public.audit_log(table_name,operation,performed_by,user_id,new_values) VALUES('payment_transactions','UPDATE',p_actor,p_actor,
-        jsonb_build_object('action','order.reopened','transaction_id',p_id,'previous_status','cancelled','amount',tx.amount,'reason',p_reason,
+        jsonb_build_object('action','order.reopened','transaction_id',p_id,'api_key_id',p_api_key_id,'previous_status','cancelled','amount',tx.amount,'reason',p_reason,
           'oversold',coalesce((SELECT (metadata->>'oversold')::boolean FROM public.payment_transactions WHERE id=p_id),false),
           'oversold_confirmed',coalesce((seats->>'oversold')::boolean,false)));
       result:=result||jsonb_build_object('reopened',true,'previous_status','cancelled');
@@ -1874,13 +1874,13 @@ BEGIN
   ELSE RAISE EXCEPTION 'Invalid action' USING ERRCODE='22023'; END IF;
   IF (result->>'success')::boolean AND tx.status='awaiting_payment' THEN
     INSERT INTO public.audit_log(table_name,operation,performed_by,user_id,new_values)
-      VALUES('payment_transactions','UPDATE',p_actor,p_actor,jsonb_build_object('action',p_action,'transaction_id',p_id));
+      VALUES('payment_transactions','UPDATE',p_actor,p_actor,jsonb_build_object('action',p_action,'transaction_id',p_id,'api_key_id',p_api_key_id));
   END IF;
   RETURN result;
 END $$;
 
 
-ALTER FUNCTION public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean) OWNER TO postgres;
+ALTER FUNCTION public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean, p_api_key_id uuid) OWNER TO postgres;
 
 --
 -- Name: admin_delete_oto_offer(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -27727,8 +27727,8 @@ function | public.access_order_term(p_granted timestamp with time zone, p_expire
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | service_role | EXECUTE | postgres | -
 function | public.add_event_contract_fields() | postgres | EXECUTE | postgres | -
-function | public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean) | postgres | EXECUTE | postgres | -
-function | public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean) | service_role | EXECUTE | postgres | -
+function | public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean, p_api_key_id uuid) | postgres | EXECUTE | postgres | -
+function | public.admin_bank_transfer_order(p_id uuid, p_action text, p_amount numeric, p_paid_at timestamp with time zone, p_reason text, p_actor uuid, p_accept_cancelled boolean, p_accept_oversold boolean, p_api_key_id uuid) | service_role | EXECUTE | postgres | -
 function | public.admin_delete_oto_offer(source_product_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.admin_delete_oto_offer(source_product_id_param uuid) | service_role | EXECUTE | postgres | -
 function | public.admin_get_product_order_bumps(product_id_param uuid) | postgres | EXECUTE | postgres | -
