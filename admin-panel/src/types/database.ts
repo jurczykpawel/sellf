@@ -6031,6 +6031,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      affiliate_email_key: { Args: { p_email: string }; Returns: string }
       affiliate_entry_eligible: {
         Args: {
           p_amount: number
@@ -7042,6 +7043,15 @@ export type Database = {
           p_user_id: string
         }
         Returns: number
+      }
+      grant_free_for_user: {
+        Args: {
+          coupon_code_param?: string
+          p_request_id?: string
+          p_user_id: string
+          product_slug_param: string
+        }
+        Returns: boolean
       }
       grant_free_product_access: {
         Args: {
