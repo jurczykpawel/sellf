@@ -5020,3 +5020,12 @@ BEGIN
   );
 END;
 $$;
+
+-- ============================================================================
+-- What a signed-in account reads and writes without the application
+-- ============================================================================
+
+-- A buyer reads of an order only what their pages show; every other column, also a future one, stays with the server.
+REVOKE SELECT ON public.payment_transactions FROM authenticated;
+GRANT SELECT (id, user_id, product_id, status, amount, currency, created_at, metadata, order_details, refunded_at,
+  session_id, stripe_payment_intent_id) ON public.payment_transactions TO authenticated;

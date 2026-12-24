@@ -27053,6 +27053,18 @@ column | public.oto_offers.oto_product_id | anon | SELECT | postgres | -
 column | public.oto_offers.oto_product_id | authenticated | SELECT | postgres | -
 column | public.oto_offers.source_product_id | anon | SELECT | postgres | -
 column | public.oto_offers.source_product_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.amount | authenticated | SELECT | postgres | -
+column | public.payment_transactions.created_at | authenticated | SELECT | postgres | -
+column | public.payment_transactions.currency | authenticated | SELECT | postgres | -
+column | public.payment_transactions.id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.metadata | authenticated | SELECT | postgres | -
+column | public.payment_transactions.order_details | authenticated | SELECT | postgres | -
+column | public.payment_transactions.product_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.refunded_at | authenticated | SELECT | postgres | -
+column | public.payment_transactions.session_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.status | authenticated | SELECT | postgres | -
+column | public.payment_transactions.stripe_payment_intent_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.user_id | authenticated | SELECT | postgres | -
 column | public.products.allow_custom_price | anon | SELECT | postgres | -
 column | public.products.allow_custom_price | authenticated | SELECT | postgres | -
 column | public.products.archived_at | anon | SELECT | postgres | -
@@ -29751,7 +29763,6 @@ table | public.payment_refunds | service_role | SELECT | postgres | -
 table | public.payment_refunds | service_role | TRIGGER | postgres | -
 table | public.payment_refunds | service_role | TRUNCATE | postgres | -
 table | public.payment_refunds | service_role | UPDATE | postgres | -
-table | public.payment_transactions | authenticated | SELECT | postgres | -
 table | public.payment_transactions | authenticated | UPDATE | postgres | -
 table | public.payment_transactions | postgres | DELETE | postgres | -
 table | public.payment_transactions | postgres | INSERT | postgres | -
