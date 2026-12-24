@@ -32,9 +32,12 @@ async function mails(request: APIRequestContext, to: string): Promise<Array<{ Su
   const box = await (await request.get(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
   return Promise.all(box.messages.map(async (m: { ID: string }) => (await request.get(`${MAILPIT_URL}/api/v1/message/${m.ID}`)).json()));
 }
-/** GoTrue allows one mail per address per minute; a refused notice stays pending and the next reservation job retries it. */
+/** GoTrue allows one mail per address per minute; a refused notice stays pending and waits longer after each
+ * refusal (tests/unit/orders/notice-retry.integration.test.ts), so each poll lets that wait pass. */
 async function untilMail(request: APIRequestContext, to: string, subject: string) {
-  await expect.poll(async () => { await cron(request); return (await mails(request, to)).map(m => m.Subject); },
+  await expect.poll(async () => {
+    await checked(await db.from('payment_transactions').update({ notice_mail_retry_at: null }).eq('customer_email', to).select('id'));
+    await cron(request); return (await mails(request, to)).map(m => m.Subject); },
     { timeout: 100000, intervals: [5000] }).toContain(subject);
   return (await mails(request, to)).find(m => m.Subject === subject)!;
 }

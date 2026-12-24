@@ -20,7 +20,7 @@ const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 // list. Production cache invalidation happens via webhook revalidateTag —
 // see Phase 3c.
 async function createProductWithSupporters(
-  txFixtures: Array<{ full_name: string; email: string; amount: number; status?: string }>,
+  txFixtures: Array<{ full_name: string; email: string; amount: number; status?: string; showName?: boolean }>,
 ): Promise<{ productId: string; productSlug: string; txIds: string[] }> {
   const slug = `rs-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const { data: product, error } = await supabaseAdmin
@@ -51,7 +51,7 @@ async function createProductWithSupporters(
         amount: row.amount,
         currency: 'USD',
         status: row.status ?? 'completed',
-        metadata: { full_name: row.full_name },
+        metadata: { full_name: row.full_name, ...(row.showName ? { show_supporter_name: 'true' } : {}) },
       })
       .select('id')
       .single();
@@ -79,22 +79,25 @@ test.describe('Recent supporters API', () => {
 
   test('returns the recent supporters list with anonymized display names', async ({ request }) => {
     const fx = await createProductWithSupporters([
-      { full_name: 'Jan Kowalski', email: 'jan@example.com', amount: 10 },
-      { full_name: 'Maria Wiśniewska', email: 'maria@example.com', amount: 25 },
-      { full_name: '', email: 'anon@example.com', amount: 5 },
-      { full_name: 'foo@bar.com', email: 'sneaky@example.com', amount: 3 },
+      { full_name: 'Jan Kowalski', email: 'jan@example.com', amount: 10, showName: true },
+      { full_name: 'Maria Wiśniewska', email: 'maria@example.com', amount: 25, showName: true },
+      { full_name: '', email: 'anon@example.com', amount: 5, showName: true },
+      { full_name: 'foo@bar.com', email: 'sneaky@example.com', amount: 3, showName: true },
+      // No consent to show the name at checkout.
+      { full_name: 'Ewa Nowak', email: 'ewa@example.com', amount: 7 },
     ]);
     try {
       const response = await request.get(`/api/public/products/${fx.productSlug}/recent-supporters`);
       expect(response.status()).toBe(200);
       const body = await response.json();
       expect(Array.isArray(body.supporters)).toBe(true);
-      expect(body.supporters.length).toBe(4);
+      expect(body.supporters.length).toBe(5);
       const names = body.supporters.map((s: { displayName: string }) => s.displayName);
       expect(names).toContain('Jan');
       expect(names).toContain('Maria');
       const fallbacks = names.filter((n: string) => /Tajemniczy|Sekretny|Anonimowy/.test(n));
-      expect(fallbacks.length).toBe(2);
+      expect(fallbacks.length).toBe(3);
+      expect(JSON.stringify(body)).not.toContain('Ewa');
     } finally {
       await cleanup(fx);
     }

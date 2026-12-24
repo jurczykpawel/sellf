@@ -70,6 +70,16 @@ for (const flow of ['login', 'post_checkout', 'password', 'subscription'] as con
       expect(paymentBefore.data?.user_id).toBeNull();
       await acceptAllCookies(page);
       await openMagicLink(page, link!);
+      // Details of the guest order wait for the buyer's confirmation before they reach the profile.
+      await expect(page).toHaveURL(/\/auth\/guest-details\?next=/, { timeout: 30000 });
+      await expect(page.getByText('Confirmed Buyer')).toBeVisible();
+      const unconfirmed = await supabaseAdmin.from('profiles').select('full_name').eq('id', userId!).single();
+      expect(unconfirmed.data?.full_name).toBeFalsy();
+      // The button answers once the page is hydrated.
+      await expect(async () => {
+        await page.getByRole('button', { name: /^(Confirm details|Potwierdzam dane)$/ }).click({ timeout: 2000 });
+        await expect(page).not.toHaveURL(/guest-details/, { timeout: 5000 });
+      }).toPass();
       await expect(page).toHaveURL(flow === 'post_checkout' || flow === 'subscription' ? /\/(p|checkout)\// : /\/(my-products|dashboard)/, { timeout: 30000 });
       const after = await supabaseAdmin.auth.admin.getUserById(userId!);
       expect(after.data.user?.email_confirmed_at).toBeTruthy();
@@ -82,7 +92,8 @@ for (const flow of ['login', 'post_checkout', 'password', 'subscription'] as con
       expect(profile.data?.full_name).toBe('Confirmed Buyer');
       if (flow === 'password') {
         const client = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-        expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
+        // A password set before the address was confirmed does not survive the confirmation.
+        expect((await client.auth.signInWithPassword({ email, password })).error?.code).toBe('invalid_credentials');
       }
     } finally {
       if (!userId) {
