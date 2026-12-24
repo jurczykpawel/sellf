@@ -92,8 +92,7 @@ export default {
       async run(r, { data, m }) {
         const button = other.page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
         const open = other.page.getByText(m('paymentStatus.openPurchase'), { exact: true });
-        // The whole page stays in the frame, so the heading is not cut while the button is pressed.
-        await other.click(other.page.locator('body'), { act: () => button.click(), wide: true });
+        await other.click(wholePage(button), { act: () => button.click(), wide: true });
         await other.arrive(open);
         const text = other.page.getByText(data.text);
         await other.click(open, { act: async () => { await open.click(); await text.waitFor({ timeout: 120_000 }); }, wide: true });
@@ -121,4 +120,13 @@ function splice(r, other) {
     r.take = take;
     return [...take.call(r), ...other.take()];
   };
+}
+
+/** Cursor on the button, camera on the whole page: a box as tall as the frame, centred on the button. */
+function wholePage(button) {
+  const boundingBox = async () => {
+    const { x, y, width, height } = await button.boundingBox();
+    return { x: x + width / 2 - 120, y: y + height / 2 - 173, width: 240, height: 346 };
+  };
+  return { first: () => ({ waitFor: (o) => button.waitFor(o), evaluate: (f) => button.evaluate(f), boundingBox }) };
 }

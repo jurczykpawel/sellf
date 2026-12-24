@@ -50,7 +50,9 @@ export default {
       async run(r, { data }) {
         const details = r.page.getByRole('article').filter({ hasText: data.name }).getByRole('link');
         const field = r.page.getByPlaceholder('you@example.com');
-        await r.click(details, { act: async () => { await details.click(); await field.first().waitFor({ timeout: 120_000 }); }, wide: true });
+        await r.click(details, { act: async () => { await details.click(); await field.first().waitFor({ timeout: 120_000 });
+          // The name and the price, not the empty picture above them.
+          await r.page.getByRole('heading', { name: data.name }).first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' })); }, wide: true });
         await r.look(r.page.getByRole('heading', { name: data.name }).first());
       },
     },
