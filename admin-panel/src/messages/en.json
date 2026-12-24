@@ -4675,7 +4675,7 @@
         "tax_rates": "VAT rates at checkout",
         "payment_method_configurations": "Choosing payment methods in Settings → Payments",
         "webhook_endpoints": "Automatic webhook setup (without it, add the webhook in Stripe yourself)",
-        "tax_settings": "Stripe Tax status in Settings (display only)"
+        "tax_settings": "Stripe Tax status in Settings, and the seller country when a buyer enters a VAT number (read only)"
       }
     },
     "wizard": {

@@ -4675,7 +4675,7 @@
         "tax_rates": "Stawki VAT przy płatności",
         "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
         "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
-        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+        "tax_settings": "Status Stripe Tax w Ustawieniach i kraj sprzedawcy, gdy kupujący podaje numer VAT (tylko odczyt)"
       }
     },
     "wizard": {

@@ -14,7 +14,9 @@ export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTax
   const country = identity.country?.trim().toUpperCase();
   const taxId = identity.taxId?.trim();
   let vies = known;
-  if (!vies && country && taxId && EU_COUNTRY_CODES.has(country)) {
+  // Only a number of another EU country than the seller's is ever kept away from Stripe.
+  let foreign = false;
+  if ((!vies || vies === 'invalid') && country && taxId && EU_COUNTRY_CODES.has(country)) {
     const value = toEuVatValue(country, taxId);
     let seller: string | undefined;
     try {
@@ -22,12 +24,13 @@ export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTax
     } catch {
       seller = undefined; // unknown seller country: every number is asked about
     }
-    if (!seller || !value.startsWith(seller === 'GR' ? 'EL' : seller)) vies = await checkViesVat(value);
+    foreign = !seller || !value.startsWith(seller === 'GR' ? 'EL' : seller);
+    if (foreign && !vies) vies = await checkViesVat(value);
   }
   return {
     vies,
     apply: (customerId: string) => applyBuyerTaxIdentityToCustomer({
-      stripe, customerId, identity: vies === 'invalid' ? { ...identity, taxId: null } : identity,
+      stripe, customerId, identity: foreign && vies === 'invalid' ? { ...identity, taxId: null } : identity,
     }),
   };
 }

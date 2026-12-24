@@ -51,6 +51,14 @@ describe('VAT number of the current order', () => {
     expect(await order([], { country: 'PL', taxId: '1181697228' })).toEqual({ added: ['PL1181697228'], removed: [], vies: undefined });
     expect(vies).not.toHaveBeenCalled();
   });
+  it('sends a number of the seller country even when the order note says VIES does not know it', async () => {
+    const { stripe, calls } = customer([], 'DE');
+    await (await prepareBuyerTaxIdentity(stripe, { country: 'DE', taxId: 'DE123456789' }, 'invalid')).apply('cus_1');
+    expect(calls.added).toEqual(['DE123456789']);
+    const abroad = customer([], 'PL');
+    await (await prepareBuyerTaxIdentity(abroad.stripe, { country: 'DE', taxId: 'DE123456789' }, 'invalid')).apply('cus_1');
+    expect(abroad.calls.added).toEqual([]);
+  });
   it('asks VIES when Stripe does not say where the seller is', async () => {
     await order([], { country: 'PL', taxId: '1181697228' }, null);
     expect(vies).toHaveBeenCalledWith('PL1181697228');

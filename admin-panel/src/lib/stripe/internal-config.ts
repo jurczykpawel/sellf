@@ -3,7 +3,8 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { decryptSecret } from '@/lib/services/secret-encryption'
 import type { StripeConfiguration, StripeMode } from '@/types/stripe-config'
-import { ENV_CONFIG_SENTINEL, webhookSecretMatchesEnvKey } from '@/lib/stripe/webhook-registration'
+import { ENV_CONFIG_SENTINEL } from '@/lib/stripe/webhook-registration'
+import { webhookSecretUsable } from '@/lib/stripe/webhook-secret-key'
 
 export { ENV_CONFIG_SENTINEL }
 
@@ -67,7 +68,7 @@ export async function getDecryptedStripeKeyInternal(mode: StripeMode, onReadErro
  */
 export async function getDecryptedWebhookSecretInternal(mode: StripeMode): Promise<string | null> {
   const config = await readActiveStripeConfig(mode)
-  if (!config || !webhookSecretMatchesEnvKey(config)) return null
+  if (!config || !await webhookSecretUsable(config)) return null
   return decryptOrNull(webhookSecretOf(config), STRIPE_DB_WEBHOOK_SECRET_UNREADABLE, mode)
 }
 
@@ -121,7 +122,7 @@ export async function getStripeWebhookSecretStatus(mode: StripeMode): Promise<St
     const data = await Promise.race([readActiveStripeConfig(mode), dbTimeout.then(() => null)])
 
     const dbPresent = Boolean(
-      data?.webhook_signing_secret_enc && data?.webhook_signing_iv && data?.webhook_signing_tag && webhookSecretMatchesEnvKey(data),
+      data?.webhook_signing_secret_enc && data?.webhook_signing_iv && data?.webhook_signing_tag && await webhookSecretUsable(data),
     )
     if (!dbPresent) return { envConfigured, dbPresent: false, dbDecryptable: false }
 

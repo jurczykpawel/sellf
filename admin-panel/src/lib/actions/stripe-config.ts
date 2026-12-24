@@ -39,6 +39,7 @@ import {
   webhookSecretMatchesEnvKey,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
+import { webhookSecretUsable } from '@/lib/stripe/webhook-secret-key'
 import {
   STRIPE_KEY_PERMISSIONS,
   STRIPE_KEY_PERMISSIONS_VERSION,
@@ -455,7 +456,7 @@ async function readActiveStripeSource() {
   const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envKey ? 'env' : 'none'
   const { data: row, error } = await createAdminClient()
     .from('stripe_configurations')
-    .select('encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
+    .select('id, encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
     .eq('mode', mode)
     .eq('is_active', true)
     .maybeSingle()
@@ -690,7 +691,7 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
 
     const { envKey, activeSource, row } = await readActiveStripeSource()
     // A registration made with another env key does not count: its secret is not used.
-    const otherKey = !!row && activeSource === 'env' && !!envKey && !webhookSecretMatchesEnvKey(row, envKey)
+    const otherKey = !!row && activeSource === 'env' && !!envKey && !await webhookSecretUsable(row, envKey)
     const registered = otherKey ? null : row
     const stored = { status: getWebhookRegistrationStatus(registered), endpointId: registered?.webhook_endpoint_id ?? null }
     if (stored.endpointId || activeSource !== 'env' || !envKey) return stored
