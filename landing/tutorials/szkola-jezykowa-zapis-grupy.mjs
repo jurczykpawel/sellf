@@ -1,11 +1,10 @@
 /** Film and pictures of the post: a company signs five people up for a course in one order. */
 const slug = 'course';
-const buyer = 'kadry@example.com';
 
 export default {
   data: {
-    pl: { name: 'Angielski dla firm', price: 600, currency: 'PLN', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'], first: 'Ewa', last: 'Kowal', people: [['Anna', 'Nowak'], ['Piotr', 'Lis'], ['Ola', 'Wilk'], ['Jan', 'Kos'], ['Marta', 'Sowa']] },
-    en: { name: 'Business English course', price: 150, currency: 'USD', company: ['Sample Company', 'Rynek 1', '00-001', 'Sampleton'], first: 'Emma', last: 'Cole', people: [['Anna', 'Novak'], ['Peter', 'Fox'], ['Olivia', 'Wood'], ['John', 'Hawk'], ['Martha', 'Owl']] },
+    pl: { buyer: 'kadry@example.com', name: 'Angielski dla firm', price: 600, currency: 'PLN', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'], first: 'Ewa', last: 'Kowal', people: [['Anna', 'Nowak'], ['Piotr', 'Lis'], ['Ola', 'Wilk'], ['Jan', 'Kos'], ['Marta', 'Sowa']] },
+    en: { buyer: 'hr@example.com', name: 'Business English course', price: 150, currency: 'USD', company: ['Sample Company', 'Rynek 1', '00-001', 'Sampleton'], first: 'Emma', last: 'Cole', people: [['Anna', 'Novak'], ['Peter', 'Fox'], ['Olivia', 'Wood'], ['John', 'Hawk'], ['Martha', 'Owl']] },
   },
 
   async seed(db, { name, price, currency }) {
@@ -58,7 +57,7 @@ export default {
         await r.go(`/${locale}/checkout/${slug}`, quantity);
         await r.type(quantity, '5');
         await quantity.blur();
-        await page.getByLabel('Email', { exact: true }).fill(buyer);
+        await page.getByLabel('Email', { exact: true }).fill(data.buyer);
         await page.locator('[id="buyer.first_name"]').fill(data.first);
         await page.locator('[id="buyer.last_name"]').fill(data.last);
         await page.locator('#nip').fill('1234563218');
@@ -98,8 +97,11 @@ export default {
         const { data: rows, error } = await r.db.from('guest_purchases').select('customer_email').in('customer_email', emails);
         if (error) throw error;
         console.log(`participant purchases: ${rows.length}`);
+        // The checkout visit left an unpaid attempt; the film is about the paid order only.
+        const { error: cleanup } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
+        if (cleanup) throw cleanup;
         await signIn();
-        const row = r.page.getByRole('row').filter({ hasText: buyer });
+        const row = r.page.getByRole('row').filter({ hasText: data.buyer });
         await r.go(`/${locale}/dashboard/payments`, row);
         await r.click(row.getByRole('button', { name: /szczegóły|details/i }), { wide: true });
         const table = r.page.getByRole('table').filter({ has: r.page.getByText(m('admin.payments.orderDetails.participants'), { exact: true }) });

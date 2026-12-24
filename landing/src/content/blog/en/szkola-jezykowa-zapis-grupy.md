@@ -26,7 +26,7 @@ Example: Kate runs a language school. An HR person writes: “we want to sign up
 Kate sets it up once:
 
 1. In the product, she opens **Checkout details** and turns on **Custom checkout for this product**.
-2. Under **Buyer** she keeps **Organization**, so the company can give its details for the invoice.
+2. Under **Buyer** she keeps only **Organization**, so the company can give its details for the invoice.
 3. She turns on **Quantity** and sets **Maximum** to 20.
 4. She turns on **Participants** and saves the product.
 
@@ -44,7 +44,7 @@ You find the list in **Payments**: open the order and look at **Checkout data**.
 
 ## No names yet?
 
-Tick **required** for participants and then **Let the buyer add participants after payment**. The buyer pays for five seats and adds the list later under **My Purchases**.
+Under participants, tick **Let the buyer add participants after payment**. The buyer pays for five seats and adds the list later under **My Purchases**.
 
 ## What to watch out for
 

@@ -29,13 +29,13 @@ Przykład: Ania prowadzi klub rysunku. Członkowie dostają co tydzień nowe ćw
 3. Jeśli chce, ustawia **Okres próbny (dni)**, na przykład 7. Członek podaje kartę od razu, a pierwsza opłata przychodzi po tygodniu.
 4. Dodaje to, co członek dostaje: zaproszenie do grupy i ćwiczenia.
 
-   <figure><img src="/assets/blog/sprzedaz-abonamentu/pl/krok-1-cena.webp" alt="Ustawienia abonamentu: cena cykliczna, miesiąc i okres próbny" width="800" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/sprzedaz-abonamentu/pl/krok-1-cena.webp" alt="Ustawienia abonamentu: cena cykliczna, miesiąc i okres próbny" width="912" height="845" loading="lazy" class="phone"></figure>
 
 ## Co widzi członek
 
 Po płatności dostaje na e-mail link logowania. W **Moich zakupach**, w sekcji **Subskrypcje**, widzi cenę, datę odnowienia i przycisk **Anuluj subskrypcję**. Po potwierdzeniu dostęp trwa do końca opłaconego okresu, a do tego dnia może ją jeszcze wznowić.
 
-<figure><img src="/assets/blog/sprzedaz-abonamentu/pl/krok-2-czlonek.webp" alt="Moje zakupy członka: aktywna subskrypcja i przycisk Anuluj subskrypcję" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-abonamentu/pl/krok-2-czlonek.webp" alt="Moje zakupy członka: aktywna subskrypcja i przycisk Anuluj subskrypcję" width="830" height="475" loading="lazy" class="phone"></figure>
 
 ## Ile zostaje przy 30 członkach po 39 zł
 
@@ -51,7 +51,7 @@ Sellf nie bierze prowizji. Osobno płacisz za serwer, a VAT i faktury są po Two
 
 Sellf sprzedaje dostęp, a miejsce spotkań prowadzisz osobno. Po zakończeniu subskrypcji Sellf zamyka dostęp w sklepie, ale nikogo nie usuwa z grupy na Discordzie. Zrób to sam albo podłącz automat.
 
-Gdy karta członka odmówi, Stripe próbuje ponownie, a członek w tym czasie zachowuje dostęp. Kończy się on, gdy Stripe zrezygnuje i zamknie subskrypcję; jak długo próbuje, ustawiasz w Stripe. Sellf nie wysyła o tym maila i nie ma zmiany karty w **Moich zakupach**, więc włącz [maile Stripe o nieudanej płatności](https://docs.stripe.com/billing/revenue-recovery/customer-emails). Przypomnienie o odnowieniu wyślesz z [webhooka Sellfa](https://docs.sellf.app/pl/webhooks/).
+Gdy karta członka odmówi, Stripe próbuje ponownie, a członek w tym czasie zachowuje dostęp. Włącz w Stripe [maile o nieudanej płatności](https://docs.stripe.com/billing/revenue-recovery/customer-emails): członek dostanie w nich link do podania nowej karty. Ustaw tam też, że po nieudanych próbach subskrypcja się kończy, a wtedy Sellf zamknie dostęp. Przypomnienie o odnowieniu wyślesz z [webhooka Sellfa](https://docs.sellf.app/pl/webhooks/).
 
 Dorzucasz nagrania? Zobacz, [jak sprzedać kurs online z filmami](/blog/sprzedaz-kursu-wideo/). Chcesz pisać do członków? Pomoże [lista mailingowa po zakupie](/blog/po-zakupie-klient-na-liscie-mailowej/).
 

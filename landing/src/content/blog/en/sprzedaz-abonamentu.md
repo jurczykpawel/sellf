@@ -28,13 +28,13 @@ Example: Anna runs an online drawing club. Members get a new exercise every week
 3. If she likes, she sets a **Trial period (days)**, for example 7. The member gives a card right away and the first charge comes a week later.
 4. She adds what members get: the group invitation and the exercises.
 
-   <figure><img src="/assets/blog/sprzedaz-abonamentu/en/krok-1-cena.webp" alt="Subscription settings: recurring price, month and trial period" width="800" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/sprzedaz-abonamentu/en/krok-1-cena.webp" alt="Subscription settings: recurring price, month and trial period" width="912" height="845" loading="lazy" class="phone"></figure>
 
 ## What the member sees
 
 After paying they get a sign-in link by email. In **My Purchases**, under **Subscriptions**, they see the price, the renewal date and **Cancel subscription**. After confirming, access lasts to the end of the paid period, and until then they can resume.
 
-<figure><img src="/assets/blog/sprzedaz-abonamentu/en/krok-2-czlonek.webp" alt="Member’s purchases: an active subscription with the Cancel subscription button" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-abonamentu/en/krok-2-czlonek.webp" alt="Member’s purchases: an active subscription with the Cancel subscription button" width="830" height="475" loading="lazy" class="phone"></figure>
 
 ## What 30 members at $10 leave you
 
@@ -50,7 +50,7 @@ Sellf takes no commission. You pay for a server, and taxes and invoices are your
 
 Sellf sells the access, and you run the place where members meet. When a subscription ends, Sellf closes access in your store but removes nobody from Discord. Do it yourself or connect an automation.
 
-When a member’s card is declined, Stripe tries again and the member keeps access meanwhile. Access ends when Stripe gives up and closes the subscription; you set how long it tries in Stripe. Sellf sends no email about it and has no card change under **My Purchases**, so turn on [Stripe’s failed payment emails](https://docs.stripe.com/billing/revenue-recovery/customer-emails). You can send a renewal reminder from a [Sellf webhook](https://docs.sellf.app/webhooks/).
+When a member’s card is declined, Stripe tries again and the member keeps access meanwhile. Turn on [Stripe’s failed payment emails](https://docs.stripe.com/billing/revenue-recovery/customer-emails): they give the member a link to enter a new card. In the same place, set the subscription to end when the retries fail, and Sellf then closes access. You can send a renewal reminder from a [Sellf webhook](https://docs.sellf.app/webhooks/).
 
 Adding recordings? See [how to sell video courses](/en/blog/sprzedaz-kursu-wideo/). Want to write to your members? Try an [email list after purchase](/en/blog/po-zakupie-klient-na-liscie-mailowej/).
 

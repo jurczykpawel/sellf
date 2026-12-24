@@ -27,7 +27,7 @@ Przykład: Kasia prowadzi szkołę językową. Pisze do niej kadrowa: „chcemy 
 Kasia ustawia to raz:
 
 1. W produkcie otwiera **Dane w koszyku** i włącza **Własny koszyk dla tego produktu**.
-2. W części **Nabywca** zostawia **Organizacja**, żeby firma podała dane do faktury.
+2. W części **Nabywca** zostawia tylko **Organizacja**, żeby firma podała dane do faktury.
 3. Włącza **Ilość** i ustawia **Maksimum** na 20.
 4. Włącza **Uczestnicy** i zapisuje produkt.
 
@@ -45,7 +45,7 @@ Listę znajdziesz w **Płatnościach**: otwórz zamówienie i zajrzyj do sekcji 
 
 ## Firma nie zna jeszcze nazwisk?
 
-Zaznacz przy uczestnikach **wymagane**, a potem **Pozwól kupującemu uzupełnić uczestników po zapłacie**. Kupujący płaci za pięć miejsc, a listę dopisuje później w **Moich zakupach**.
+Zaznacz przy uczestnikach **Pozwól kupującemu uzupełnić uczestników po zapłacie**. Kupujący płaci za pięć miejsc, a listę dopisuje później w **Moich zakupach**.
 
 ## Na co uważać
 

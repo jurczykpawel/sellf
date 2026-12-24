@@ -107,7 +107,7 @@ export default {
   ],
 };
 
-/** A panel on localhost gets no webhooks: fetch the member's real test events and deliver them signed, until access exists. */
+/** A panel on localhost gets no webhooks: fetch the member's real test events and deliver them signed, until the subscription is saved. Access follows once the email is confirmed. */
 async function deliverStripeEvents(db) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   for (const deadline = Date.now() + 90_000; Date.now() < deadline; await new Promise((done) => setTimeout(done, 3000))) {
@@ -122,7 +122,7 @@ async function deliverStripeEvents(db) {
       console.log(`delivered ${event.type}: ${response.status}`);
     }
     const { data: id } = await db.rpc('find_user_id_by_email', { p_email: member });
-    if (id && (await db.from('user_product_access').select('id').eq('user_id', id)).data?.length) return id;
+    if (id && (await db.from('subscriptions').select('id').eq('user_id', id)).data?.length) return id;
   }
-  throw new Error(`no access for ${member} after delivering the events`);
+  throw new Error(`no subscription for ${member} after delivering the events`);
 }
