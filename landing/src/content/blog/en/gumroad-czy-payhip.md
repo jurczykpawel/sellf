@@ -43,7 +43,7 @@ Every Payhip plan has the same features and no limit on products, so a higher su
 
 ## Who handles VAT?
 
-Gumroad is the seller to your customer and collects and remits sales tax worldwide. Payhip [handles EU and UK VAT on downloads](https://help.payhip.com/article/127-digital-eu-vat) for you, as well as US and Canadian sales tax. Payhip does this by default. You set up taxes for other countries yourself, and Payhip reports them to you.
+Gumroad is the seller to your customer and collects and remits sales tax worldwide. By default Payhip [handles EU and UK VAT on downloads](https://help.payhip.com/article/127-digital-eu-vat) for you, as well as sales tax in [most US states](https://help.payhip.com/article/392-us-sales-tax) and in Canada. You set up taxes for other countries yourself, and Payhip reports them to you.
 
 ## When Gumroad fits
 

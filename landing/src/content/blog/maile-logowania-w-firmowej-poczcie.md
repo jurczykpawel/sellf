@@ -5,8 +5,8 @@ description: "Link logowania wygasł, choć klient dostał go przed chwilą? Spr
 date: 2026-12-24
 topic: funnels
 cover:
-  product: "Szkolenie z Excela dla firm"
-  price: "490 zł"
+  product: "Materiały przed szkoleniem"
+  price: "0 zł"
   button: "Zaloguj się"
   result: "Klient dostaje dostęp"
 draft: true
@@ -17,14 +17,14 @@ Link logowania wygasł, choć klient dostał go przed chwilą? Firmowa poczta po
 <figure class="film">
 <player-stack src="/assets/blog/maile-logowania-w-firmowej-poczcie/film-pl.mp4" poster="/assets/blog/maile-logowania-w-firmowej-poczcie/film-pl.webp" title="Link logowania w innej przeglądarce"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/maile-logowania-w-firmowej-poczcie/film-pl.webp" src="/assets/blog/maile-logowania-w-firmowej-poczcie/film-pl.mp4"></video></noscript>
-<figcaption>Klientka prosi o link w jednej przeglądarce, otwiera go w drugiej i jednym kliknięciem wchodzi do szkolenia. Dane są wymyślone.</figcaption>
+<figcaption>Klientka prosi o link w jednej przeglądarce, otwiera go w drugiej i jednym kliknięciem otwiera materiały na szkolenie. Dane są wymyślone.</figcaption>
 </figure>
 
 ## Dlaczego link logowania wygasł, zanim klient go kliknął?
 
 Taki link to bilet na jedno wejście. Firmowa poczta bywa pierwsza w drzwiach: otwiera adres z wiadomości, żeby sprawdzić, czy nie prowadzi w złe miejsce. Klient klika chwilę później i bilet jest już skasowany.
 
-Tak działa na przykład ochrona Safe Links w firmowej poczcie Microsoftu, która sprawdza adresy przed dostarczeniem wiadomości i przy kliknięciu. Szczegóły są w [dokumentacji Microsoftu](https://learn.microsoft.com/en-us/defender-office-365/safe-links-about). Inne firmowe programy zabezpieczające też to robią.
+Tak działa na przykład ochrona Safe Links w firmowej poczcie Microsoftu, która sprawdza adresy przed dostarczeniem wiadomości i przy kliknięciu. Szczegóły są w [dokumentacji Microsoftu](https://learn.microsoft.com/en-us/defender-office-365/safe-links-about). Podobnie działa część innych programów.
 
 Marta sprzedaje szkolenia firmom. Klientka z działu księgowości pisze z firmowego Outlooka: „kliknęłam link i pisze, że wygasł, a dostałam go minutę temu”. Klientka nic nie zepsuła. To tylko poczta była szybsza.
 
@@ -41,7 +41,7 @@ Tak samo wygląda link z maila, który sklep wysyła sam, na przykład po zaksi�
 
 Każdy link ma swój czas ważności, więc wiadomość otwarta następnego dnia może już być za stara. Klient widzi wtedy komunikat **Link wygasł lub został już użyty** i od razu może zamówić nowy. To samo pomaga, gdy w skrzynce leżą dwie wiadomości, a klient otworzył starszą.
 
-Zdarza się też wspólny komputer. Jeśli przeglądarka jest zalogowana na inne konto niż to z linku, Sellf nie wpuszcza nikogo po cichu na cudze. Pokazuje oba adresy i przycisk, więc klient widzi, dokąd wchodzi.
+Zdarza się też wspólny komputer. Jeśli przeglądarka jest zalogowana na inne konto niż to z linku, klient widzi oba adresy i sam klika, na które wchodzi.
 
 Przed startem sprzedaży zrób krótką próbę. Zamów link na laptopie, otwórz go na telefonie i kliknij przycisk. Zobaczysz dokładnie to, co zobaczy klient.
 
@@ -55,7 +55,7 @@ Nowy link klient zamawia sam, na stronie logowania. Zaraz po zakupie ma też prz
 
 ## Od której wersji to działa?
 
-Od wersji 2026.12.3. Jeśli masz starszy sklep, zaktualizuj go. Opisuje to strona [o aktualizacjach](https://docs.sellf.app/pl/ui-upgrades/).
+Od wersji 2026.12.3, a strona z dwoma adresami od 2026.12.4. Jeśli masz starszy sklep, zaktualizuj go. Opisuje to strona [o aktualizacjach](https://docs.sellf.app/pl/ui-upgrades/).
 
 Sprzedajesz gdzie indziej? Zapytaj dostawcę: „Czy sprawdzanie poczty przez firmę klienta może zużyć link logowania i co wtedy widzi klient?”.
 

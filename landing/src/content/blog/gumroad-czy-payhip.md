@@ -44,7 +44,7 @@ Wszystkie plany Payhip mają te same funkcje i nie ograniczają liczby produktó
 
 ## Co z VAT?
 
-Gumroad jest sprzedawcą wobec klienta i sam pobiera oraz odprowadza podatki na całym świecie. Payhip [rozlicza za Ciebie VAT od plików w Unii i Wielkiej Brytanii](https://help.payhip.com/article/127-digital-eu-vat) oraz sales tax w USA i Kanadzie. Payhip robi to domyślnie. Podatki z innych krajów ustawiasz po swojej stronie, a Payhip pokazuje je w raporcie.
+Gumroad jest sprzedawcą wobec klienta i sam pobiera oraz odprowadza podatki na całym świecie. Payhip domyślnie [rozlicza za Ciebie VAT od plików w Unii i Wielkiej Brytanii](https://help.payhip.com/article/127-digital-eu-vat), a także sales tax [w większości stanów USA](https://help.payhip.com/article/392-us-sales-tax) i w Kanadzie. Podatki z innych krajów ustawiasz po swojej stronie i widzisz je potem w raporcie Payhip.
 
 ## Dla kogo Gumroad
 
