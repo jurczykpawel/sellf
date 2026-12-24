@@ -2362,5 +2362,13 @@
   "4313dc1284692ff7c40ee2405c77343f74dd3125": ["none — the old return address leads to the same page as before"],
   "032420df9a07bf0999571501a2da356b0726eaf2": ["buyer-emails.md"],
   "1619f1ff04ce16be18ee1b75c80bdf9808cb2716": ["buyer-emails.md"],
-  "58a434575dda9cb6b2cf8f0720700793757c8dc0": ["none — the profile gets the invoice data as it already did when the page was faster than the webhook"]
+  "58a434575dda9cb6b2cf8f0720700793757c8dc0": ["none — the profile gets the invoice data as it already did when the page was faster than the webhook"],
+  "bbe351b44350cc98a2dca7b8b0e925c37bbfd6e8": ["none — an honest buyer pays and receives the order at the same address"],
+  "4a6b6fac6813d76e2066269a012446cc6ad887f6": ["none — a buyer still gets one offer per purchase"],
+  "5d723176e03e3b996537c28c89819c43e77ed4c7": ["none — reminders go out as before; a failed one is retried later"],
+  "1debb43c49a7b4a877441c9cf02c89ff5765e518": ["none — the shop forms and signed links work as before"],
+  "47f9ef2424a47cd8f81f3722724d38270fcf812b": ["custom-checkout.md", "events.md"],
+  "4e0de07ac12cf3935f6a3d69aa50afd5e3e626c9": ["custom-checkout.md"],
+  "c47e5cde2650f53a19b845f8c1ec283fb40afdfe": ["custom-checkout.md"],
+  "c2ad4492324207657f3b03b5390dd8efe06822ca": ["custom-checkout.md", "events.md"]
 }
