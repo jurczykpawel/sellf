@@ -25,6 +25,14 @@ export default {
       },
       async run(r, { locale, data, m }) {
         const create = r.page.locator(`button[title="${m('admin.products.addBundle')}"]`);
+        // The new product's address preview carries the recording machine; swapped before it is painted.
+        await r.page.addInitScript(() => new MutationObserver(() => {
+          const dialog = document.querySelector('[role="dialog"]');
+          if (!dialog) return;
+          const walk = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+          for (let node; (node = walk.nextNode()); )
+            if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
+        }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go(`/${locale}/dashboard/products`, create);
         await r.click(create, { wide: true });
         const dialog = r.page.getByRole('dialog');
@@ -43,6 +51,8 @@ export default {
       shot: { name: 'krok-1-skladniki', alt: { pl: 'Trzy e-booki w składnikach zestawu i oszczędność 48,00 zł pod listą', en: 'Three e-books as bundle components with a $12.00 saving below the list' } },
       async run(r, { data, m }) {
         const dialog = r.page.getByRole('dialog');
+        // The dialog's fixed height leaves the list and the saving almost no room on the film's low screen.
+        await r.page.addStyleTag({ content: '[role="dialog"] > div > div { height: auto !important; max-height: none !important }' });
         const picker = dialog.getByRole('region', { name: m('admin.products.form.bundle.addLabel'), exact: true });
         const search = picker.getByRole('searchbox');
         for (const [name] of data.books) {
@@ -51,9 +61,9 @@ export default {
           await r.click(picker.getByRole('button', { name: m('orderedPicker.add').replace('{name}', name), exact: true }));
         }
         const saving = dialog.getByText(new RegExp(m('admin.products.form.bundle.savings').split(' {')[0]));
-        await r.look(saving);
         const list = picker.locator('[data-reorder-list]');
-        await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
+        await r.look(list);
+        await r.look(saving);
         await r.shot(this.shot.name, [list, saving.locator('xpath=..')], 12, 440);
         const publish = dialog.getByRole('button', { name: m('admin.products.form.publish.cta') });
         await r.click(publish, { act: async () => { await publish.click(); await dialog.waitFor({ state: 'detached', timeout: 60_000 }); }, wide: true });

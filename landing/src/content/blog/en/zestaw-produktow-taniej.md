@@ -29,9 +29,17 @@ Example: Megan has three e-books at $12, $15 and $18. She wants to sell them tog
 4. Check the preview under the list: $45.00 crossed out and “save $12.00 (27%)”.
 5. Click **⚡ Publish**.
 
+<figure><img src="/assets/blog/zestaw-produktow-taniej/en/krok-1-skladniki.webp" alt="Three e-books as bundle components with a $12.00 saving below the list" width="922" height="845" loading="lazy" class="phone"></figure>
+
 The e-books have to be products in your shop first. Drag the items to change their order, and buyers see the same order. The bundle has its own address, so you can link it in a newsletter or under a post like any other product.
 
-On the bundle page the buyer sees the list of three e-books, $45.00 crossed out and the line “Save $12.00 (27% off)”. After paying and confirming their email, they find the bundle and all three e-books under **My Products**. Each works as it would after a single purchase: a time-limited one stays time-limited, and anything they already had for good stays for good.
+On the bundle page the buyer sees the list of three e-books, $45.00 crossed out and the line “Save $12.00 (27% off)”.
+
+<figure><img src="/assets/blog/zestaw-produktow-taniej/en/krok-2-strona.webp" alt="The bundle page: three e-books, $45 crossed out and a $12 saving" width="854" height="557" loading="lazy" class="phone"></figure>
+
+After paying and confirming their email, they find the bundle and all three e-books under **My Products**. Each works as it would after a single purchase: a time-limited one stays time-limited, and anything they already had for good stays for good.
+
+<figure><img src="/assets/blog/zestaw-produktow-taniej/en/krok-3-moje-produkty.webp" alt="The buyer’s My Products page: the bundle and three e-books" width="1440" height="1624" loading="lazy"></figure>
 
 ## Does a bundle pay off?
 

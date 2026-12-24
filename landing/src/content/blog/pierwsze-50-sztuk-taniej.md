@@ -29,13 +29,19 @@ Przykład: Bartek sprzedaje kurs za 200 zł i chce, żeby pierwsze 50 osób pła
 3. W polu **Limit ilości** wpisz 50.
 4. Kliknij **Aktualizuj produkt**.
 
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/pl/krok-1-pola.webp" alt="Pola Cena promocyjna 149 i Limit ilości 50 w produkcie" width="922" height="864" loading="lazy" class="phone"></figure>
+
 Potem otwórz stronę kursu tak, jak zobaczy ją klient, i sprawdź, czy widać niższą cenę. Link do kursu zostaje ten sam, więc możesz go od razu wysłać.
 
 Kupujący widzi przekreślone 200 zł, cenę 149 zł i napis, na przykład „Tylko 12 sztuk w tej cenie!”. Sztuka znika z licznika, gdy ktoś zapłaci. Po pięćdziesiątej sprzedaży strona i kasa pokazują 200 zł.
 
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/pl/krok-2-strona.webp" alt="Strona kursu z przekreśloną ceną 200 zł, ceną 149 zł i licznikiem sztuk" width="854" height="626" loading="lazy" class="phone"></figure>
+
 ## Co widzi klient, gdy tańsze sztuki się skończą?
 
 Zwykłą cenę, bez przekreślenia i bez licznika. Nie musisz niczego wyłączać ani pamiętać o godzinie. Kto wejdzie na stronę później, zapłaci 200 zł i dostanie ten sam kurs. W panelu przy limicie zobaczysz, ile sztuk poszło w niższej cenie.
+
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/pl/krok-3-po-limicie.webp" alt="Strona kursu ze zwykłą ceną 200 zł po wyczerpaniu limitu" width="847" height="1073" loading="lazy" class="phone"></figure>
 
 ## Ile kosztuje taka promocja?
 

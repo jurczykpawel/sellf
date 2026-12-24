@@ -30,9 +30,17 @@ Przykład: Magda ma trzy e-booki po 49, 59 i 69 zł. Chce je sprzedać razem za 
 4. Sprawdź podgląd pod listą: 177,00 zł przekreślone i „oszczędzasz 48,00 zł (27%)”.
 5. Kliknij **⚡ Publikuj**.
 
+<figure><img src="/assets/blog/zestaw-produktow-taniej/pl/krok-1-skladniki.webp" alt="Trzy e-booki w składnikach zestawu i oszczędność 48,00 zł pod listą" width="922" height="845" loading="lazy" class="phone"></figure>
+
 Najpierw e-booki muszą być produktami w Twoim sklepie. Kolejność na liście zmienisz, przeciągając pozycje, i taką samą zobaczy klient. Zestaw ma własny adres, więc możesz go linkować w newsletterze albo pod postem, tak jak każdy inny produkt.
 
-Klient na stronie zestawu widzi listę trzech e-booków, przekreślone 177,00 zł i napis „Oszczędzasz 48,00 zł (27% taniej)”. Po zakupie i potwierdzeniu e-maila ma w **Moich produktach** zestaw i wszystkie trzy e-booki. Każdy z nich działa tak, jak przy zwykłym zakupie: jeśli ma dostęp na określony czas, po zestawie też tak będzie, a to, co klient miał już na stałe, zostaje na stałe.
+Klient na stronie zestawu widzi listę trzech e-booków, przekreślone 177,00 zł i napis „Oszczędzasz 48,00 zł (27% taniej)”.
+
+<figure><img src="/assets/blog/zestaw-produktow-taniej/pl/krok-2-strona.webp" alt="Strona zestawu: lista trzech e-booków, przekreślone 177 zł i oszczędność 48 zł" width="854" height="557" loading="lazy" class="phone"></figure>
+
+Po zakupie i potwierdzeniu e-maila ma w **Moich produktach** zestaw i wszystkie trzy e-booki. Każdy z nich działa tak, jak przy zwykłym zakupie: jeśli ma dostęp na określony czas, po zestawie też tak będzie, a to, co klient miał już na stałe, zostaje na stałe.
+
+<figure><img src="/assets/blog/zestaw-produktow-taniej/pl/krok-3-moje-produkty.webp" alt="Moje produkty klienta: zestaw i trzy e-booki" width="1440" height="1624" loading="lazy"></figure>
 
 ## Czy zestaw się opłaca?
 

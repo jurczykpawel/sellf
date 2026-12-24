@@ -66,7 +66,7 @@ export default {
         const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
         await r.look(total);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [name, total], 16, 390);
+        await r.shot(this.shot.name, [name, total], 28, 390);
       },
     },
   ],

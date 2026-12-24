@@ -28,13 +28,19 @@ Example: Barry sells a course for $50 and wants the first 50 people to pay $39.
 3. Type 50 in **Quantity Limit**.
 4. Click **Update Product**.
 
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/en/krok-1-pola.webp" alt="The Sale Price 39 and Quantity Limit 50 fields on the product" width="922" height="826" loading="lazy" class="phone"></figure>
+
 Then open the course page as a buyer sees it and check that the lower price shows. The course link stays the same, so you can share it right away.
 
 The buyer sees $50 crossed out, the price of $39 and a line such as “Only 12 left at this price!”. A unit leaves the counter when someone pays. After the fiftieth sale the page and the checkout show $50.
 
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/en/krok-2-strona.webp" alt="The course page with $50 crossed out, $39 and the units left" width="854" height="626" loading="lazy" class="phone"></figure>
+
 ## What does a buyer see once the lower-priced units are gone?
 
 The regular price, with nothing crossed out and no counter. There is nothing to switch off and no hour to remember. Whoever comes later pays $50 and gets the same course. In the panel, next to the limit, you see how many units went at the lower price.
+
+<figure><img src="/assets/blog/pierwsze-50-sztuk-taniej/en/krok-3-po-limicie.webp" alt="The course page with the regular $50 price after the limit" width="830" height="984" loading="lazy" class="phone"></figure>
 
 ## What does an early bird price cost you?
 
