@@ -836,7 +836,7 @@ export async function verifyPaymentIntent(
       };
     }
 
-    if (!isCallerOrderOwner(user, readOrderUserId(paymentIntent.metadata), paymentIntent.receipt_email || paymentIntent.metadata?.email)) {
+    if (!isCallerOrderOwner(user, readOrderUserId(paymentIntent.metadata), paymentIntent.metadata?.email || paymentIntent.receipt_email)) {
       return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
     }
 
@@ -854,7 +854,7 @@ export async function verifyPaymentIntent(
     // If payment is successful, process it
     if (paymentIntent.status === 'succeeded') {
       const productId = paymentIntent.metadata?.product_id;
-      const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
+      const customerEmail = paymentIntent.metadata?.email || paymentIntent.receipt_email;
 
       if (productId && customerEmail) {
         try {
