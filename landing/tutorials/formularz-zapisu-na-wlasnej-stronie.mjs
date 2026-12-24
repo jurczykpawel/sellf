@@ -79,11 +79,14 @@ export default {
       shot: { name: 'krok-2-kasa', alt: { pl: 'Kasa Sellfa osadzona pod artykułem na blogu', en: 'Sellf checkout embedded under a blog article' } },
       async run(r, { m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // A hung field has to end the run with a picture, not hold the browser queue.
+        r.page.setDefaultTimeout(120_000);
         const frame = r.page.frameLocator('iframe[name="embedded-checkout"]');
         const email = frame.locator('input[name="email"]');
         await r.page.goto(`${blog}/article`);
         await email.waitFor({ timeout: 120_000 });
-        await r.arrive(r.page.locator('h1'));
+        // The blog has no React, so r.go and r.arrive would wait for hydration for ever.
+        await r.look(r.page.locator('h1'));
         const embed = r.page.locator('[data-sellf-embed]');
         await r.look(embed.locator('iframe'));
         await r.shot(this.shot.name, [r.page.locator('h1'), embed], 12, 390);
@@ -106,7 +109,6 @@ export default {
           await sent.waitFor({ timeout: 120_000 });
         };
         await r.click(pay, { act, wide: true });
-        this.sent = sent;
       },
     },
     {
@@ -127,7 +129,7 @@ export default {
       async run(r, { data }) {
         await r.page.goto(`${blog}/free`);
         const field = r.page.locator('[data-sellf-embed] input[type=email]');
-        await r.arrive(field);
+        await r.look(field);
         await r.type(field, 'anna@example.com');
         // The captcha solves itself a moment after the form appears.
         await r.page.waitForTimeout(4000);
