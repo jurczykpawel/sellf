@@ -42,6 +42,17 @@ beside checkout components and uses the existing module values. Completion recor
 `order_details.details_missing` when required profile modules were not collected;
 access and payment completion continue normally.
 
+## The order says what was paid (2026.12.6)
+
+- `_apply_cart_version`: a main-line quantity different from `order_details.quantity` overwrites it and removes `participants`. `submit_order_participants`, its route and page count people from the `main_product` line (`orderSeats`).
+- Claimed order-bump guest rows and the 100% coupon branch pass the bump's `access_duration_override`.
+- `set_payment_order_details` / `set_payment_order_buyer` (not `p_only_if_missing`) set `metadata.form_confirmed`; `mark_checkout_details_missing` adds `missing_modules: form` to a `checkout_holds` order without it. `custom_field_values` change only while pending.
+- `POST /api/orders/participants` (without a valid token) and `grant-access` accept the cookie only for `isOwnPageWrite` requests.
+- A failed participant reminder sets `participants_mail_retry_at` (+6 h); the queue skips it until then.
+- `generate_oto_coupon` without a transaction returns the newest coupon of the offer and address, also a purchase one.
+- PaymentIntent paths take `metadata.email` before `receipt_email`.
+- Tests: `tests/unit/paid-cart/`.
+
 # Guest Checkout to Registered User Flow
 
 1. Guest purchases product → stored in `payment_transactions` with email

@@ -15,6 +15,8 @@ Liczba miejsc zarezerwowanych na czas niedokończonej płatności jest ograniczo
 
 Zapisz produkt, otwórz ponownie ustawienia i wybierz **Co zobaczy kupujący / zamówienia**. Podgląd korzysta z tego samego wyliczenia dostępności co checkout i pokazuje liczbę miejsc w bieżącej cenie, następną cenę i termin zakończenia sprzedaży. Widok terminu zawiera sprzedane, zarezerwowane i wolne miejsca oraz stronicowaną listę zamówień z uczestnikami. **Eksport uczestników CSV** obejmuje potwierdzonych uczestników i wymaga tej samej licencji Sellf co eksport płatności.
 
+Zamówienie grupowe ma tylu uczestników, za ile miejsc zapłacono. Zamówienie opłacone z pominięciem przycisku płatności w kasie zachowuje miejsca, a w jego szczegółach widać, że zapłacono z pominięciem formularza.
+
 ## Zwroty i spory
 
 Zwrot całości zwalnia miejsce; uczestnicy zamówienia grupowego tracą to, co dało im zamówienie, także składniki, które od tego czasu usunięto z zestawu. Częściowy zwrot niczego w wydarzeniu nie zmienia.

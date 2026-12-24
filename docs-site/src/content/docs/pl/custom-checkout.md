@@ -177,6 +177,13 @@ Wygaszanie poprzedniej sesji ma także limit 15 sekund. Jeśli żądanie wygasze
 
 Jeśli żaden produkt wskazany przez bramkę elementów nie jest widoczny dla odwiedzającego, bramka pokazuje ogólną stronę błędu z linkiem powrotu do sklepu. Widok jest taki sam dla nieznanych i niedostępnych produktów. Nie wykonuje przekierowania na niezweryfikowaną stronę; przy prawidłowym powrocie nadal obowiązują lista dozwolonych domen i podpis tokenu.
 
+## Co zapisuje zamówienie
+
+- Lista uczestników i liczba osób odpowiadają opłaconemu koszykowi. Gdy liczba sztuk zmieni się po zapisaniu listy, a kupujący zapłaci bez ponownego zapisu, zamówienie ma opłaconą liczbę i nie ma listy; zamówienie z listą uzupełnianą później prosi o tyle osób.
+- Uczestnik dostaje dodatek do zamówienia na okres, na który dodatek sprzedano, tak jak kupujący.
+- Płatność potwierdzona w Stripe z pominięciem przycisku płatności w kasie sklepu nadal daje dostęp. W szczegółach zamówienia widać wtedy **Zapłacono z pominięciem formularza: brak zgody na regulamin i odpowiedzi na wymagane pola**, a `missing_modules` zawiera `form`. Kasa osadzona, subskrypcje, przelewy, import i zamówienia sprzed 2026.12.6 nie są oznaczane.
+- Odpowiedzi w dodatkowych polach można zmienić tylko przed zapłatą.
+
 ## Kupony i promocje z limitem
 
 Kupon z limitem użyć i cenę promocyjną z limitem sztuk trzyma jedna sesja płatności od kliknięcia **Zapłać**. Samo otwarcie kasy tylko je sprawdza. Kasa osadzona (embed) nie ma tego kroku, więc trzyma je od otwarcia. Sesję z kuponem z limitem łącznym albo z ceną promocyjną z limitem sztuk można opłacić przez 60 minut i tyle trwa jej rezerwacja. Kupon tylko z limitem na osobę nie zmienia sesji (wpisana karta zostaje), a jego rezerwacja trwa najwyżej 60 minut; późniejsza płatność liczy użycia tej osoby jeszcze raz i ponad limit czeka na Twoją decyzję w **Płatnościach**. Zamknięcie sesji, usunięcie kuponu albo zakończona płatność zwalnia rezerwację od razu. Jedna sieć może trzymać najwyżej pięć użyć naraz kuponu z limitem łącznym. Własna rezerwacja kupującego nie liczy się przeciwko niemu, gdy zmienia koszyk tej samej kasy albo gdy strona wraca w tej samej karcie po wyjściu w trakcie płatności. Druga karta lub inna przeglądarka czeka do końca rezerwacji (do 60 minut). Gdy kasa osadzona otwiera się ponownie dla tego samego adresu e-mail, sieci i produktu, poprzednia sesja płatności wygasa, a rezerwacja przechodzi do nowej; sesja już opłacona zachowuje swoją rezerwację, a otwarcie bez e-maila niczego nie przejmuje.

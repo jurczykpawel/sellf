@@ -15,6 +15,8 @@ Seats held for unfinished payments are limited per session: 3 per e-mail address
 
 Save the product, reopen its settings and select **What buyers will see / orders**. The preview uses the same availability calculation as checkout and shows remaining seats at the current price, the next price and the sale deadline. The session overview shows sold, reserved and available seats, and pages of orders with participants. **Export participants CSV** exports confirmed participants and requires the same Sellf license as payment CSV exports.
 
+A group order lists as many participants as seats were paid. An order paid without **Pay** on the shop's checkout keeps its seats and is flagged in the order details as paid without submitting the form.
+
 ## Refunds and disputes
 
 A full refund releases the seat; participants of a group order lose what the order gave them, including bundle components you have since removed from the bundle. A partial refund changes nothing for the event.

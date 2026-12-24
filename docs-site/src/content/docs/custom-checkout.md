@@ -116,6 +116,13 @@ Cart changes made while the card fields are loading wait for the payment form to
 
 A server-confirmed receipt follows the configured success URL even if the browser's session check is temporarily unavailable.
 
+## What the order records
+
+- The participant list and the quantity follow the cart that was paid. When the quantity changes after the list was saved and the buyer pays without saving it again, the order records the paid quantity and no list; an order with participants added later asks for that many people.
+- A participant gets an order add-on for the period the add-on was sold for, like the buyer.
+- A payment confirmed at Stripe without **Pay** on the shop's checkout still grants access. The order details then show **Paid without submitting the form: no terms acceptance or required answers**, and `missing_modules` contains `form`. Embedded checkout, subscriptions, bank transfers, imported orders and orders placed before 2026.12.6 are never flagged.
+- Answers to custom fields can be changed only while the order is unpaid.
+
 ## Limited coupons and limited sale prices
 
 A coupon with a use limit and a sale price with a unit limit are held by one payment session when the buyer clicks **Pay**. Opening a checkout only checks them. The embedded checkout has no such step, so it holds them when it opens. A session with a coupon that has a total limit, or with a limited sale price, stays payable for 60 minutes, and its hold lasts as long. A coupon with only a per-person limit leaves the session as it is (typed card details stay) and is held for up to 60 minutes; a later payment counts the person's uses again, and one above the limit waits for your decision in **Payments**. Closing the session, removing the coupon or a completed payment frees the hold at once. One network can hold at most five uses of a coupon with a total limit at a time. A buyer's own hold never counts against them when they change the cart of the same checkout, or when the page comes back in the same tab after leaving during a payment. Another tab or browser waits until the hold ends (up to 60 minutes). When the embedded checkout opens again for the same e-mail, network and product, the earlier payment session is expired and its hold moves to the new one; a session that is already paid keeps its hold, and an opening without an e-mail takes nothing over.
