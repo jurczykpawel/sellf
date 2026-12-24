@@ -24,11 +24,12 @@ paid complete. Products and settings never change.
   a verified lead token), `prepareFreeGrantRequest` (magic link / embed `free_product`), leads and
   waitlist routes. A grant completing a request made before the break, and payment verification
   with `session_id`/`payment_intent`, still work. The database enforces the same rule for the
-  public RPC: `grant_free_product_access` (SECURITY DEFINER wrapper; `_impl` is service-role only)
+  claim itself: an account cannot call `grant_free_product_access` / `grant_free_with_context`; the
+  server calls `grant_free_for_user` (service role), which runs them as that account. The wrapper
   raises `55000 Down for maintenance` while the database switch is on, unless it completes a saved
   `free_grant_contexts` request of the caller (set by `grant_free_with_context`); a verified lead
   token is recorded as such a request (`prepare_free_grant`, service role) before the grant. The
-  server file is invisible to SQL; the app checks it before calling.
+  server file is invisible to SQL; the app checks it before calling, and no other caller exists.
 - **Database:** singleton `public.maintenance_mode`, switched only through
   `set_maintenance_mode` (service role; change + `audit_log` entry in one transaction). The proxy
   reads it through the anon RPC `get_maintenance_mode` (message/time only while on), cached 5 s on

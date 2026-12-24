@@ -366,3 +366,7 @@ With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment me
 ## Your Sellf license
 
 From 2026.12.6 Sellf also checks its own license against the issuer's revocation list, in the background and at most once an hour. It sends only the first 4 characters of a hash of the license order. A revoked license (for example after a refund) stops unlocking paid features and **Settings → License** says so; a valid key in `SELLF_LICENSE_KEY` still works. When the issuer cannot be reached, the last known result stays, and a license never checked keeps working.
+
+## Partner program: own purchases and codes
+
+A partner earns no commission on a purchase made with their own address, also when it is typed differently: capital letters, a `+something` part, and for Gmail also dots. A partner code cannot start with `creator-`; those codes are created for co-creators. A co-creator accepts the creator terms only with a confirmed e-mail address.

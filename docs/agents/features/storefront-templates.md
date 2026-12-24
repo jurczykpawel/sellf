@@ -204,3 +204,7 @@ seller/prefix `order_hashes` protocol. No submitted key supplies trust anchors o
 endpoints. Unknown policies/keys cannot activate. Q2 still blocks real sale pins;
 synthetic fixtures grant no shipped A/B/C entry. Key rotation requires reviewed
 operator pins; background revocation requests use bounded bodies/timeouts.
+
+## History retention
+
+Trigger `trim_template_history` (both history tables, saving transaction) keeps the newest 50 `draft`/`reset` rows (offers: per product); `publish`, `rollback`, `legacy-import` and rows named in `restored_from` stay.

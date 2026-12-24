@@ -122,8 +122,13 @@ GRANT SELECT ON public.my_table TO authenticated;
 GRANT ALL ON public.my_table TO service_role;
 ```
 
+Grant `authenticated` columns, not the table, where a row holds more than its owner's pages show
+(`payment_transactions`, `api_keys` without `key_hash`, `profiles` UPDATE): a new column then stays
+closed until granted. A write that needs a licence, a scope or an audit entry is service-role only.
+
 #### 2. Admin checks in RLS policies: use `(select public.is_admin())`
 
+Read `auth.uid()`/`auth.jwt()` in a policy as `(select …)`; `security-advisor-live.test.ts` enforces it.
 NEVER use inline `EXISTS (SELECT 1 FROM admin_users ...)` in CREATE POLICY.
 The `is_admin()` function is SECURITY DEFINER — it works for anon without granting
 access to `admin_users` table. The `(select ...)` wrapper enables Postgres initPlan

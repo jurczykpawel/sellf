@@ -906,3 +906,7 @@ One revenue report has at most **3660 entries** (days, weeks or months by `group
 Key names are required and accept up to 100 characters. Form labels identify their controls; name errors appear beside the field in the panel language. Editing changes the name. Create a new key to change permissions or the rate limit.
 
 An open key form keeps your draft while the panel refreshes. Opening another key clears the previous field error.
+
+## Template and offer history
+
+The history of the storefront template and of each product offer keeps the latest 50 saved drafts and resets. Older ones are removed when you save. Published versions, rollbacks and every revision you restored from stay, so you can return to any version that was public.

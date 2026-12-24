@@ -393,3 +393,7 @@ Przy `DEMO_MODE=true` panel nie sprawdza żadnego klucza Stripe i nie odświeża
 ## Twoja licencja Sellf
 
 Od 2026.12.6 Sellf sprawdza też własną licencję na liście cofniętych wystawcy, w tle i najwyżej raz na godzinę. Wysyła tylko 4 pierwsze znaki skrótu numeru zamówienia licencji. Cofnięta licencja (na przykład po zwrocie) przestaje włączać płatne funkcje, a **Ustawienia → Licencja** o tym informują; ważny klucz w `SELLF_LICENSE_KEY` nadal działa. Gdy wystawca nie odpowiada, zostaje ostatni znany wynik, a licencja nigdy nie sprawdzona działa.
+
+## Program partnerski: własne zakupy i kody
+
+Partner nie dostaje prowizji od zakupu na własny adres, także zapisany inaczej: wielkimi literami, z dopiskiem `+coś`, a w Gmailu również z kropkami. Kod partnera nie może zaczynać się od `creator-`; takie kody powstają dla współtwórców. Współtwórca akceptuje warunki dopiero z potwierdzonym adresem e-mail.

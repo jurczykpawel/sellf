@@ -57,3 +57,7 @@ including through manual adjustments. CSV is a private same-origin download with
 it never marks a payout paid. Mark-paid requires external bank/document references.
 
 `getApplicationProgram` returns only `enabled: false` plus the caller's own `applicationStatus` for a switched-off program (no terms). Payout choices carry the member's e-mail (`lib/affiliates/member-emails.ts`) and `PayoutPanel` shows e-mail and code in the picker and above the amount.
+
+## Own purchases, reserved codes
+
+Self referral compares `affiliate_email_key()` (lower case, no spaces, no `+part`; gmail/googlemail: no dots, one domain) in `affiliate_apply_sync`; booked commissions are not recomputed. `affiliate_apply` and `applicationSchema` refuse `creator-` codes. `affiliate_creator_accept` and its action need a confirmed address.

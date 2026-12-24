@@ -428,3 +428,7 @@ pojawia się na liście po pierwszej płatności lub próbie.
 - **`payment_grace_days`** (0–90, domyślnie 14, osobno dla produktu, także istniejących): ile dni po ostatnim opłaconym
   okresie działa dostęp, gdy odnowienie jest `past_due` lub `paused`. `0` kończy dostęp przy odrzuconej płatności.
   Udana płatność przywraca dostęp. Dostęp z innego źródła zostaje.
+
+## Historia szablonów i ofert
+
+Historia szablonu sklepu i oferty każdego produktu trzyma 50 ostatnich zapisów szkicu i resetów. Starsze znikają przy zapisie. Opublikowane wersje, przywrócenia i każda wersja, z której coś przywrócono, zostają, więc wrócisz do każdej wersji, która była publiczna.
