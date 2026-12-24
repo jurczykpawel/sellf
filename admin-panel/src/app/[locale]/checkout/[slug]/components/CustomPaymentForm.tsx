@@ -156,6 +156,8 @@ export default function CustomPaymentForm({
   }, []);
 
   const isSubscription = product.product_type === 'subscription';
+  const [showSupporterName, setShowSupporterName] = useState(false);
+  const isTipJar = product.checkout_template === 'tip-jar';
   const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const intervalLabel = isSubscription
     ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)
@@ -318,6 +320,7 @@ export default function CustomPaymentForm({
             locale,
             moduleValues: profile ? profileForm.values : undefined,
             fullName: invoice.fullName,
+            showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
             ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
@@ -544,6 +547,18 @@ export default function CustomPaymentForm({
           {invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH && <p id="fullName-error" role="alert" className="mt-1 text-sm text-sf-danger">{t('profile.errors.tooLong', { max: BUYER_FULL_NAME_MAX_LENGTH })}</p>}
         </div>}
         {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
+
+        {isTipJar && (
+          <label className="flex items-start cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showSupporterName}
+              onChange={(e) => setShowSupporterName(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50"
+            />
+            <span className="ml-3 text-sm text-sf-body">{t('showSupporterName')}</span>
+          </label>
+        )}
 
         {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
         {showTos && (

@@ -111,6 +111,8 @@ export async function POST(request: NextRequest) {
       // Validated with requireAll=true so required fields must be filled
       // before checkout.confirm() is allowed to proceed.
       customFieldValues,
+      // Tip jar: the supporter agrees to have their first name on the public list.
+      showSupporterName,
       // Invoice section of the standard checkout; when present it replaces the flat fields above.
       invoice,
     } = await readJsonBody<any>(request);
@@ -181,6 +183,9 @@ export async function POST(request: NextRequest) {
     }
     const stripe = await getStripeServer();
     const localeMetadata: Record<string, string> = locale === 'pl' || locale === 'en' ? { locale } : {};
+    // An unchecked box sends an empty value, which removes an earlier choice in Stripe.
+    const consentMetadata: Record<string, string> = typeof showSupporterName === 'boolean'
+      ? { show_supporter_name: showSupporterName ? 'true' : '' } : {};
 
     let stripeMetadata: Record<string, string> = {};
     let productIdFromStripe: string | null = null;
@@ -293,6 +298,7 @@ export async function POST(request: NextRequest) {
         recipientToStore: recipientEnabled ? toStoredRecipient(section.recipient) : null,
         metadata: {
           ...localeMetadata,
+          ...consentMetadata,
           first_name: buyer.first_name,
           last_name: buyer.last_name,
           full_name: buyer.full_name,
@@ -469,6 +475,7 @@ export async function POST(request: NextRequest) {
       const profileMetadata: Record<string, string> = {
         ...Object.fromEntries([...personalFields].map(key => [key, ''])),
         ...localeMetadata,
+        ...consentMetadata,
       };
       if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata: profileMetadata });
       else await stripe.paymentIntents.update(stripeObjectId, { metadata: profileMetadata });

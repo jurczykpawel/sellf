@@ -269,6 +269,7 @@
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "showSupporterName": "Pokaż moje imię na liście wspierających",
     "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
     "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
     "invoiceSection": {
@@ -6214,9 +6215,8 @@
     "noSupportersYet": "Bądź pierwszym wspierającym",
     "supportersCount": "{count, plural, one {# osoba wsparła} few {# osoby wsparły} many {# osób wsparło} other {# osób wsparło}}",
     "timeAgo": {
-      "justNow": "przed chwilą",
-      "minutesAgo": "{minutes} min temu",
-      "hoursAgo": "{hours} h temu",
+      "today": "dzisiaj",
+      "yesterday": "wczoraj",
       "daysAgo": "{days} dni temu"
     }
   },

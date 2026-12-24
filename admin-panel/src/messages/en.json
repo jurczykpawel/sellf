@@ -269,6 +269,7 @@
       "publishVersion": "Publish this version"
   },
   "checkout": {
+    "showSupporterName": "Show my first name in the supporters list",
     "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
     "cartChanged": "Your cart has changed. Review it before paying again.",
     "invoiceSection": {
@@ -6214,9 +6215,8 @@
     "noSupportersYet": "Be the first supporter",
     "supportersCount": "{count, plural, one {# supporter} other {# supporters}}",
     "timeAgo": {
-      "justNow": "just now",
-      "minutesAgo": "{minutes} min ago",
-      "hoursAgo": "{hours} h ago",
+      "today": "today",
+      "yesterday": "yesterday",
       "daysAgo": "{days} days ago"
     }
   },

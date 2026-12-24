@@ -7,22 +7,18 @@ interface TipJarSidebarProps {
   product: Product;
 }
 
-function relativeTimeKey(when: string): { key: 'justNow' | 'minutesAgo' | 'hoursAgo' | 'daysAgo'; value?: number } {
-  const diffMs = Date.now() - new Date(when).getTime();
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return { key: 'justNow' };
-  if (minutes < 60) return { key: 'minutesAgo', value: minutes };
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return { key: 'hoursAgo', value: hours };
-  const days = Math.floor(hours / 24);
-  return { key: 'daysAgo', value: days };
+/** `when` is a UTC day, so the list counts whole days. */
+function relativeDayKey(when: string): { key: 'today' | 'yesterday' | 'daysAgo'; days: number } {
+  const days = Math.floor((Date.now() - Date.parse(when)) / 86_400_000);
+  if (days < 1) return { key: 'today', days };
+  return { key: days === 1 ? 'yesterday' : 'daysAgo', days };
 }
 
 // Server-rendered sidebar for the tip-jar checkout template.
 //
 // BMC-style: header (icon + name + supporters count), About section
 // (product.long_description as plain text — no Markdown rendering in v1),
-// Recent supporters list (anonymized names + amount + relative time).
+// Recent supporters list (names by consent + amount + day).
 //
 // Data is fetched server-side via the SAME loader as the public API
 // endpoint, so the cache layer (unstable_cache + revalidateTag) is shared.
@@ -85,7 +81,7 @@ export default async function TipJarSidebar({ product }: TipJarSidebarProps) {
         ) : (
           <ul className="flex flex-col gap-3">
             {list.map((s, idx) => {
-              const time = relativeTimeKey(s.when);
+              const time = relativeDayKey(s.when);
               const actionKey = s.actionKey.replace('supporterActions.', '');
               return (
                 <li
@@ -98,11 +94,7 @@ export default async function TipJarSidebar({ product }: TipJarSidebarProps) {
                   </span>
                   <span className="text-xs text-sf-muted whitespace-nowrap">
                     {formatPrice(s.amount, s.currency, locale)} ·{' '}
-                    {t(`timeAgo.${time.key}`, time.value !== undefined ? ({
-                      minutes: time.value,
-                      hours: time.value,
-                      days: time.value,
-                    } as Record<string, number>) : undefined)}
+                    {t(`timeAgo.${time.key}`, { days: time.days })}
                   </span>
                 </li>
               );
