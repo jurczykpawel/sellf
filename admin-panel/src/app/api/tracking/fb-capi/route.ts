@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
     }
 
     // The consent cookie the server can read (Sellf banner, or the external system's own cookie) wins over
-    // the body; the body is only the fallback for callers without one. Same rule as the order's stored consent.
+    // the body; without one the body counts only with the seller's consent system. Same rule as the order's stored consent.
     const hasConsent = resolveRequestConsent(storedConfig, request.headers.get('cookie'), bodyConsent ? 'marketing' : 'none') === 'marketing';
 
     if (!storedConfig) {
