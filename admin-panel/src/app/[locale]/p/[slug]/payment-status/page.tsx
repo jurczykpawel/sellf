@@ -261,14 +261,14 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       }
     }
 
-    // Pull the buyer's full name from the source transaction so the upsell
-    // checkout pre-fills it. Profile lookup would also work for logged-in
-    // users, but reading from payment metadata covers guests too.
+    // Pull the signed-in buyer's full name from the source transaction so the upsell
+    // checkout pre-fills it. Buyers do not read order metadata themselves.
     let customerName: string | undefined;
-    if (forwardBuyerDetails && (session_id || payment_intent)) {
-      const txQuery = supabase
+    if (user && forwardBuyerDetails && (session_id || payment_intent)) {
+      const txQuery = createAdminClient()
         .from('payment_transactions')
         .select('metadata')
+        .eq('user_id', user.id)
         .limit(1);
       const { data: txRow } = session_id
         ? await txQuery.eq('session_id', session_id).maybeSingle()

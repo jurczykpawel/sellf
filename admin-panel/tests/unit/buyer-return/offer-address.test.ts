@@ -11,7 +11,7 @@ import { offerCookieName, readOfferPrefill } from '@/lib/payment/offer-prefill';
 import { buildOtoRedirectUrl, validateOtoRedirectUrl } from '@/lib/payment/oto-redirect';
 import { GET } from '@/app/api/oto/continue/route';
 
-const state = vi.hoisted(() => ({ email: '', productId: '', sessionId: '', cookie: '', passParams: false }));
+const state = vi.hoisted(() => ({ email: '', productId: '', sessionId: '', cookie: '', passParams: false, user: null as null | { id: string; email: string } }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers(state.cookie ? { cookie: `sf_ml_dev=${state.cookie}` } : {}) }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase/server', async () => {
   const { createAdminClient } = await import('@/lib/supabase/admin');
   return { createClient: async () => {
     const db = createAdminClient();
-    db.auth.getUser = vi.fn().mockResolvedValue({ data: { user: null }, error: null });
+    db.auth.getUser = vi.fn(async () => ({ data: { user: state.user }, error: null })) as unknown as typeof db.auth.getUser;
     return db;
   } };
 });
@@ -39,22 +39,26 @@ import PaymentStatusPage from '@/app/[locale]/p/[slug]/payment-status/page';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const slug = `br-offer-${crypto.randomUUID()}`;
 const sessions: string[] = [];
+const account = { id: '', email: `br-offer-account-${crypto.randomUUID()}@example.com` };
 beforeAll(async () => {
+  account.id = (await db.auth.admin.createUser({ email: account.email, email_confirm: true })).data.user!.id;
   state.productId = (await db.from('products').insert({ name: 'Offer source', slug, price: 10, currency: 'PLN', is_active: true }).select('id').single()).data!.id;
 });
 afterAll(async () => {
   await db.from('payment_transactions').delete().in('session_id', sessions);
   await db.from('products').delete().eq('id', state.productId);
+  await db.auth.admin.deleteUser(account.id);
 });
 
 /** The page's redirect, then the route's: the offer address and the cookies the browser receives. */
-async function returned(cookie: string) {
+async function returned(cookie: string, visitor: 'guest' | 'buyer' | 'other account' = 'guest') {
   state.cookie = cookie;
-  state.email = `br-offer-${crypto.randomUUID()}@example.com`;
+  state.user = visitor === 'guest' ? null : account;
+  state.email = visitor === 'buyer' ? account.email : `br-offer-${crypto.randomUUID()}@example.com`;
   state.sessionId = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
   sessions.push(state.sessionId);
   const { error } = await db.from('payment_transactions').insert({ session_id: state.sessionId, product_id: state.productId, customer_email: state.email,
-    amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: 'Jan Kowalski' } });
+    amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: 'Jan Kowalski' }, user_id: visitor === 'buyer' ? account.id : null });
   expect(error).toBeNull();
   const hop = await PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })
     .then(() => '', (error: Error) => error.message.replace('redirect:', ''));
@@ -67,8 +71,8 @@ async function returned(cookie: string) {
 }
 
 describe('offer after a purchase', () => {
-  it('gives the buyer\'s own browser a filled offer from a cookie, with nothing about the buyer in the address', async () => {
-    const { response, offer, read } = await returned('d'.repeat(43));
+  it('gives a signed-in buyer a filled offer from a cookie, with nothing about the buyer in the address', async () => {
+    const { response, offer, read } = await returned('d'.repeat(43), 'buyer');
     expect(offer.pathname).toBe('/pl/checkout/next-offer');
     expect([...offer.searchParams.keys()].sort()).toEqual(['coupon', 'downsell_coupon', 'downsell_slug', 'oto']);
     const back = `/pl/p/${slug}/payment-status?session_id=${state.sessionId}&offer_declined=1`;
@@ -78,6 +82,16 @@ describe('offer after a purchase', () => {
     expect(set).toMatch(/SameSite=lax/i);
     expect(Number(set.match(/Max-Age=(\d+)/i)![1])).toBeGreaterThan(500);
     expect(Number(set.match(/Max-Age=(\d+)/i)![1])).toBeLessThanOrEqual(600);
+  });
+
+  it('gives a guest\'s own browser the address of the order and no name', async () => {
+    const { read } = await returned('d'.repeat(43));
+    expect(read('next-offer')).toEqual({ email: state.email, back: `/pl/p/${slug}/payment-status?session_id=${state.sessionId}&offer_declined=1` });
+  });
+
+  it('gives another account no name from this order', async () => {
+    const { read } = await returned('d'.repeat(43), 'other account');
+    expect(read('next-offer')).not.toHaveProperty('name');
   });
 
   it('gives a copied link the offer and the way back, without the buyer\'s address or name', async () => {

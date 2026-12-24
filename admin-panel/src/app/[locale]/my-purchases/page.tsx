@@ -24,11 +24,6 @@ import {
   type PurchaseLineItemProduct,
 } from '@/lib/purchases/line-items';
 
-interface PurchaseTransactionMetadata {
-  coupon_discount?: string | null;
-  refunded_at?: string | null;
-}
-
 const formatPriceLocalized = (locale: string, price: number | null, currency: string | null = 'USD', naLabel = 'N/A', invalidLabel = 'Invalid Price') => {
   if (price === null) return naLabel;
   const numericPrice = typeof price === 'string' ? parseFloat(price) : price;
@@ -45,7 +40,7 @@ export default function MyPurchasesPage() {
   const [purchases, setPurchases] = useState<UserPurchase[]>([]);
   const [lineItemsByTransaction, setLineItemsByTransaction] = useState<Record<string, NormalizedPurchaseLineItem[]>>({});
   const [awaitingParticipants, setAwaitingParticipants] = useState<Record<string, boolean>>({});
-  const [transactionMetadataById, setTransactionMetadataById] = useState<Record<string, PurchaseTransactionMetadata | null>>({});
+  const [refundedAtById, setRefundedAtById] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
@@ -77,34 +72,34 @@ export default function MyPurchasesPage() {
       const transactionIds = visiblePurchases.map((purchase: UserPurchase) => purchase.transaction_id);
       if (transactionIds.length === 0) {
         setLineItemsByTransaction({});
-        setTransactionMetadataById({});
+        setRefundedAtById({});
         return;
       }
 
-      const [{ data: rawLineItems, error: lineItemsError }, { data: transactionMetadata, error: transactionMetadataError }] = await Promise.all([
+      const [{ data: rawLineItems, error: lineItemsError }, { data: transactions, error: transactionError }] = await Promise.all([
         supabase
           .from('payment_line_items')
           .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
           .in('transaction_id', transactionIds),
         supabase
           .from('payment_transactions')
-          .select('id, metadata, refunded_at, order_details')
+          .select('id, refunded_at, order_details')
           .in('id', transactionIds),
       ]);
 
       if (lineItemsError) throw lineItemsError;
 
       const lineItems = (rawLineItems || []) as PurchaseLineItem[];
-      const metadataMap: Record<string, PurchaseTransactionMetadata | null> = {};
+      const refundedMap: Record<string, string | null> = {};
       const detailsById: Record<string, unknown> = {};
 
-      if (!transactionMetadataError) {
-        for (const transaction of transactionMetadata || []) {
+      if (!transactionError) {
+        for (const transaction of transactions || []) {
           detailsById[transaction.id] = transaction.order_details;
-          metadataMap[transaction.id] = { ...(transaction.metadata as PurchaseTransactionMetadata | null), refunded_at: transaction.refunded_at };
+          refundedMap[transaction.id] = transaction.refunded_at;
         }
       } else {
-        console.warn('[my-purchases] Failed to load transaction metadata:', transactionMetadataError);
+        console.warn('[my-purchases] Failed to load order details:', transactionError);
       }
 
       const productIds = Array.from(new Set(lineItems.map(item => item.product_id)));
@@ -146,7 +141,7 @@ export default function MyPurchasesPage() {
       }
       setAwaitingParticipants(awaiting);
       setLineItemsByTransaction(grouped);
-      setTransactionMetadataById(metadataMap);
+      setRefundedAtById(refundedMap);
     } catch (err) {
       const error = err as Error;
       setError(error.message || 'Failed to load purchases.');
@@ -346,13 +341,12 @@ export default function MyPurchasesPage() {
 
   const getPurchaseDiscountSummary = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[]) => {
     const subtotal = lineItems.reduce((sum, item) => sum + item.grossSubtotal, 0);
-    const transactionMetadata = transactionMetadataById[purchase.transaction_id];
 
     return buildPurchaseDiscountSummary({
       subtotal,
       totalPaid: fromMinorUnits(purchase.amount, purchase.currency),
       currency: purchase.currency,
-      couponDiscount: transactionMetadata?.coupon_discount || null,
+      couponDiscount: purchase.coupon_discount,
     });
   };
 
@@ -440,7 +434,7 @@ export default function MyPurchasesPage() {
                 (() => {
                   const lineItems = lineItemsByTransaction[purchase.transaction_id] || [];
                   const mixedRefundPolicies = hasMixedRefundPolicies(lineItems);
-                  const refundedAt = transactionMetadataById[purchase.transaction_id]?.refunded_at;
+                  const refundedAt = refundedAtById[purchase.transaction_id];
                   return (
                 <div
                   key={purchase.transaction_id}

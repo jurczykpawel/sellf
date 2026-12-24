@@ -8814,7 +8814,7 @@ COMMENT ON FUNCTION public.get_user_profile(user_id_param uuid) IS 'Get complete
 -- Name: get_user_purchases_with_refund_status(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_user_purchases_with_refund_status(user_id_param uuid DEFAULT NULL::uuid) RETURNS TABLE(transaction_id uuid, product_id uuid, product_name text, product_slug text, product_icon text, amount numeric, currency text, purchase_date timestamp with time zone, status text, refunded_amount numeric, is_refundable boolean, refund_period_days integer, days_since_purchase integer, refund_eligible boolean, refund_request_status text, refund_request_id uuid)
+CREATE FUNCTION public.get_user_purchases_with_refund_status(user_id_param uuid DEFAULT NULL::uuid) RETURNS TABLE(transaction_id uuid, product_id uuid, product_name text, product_slug text, product_icon text, amount numeric, currency text, purchase_date timestamp with time zone, status text, refunded_amount numeric, is_refundable boolean, refund_period_days integer, days_since_purchase integer, refund_eligible boolean, refund_request_status text, refund_request_id uuid, coupon_discount text)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     SET statement_timeout TO '10s'
@@ -8858,7 +8858,8 @@ BEGIN
             ELSE true
         END as refund_eligible,
         rr.status as refund_request_status,
-        rr.id as refund_request_id
+        rr.id as refund_request_id,
+        pt.metadata->>'coupon_discount' as coupon_discount
     FROM public.payment_transactions pt
     JOIN public.products p ON pt.product_id = p.id
     -- The policy the order was sold with; the current product setting for older orders.
@@ -27180,7 +27181,6 @@ column | public.payment_transactions.amount | authenticated | SELECT | postgres 
 column | public.payment_transactions.created_at | authenticated | SELECT | postgres | -
 column | public.payment_transactions.currency | authenticated | SELECT | postgres | -
 column | public.payment_transactions.id | authenticated | SELECT | postgres | -
-column | public.payment_transactions.metadata | authenticated | SELECT | postgres | -
 column | public.payment_transactions.order_details | authenticated | SELECT | postgres | -
 column | public.payment_transactions.product_id | authenticated | SELECT | postgres | -
 column | public.payment_transactions.refunded_at | authenticated | SELECT | postgres | -

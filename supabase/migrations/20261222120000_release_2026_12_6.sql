@@ -5115,9 +5115,76 @@ $$;
 -- What a signed-in account reads and writes without the application
 -- ============================================================================
 
+-- "My purchases" reads the coupon discount of an order here.
+DROP FUNCTION public.get_user_purchases_with_refund_status(uuid);
+CREATE FUNCTION public.get_user_purchases_with_refund_status(user_id_param uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(transaction_id uuid, product_id uuid, product_name text, product_slug text, product_icon text, amount numeric,
+   currency text, purchase_date timestamp with time zone, status text, refunded_amount numeric, is_refundable boolean,
+   refund_period_days integer, days_since_purchase integer, refund_eligible boolean, refund_request_status text, refund_request_id uuid,
+   coupon_discount text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    target_user_id UUID;
+BEGIN
+    target_user_id := COALESCE(user_id_param, auth.uid());
+
+    IF target_user_id IS NULL THEN
+        RETURN;
+    END IF;
+
+    -- Only allow users to view their own purchases (or admins to view any)
+    IF target_user_id != auth.uid() THEN
+        IF NOT ( select public.is_admin() ) THEN
+            RETURN;
+        END IF;
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        pt.id as transaction_id,
+        p.id as product_id,
+        p.name as product_name,
+        p.slug as product_slug,
+        p.icon as product_icon,
+        pt.amount,
+        pt.currency,
+        pt.created_at as purchase_date,
+        pt.status,
+        pt.refunded_amount,
+        pol.is_refundable,
+        pol.refund_period_days,
+        EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
+        CASE
+            WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
+            WHEN NOT pol.is_refundable THEN false
+            WHEN pol.refund_period_days IS NOT NULL AND
+                 EXTRACT(DAY FROM NOW() - pt.created_at) > pol.refund_period_days THEN false
+            ELSE true
+        END as refund_eligible,
+        rr.status as refund_request_status,
+        rr.id as refund_request_id,
+        pt.metadata->>'coupon_discount' as coupon_discount
+    FROM public.payment_transactions pt
+    JOIN public.products p ON pt.product_id = p.id
+    -- The policy the order was sold with; the current product setting for older orders.
+    CROSS JOIN LATERAL (SELECT coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days) pol
+    LEFT JOIN public.refund_requests rr ON pt.id = rr.transaction_id AND rr.status IN ('pending', 'approved', 'rejected')
+    WHERE pt.user_id = target_user_id
+    ORDER BY pt.created_at DESC;
+END;
+$$;
+COMMENT ON FUNCTION public.get_user_purchases_with_refund_status(uuid) IS '@graphql({"include": false})';
+REVOKE ALL ON FUNCTION public.get_user_purchases_with_refund_status(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_user_purchases_with_refund_status(uuid) TO authenticated, service_role;
+
 -- A buyer reads of an order only what their pages show; every other column, also a future one, stays with the server.
 REVOKE SELECT ON public.payment_transactions FROM authenticated;
-GRANT SELECT (id, user_id, product_id, status, amount, currency, created_at, metadata, order_details, refunded_at,
+GRANT SELECT (id, user_id, product_id, status, amount, currency, created_at, order_details, refunded_at,
   session_id, stripe_payment_intent_id) ON public.payment_transactions TO authenticated;
 
 -- API keys are written by the server only (licence, scopes and audit live there); the hash is never read back.

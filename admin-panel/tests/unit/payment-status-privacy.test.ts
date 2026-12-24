@@ -86,7 +86,7 @@ it('masks the address for an anonymous visitor and sends the link only until it 
   }
 });
 
-it('forwards the buyer address and name into the offer URL only on the genuine first return', async () => {
+it('forwards a guest\'s address into the offer only on the genuine first return, and never the name', async () => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
   const slug = `status-forward-${crypto.randomUUID()}`;
   const fullName = 'Jan Kowalski';
@@ -113,7 +113,7 @@ it('forwards the buyer address and name into the offer URL only on the genuine f
     const redirectTo = buildPostCheckoutMagicLinkRedirect({ origin: process.env.SITE_URL!, productSlug: slug, locale: 'pl', sessionId: undefined, paymentIntentId: undefined });
     const first = await offerParams(await redirectOf());
     expect(first.get('email')).toBe(state.email);
-    expect(first.get('name')).toBe(fullName);
+    expect(first.get('name')).toBeNull();
 
     // The first attempt was refused and queued (not sent): a later anonymous visit forwards neither
     // address nor name.

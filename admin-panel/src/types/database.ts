@@ -6962,6 +6962,7 @@ export type Database = {
         Args: { user_id_param?: string }
         Returns: {
           amount: number
+          coupon_discount: string
           currency: string
           days_since_purchase: number
           is_refundable: boolean

@@ -417,6 +417,7 @@ export interface UserPurchase {
   refund_eligible: boolean;
   refund_request_status: string | null;
   refund_request_id: string | null;
+  coupon_discount: string | null;
 }
 
 // Variant Groups (M:N relationship)
