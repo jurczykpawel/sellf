@@ -61,7 +61,7 @@ A paused offer keeps its recorded purchase and access in the buyer library, with
 
 The page after payment sends the sign-in link by itself only for 7 days after payment. Later, the buyer presses **Resend login link**.
 
-The address of the one-time offer shown after a purchase carries the discount code, not the buyer's e-mail or name. The buyer's own browser receives them in a short-lived cookie, so the field is filled there and empty for anyone who opens a copied link. A browser without cookies shows the offer with an empty e-mail field.
+The address of the one-time offer shown after a purchase carries the discount code, not the buyer's e-mail or name. The buyer's own browser receives them in a short-lived cookie, so the field is filled there and empty for anyone who opens a copied link. A browser without cookies shows the offer with an empty e-mail field. The offer is tied to the address the buyer paid with; capital and small letters are treated as the same address.
 
 ## Refund decisions
 

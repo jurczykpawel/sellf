@@ -45,6 +45,17 @@ describe('offer after purchase', () => {
     expect((await generate(source, buyer.email)).has_oto).toBe(false);
   });
 
+  // The return page passes the address as Stripe has it; the offer page looks it up in lower case (#176).
+  it.each([['a paid order', true], ['a claim without an order', false]])('opens for an address typed with capital letters after %s', async (_name, paid) => {
+    const source = await offer(), id = randomUUID(), typed = `Jan.Kowalski-${id}@Example.com`;
+    const transaction = paid ? order(source, await account()).id : undefined;
+    const { coupon_code } = await generate(source, typed, transaction);
+    const { GET } = await import('@/app/api/oto/info/route');
+    const query = new URLSearchParams({ code: coupon_code, email: typed });
+    expect(await (await GET(new NextRequest(`http://localhost/api/oto/info?${query}`))).json()).toMatchObject({ valid: true });
+    expect((await generate(source, typed.toLowerCase(), transaction)).coupon_code).toBe(coupon_code);
+  });
+
   it('keeps one row per transaction and per offer and address, and lists none of them', async () => {
     const source = await offer(), buyer = await account(), transaction = order(source, buyer).id;
     admin.id = buyer.id;

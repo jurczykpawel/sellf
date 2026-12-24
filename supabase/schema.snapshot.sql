@@ -7326,6 +7326,8 @@ DECLARE
 
   email_array JSONB;
 BEGIN
+  -- Same form as normalize_purchase_contact keeps on orders; the offer page looks the coupon up by it.
+  customer_email_param := lower(btrim(customer_email_param));
   email_array := jsonb_build_array(customer_email_param);
 
   -- ---------------------------------------------------------------------------
