@@ -17,7 +17,7 @@
 services:
   sellf:
     # SELLF_IMAGE: a full address with digest, printed by scripts/verify-image.sh.
-    image: ${SELLF_IMAGE:-ghcr.io/jurczykpawel/sellf:${SELLF_VERSION:-2026.12.5}}
+    image: ${SELLF_IMAGE:-ghcr.io/jurczykpawel/sellf:${SELLF_VERSION:-2026.12.6}}
     restart: unless-stopped
     ports:
       - "${SELLF_BIND:-127.0.0.1}:${SELLF_PORT:-3000}:3000"
