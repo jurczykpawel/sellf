@@ -32,11 +32,11 @@ Tom sets it up once:
 2. In the panel he opens **Settings → Integrations → GUS** and pastes the key in **GUS REGON API Key**.
 3. He ticks **Enable automatic data fetching from GUS** and clicks **Save Configuration**.
 
-   <figure><img src="/assets/blog/faktura-po-nipie/en/krok-1-klucz.webp" alt="GUS integration settings with the key field and automatic fetching turned on" width="1" height="1" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/faktura-po-nipie/en/krok-1-klucz.webp" alt="GUS integration settings with the key field and automatic fetching turned on" width="797" height="720" loading="lazy" class="phone"></figure>
 
 4. He opens the checkout and tries his own company’s NIP. The name and address should appear.
 
-<figure><img src="/assets/blog/faktura-po-nipie/en/krok-2-karta.webp" alt="Checkout with the invoice box ticked, a NIP and a card with the company details" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-po-nipie/en/krok-2-karta.webp" alt="Checkout with the invoice box ticked, a NIP and a card with the company details" width="754" height="917" loading="lazy" class="phone"></figure>
 
 ## What a buyer from another country types
 
@@ -56,7 +56,7 @@ For Tom that means fewer emails after the sale. The buyer sees at checkout what 
 
 Sellf does not issue the invoice itself. A connected Fakturownia account does it, or you do it from the data under **Payments**: open the order and you see the company name, tax ID and address. These are the details the buyer confirmed at checkout, so you do not have to email them for a tax number. Before you start selling, place one test order and check what you see in the panel.
 
-<figure><img src="/assets/blog/faktura-po-nipie/en/krok-3-panel.webp" alt="Payment details with the buyer's company name, tax ID and address" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-po-nipie/en/krok-3-panel.webp" alt="Payment details with the buyer's company name, tax ID and address" width="898" height="686" loading="lazy" class="phone"></figure>
 
 Does a town office buy for a school, or does someone pay by bank transfer? See [invoicing a town office paying by bank transfer](/en/blog/przelew-i-faktura-dla-firmy/). When one company signs up several people, see [group class registration](/en/blog/szkola-jezykowa-zapis-grupy/). Invoice settings are described in the [invoicing guide](https://docs.sellf.app/invoicing/).
 

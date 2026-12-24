@@ -31,11 +31,11 @@ Tomek ustawia to raz:
 2. W panelu otwiera **Ustawienia → Integracje → GUS** i wkleja klucz w polu **Klucz API GUS REGON**.
 3. Zaznacza **Włącz automatyczne pobieranie danych z GUS** i klika **Zapisz konfigurację**.
 
-   <figure><img src="/assets/blog/faktura-po-nipie/pl/krok-1-klucz.webp" alt="Ustawienia integracji GUS z polem na klucz i włączonym pobieraniem danych" width="1" height="1" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/faktura-po-nipie/pl/krok-1-klucz.webp" alt="Ustawienia integracji GUS z polem na klucz i włączonym pobieraniem danych" width="797" height="768" loading="lazy" class="phone"></figure>
 
 4. Otwiera kasę i próbuje z NIP-em własnej firmy. Powinny pojawić się jej nazwa i adres.
 
-<figure><img src="/assets/blog/faktura-po-nipie/pl/krok-2-karta.webp" alt="Kasa z zaznaczoną fakturą, numerem NIP i kartą z danymi firmy" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-po-nipie/pl/krok-2-karta.webp" alt="Kasa z zaznaczoną fakturą, numerem NIP i kartą z danymi firmy" width="754" height="955" loading="lazy" class="phone"></figure>
 
 ## Co wpisuje klient z innego kraju
 
@@ -55,7 +55,7 @@ Dla Tomka to mniej maili po sprzedaży. Kadrowa widzi w kasie, co trafi do dokum
 
 Sam Sellf nie wystawia faktury. Robi to podłączone konto Fakturowni albo Ty, z danych w **Płatnościach**: otwierasz zamówienie i widzisz nazwę firmy, NIP i adres. To te same dane, które klient potwierdził w kasie, więc nie piszesz do niego z prośbą o NIP. Zanim włączysz sprzedaż, złóż jedno próbne zamówienie i sprawdź, co widzisz w panelu.
 
-<figure><img src="/assets/blog/faktura-po-nipie/pl/krok-3-panel.webp" alt="Szczegóły płatności z nazwą firmy, numerem NIP i adresem nabywcy" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-po-nipie/pl/krok-3-panel.webp" alt="Szczegóły płatności z nazwą firmy, numerem NIP i adresem nabywcy" width="898" height="734" loading="lazy" class="phone"></figure>
 
 Kupuje gmina dla szkoły albo ktoś płaci przelewem? Zobacz [fakturę dla gminy i przelew](/blog/przelew-i-faktura-dla-firmy/). A gdy jedna firma zapisuje kilka osób naraz, pomoże [formularz zgłoszeniowy na szkolenie](/blog/szkola-jezykowa-zapis-grupy/). Ustawienia faktur opisuje [instrukcja faktur](https://docs.sellf.app/pl/invoicing/).
 

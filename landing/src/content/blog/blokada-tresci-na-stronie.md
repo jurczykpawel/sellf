@@ -29,7 +29,7 @@ Ola ma na blogu lekcję o przesadzaniu roślin. Chce ją pokazać tylko osobom, 
 2. Dopisuje adres bloga do dozwolonych adresów sklepu. To ten sam krok co przy [kasie na własnej stronie](/blog/formularz-zapisu-na-wlasnej-stronie/). Przy instalacji sklepu ustawia też `LOGINWALL_SECRET` z [instrukcji](https://docs.sellf.app/pl/deployment-vercel-netlify/).
 3. W menu przy produkcie wybiera **Generuj kod login wall** i klika **Kopiuj kod**.
 
-   <figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-1-kod.webp" alt="Okno z kodem login wall do wklejenia na stronę" width="1" height="1" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-1-kod.webp" alt="Okno z kodem login wall do wklejenia na stronę" width="931" height="854" loading="lazy" class="phone"></figure>
 
 4. Wkleja kod w sekcji `<head>` strony z lekcją i zapisuje.
 5. Otwiera lekcję w oknie prywatnym, żeby zobaczyć to, co widzi nowy czytelnik.
@@ -38,7 +38,7 @@ Ola ma na blogu lekcję o przesadzaniu roślin. Chce ją pokazać tylko osobom, 
 
 Kupująca otwiera adres lekcji, podaje e-mail i klika link z wiadomości. Wraca na lekcję i czyta.
 
-<figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-2-lekcja.webp" alt="Lekcja o przesadzaniu roślin na blogu po zalogowaniu" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-2-lekcja.webp" alt="Lekcja o przesadzaniu roślin na blogu po zalogowaniu" width="936" height="797" loading="lazy" class="phone"></figure>
 
 | Kto otwiera stronę | Co widzi |
 |---|---|
@@ -49,7 +49,7 @@ Kupująca otwiera adres lekcji, podaje e-mail i klika link z wiadomości. Wraca 
 
 Kto nie kupił, ląduje na stronie produktu z ceną i może kupić kurs. Ola nie musi więc tłumaczyć nikomu, gdzie kupić kurs: odpowiedź pojawia się sama, dokładnie w chwili, gdy ktoś chce przeczytać lekcję.
 
-<figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-3-produkt.webp" alt="Strona produktu z ceną 79 zł, na którą trafia osoba bez zakupu" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blokada-tresci-na-stronie/pl/krok-3-produkt.webp" alt="Strona produktu z ceną 79 zł, na którą trafia osoba bez zakupu" width="785" height="914" loading="lazy" class="phone"></figure>
 
 Jeśli chcesz dać dostęp na określony czas, ustaw go w produkcie. Tak działa [dostęp na 30 dni](/blog/dostep-na-czas/).
 

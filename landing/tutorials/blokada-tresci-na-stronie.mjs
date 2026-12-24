@@ -1,11 +1,15 @@
 /** Film and pictures of the post: a lesson on a plain blog, served on another port, opens only for the buyer. */
-import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import { tmpdir } from 'node:os';
 
 const slug = 'repotting';
 const buyer = 'kasia@example.com';
 const visitor = 'jan@example.com';
 const port = 3956;
-const blog = `http://localhost:${port}`;
+// The login wall returns a visitor only to a public https address; this name points at the recording machine.
+const blog = `https://blog.localtest.me:${port}`;
 let server;
 let page;
 let snippet = '';
@@ -43,7 +47,7 @@ export default {
     {
       say: {
         pl: 'Jak pokazać lekcję z bloga tylko kupującym? W menu przy produkcie wybierz Generuj kod login wall, skopiuj go i wklej w sekcji head swojej strony z lekcją.',
-        en: 'How do you show a lesson on your blog only to buyers? In the product menu choose Generate login wall snippet, copy the code and paste it in the head of your page.',
+        en: 'How do you show a lesson on your blog only to buyers? In the product menu choose Generate login wall snippet, copy the code and paste it in the head of your lesson page.',
       },
       shot: { name: 'krok-1-kod', alt: { pl: 'Okno z kodem login wall do wklejenia na stronę', en: 'The window with the login wall code to paste on a page' } },
       async run(r, { locale, data, m }) {
@@ -52,7 +56,8 @@ export default {
         const row = edit.locator('xpath=ancestor::tr[1]');
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
         // The film's screen is low: the panel caps the dialog's height there and the text would hang below its white background.
-        await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
+        // The instructions box is hidden too: in this version the panel prints a raw message key there.
+        await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important } div.bg-sf-accent-soft:has(> ol) { display: none !important }' });
         await r.click(r.page.getByText(m('admin.products.generateLoginwallSnippet'), { exact: true }), { wide: true });
         const code = r.page.locator('pre code');
         await code.waitFor();
@@ -68,13 +73,16 @@ export default {
     {
       say: {
         pl: 'Kasia kupiła kurs. Otwiera lekcję, podaje swój e-mail i klika link z wiadomości. Wraca prosto na lekcję i czyta. Nie potrzebuje hasła.',
-        en: 'Kate bought the course. She opens the lesson, types her email and clicks the link in the message. She comes straight back to the lesson.',
+        en: 'Kate bought the course. She opens the lesson, types her email and clicks the link in the message. She comes straight back to the lesson and reads it, with no password.',
       },
       shot: { name: 'krok-2-lekcja', alt: { pl: 'Lekcja o przesadzaniu roślin na blogu po zalogowaniu', en: 'The repotting lesson on a blog after signing in' } },
       async run(r, { locale, data, m }) {
         await plainLogin(r.page, m);
+        // The sample blog has a certificate made for this recording.
+        const browser = await r.page.context().newCDPSession(r.page);
+        await browser.send('Security.setIgnoreCertificateErrors', { ignore: true });
         const heading = r.page.getByRole('heading', { name: data.title });
-        await signInByMail(r, locale, m, buyer);
+        await signInByMail(r, locale, m, buyer, true);
         await r.page.waitForURL(`${blog}/lesson**`, { timeout: 120_000 });
         // The blog has no React, so r.arrive would wait for hydration for ever.
         await r.look(heading);
@@ -85,7 +93,7 @@ export default {
     {
       say: {
         pl: 'Jan nie kupił. Po zalogowaniu trafia na stronę produktu z ceną i może kupić kurs. Twoja strona zostaje pod tym samym adresem, na Twoim blogu.',
-        en: 'John did not buy. After signing in he gets the product page with the price instead, and can buy the course there. Your page stays where it was.',
+        en: 'John did not buy. After signing in he gets the product page with the price instead, and can buy the course there. Your page stays where it was, on your own blog.',
       },
       shot: { name: 'krok-3-produkt', alt: { pl: 'Strona produktu z ceną, na którą trafia osoba bez zakupu', en: 'The product page with the price, where a visitor without a purchase ends up' } },
       async run(r, { locale, data, m }) {
@@ -105,7 +113,7 @@ export default {
 };
 
 /** A new visitor opens the lesson, signs in on the shop's page and follows the link from the mail. */
-async function signInByMail(r, locale, m, email) {
+async function signInByMail(r, locale, m, email, show = false) {
   // The stack of the film has its own mailbox; the helper reads the address when it is imported.
   process.env.MAILPIT_URL = 'http://127.0.0.1:45624';
   const { waitForEmail, extractMagicLink, openMagicLink } = await import('../../admin-panel/tests/helpers/mailpit.ts');
@@ -119,7 +127,16 @@ async function signInByMail(r, locale, m, email) {
   const send = r.page.getByRole('button', { name: m('auth.sendMagicLink') });
   await r.click(send, { act: async () => { await send.click(); await r.page.waitForTimeout(1500); }, wide: true });
   const mail = await waitForEmail(email, { timeout: 60_000 });
-  await openMagicLink(r.page, extractMagicLink(mail.HTML));
+  const link = extractMagicLink(mail.HTML);
+  if (!show) return openMagicLink(r.page, link);
+  const pl = locale === 'pl';
+  await r.page.goto('about:blank');
+  await r.page.setContent(`<meta charset="utf-8"><div style="font:16px system-ui;padding:12px 16px;background:#fff;color:#111">${pl ? 'Do' : 'To'}: ${email}<br><b>${pl ? 'Temat' : 'Subject'}: ${mail.Subject}</b></div>${mail.HTML}`);
+  // The footer of a local stack carries its own address.
+  await r.page.evaluate(() => [...document.querySelectorAll('p')].find((p) => p.textContent.includes('©'))?.closest('tr').remove());
+  const button = r.page.locator('a[href*="token_hash="]').first();
+  await r.look(button);
+  await r.click(button, { act: () => openMagicLink(r.page, link), wide: true });
 }
 
 /** The test stack adds a password field to the sign-in page; a real shop shows only the email and the link. */
@@ -144,7 +161,9 @@ async function plainLogin(screen, m) {
 /** A made-up blog: one lesson with the snippet from the panel in its head. */
 function serve() {
   if (server) return;
-  server = createServer((request, response) => {
+  const dir = mkdtempSync(`${tmpdir()}/sellf-blog-`);
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/key.pem`, '-out', `${dir}/cert.pem`, '-days', '1', '-subj', '/CN=blog.localtest.me'], { stdio: 'ignore' });
+  server = createServer({ key: readFileSync(`${dir}/key.pem`), cert: readFileSync(`${dir}/cert.pem`) }, (request, response) => {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html><html lang="${page.lang}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.title}</title>
 ${snippet}

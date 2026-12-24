@@ -28,7 +28,7 @@ Olivia has a lesson about repotting plants on her blog. She wants only people wh
 2. She adds her blog address to the addresses her store allows. It is the same step as for a [checkout on your own page](/en/blog/formularz-zapisu-na-wlasnej-stronie/). When installing the store she also sets `LOGINWALL_SECRET`, as in the [installation guide](https://docs.sellf.app/deployment-vercel-netlify/).
 3. In the product menu she chooses **Generate login wall snippet** and clicks **Copy Code**.
 
-   <figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-1-kod.webp" alt="The window with the login wall code to paste on a page" width="1" height="1" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-1-kod.webp" alt="The window with the login wall code to paste on a page" width="931" height="854" loading="lazy" class="phone"></figure>
 
 4. She pastes the code into the `<head>` of the lesson page and saves.
 5. She opens the lesson in a private window, to see what a new reader sees.
@@ -37,7 +37,7 @@ Olivia has a lesson about repotting plants on her blog. She wants only people wh
 
 A buyer opens the lesson address, types their email and clicks the link in the message. They come back to the lesson and read it.
 
-<figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-2-lekcja.webp" alt="The repotting lesson on a blog after signing in" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-2-lekcja.webp" alt="The repotting lesson on a blog after signing in" width="936" height="797" loading="lazy" class="phone"></figure>
 
 | Who opens the page | What they see |
 |---|---|
@@ -48,7 +48,7 @@ A buyer opens the lesson address, types their email and clicks the link in the m
 
 Someone who has not bought lands on the product page with the price and can buy the course. Olivia does not have to explain where to buy the course: the answer appears at the moment someone wants to read the lesson.
 
-<figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-3-produkt.webp" alt="The product page with a $19 price, where a visitor without a purchase ends up" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blokada-tresci-na-stronie/en/krok-3-produkt.webp" alt="The product page with a $19 price, where a visitor without a purchase ends up" width="785" height="914" loading="lazy" class="phone"></figure>
 
 To give access for a set time, set it on the product. That is how [30 day access](/en/blog/dostep-na-czas/) works.
 
