@@ -3,7 +3,7 @@ import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values'
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isOwnPageWrite } from '@/lib/security/session-write-guard';
+import { isJsonContentType, isOwnPageWrite } from '@/lib/security/session-write-guard';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
@@ -51,8 +51,7 @@ export async function POST(
     let attribution: unknown;
     let locale: 'pl' | 'en' | undefined;
     try {
-      const contentType = request.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
+      if (isJsonContentType(request)) {
         const body = await readJsonBody(request).catch((err) => {
           if (err instanceof ApiPayloadTooLargeError) throw err;
           return null;

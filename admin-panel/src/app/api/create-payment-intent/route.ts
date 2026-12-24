@@ -56,6 +56,7 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, recordFreeAttribution, 
 import { orderDeviceMetadata } from '@/lib/auth/magic-link/device-binding';
 import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 
 const OWNED_PRODUCT_FREE_COUPON_ERROR = 'This coupon cannot be used for a product you already have access to';
 
@@ -71,6 +72,10 @@ function stripeMetadataValue(value: unknown): string {
 }
 
 export async function POST(request: NextRequest) {
+  // The session cookie authorises this request, so only the shop's own pages may send it.
+  if (!isOwnPageWrite(request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -81,15 +86,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Too many payment attempts. Please try again later.' },
         { status: 429 }
-      );
-    }
-
-    // Reject non-JSON Content-Type to prevent blind CSRF via text/plain simple requests
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      return NextResponse.json(
-        { error: 'Content-Type must be application/json' },
-        { status: 415 }
       );
     }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_REASON_LENGTH = 2000;
@@ -64,6 +65,9 @@ export async function GET() {
 
 // POST /api/refund-requests - Create a refund request
 export async function POST(request: NextRequest) {
+  if (!isOwnPageWrite(request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   try {
     const supabase = await createClient();
 

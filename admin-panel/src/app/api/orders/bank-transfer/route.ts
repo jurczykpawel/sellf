@@ -33,6 +33,7 @@ import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkou
 import type { NextRequest } from 'next/server';
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { Json } from '@/types/database';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
 const inputSchema = z.object({
   productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
   sessionId: z.uuid().optional(), bumpProductIds: z.array(z.uuid()).max(20).default([]), couponCode: z.string().trim().max(100).optional(),
@@ -48,7 +49,7 @@ const couponSchema = z.object({ valid: z.literal(true), id: z.uuid(), code: z.st
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
   try {
-    if (!request.headers.get('content-type')?.includes('application/json')) return fail('JSON required', 415);
+    if (!isJsonContentType(request)) return fail('JSON required', 415);
     if (!await checkRateLimit('bank_transfer_place', 10, 5)) return fail('Too many orders', 429);
     const parsed = inputSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) return fail('Invalid order');

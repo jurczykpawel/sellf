@@ -7,6 +7,7 @@ import { checkRateLimit } from '@/lib/rate-limiting';
 import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,8 +15,7 @@ const TOO_MANY = () => rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
 
 export async function POST(request: NextRequest) {
   try {
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    if (!isJsonContentType(request)) {
       return NextResponse.json(
         { error: 'Content-Type must be application/json' },
         { status: 415 }
