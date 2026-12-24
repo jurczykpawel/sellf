@@ -63,6 +63,47 @@ describe.each(Object.entries(paths))('profile after a purchase (%s)', (_name, ve
   });
 });
 
+/** The order as the webhook leaves it, then the buyer's first visit to the page. */
+function stored(user: { id: string; email: string }, placedBy: string) {
+  const productId = product('Webhook first');
+  const order = paid(user.email, { product_id: productId, user_id: placedBy });
+  const buyer = { needs_invoice: true, company_name: 'Stored Company', address: 'Stored Street 3', nip: '1234563218', city: 'Lodz', postal_code: '90-001' };
+  sql(`INSERT INTO public.payment_transactions(product_id,user_id,customer_email,session_id,amount,currency,status,order_details)
+    VALUES('${productId}','${user.id}','${user.email}','${order.session}',10000,'PLN','completed','${JSON.stringify({ buyer })}');`);
+  return order;
+}
+
+describe('profile when the webhook stored the order before the buyer came back', () => {
+  const open = (order: ReturnType<typeof paid>, user: unknown) => verifyPaymentSession(order.session, user as never);
+
+  it('takes the invoice data of the buyer who placed the order, once', async () => {
+    const user = await buyer();
+    const order = stored(user, user.id);
+    await open(order, user);
+    expect(profile(user.id)).toBe('Stored Company|Stored Street 3');
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    sql(`UPDATE public.profiles SET company_name='Newer Company' WHERE id='${user.id}';`);
+    await open(order, user);
+    expect(profile(user.id)).toBe('Newer Company|Stored Street 3');
+  });
+
+  it('keeps what the buyer changed after placing the order', async () => {
+    const user = await buyer();
+    const order = stored(user, user.id);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    sql(`UPDATE public.profiles SET company_name='Newer Company' WHERE id='${user.id}';`);
+    await open(order, user);
+    expect(profile(user.id)).toBe('Newer Company|');
+  });
+
+  // Placed without signing in: it carries the account of the address, and has its own confirmed way.
+  it('takes nothing from a guest order of this address', async () => {
+    const user = await buyer();
+    await open(stored(user, ''), user);
+    expect(profile(user.id)).toBe('|');
+  });
+});
+
 describe('a guest order and a signed-in caller without an address', () => {
   it.each(Object.entries(paths))('is refused (%s, first visit and stored order)', async (_name, verify) => {
     const owner = `br-${randomUUID()}@example.com`;

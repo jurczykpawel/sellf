@@ -122,6 +122,23 @@ async function updateProfileWithCompanyData(
   }
 }
 
+/**
+ * The webhook stored the order before the page opened, so the buyer data comes from the order. Who placed
+ * it is read from Stripe: a guest order also gets the `user_id` of the account with its address.
+ */
+async function updateProfileFromStoredOrder(serviceClient: AdminClient, sessionId: string, userId: string): Promise<void> {
+  try {
+    const { data } = await serviceClient.from('payment_transactions').select('order_details').eq('session_id', sessionId).maybeSingle();
+    const buyer = (data?.order_details as { buyer?: Record<string, unknown> } | null)?.buyer;
+    if (!buyer) return;
+    const session = await (await getStripeServer()).checkout.sessions.retrieve(sessionId);
+    const text = Object.fromEntries(Object.entries(buyer).map(([key, value]) => [key, String(value ?? '')]));
+    await updateProfileWithCompanyData(serviceClient, userId, { ...text, user_id: session.metadata?.user_id ?? '' }, session.created);
+  } catch (error) {
+    console.error('Error reading the stored order for the profile:', error);
+  }
+}
+
 export interface OtoInfo {
   has_oto: boolean;
   // Upsell branch (legacy field names preserved; `upsell_code` is the
@@ -478,6 +495,7 @@ export async function verifyPaymentSession(
     // This avoids unnecessary Stripe API calls and enables E2E testing
     const cachedResult = await getProcessedPaymentFromDatabase(sessionId, serviceClient, user);
     if (cachedResult) {
+      if (user && cachedResult.metadata?.user_id === user.id) await updateProfileFromStoredOrder(serviceClient, sessionId, user.id);
       return cachedResult;
     }
 
