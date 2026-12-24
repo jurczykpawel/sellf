@@ -25324,7 +25324,7 @@ CREATE POLICY "Admin users can update payment method config" ON public.payment_m
 CREATE POLICY "Admin users can view audit logs for their own keys" ON public.api_key_audit_log FOR SELECT TO authenticated USING ((api_key_id IN ( SELECT ak.id
    FROM (public.api_keys ak
      JOIN public.admin_users au ON ((ak.admin_user_id = au.id)))
-  WHERE (au.user_id = auth.uid()))));
+  WHERE (au.user_id = ( SELECT auth.uid() AS uid)))));
 
 
 --
@@ -25340,7 +25340,7 @@ CREATE POLICY "Admin users can view payment method config" ON public.payment_met
 
 CREATE POLICY "Admin users can view their own API keys" ON public.api_keys FOR SELECT TO authenticated USING ((admin_user_id IN ( SELECT admin_users.id
    FROM public.admin_users
-  WHERE (admin_users.user_id = auth.uid()))));
+  WHERE (admin_users.user_id = ( SELECT auth.uid() AS uid)))));
 
 
 --
@@ -26069,7 +26069,7 @@ CREATE POLICY "Service settings" ON public.invoicing_config TO service_role USIN
 
 CREATE POLICY "Users can insert own video events" ON public.video_events FOR INSERT WITH CHECK ((EXISTS ( SELECT 1
    FROM public.video_progress
-  WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid())))));
+  WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = ( SELECT auth.uid() AS uid))))));
 
 
 --
@@ -26092,14 +26092,14 @@ CREATE POLICY "Users can update own video progress" ON public.video_progress FOR
 
 CREATE POLICY "Users can view own line items" ON public.payment_line_items FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.payment_transactions pt
-  WHERE ((pt.id = payment_line_items.transaction_id) AND (pt.user_id = auth.uid())))));
+  WHERE ((pt.id = payment_line_items.transaction_id) AND (pt.user_id = ( SELECT auth.uid() AS uid))))));
 
 
 --
 -- Name: refund_requests Users can view own refund requests; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY "Users can view own refund requests" ON public.refund_requests FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = ( SELECT (auth.jwt() ->> 'email'::text))) OR ( SELECT public.is_admin() AS is_admin)));
+CREATE POLICY "Users can view own refund requests" ON public.refund_requests FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = (( SELECT auth.jwt() AS jwt) ->> 'email'::text)) OR ( SELECT public.is_admin() AS is_admin)));
 
 
 --
@@ -26108,7 +26108,7 @@ CREATE POLICY "Users can view own refund requests" ON public.refund_requests FOR
 
 CREATE POLICY "Users can view own video events" ON public.video_events FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.video_progress
-  WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid())))));
+  WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = ( SELECT auth.uid() AS uid))))));
 
 
 --

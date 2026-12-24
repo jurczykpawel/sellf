@@ -5211,3 +5211,21 @@ BEGIN
  PERFORM public.affiliate_audit('affiliate_memberships',to_jsonb(old),to_jsonb(result),p_user);
  RETURN result;
 END $$;
+
+-- auth.<function>() is read once per statement, not once per row. Same rules as before.
+ALTER POLICY "Admin users can view their own API keys" ON public.api_keys
+  USING (admin_user_id IN (SELECT id FROM public.admin_users WHERE user_id = (select auth.uid())));
+ALTER POLICY "Admin users can view audit logs for their own keys" ON public.api_key_audit_log
+  USING (api_key_id IN (SELECT ak.id FROM public.api_keys ak JOIN public.admin_users au ON ak.admin_user_id = au.id
+    WHERE au.user_id = (select auth.uid())));
+ALTER POLICY "Users can view own line items" ON public.payment_line_items
+  USING (EXISTS (SELECT 1 FROM public.payment_transactions pt
+    WHERE pt.id = payment_line_items.transaction_id AND pt.user_id = (select auth.uid())));
+ALTER POLICY "Users can view own refund requests" ON public.refund_requests
+  USING (user_id = (select auth.uid()) OR customer_email = ((select auth.jwt()) ->> 'email') OR (select public.is_admin()));
+ALTER POLICY "Users can view own video events" ON public.video_events
+  USING (EXISTS (SELECT 1 FROM public.video_progress
+    WHERE video_progress.id = video_events.progress_id AND video_progress.user_id = (select auth.uid())));
+ALTER POLICY "Users can insert own video events" ON public.video_events
+  WITH CHECK (EXISTS (SELECT 1 FROM public.video_progress
+    WHERE video_progress.id = video_events.progress_id AND video_progress.user_id = (select auth.uid())));

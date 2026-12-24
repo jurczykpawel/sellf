@@ -85,8 +85,8 @@ owner-rights view | public.omnibus_price_history | authenticated | SELECT
 policy | public.admin_actions | Admins can insert admin actions | INSERT | PERMISSIVE | public | using - | check (((admin_id = ( SELECT auth.uid() AS uid)) AND ( SELECT is_admin() AS is_admin)) OR (( SELECT ( SELECT auth.role() AS role) AS role) = 'service_role'::text))
 policy | public.admin_actions | Admins can view admin actions | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.admin_users | Allow users to read their own admin status | SELECT | PERMISSIVE | authenticated | using (( SELECT auth.uid() AS uid) = user_id) | check -
-policy | public.api_key_audit_log | Admin users can view audit logs for their own keys | SELECT | PERMISSIVE | authenticated | using (api_key_id IN ( SELECT ak.id FROM (api_keys ak JOIN admin_users au ON ((ak.admin_user_id = au.id))) WHERE (au.user_id = auth.uid()))) | check -
-policy | public.api_keys | Admin users can view their own API keys | SELECT | PERMISSIVE | authenticated | using (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = auth.uid()))) | check -
+policy | public.api_key_audit_log | Admin users can view audit logs for their own keys | SELECT | PERMISSIVE | authenticated | using (api_key_id IN ( SELECT ak.id FROM (api_keys ak JOIN admin_users au ON ((ak.admin_user_id = au.id))) WHERE (au.user_id = ( SELECT auth.uid() AS uid)))) | check -
+policy | public.api_keys | Admin users can view their own API keys | SELECT | PERMISSIVE | authenticated | using (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = ( SELECT auth.uid() AS uid)))) | check -
 policy | public.application_rate_limits | Service role has full access to rate limits | ALL | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check (( SELECT auth.role() AS role) = 'service_role'::text)
 policy | public.attribution_channel_rules | Admin manage | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.attribution_settings | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
@@ -119,7 +119,7 @@ policy | public.oto_offers | Admins can manage oto_offers | ALL | PERMISSIVE | a
 policy | public.oto_offers | Public can view active oto_offers | SELECT | PERMISSIVE | anon,authenticated | using (is_active = true) | check -
 policy | public.payment_line_items | Admin can view all line items | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.payment_line_items | Service role full access to line items | ALL | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check (( SELECT auth.role() AS role) = 'service_role'::text)
-policy | public.payment_line_items | Users can view own line items | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM payment_transactions pt WHERE ((pt.id = payment_line_items.transaction_id) AND (pt.user_id = auth.uid())))) | check -
+policy | public.payment_line_items | Users can view own line items | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM payment_transactions pt WHERE ((pt.id = payment_line_items.transaction_id) AND (pt.user_id = ( SELECT auth.uid() AS uid))))) | check -
 policy | public.payment_method_config | Admin users can update payment method config | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.payment_method_config | Admin users can view payment method config | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.payment_providers | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
@@ -149,7 +149,7 @@ policy | public.profiles | Self update | UPDATE | PERMISSIVE | public | using ((
 policy | public.profiles | Self view | SELECT | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = id) | check -
 policy | public.purchase_attribution | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.rate_limits | Admin-only SELECT on rate_limits | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.refund_requests | Users can view own refund requests | SELECT | PERMISSIVE | authenticated | using ((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = ( SELECT (auth.jwt() ->> 'email'::text))) OR ( SELECT is_admin() AS is_admin)) | check -
+policy | public.refund_requests | Users can view own refund requests | SELECT | PERMISSIVE | authenticated | using ((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = (( SELECT auth.jwt() AS jwt) ->> 'email'::text)) OR ( SELECT is_admin() AS is_admin)) | check -
 policy | public.revenue_goals | Admins can manage revenue goals | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.seat_reservations | event_reservations_admin | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.seller_embed_settings | seller_embed_settings_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
@@ -169,8 +169,8 @@ policy | public.user_product_access | Combined INSERT policy for user_product_ac
 policy | public.variant_groups | Admins full access for variant_groups | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.variant_groups | Public read access for variant_groups | SELECT | PERMISSIVE | public | using is_active | check -
 policy | public.video_events | Admins can view all video events | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.video_events | Users can insert own video events | INSERT | PERMISSIVE | public | using - | check (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid()))))
-policy | public.video_events | Users can view own video events | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid())))) | check -
+policy | public.video_events | Users can insert own video events | INSERT | PERMISSIVE | public | using - | check (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = ( SELECT auth.uid() AS uid)))))
+policy | public.video_events | Users can view own video events | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = ( SELECT auth.uid() AS uid))))) | check -
 policy | public.video_progress | Admins can view all video progress | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.video_progress | Users can insert own video progress | INSERT | PERMISSIVE | public | using - | check (( SELECT auth.uid() AS uid) = user_id)
 policy | public.video_progress | Users can update own video progress | UPDATE | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
