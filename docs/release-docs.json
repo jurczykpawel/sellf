@@ -2393,5 +2393,6 @@
   "c42da050d32b38ddb06a7528afba2f069b071336": ["webhooks.md"],
   "3592f9d0b6d97312d606788b615c10b3d51c305b": ["custom-checkout.md", "webhooks.md"],
   "a94fe1b82cf10c7a407d3829afcfb40f76f7855b": ["none — a temporary database error now refuses the request instead of cancelling"],
-  "f311b81f0cd51a1d7cd5e9d557ca9293951f7553": ["email-setup.md"]
+  "f311b81f0cd51a1d7cd5e9d557ca9293951f7553": ["email-setup.md"],
+  "38c1228747f4ab88741f110f6ec421567d33d8eb": ["quick-start.md", "deployment-vercel-netlify.md"]
 }
