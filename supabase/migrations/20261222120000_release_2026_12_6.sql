@@ -4303,3 +4303,103 @@ CREATE OR REPLACE VIEW public.omnibus_price_history AS
    FROM public.product_price_history pph
      JOIN public.products p ON p.id = pph.product_id
   WHERE p.is_active = true AND p.is_listed = true AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now());
+
+-- Profile data.
+-- A value copied into a profile, cut to what the profile holds.
+CREATE FUNCTION private.profile_text(p_value text, p_max integer) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT left(regexp_replace(p_value, '[[:cntrl:]]', '', 'g'), p_max)
+$$;
+REVOKE ALL ON FUNCTION private.profile_text(text, integer) FROM PUBLIC, anon, authenticated;
+
+-- A name set before the first confirmation goes with the password. Auth writes the metadata it holds in memory
+-- after confirming, so this runs at commit, on the same condition as clear_password_on_first_confirmation.
+CREATE FUNCTION private.drop_sign_up_name() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data - ARRAY['full_name', 'name', 'avatar_url'] WHERE id = NEW.id;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER drop_sign_up_name AFTER UPDATE OF email_confirmed_at ON auth.users
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (OLD.email_confirmed_at IS NULL AND NEW.email_confirmed_at IS NOT NULL AND OLD.confirmation_sent_at IS NOT NULL)
+  EXECUTE FUNCTION private.drop_sign_up_name();
+REVOKE ALL ON FUNCTION private.drop_sign_up_name() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user_registration() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('handle_new_user_registration'));
+
+  -- Anyone can sign up with any address and name, so an unconfirmed account starts with an empty profile.
+  INSERT INTO public.profiles (id, full_name, avatar_url)
+  SELECT NEW.id, private.profile_text(m->>'full_name', 201), private.profile_text(m->>'avatar_url', 2048)
+  FROM (SELECT CASE WHEN NEW.email_confirmed_at IS NOT NULL THEN NEW.raw_user_meta_data END AS m) confirmed
+  ON CONFLICT (id) DO NOTHING;
+
+  IF NEW.email_confirmed_at IS NOT NULL THEN
+    PERFORM public.migrate_guest_payment_data_to_profile(NEW.id);
+    PERFORM public.claim_guest_purchases_for_user(NEW.id);
+  END IF;
+
+  PERFORM public.log_audit_entry('auth.users', 'INSERT', NULL, jsonb_build_object('email', NEW.email), NEW.id);
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.handle_user_email_confirmation() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('handle_new_user_registration'));
+  -- Never sent a confirmation mail: an administrator or Google/GitHub confirmed it, and the name is theirs.
+  IF NEW.confirmation_sent_at IS NULL THEN
+    UPDATE public.profiles SET
+      full_name = coalesce(full_name, private.profile_text(NEW.raw_user_meta_data->>'full_name', 201)),
+      avatar_url = coalesce(avatar_url, private.profile_text(NEW.raw_user_meta_data->>'avatar_url', 2048))
+    WHERE id = NEW.id;
+  END IF;
+  PERFORM public.migrate_guest_payment_data_to_profile(NEW.id);
+  PERFORM public.claim_guest_purchases_for_user(NEW.id);
+  INSERT INTO public.user_product_access(user_id, product_id, subscription_id, access_granted_at)
+  SELECT DISTINCT ON (s.product_id) NEW.id, s.product_id, s.id, now()
+  FROM public.subscriptions s
+  WHERE s.user_id = NEW.id AND public.subscription_can_open_access(s.id)
+  ORDER BY s.product_id, s.created_at DESC, s.id DESC
+  ON CONFLICT (user_id, product_id) DO UPDATE
+    SET subscription_id = EXCLUDED.subscription_id,
+        access_granted_at = EXCLUDED.access_granted_at;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.decide_guest_details(p_confirm boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE d jsonb;
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RAISE EXCEPTION 'Too many requests'; END IF;
+  SELECT p.details INTO d FROM public.guest_detail_proposals p
+  WHERE p.user_id = auth.uid() AND p.status = 'pending' AND p_confirm IS NOT NULL FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF p_confirm THEN
+    UPDATE public.profiles SET
+      full_name = coalesce(private.profile_text(d->>'full_name', 201), full_name), first_name = coalesce(private.profile_text(d->>'first_name', 100), first_name),
+      last_name = coalesce(private.profile_text(d->>'last_name', 100), last_name), tax_id = coalesce(private.profile_text(d->>'tax_id', 200), tax_id),
+      company_name = coalesce(private.profile_text(d->>'company_name', 200), company_name), address_line1 = coalesce(private.profile_text(d->>'address_line1', 300), address_line1),
+      city = coalesce(private.profile_text(d->>'city', 200), city), zip_code = coalesce(private.profile_text(d->>'zip_code', 20), zip_code),
+      country = coalesce(private.profile_text(d->>'country', 200), country), updated_at = now()
+    WHERE id = auth.uid();
+  END IF;
+  UPDATE public.guest_detail_proposals SET status = CASE WHEN p_confirm THEN 'confirmed' ELSE 'rejected' END, details = NULL
+  WHERE user_id = auth.uid();
+  RETURN true;
+END $$;
+
+-- The account can write its own row through the Data API. NOT VALID: rows stored earlier do not stop an upgrade.
+ALTER TABLE public.profiles ADD CONSTRAINT profiles_field_limits CHECK (
+  greatest(length(first_name), length(last_name), length(full_name), length(display_name), length(company_name), length(tax_id), length(address_line1), length(address_line2), length(city), length(state), length(zip_code), length(country), length(preferred_language), length(timezone)) <= 500
+  AND concat_ws('', first_name, last_name, full_name, display_name, company_name, tax_id, address_line1, address_line2, city, state, zip_code, country, preferred_language, timezone) !~ '[[:cntrl:]]'
+  AND length(avatar_url) <= 2048 AND avatar_url !~ '[[:cntrl:]]'
+) NOT VALID;

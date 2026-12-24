@@ -189,6 +189,22 @@ END $$;
 ALTER FUNCTION private.drop_identity_mail_content() OWNER TO postgres;
 
 --
+-- Name: drop_sign_up_name(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.drop_sign_up_name() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data - ARRAY['full_name', 'name', 'avatar_url'] WHERE id = NEW.id;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION private.drop_sign_up_name() OWNER TO postgres;
+
+--
 -- Name: end_account_sign_ins(); Type: FUNCTION; Schema: private; Owner: postgres
 --
 
@@ -266,6 +282,20 @@ END $$;
 
 
 ALTER FUNCTION private.keep_administrator_password() OWNER TO postgres;
+
+--
+-- Name: profile_text(text, integer); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.profile_text(p_value text, p_max integer) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT left(regexp_replace(p_value, '[[:cntrl:]]', '', 'g'), p_max)
+$$;
+
+
+ALTER FUNCTION private.profile_text(p_value text, p_max integer) OWNER TO postgres;
 
 --
 -- Name: with_event_mail(text, jsonb); Type: FUNCTION; Schema: private; Owner: postgres
@@ -6393,11 +6423,11 @@ BEGIN
   IF NOT FOUND THEN RETURN false; END IF;
   IF p_confirm THEN
     UPDATE public.profiles SET
-      full_name = coalesce(d->>'full_name', full_name), first_name = coalesce(d->>'first_name', first_name),
-      last_name = coalesce(d->>'last_name', last_name), tax_id = coalesce(d->>'tax_id', tax_id),
-      company_name = coalesce(d->>'company_name', company_name), address_line1 = coalesce(d->>'address_line1', address_line1),
-      city = coalesce(d->>'city', city), zip_code = coalesce(d->>'zip_code', zip_code),
-      country = coalesce(d->>'country', country), updated_at = now()
+      full_name = coalesce(private.profile_text(d->>'full_name', 201), full_name), first_name = coalesce(private.profile_text(d->>'first_name', 100), first_name),
+      last_name = coalesce(private.profile_text(d->>'last_name', 100), last_name), tax_id = coalesce(private.profile_text(d->>'tax_id', 200), tax_id),
+      company_name = coalesce(private.profile_text(d->>'company_name', 200), company_name), address_line1 = coalesce(private.profile_text(d->>'address_line1', 300), address_line1),
+      city = coalesce(private.profile_text(d->>'city', 200), city), zip_code = coalesce(private.profile_text(d->>'zip_code', 20), zip_code),
+      country = coalesce(private.profile_text(d->>'country', 200), country), updated_at = now()
     WHERE id = auth.uid();
   END IF;
   UPDATE public.guest_detail_proposals SET status = CASE WHEN p_confirm THEN 'confirmed' ELSE 'rejected' END, details = NULL
@@ -9790,8 +9820,10 @@ CREATE FUNCTION public.handle_new_user_registration() RETURNS trigger
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('handle_new_user_registration'));
 
+  -- Anyone can sign up with any address and name, so an unconfirmed account starts with an empty profile.
   INSERT INTO public.profiles (id, full_name, avatar_url)
-  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url')
+  SELECT NEW.id, private.profile_text(m->>'full_name', 201), private.profile_text(m->>'avatar_url', 2048)
+  FROM (SELECT CASE WHEN NEW.email_confirmed_at IS NOT NULL THEN NEW.raw_user_meta_data END AS m) confirmed
   ON CONFLICT (id) DO NOTHING;
 
   IF NEW.email_confirmed_at IS NOT NULL THEN
@@ -9816,6 +9848,13 @@ CREATE FUNCTION public.handle_user_email_confirmation() RETURNS trigger
     AS $$
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('handle_new_user_registration'));
+  -- Never sent a confirmation mail: an administrator or Google/GitHub confirmed it, and the name is theirs.
+  IF NEW.confirmation_sent_at IS NULL THEN
+    UPDATE public.profiles SET
+      full_name = coalesce(full_name, private.profile_text(NEW.raw_user_meta_data->>'full_name', 201)),
+      avatar_url = coalesce(avatar_url, private.profile_text(NEW.raw_user_meta_data->>'avatar_url', 2048))
+    WHERE id = NEW.id;
+  END IF;
   PERFORM public.migrate_guest_payment_data_to_profile(NEW.id);
   PERFORM public.claim_guest_purchases_for_user(NEW.id);
   INSERT INTO public.user_product_access(user_id, product_id, subscription_id, access_granted_at)
@@ -20964,6 +21003,14 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: profiles profiles_field_limits; Type: CHECK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.profiles
+    ADD CONSTRAINT profiles_field_limits CHECK (((GREATEST(length(first_name), length(last_name), length(full_name), length(display_name), length(company_name), length(tax_id), length(address_line1), length(address_line2), length(city), length(state), length(zip_code), length(country), length(preferred_language), length(timezone)) <= 500) AND (concat_ws(''::text, first_name, last_name, full_name, display_name, company_name, tax_id, address_line1, address_line2, city, state, zip_code, country, preferred_language, timezone) !~ '[[:cntrl:]]'::text) AND (length(avatar_url) <= 2048) AND (avatar_url !~ '[[:cntrl:]]'::text))) NOT VALID;
+
+
+--
 -- Name: profiles profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -26927,6 +26974,7 @@ uuid-ossp | extensions
 auth.identities | drop_identity_mail_content | O | CREATE TRIGGER drop_identity_mail_content BEFORE INSERT OR UPDATE OF identity_data ON auth.identities FOR EACH ROW EXECUTE FUNCTION private.drop_identity_mail_content()
 auth.users | clear_password_on_first_confirmation | O | CREATE TRIGGER clear_password_on_first_confirmation BEFORE UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW WHEN (((old.email_confirmed_at IS NULL) AND (new.email_confirmed_at IS NOT NULL) AND (old.confirmation_sent_at IS NOT NULL))) EXECUTE FUNCTION private.clear_account_password()
 auth.users | create_email_identity | O | CREATE TRIGGER create_email_identity AFTER INSERT ON auth.users FOR EACH ROW WHEN (((new.raw_app_meta_data ->> 'provider'::text) = 'email'::text)) EXECUTE FUNCTION private.create_email_identity()
+auth.users | drop_sign_up_name | O | CREATE CONSTRAINT TRIGGER drop_sign_up_name AFTER UPDATE OF email_confirmed_at ON auth.users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((old.email_confirmed_at IS NULL) AND (new.email_confirmed_at IS NOT NULL) AND (old.confirmation_sent_at IS NOT NULL))) EXECUTE FUNCTION private.drop_sign_up_name()
 auth.users | end_sign_ins_on_address_change | O | CREATE TRIGGER end_sign_ins_on_address_change BEFORE UPDATE OF email ON auth.users FOR EACH ROW WHEN ((lower((old.email)::text) <> lower((new.email)::text))) EXECUTE FUNCTION private.end_account_sign_ins()
 auth.users | keep_account_mail_content | O | CREATE TRIGGER keep_account_mail_content BEFORE UPDATE OF raw_user_meta_data, confirmation_sent_at ON auth.users FOR EACH ROW WHEN ((new.raw_user_meta_data IS NOT NULL)) EXECUTE FUNCTION private.keep_account_mail_content()
 auth.users | keep_administrator_password | O | CREATE CONSTRAINT TRIGGER keep_administrator_password AFTER UPDATE OF encrypted_password ON auth.users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((((new.encrypted_password)::text <> ''::text) AND ((new.encrypted_password)::text IS DISTINCT FROM (old.encrypted_password)::text) AND (SESSION_USER = 'supabase_auth_admin'::name))) EXECUTE FUNCTION private.keep_administrator_password()
@@ -27463,10 +27511,12 @@ function | private.access_terms_dates_valid(p_terms jsonb) | service_role | EXEC
 function | private.clear_account_password() | postgres | EXECUTE | postgres | -
 function | private.create_email_identity() | postgres | EXECUTE | postgres | -
 function | private.drop_identity_mail_content() | postgres | EXECUTE | postgres | -
+function | private.drop_sign_up_name() | postgres | EXECUTE | postgres | -
 function | private.end_account_sign_ins() | postgres | EXECUTE | postgres | -
 function | private.event_mail_keys() | postgres | EXECUTE | postgres | -
 function | private.keep_account_mail_content() | postgres | EXECUTE | postgres | -
 function | private.keep_administrator_password() | postgres | EXECUTE | postgres | -
+function | private.profile_text(p_value text, p_max integer) | postgres | EXECUTE | postgres | -
 function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
