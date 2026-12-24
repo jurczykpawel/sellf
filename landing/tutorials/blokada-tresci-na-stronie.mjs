@@ -42,7 +42,7 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Jak pokazać lekcję z bloga tylko kupującym? W menu przy produkcie wybierz Generuj kod login wall, skopiuj go i wklej w sekcji head swojej strony.',
+        pl: 'Jak pokazać lekcję z bloga tylko kupującym? W menu przy produkcie wybierz Generuj kod login wall, skopiuj go i wklej w sekcji head swojej strony z lekcją.',
         en: 'How do you show a lesson on your blog only to buyers? In the product menu choose Generate login wall snippet, copy the code and paste it in the head of your page.',
       },
       shot: { name: 'krok-1-kod', alt: { pl: 'Okno z kodem login wall do wklejenia na stronę', en: 'The window with the login wall code to paste on a page' } },
@@ -67,7 +67,7 @@ export default {
     },
     {
       say: {
-        pl: 'Kasia kupiła kurs. Otwiera lekcję, podaje swój e-mail i klika link z wiadomości. Wraca prosto na lekcję. Nie potrzebuje hasła.',
+        pl: 'Kasia kupiła kurs. Otwiera lekcję, podaje swój e-mail i klika link z wiadomości. Wraca prosto na lekcję i czyta. Nie potrzebuje hasła.',
         en: 'Kate bought the course. She opens the lesson, types her email and clicks the link in the message. She comes straight back to the lesson.',
       },
       shot: { name: 'krok-2-lekcja', alt: { pl: 'Lekcja o przesadzaniu roślin na blogu po zalogowaniu', en: 'The repotting lesson on a blog after signing in' } },
@@ -84,7 +84,7 @@ export default {
     },
     {
       say: {
-        pl: 'Jan nie kupił. Po zalogowaniu trafia na stronę produktu z ceną i może kupić kurs. Twoja strona zostaje tam, gdzie była.',
+        pl: 'Jan nie kupił. Po zalogowaniu trafia na stronę produktu z ceną i może kupić kurs. Twoja strona zostaje pod tym samym adresem, na Twoim blogu.',
         en: 'John did not buy. After signing in he gets the product page with the price instead, and can buy the course there. Your page stays where it was.',
       },
       shot: { name: 'krok-3-produkt', alt: { pl: 'Strona produktu z ceną, na którą trafia osoba bez zakupu', en: 'The product page with the price, where a visitor without a purchase ends up' } },

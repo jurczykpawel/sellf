@@ -19,7 +19,7 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Czy klient musi przepisywać dane firmy do faktury? Nie. Wystarczy, że Tomek raz wklei klucz rejestru GUS w ustawieniach integracji i włączy pobieranie.',
+        pl: 'Czy klient musi przepisywać dane firmy do faktury? Nie. Wystarczy, że Tomek raz wklei klucz rejestru GUS w ustawieniach integracji, włączy pobieranie i zapisze.',
         en: 'Do business customers have to retype their company details for an invoice? No. Tom pastes a GUS register key into the integration settings once and turns fetching on.',
       },
       shot: {
@@ -50,7 +50,7 @@ export default {
     },
     {
       say: {
-        pl: 'Teraz kadrowa kupuje szkolenie. Zaznacza Chcę fakturę na firmę i wpisuje NIP. Nazwa i adres firmy pojawiają się same, a może je jeszcze poprawić.',
+        pl: 'Teraz kadrowa kupuje szkolenie. Zaznacza Chcę fakturę na firmę i wpisuje NIP. Nazwa i adres firmy pojawiają się same, a może je jeszcze poprawić przed zakupem.',
         en: 'Now a company in Poland buys his course. The buyer ticks I want a company invoice and types the NIP. The name and address appear on their own, and they can still edit them.',
       },
       shot: {
@@ -88,7 +88,7 @@ export default {
     },
     {
       say: {
-        pl: 'Płaci kartą, a Tomek w Płatnościach widzi nazwę firmy, NIP i adres. Z tych danych powstaje faktura, w Fakturowni albo ręcznie.',
+        pl: 'Płaci kartą, a Tomek w Płatnościach widzi nazwę firmy, NIP i adres. Z tych danych powstaje faktura, w podłączonej Fakturowni albo ręcznie.',
         en: 'They pay by card, and in Payments Tom sees the company name, tax ID and address. The invoice is made from these, in Fakturownia or by hand.',
       },
       shot: {
