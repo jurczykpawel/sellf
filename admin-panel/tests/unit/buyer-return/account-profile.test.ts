@@ -93,7 +93,9 @@ describe('profile fields', () => {
     const { data } = await own.auth.signInWithPassword({ email, password: 'Admin-pass-123' });
     const patch = async (values: Record<string, string>) => (await own.from('profiles').update(values).eq('id', data.user!.id)).error?.code ?? null;
     expect(await patch(ORDINARY)).toBeNull();
-    for (const values of [{ company_name: 'x'.repeat(1_000_000) }, { city: 'x'.repeat(501) }, { display_name: 'a\tb' }, { avatar_url: 'x'.repeat(2049) }])
+    for (const values of [{ company_name: 'x'.repeat(1_000_000) }, { city: 'x'.repeat(501) }, { display_name: 'a\tb' }])
       expect(await patch(values)).toBe('23514');
+    // Not a field of the profile form, so the account cannot write it at all.
+    expect(await patch({ avatar_url: 'x'.repeat(2049) })).toBe('42501');
   });
 });

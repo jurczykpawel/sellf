@@ -4,14 +4,19 @@ import { DEFAULT_CONFIG } from '@/lib/storefront-templates/fixtures';
 import { account, db, product, sql, type Account } from './db';
 
 const offer = { format: 1, enabled: true, templateId: 'offer-default', settings: { density: 'comfortable' }, content: {}, tokens: null };
-let admin: Account, saved = '';
+let admin: Account, saved = '', first = 0;
 beforeAll(async () => {
   admin = await account({ admin: true });
   saved = sql(`SELECT json_build_object('draft',draft,'published',published) FROM public.storefront_config;`);
+  first = Number(sql('SELECT revision FROM public.storefront_config;'));
 });
 afterAll(() => {
   const literal = saved.replaceAll("'", "''");
-  sql(`UPDATE public.storefront_config c SET draft=nullif(s.v->'draft','null'), published=s.v->'published' FROM (SELECT '${literal}'::jsonb v) s;`);
+  sql(`BEGIN;
+    UPDATE public.storefront_config c SET revision=${first}, draft=nullif(s.v->'draft','null'), published=s.v->'published' FROM (SELECT '${literal}'::jsonb v) s;
+    DELETE FROM public.storefront_config_history WHERE revision>${first};
+    DELETE FROM public.audit_log WHERE table_name='storefront_config' AND (new_values->>'revision')::bigint>${first};
+    COMMIT;`);
 });
 
 /** One lifecycle per table: `save` runs the RPC at the current revision and returns the new one. */
@@ -30,7 +35,7 @@ async function proves(save: Awaited<ReturnType<typeof lifecycle>>, config: unkno
   const published = await save('publish');
   const reset = await save('reset', config);
   await save('publish');
-  const restored = await save('rollback', null, source === published ? published : published);
+  const restored = await save('rollback', null, published);
   const early = await save('draft', config);
   for (let n = 0; n < 59; n++) await save(n % 10 ? 'draft' : 'reset', config);
   const kept = new Map(rows().map(([revision, isDraft]) => [revision, isDraft]));
