@@ -8,7 +8,7 @@ export async function GET(
 ) {
   try {
     // Rate limiting: 60 requests per minute
-    const rateLimitOk = await checkRateLimit('products_public', 60, 60);
+    const rateLimitOk = await checkRateLimit('products_public', 60, 1);
     if (!rateLimitOk) {
       return NextResponse.json(
         { error: 'Too many requests. Please try again later.' },
