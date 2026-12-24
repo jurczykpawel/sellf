@@ -1,5 +1,6 @@
 /** One scenario, one run: the film with a voice-over, its poster and the pictures for a post, in Polish and English. */
 import { chromium } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -28,6 +29,9 @@ for (const locale of locales) {
 
 // Before the stack: a missing browser should not leave a database and a panel running.
 const browser = await chromium.launch();
+// On macOS date fields follow the system region (day first here), whatever the page language; this preference is the test browser's only.
+const region = (verb, ...value) => process.platform === 'darwin' && execFileSync('defaults', [verb, 'chrome-headless-shell', 'AppleLocale', ...value]);
+region('write', 'en_US');
 const env = startStack();
 // The admin-panel test helpers read the environment when they are imported.
 Object.assign(process.env, env);
@@ -51,7 +55,7 @@ try {
     const data = scenario.data[locale];
     await scenario.seed(db, data);
 
-    const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale: locale === 'en' ? 'en-US' : locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
     const page = await context.newPage();
     page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
     await acceptAllCookies(page);
@@ -94,6 +98,7 @@ try {
   console.log(`voice: ${usage.input} text tokens, ${usage.output} audio tokens`);
 } finally {
   await browser.close();
+  region('delete');
   await scenario.close?.();
   stopApp();
   if (!process.env.KEEP_STACK) stopStack();
