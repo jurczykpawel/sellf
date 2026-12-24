@@ -33,7 +33,7 @@ Tak, na trzy sposoby. Wybierasz ten, który pasuje do tego, komu dajesz produkt.
 
 W każdym z nich przy kwocie zero klient nie widzi pola na kartę. Jeśli przy produkcie masz dodatkowe pola, na przykład o imię na certyfikat, wypełnia je jak zwykle.
 
-Czym różni się to od wysłania pliku mailem? Klient dostaje produkt na swoim koncie w Twoim sklepie, pod swoim adresem. Gdy za tydzień dodasz do kursu nową lekcję, zobaczy ją w tym samym miejscu. Nie musisz niczego dosyłać. Ty masz w jednym miejscu informację, kto ma dostęp, więc nie pilnujesz listy w osobnym arkuszu.
+Czym różni się to od wysłania pliku mailem? Klient dostaje produkt na swoim koncie w Twoim sklepie, pod swoim adresem. Gdy za tydzień dodasz do kursu nowe nagranie albo plik, zobaczy go w tym samym miejscu. Nie musisz niczego dosyłać. Ty masz w jednym miejscu informację, kto ma dostęp, więc nie pilnujesz listy w osobnym arkuszu.
 
 ## Kurs dla pięciu testerek krok po kroku
 
@@ -44,7 +44,7 @@ Przykład: Marta sprzedaje kurs za 200 zł i chce go dać pięciu testerkom za d
 3. W **Globalny limit użycia** wpisuje 5, ustawia datę w **Ważny do** i zaznacza swój kurs.
 4. Zapisuje kupon i wysyła testerkom link do kursu z dopiskiem `?coupon=TEST100`.
 
-Testerka otwiera link i widzi cenę 0 zł oraz pole na e-mail. Klika **Wyślij magiczny link**, potem link w skrzynce i otwiera kurs. Hasła nie wymyśla.
+Testerka otwiera link i widzi zastosowany kod oraz pole na e-mail. Klika **Wyślij magiczny link**, potem link w skrzynce i otwiera kurs. Hasła nie wymyśla.
 
 <figure><img src="/assets/blog/darmowy-dostep-bez-karty/pl/krok-1-z-platnoscia.webp" alt="Kasa ze zwykłego linku: cena 200 zł i płatność" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -56,7 +56,7 @@ Testerka otwiera link i widzi cenę 0 zł oraz pole na e-mail. Klika **Wyślij m
 
 Testerka może przesłać link koleżance i tego nie zabronisz. Po to ustawiasz limit użyć i datę końca. Po piątym wykorzystaniu kod przestaje działać, a kolejna osoba widzi zwykłą cenę.
 
-Licznik użyć zobaczysz w **Kuponach**, więc po kilku dniach wiesz, która z testerek jeszcze nie weszła, i możesz jej przypomnieć.
+W **Kuponach** widzisz licznik użyć. Po kilku dniach wiesz, ile testerek już weszło, i możesz przypomnieć reszcie o kursie.
 
 ## O czym pamiętać przy kodzie na 100%
 

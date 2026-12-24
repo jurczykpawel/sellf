@@ -58,14 +58,12 @@ The rate of 1.5% plus 1 zł applies to a standard card from the European Economi
 
 ## When a transfer is the right choice
 
-Some buyers will not pay by card even with the button right below the details. A town office or a school often pays only by transfer against an invoice, and that is fine. The button is in nobody’s way and the transfer works as before.
-
-If you mark the transfer as paid while the buyer pays online at the same moment, Sellf refunds that online payment automatically. You do not collect the money twice for the same order.
+Some buyers will not pay by card even with the button right below the details. A town office or a school often pays only by transfer against an invoice, and that is fine. The button is in nobody’s way and the transfer works as before. You switch nothing off and explain nothing to such a buyer. They get the same transfer details as always, and you click **Mark as paid** once the money is in.
 
 ## What to keep in mind
 
 - The order link is private and works for 61 days. Ask the buyer not to share it.
-- A cancelled order cannot be paid. The buyer places a new one.
+- A cancelled order can no longer be paid online, and neither can an event order past its seat reservation deadline. The buyer places a new one.
 - Someone who already sent a transfer should not pay again. Sellf does not see your bank account, so you send back any overpayment yourself.
 
 To turn on bank transfers and invoice a company, see [bank transfer and invoice for a company](/en/blog/przelew-i-faktura-dla-firmy/). If you sell limited seats, see [selling workshop seats](/en/blog/sprzedaz-miejsc-na-warsztaty/). See also [what Sellf gives you free and in Pro](/en/#pricing).

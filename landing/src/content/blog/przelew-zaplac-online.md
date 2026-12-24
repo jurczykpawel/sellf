@@ -57,14 +57,12 @@ Stawka 1,5% i 1 zł dotyczy standardowej karty z Europejskiego Obszaru Gospodarc
 
 ## Kiedy zostawić sam przelew
 
-Niektórzy kupujący nie zapłacą kartą, nawet gdy przycisk jest tuż pod danymi. Urząd czy szkoła często płaci wyłącznie przelewem po fakturze i to jest w porządku. Przycisk nikomu nie przeszkadza, a przelew działa jak dotąd.
-
-Jeśli oznaczysz przelew jako opłacony, a klient w tej samej chwili zapłaci online, Sellf zwróci tę płatność online automatycznie. Nie pobierzesz pieniędzy dwa razy za tę samą transakcję w sklepie.
+Niektórzy kupujący nie zapłacą kartą, nawet gdy przycisk jest tuż pod danymi. Urząd czy szkoła często płaci wyłącznie przelewem po fakturze i to jest w porządku. Przycisk nikomu nie przeszkadza, a przelew działa jak dotąd. Nie musisz niczego wyłączać ani tłumaczyć takiemu klientowi. Dostaje te same dane do przelewu co zawsze, a Ty po wpłacie klikasz **Oznacz jako opłacone**.
 
 ## O czym pamiętać
 
 - Link do zamówienia jest prywatny i działa przez 61 dni. Niech klient go nie udostępnia.
-- Anulowanego zamówienia nie da się opłacić. Trzeba złożyć nowe.
+- Zamówienia anulowanego nie da się już opłacić online, tak samo zamówienia na wydarzenie po terminie rezerwacji miejsca. Klient składa nowe.
 - Kto już wysłał przelew, niech nie płaci drugi raz. Sellf nie widzi konta w banku, więc nadpłatę odsyłasz sam.
 
 Jak włączyć przelew i wystawić fakturę dla firmy, opisuje wpis o [przelewie i fakturze dla firmy](/blog/przelew-i-faktura-dla-firmy/). Gdy sprzedajesz miejsca z limitem, zobacz [sprzedaż miejsc na warsztaty](/blog/sprzedaz-miejsc-na-warsztaty/). Zobacz też, [co Sellf daje za darmo i w Pro](/#pricing).

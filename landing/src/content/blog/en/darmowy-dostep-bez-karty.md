@@ -32,7 +32,7 @@ There are three ways. Pick the one that matches who should get the product.
 
 With all three, a total of zero means the buyer sees no card field. If your product asks extra questions, such as the name for a certificate, they still fill them in.
 
-How is this different from emailing a file? The buyer gets the product on their own account in your shop, under their address. When you add a lesson next week, they see it in the same place and you send nothing. You also keep one record of who has access, so there is no separate spreadsheet to maintain.
+How is this different from emailing a file? The buyer gets the product on their own account in your shop, under their address. When you add a new recording or file next week, they see it in the same place and you send nothing. You also keep one record of who has access, so there is no separate spreadsheet to maintain.
 
 ## A course for five testers, step by step
 
@@ -43,7 +43,7 @@ Example: Martha sells a course for $50 and wants to give it free to five testers
 3. She sets **Global Usage Limit** to 5, fills in **Valid Until** and ticks her course.
 4. She saves the coupon and sends the testers the course link with `?coupon=TEST100` at the end.
 
-A tester opens the link and sees a price of zero and an email field. She clicks **Send magic link**, then the link in her inbox, and opens the course. There is no password to make up.
+A tester opens the link and sees the code applied and an email field. She clicks **Send magic link**, then the link in her inbox, and opens the course. There is no password to make up.
 
 <figure><img src="/assets/blog/darmowy-dostep-bez-karty/en/krok-1-z-platnoscia.webp" alt="Checkout from a plain link: price $50 and payment" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -55,7 +55,7 @@ A tester opens the link and sees a price of zero and an email field. She clicks 
 
 A tester can forward the link to a friend, and you cannot stop that. This is why you set a use limit and an end date. After the fifth use the code stops working and the next person sees the normal price.
 
-The usage counter in **Coupons** shows how many testers are in after a few days, so you know whether to remind them.
+**Coupons** shows a usage counter. After a few days you see how many testers are in and can remind the others about the course.
 
 ## What to keep in mind with a 100% code
 
