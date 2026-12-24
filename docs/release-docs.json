@@ -2361,5 +2361,6 @@
   "e84e8addcaaa99208c33acde38d5a7d52a676a7e": ["none — ordinary sign-ups and profiles work as before"],
   "4313dc1284692ff7c40ee2405c77343f74dd3125": ["none — the old return address leads to the same page as before"],
   "032420df9a07bf0999571501a2da356b0726eaf2": ["buyer-emails.md"],
-  "1619f1ff04ce16be18ee1b75c80bdf9808cb2716": ["buyer-emails.md"]
+  "1619f1ff04ce16be18ee1b75c80bdf9808cb2716": ["buyer-emails.md"],
+  "58a434575dda9cb6b2cf8f0720700793757c8dc0": ["none — the profile gets the invoice data as it already did when the page was faster than the webhook"]
 }
