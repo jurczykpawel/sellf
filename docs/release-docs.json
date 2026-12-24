@@ -2355,5 +2355,6 @@
   "f0be44aab316daef7727422548901bf063d03159": ["custom-checkout.md"],
   "6d4139c6283e70bf63787257c3a813488dff645a": ["none — the bundle page shows the same list and saving"],
   "352878c879966cbdcb1728400bb8fe614ffa02f2": ["none — an internal cache change with no visible effect"],
-  "1c61cf051a48e96f342b2bc4d9fcce51b4ba4463": ["none — hidden products disappear from public lists as they already do from the shop"]
+  "1c61cf051a48e96f342b2bc4d9fcce51b4ba4463": ["none — hidden products disappear from public lists as they already do from the shop"],
+  "6cbc5f530afb5ec5abe28cd45973b7022983ab57": ["custom-checkout.md"]
 }
