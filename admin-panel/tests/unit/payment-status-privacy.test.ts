@@ -37,6 +37,9 @@ vi.mock('@/app/[locale]/p/[slug]/payment-status/components/PaymentStatusView', (
 import PaymentStatusPage from '@/app/[locale]/p/[slug]/payment-status/page';
 import { markPostCheckoutMailSent, queueAuthMailRetry, scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
+import { NextRequest } from 'next/server';
+import { offerCookieName, readOfferPrefill } from '@/lib/payment/offer-prefill';
+import { GET } from '@/app/api/oto/continue/route';
 
 it('masks the address for an anonymous visitor and sends the link only until it was delivered', async () => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -98,13 +101,17 @@ it('forwards the buyer address and name into the offer URL only on the genuine f
     amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: fullName } }).select('id').single();
   expect(tx.error).toBeNull();
   const redirectOf = () => PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })
-    .then(() => '', (error: Error) => decodeURIComponent(error.message));
-  const offerParams = (redirect: string) => new URL(redirect.replace(/^redirect:/, '')).searchParams;
+    .then(() => '', (error: Error) => error.message);
+  // The offer receives the buyer from the cookie the route between sets.
+  const offerParams = async (redirect: string) => {
+    const response = await GET(new NextRequest(redirect.replace(/^redirect:/, '')));
+    return new URLSearchParams({ ...readOfferPrefill(response.cookies.get(offerCookieName('next-workshop'))?.value) });
+  };
   try {
     // The order scheduled the fallback link before the buyer came back: still the first return.
     expect(await scheduleGuestAccessMail(db, { email: state.email, productSlug: slug, locale: 'pl', order: state.sessionId })).toBe(true);
     const redirectTo = buildPostCheckoutMagicLinkRedirect({ origin: process.env.SITE_URL!, productSlug: slug, locale: 'pl', sessionId: undefined, paymentIntentId: undefined });
-    const first = offerParams(await redirectOf());
+    const first = await offerParams(await redirectOf());
     expect(first.get('email')).toBe(state.email);
     expect(first.get('name')).toBe(fullName);
 
@@ -116,7 +123,8 @@ it('forwards the buyer address and name into the offer URL only on the genuine f
     expect(replay).toMatch(/^redirect:/);
     expect(replay).not.toContain(state.email);
     expect(replay).not.toContain(fullName);
-    expect(offerParams(replay).get('name')).toBeNull();
+    const replayed = await offerParams(replay);
+    expect([replayed.get('email'), replayed.get('name')]).toEqual([null, null]);
   } finally {
     state.oto = false;
     await db.from('auth_mail_retries').delete().eq('email', state.email);

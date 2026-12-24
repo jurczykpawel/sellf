@@ -1,6 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import { useOfferPrefill } from '@/components/checkout-templates/OfferPrefill';
 import { useCallback, useMemo, useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { CheckoutElementsProvider } from '@stripe/react-stripe-js/checkout';
@@ -223,8 +224,10 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   }, [sessionQueue]);
 
   // Email state - from logged in user or from URL param (for OTO redirects)
-  const urlEmail = searchParams.get('email');
-  const urlName = searchParams.get('name') ?? undefined;
+  // After a purchase the offer receives the buyer from a cookie; older offer links carry it in the address.
+  const offerBuyer = useOfferPrefill();
+  const urlEmail = searchParams.get('email') || offerBuyer.email || null;
+  const urlName = searchParams.get('name') ?? offerBuyer.name;
   const [email, setEmail] = useState<string | undefined>(user?.email || urlEmail || undefined);
 
   // Sync email with user when they log in. setState-during-render replaces the
@@ -369,7 +372,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   // OTO logic — funnel test OTO slug fetch is absorbed inside the hook
   const oto = useOto({
     urlCoupon: searchParams.get('coupon'),
-    urlEmail,
+    urlEmail: urlEmail || user?.email || null,
     otoParam: searchParams.get('oto'),
     productId: product.id,
     isFunnelTest,

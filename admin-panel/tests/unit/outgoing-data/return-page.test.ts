@@ -1,12 +1,15 @@
 /**
- * The page after payment hands the buyer's e-mail and name to the offer or thank-you address only in
+ * The page after payment hands the buyer's e-mail and name to the offer cookie or thank-you address only in
  * the buyer's own browser: signed in, or holding the device cookie saved with the order. An order
  * without that hash (embed, older orders) forwards on the first return within 60 minutes of payment.
  * REQUIRES: Supabase running locally.
  */
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 import { deviceBindingFor } from '@/lib/auth/magic-link/device-binding';
+import { offerCookieName, readOfferPrefill } from '@/lib/payment/offer-prefill';
+import { GET } from '@/app/api/oto/continue/route';
 
 const state = vi.hoisted(() => ({ email: '', productId: '', sessionId: '', created: 0, binding: '', cookie: '', user: null as null | { id: string; email: string } }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers(state.cookie ? { cookie: `sf_ml_dev=${state.cookie}` } : {}) }));
@@ -69,8 +72,9 @@ async function opened(order: { minutesAgo?: number; bound?: boolean }, visitor: 
   const location = await PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })
     .then(() => '', (error: Error) => error.message);
   expect(location).toMatch(/^redirect:/);
-  const params = new URL(location.slice('redirect:'.length)).searchParams;
-  return { email: params.get('email'), name: params.get('name') };
+  const response = await GET(new NextRequest(location.slice('redirect:'.length)));
+  const { email, name: forwardedName } = readOfferPrefill(response.cookies.get(offerCookieName('next-workshop'))?.value);
+  return { email: email ?? null, name: forwardedName ?? null };
 }
 const forwarded = () => ({ email: state.email, name });
 const withheld = { email: null, name: null };

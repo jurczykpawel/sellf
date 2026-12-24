@@ -18,6 +18,7 @@ import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
 import { ORDER_DEVICE_KEY, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import { sanitizeMetadataField } from '@/lib/stripe/security';
 import { TAX_ID_MAX_LENGTH } from '@/lib/validation/tax-id';
+import type { TablesUpdate } from '@/types/database';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -85,7 +86,7 @@ async function updateProfileWithCompanyData(
 ): Promise<void> {
   if (readOrderUserId(metadata) !== userId) return;
   try {
-    const updateData: Record<string, string> = {
+    const updateData: TablesUpdate<'profiles'> = {
       updated_at: new Date().toISOString()
     };
 

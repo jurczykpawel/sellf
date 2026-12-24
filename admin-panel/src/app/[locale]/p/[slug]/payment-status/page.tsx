@@ -12,6 +12,7 @@ import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
 import { deviceLinkMatch, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import { buyerOrderLocale } from '@/lib/auth/magic-link/payment-ref';
+import { sealOfferTicket } from '@/lib/payment/offer-prefill';
 import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
@@ -286,15 +287,12 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       const otoRedirect = buildOtoRedirectUrl({
         locale: resolvedParams.locale,
         otoProductSlug: otoInfo.oto_product_slug!,
-        customerEmail: forwardedEmail,
-        customerName,
         couponCode: otoInfo.coupon_code,
         baseUrl: getPublicBaseUrl(),
         hideBump: hasHideBumpParam(delivery?.success_redirect_url),
         passParams: delivery?.pass_params_to_redirect || false,
         sourceProductId: product.id,
         sessionId: session_id,
-        purchaseReturn: `/${resolvedParams.locale}/p/${product.slug}/payment-status?${new URLSearchParams({ ...(session_id ? { session_id } : {}), ...(payment_intent ? { payment_intent } : {}), offer_declined: '1' })}`,
         downsellCouponCode: otoInfo.downsell_code,
         downsellProductSlug: otoInfo.downsell_product_slug,
       });
@@ -329,7 +327,23 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         }
       }
 
-      redirect(otoRedirect.url);
+      // The buyer's data and the way back reach the offer checkout in a cookie, not in its address.
+      const offer = new URL(otoRedirect.url);
+      const lasts = (until?: string) => Math.max(60, Math.round((until ? new Date(until).getTime() - Date.now() : 15 * 60_000) / 1000));
+      const ticket = sealOfferTicket({
+        to: `${offer.pathname}${offer.search}`,
+        offers: [
+          { slug: otoInfo.oto_product_slug, maxAge: lasts(otoInfo.expires_at) },
+          ...(otoInfo.downsell_product_slug ? [{ slug: otoInfo.downsell_product_slug, maxAge: lasts(otoInfo.downsell_expires_at) }] : []),
+        ],
+        buyer: {
+          email: forwardedEmail,
+          name: customerName,
+          back: `/${resolvedParams.locale}/p/${product.slug}/payment-status?${new URLSearchParams({ ...(session_id ? { session_id } : {}), ...(payment_intent ? { payment_intent } : {}), offer_declined: '1' })}`,
+        },
+      });
+
+      redirect(ticket ? new URL(`/api/oto/continue?t=${ticket}`, getPublicBaseUrl()).toString() : otoRedirect.url);
     }
   }
 

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({ query: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ locale: 'pl' }), useSearchParams: () => state.query }));
 vi.mock('next-intl', () => ({ useTranslations: () => () => 'No thanks' }));
 import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
+import { OfferPrefillProvider } from '@/components/checkout-templates/OfferPrefill';
 afterEach(cleanup);
 it('forwards purchase status through downsell and returns there on final decline', () => {
   const original = '/pl/p/guide/payment-status?session_id=cs_test_order&offer_declined=1';
@@ -23,4 +24,14 @@ it('uses the standard destination for an unrelated origin', () => {
   state.query = new URLSearchParams({ oto: '1', purchase_return: 'https://other.test/page' });
   render(React.createElement(OtoDeclineButton));
   expect(screen.getByRole('link').getAttribute('href')).toBe('/pl/my-products');
+});
+it('takes the way back from the offer cookie and puts neither it nor the e-mail in the downsell address', () => {
+  const back = '/pl/p/guide/payment-status?session_id=cs_test_order&offer_declined=1';
+  const button = () => React.createElement(OfferPrefillProvider, { value: { email: 'jan@example.com', back }, children: React.createElement(OtoDeclineButton) });
+  state.query = new URLSearchParams({ oto: '1', downsell_slug: 'toolkit', downsell_coupon: 'SAVE' });
+  const view = render(button());
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/pl/checkout/toolkit?coupon=SAVE&oto=1');
+  state.query = new URLSearchParams({ oto: '1', coupon: 'SAVE' });
+  view.rerender(button());
+  expect(screen.getByRole('link').getAttribute('href')).toBe(back);
 });

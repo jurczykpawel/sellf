@@ -172,7 +172,6 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
             locale,
             baseUrl: siteUrl,
             otoProductSlug: data.otoInfo.oto_product_slug,
-            customerEmail: user.email || undefined,
             couponCode: data.otoInfo.coupon_code,
           });
           leaving = true;

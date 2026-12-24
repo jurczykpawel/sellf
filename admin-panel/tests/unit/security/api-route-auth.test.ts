@@ -104,6 +104,7 @@ const PUBLIC_ROUTES = new Set([
   'orders/participants/route.ts',            // signed HMAC participants link or the owner's session; rate limited, server re-validates
   'orders/[orderId]/pay/route.ts',           // signed HMAC order link is the credential; rate limited, server re-quotes
   'oto/info/route.ts',
+  'oto/continue/route.ts',                     // sets offer cookies from a sealed, one-minute ticket
   'tracking/fb-capi/route.ts',                 // CORS-protected server-side CAPI proxy
   'leads/challenge/route.ts',
   'leads/submit/route.ts',

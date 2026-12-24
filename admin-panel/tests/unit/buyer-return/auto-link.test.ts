@@ -13,7 +13,11 @@ vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock('@/lib/supabase/server', async () => {
   const { createAdminClient } = await import('@/lib/supabase/admin');
-  return { createClient: async () => Object.assign(createAdminClient(), { auth: { getUser: async () => ({ data: { user: null }, error: null }) } }) };
+  return { createClient: async () => {
+    const db = createAdminClient();
+    db.auth.getUser = vi.fn().mockResolvedValue({ data: { user: null }, error: null });
+    return db;
+  } };
 });
 vi.mock('@/lib/payment/verify-payment', async original => ({
   ...await original<typeof import('@/lib/payment/verify-payment')>(),
