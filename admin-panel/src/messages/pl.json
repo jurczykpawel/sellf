@@ -4562,7 +4562,7 @@
         "revoke": "Unieważnij",
         "confirmTitle": "Unieważnić klucz {kid}?",
         "confirmStops": "{count, plural, =0 {Żadna ważna licencja nie jest podpisana tym kluczem.} one {Przestanie działać # licencja podpisana tym kluczem.} few {Przestaną działać # licencje podpisane tym kluczem.} many {Przestanie działać # licencji podpisanych tym kluczem.} other {Przestanie działać # licencji podpisanych tym kluczem.}}",
-        "confirmFinal": "Tego nie da się cofnąć. Kupującym, których to dotyczy, trzeba wystawić nowe licencje.",
+        "confirmFinal": "Tego nie da się cofnąć. Kupujący, których to dotyczy, będą potrzebować nowych licencji.",
         "confirm": "Unieważnij klucz",
         "cancel": "Anuluj",
         "success": "Klucz unieważniony",
@@ -4628,7 +4628,7 @@
         "copyCode": "Kopiuj",
         "rotationTitle": "Zmiana klucza",
         "rotationBody": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Poprzedni klucz jest wycofany, nie unieważniony: Adres JWKS dalej go publikuje ze statusem \"retired\", więc licencje nim podpisane dalej przechodzą weryfikację. Weryfikator wybiera klucz po kid i nie wymaga zmian.",
-        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym: unieważnij też stary klucz w sekcji Wycofane klucze, a potem wystaw nowe licencje.",
+        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym: unieważnij też stary klucz w sekcji Wycofane klucze i wyślij stamtąd kupującym nowe licencje.",
         "close": "Zamknij"
       },
       "proRequired": "Podpisywanie licencji wymaga licencji Pro.",

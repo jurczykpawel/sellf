@@ -4628,7 +4628,7 @@
         "copyCode": "Copy",
         "rotationTitle": "Changing the key",
         "rotationBody": "Generating or uploading a new key makes it the key that signs new licenses. The previous key is retired, not cancelled: the JWKS URL keeps publishing it with status \"retired\", so licenses it signed keep verifying. Your verifier picks the key by kid and needs no change.",
-        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one: also revoke the old key under Retired keys, then issue new licenses.",
+        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one: also revoke the old key under Retired keys and send buyers new licenses from there.",
         "close": "Close"
       },
       "proRequired": "License key signing requires a Pro license.",
