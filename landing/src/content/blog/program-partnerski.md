@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Program partnerski dla kursu działa w Sellfie tak: dajesz każdej osobie, która Cię poleca, jej własny kod. Kupujący płaci z tym kodem, a sklep sam zapisuje prowizję. Ty widzisz, komu i ile się należy, a potem robisz przelew.
+Program partnerski dla kursu działa w Sellfie tak: dajesz każdej osobie, która Cię poleca, link z jej własnym kodem. Kupujący płaci z tego linku, a sklep sam zapisuje prowizję. Ty widzisz, komu i ile się należy, a potem robisz przelew.
 
 <figure class="film">
 <player-stack src="/assets/blog/program-partnerski/film-pl.mp4" poster="/assets/blog/program-partnerski/film-pl.webp" title="Program partnerski w Sellfie"></player-stack>
@@ -28,7 +28,7 @@ Przed startem włącz w sklepie zadanie, które nalicza prowizje. Kopiujesz jedn
 
 1. **Włącz program i ustaw prowizję.** W panelu otwórz **Program partnerski**, w **Ustawieniach programu** wpisz regulamin, zaznacz **Program włączony** i kliknij **Zapisz program**. Potem w produkcie, w sekcji **Sprzedaż i rozliczenia**, włącz **Prowizję partnerską**, wpisz 20% i kliknij **Zapisz prowizję teraz**.
 2. **Przyjmij partnera.** Kasia wypełnia zgłoszenie pod adresem Twojego sklepu z końcówką `/pl/affiliates/apply`. W widoku **Partnerzy** klikasz **Akceptuj**.
-3. **Daj jej kod.** Utwórz kupon, na przykład `KASIA10` z rabatem 10%, zapisz go i w tym samym oknie przypisz Kasię przyciskiem **Przypisz kupon**.
+3. **Daj jej link z kodem.** Utwórz kupon, na przykład `KASIA10` z rabatem 10%, zapisz go i w tym samym oknie przypisz Kasię przyciskiem **Przypisz kupon**. Kasi wyślij adres strony kursu z końcówką `?coupon=KASIA10`.
 
 ## Ile zostaje z kursu po prowizji?
 
@@ -47,7 +47,7 @@ Jeśli doliczasz VAT, prowizja liczy się od kwoty bez VAT, już po rabacie.
 
 ## Co robi kupujący?
 
-Znajomy Kasi wchodzi na stronę kursu, wpisuje `KASIA10` w polu na kod i płaci 180 zł zamiast 200 zł. Niczego nie zakłada dla Kasi i nigdzie jej nie zgłasza. Po płatności dostaje dostęp do kursu tak samo jak każdy inny kupujący.
+Znajomy Kasi klika jej link, widzi kod już wpisany na kasie i płaci 180 zł zamiast 200 zł. Niczego dla Kasi nie wypełnia. Po płatności dostaje dostęp do kursu tak samo jak każdy inny kupujący.
 
 Prowizja pojawia się po chwili, gdy sklep przeliczy zamówienie. Ola widzi ją w widoku **Prowizje** w programie partnerskim, razem z produktem i datą zakupu.
 
@@ -57,7 +57,7 @@ Kasia loguje się i otwiera **Moje prowizje**. Widzi tam swój kod, stawkę, lis
 
 ## O czym pamiętać?
 
-- Prowizja należy się za jednorazowe zakupy z kodem partnera. Abonamenty jej nie dają, tak samo jak zakup partnera z własnym kodem.
+- Prowizja należy się za jednorazowe zakupy z kodem partnera, więc partner dzieli się linkiem z tym kodem. Abonamenty jej nie dają, tak samo jak zakup partnera z własnym kodem.
 - Prowizja jest do wypłaty po 30 dniach, a gdy termin zwrotu produktu jest dłuższy, po nim. Ustaw przy produkcie termin zwrotu, bo przy bezterminowym prowizja nigdy nie będzie do wypłaty.
 - Po zwrocie prowizja sama się zmniejsza.
 - Wypłatę robisz sam przelewem ze swojego banku, a w **Wypłatach** ją odznaczasz. Domyślnie zbiera się od 100 zł.

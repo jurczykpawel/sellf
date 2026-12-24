@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-To start an affiliate program for your course in Sellf, give each person who recommends you their own code. The buyer pays with that code and the shop records the commission. You see who earned what, then send the money yourself.
+To start an affiliate program for your course in Sellf, give each person who recommends you a link with their own code. The buyer pays through that link and the shop records the commission. You see who earned what, then send the money yourself.
 
 <figure class="film">
 <player-stack src="/assets/blog/program-partnerski/film-en.mp4" poster="/assets/blog/program-partnerski/film-en.webp" title="An affiliate program in Sellf"></player-stack>
@@ -27,7 +27,7 @@ Before you start, switch on the job that works out commissions. It is one line f
 
 1. **Turn the program on and set the commission.** Open **Affiliate program** in the panel, in **Program settings** write the terms, tick **Program enabled** and click **Save program**. Then open the product, go to **Sales and settlement**, enable **Affiliate commission**, enter 20% and click **Save commission now**.
 2. **Approve your partner.** Kate fills in the application at your shop address followed by `/en/affiliates/apply`. In **Partners**, click **Approve**.
-3. **Give her a code.** Create a coupon such as `KASIA10` with 10% off, save it, and in the same window assign Kate with **Assign coupon**.
+3. **Give her a link with a code.** Create a coupon such as `KASIA10` with 10% off, save it, and in the same window assign Kate with **Assign coupon**. Send Kate the course page address followed by `?coupon=KASIA10`.
 
 ## How much is left after the commission?
 
@@ -46,7 +46,7 @@ If you charge tax on top of the price or within it, the commission is counted on
 
 ## What does the buyer do?
 
-Kate’s friend opens the course page, types `KASIA10` in the code field and pays $45 instead of $50. There is nothing extra to fill in for Kate. After paying they get access to the course like any other buyer.
+Kate’s friend clicks her link, sees the code already entered at checkout and pays $45 instead of $50. There is nothing to fill in for Kate. After paying they get access to the course like any other buyer.
 
 The commission shows up a moment later, once the shop has worked out the order. Ola sees it under **Earnings** in the affiliate program.
 
@@ -56,7 +56,7 @@ Kate signs in and opens **Partner earnings**. She sees her code, her rate, the l
 
 ## What should you remember?
 
-- Commissions come from purchases made with the partner’s code, and from one-time purchases only. Subscriptions earn none, and neither does a partner buying with their own code.
+- Commissions come from purchases made with the partner’s code, so the partner shares the link with that code. Only one-time purchases count. Subscriptions earn none, and neither does a partner buying with their own code.
 - A commission is payable after 30 days, or later if the product’s refund period is longer. Set a refund period on the product: with an unlimited one the commission never becomes payable.
 - After a refund the commission is reduced on its own.
 - You pay partners yourself by bank transfer and mark it in **Payouts**.
