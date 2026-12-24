@@ -5613,26 +5613,25 @@ CREATE FUNCTION public.cleanup_expired_oto_coupons() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE
-  deleted_count INTEGER;
+DECLARE deleted_count integer;
 BEGIN
-  -- Delete OTO coupons that:
-  -- 1. Are OTO coupons
-  -- 2. Expired more than 1 hour ago (grace period)
-  -- 3. Were never used
-  DELETE FROM public.coupons
-  WHERE is_oto_coupon = true
-    AND expires_at < NOW() - INTERVAL '1 hour'
-    AND current_usage_count = 0;
-
+  WITH newest AS (
+    (SELECT DISTINCT ON (source_transaction_id, coupon_role) id FROM public.coupons
+      WHERE is_oto_coupon AND source_transaction_id IS NOT NULL
+      ORDER BY source_transaction_id, coupon_role, created_at DESC, id)
+    UNION
+    (SELECT DISTINCT ON (oto_offer_id, allowed_emails, coupon_role) id FROM public.coupons
+      WHERE is_oto_coupon ORDER BY oto_offer_id, allowed_emails, coupon_role, created_at DESC, id)
+  ), expired AS (
+    SELECT id, id IN (SELECT id FROM newest) AS kept FROM public.coupons
+    WHERE is_oto_coupon AND expires_at < now() - interval '1 hour' AND current_usage_count = 0
+  ), switched_off AS (
+    UPDATE public.coupons c SET is_active = false FROM expired e WHERE c.id = e.id AND e.kept AND c.is_active
+  )
+  DELETE FROM public.coupons c USING expired e WHERE c.id = e.id AND NOT e.kept;
   GET DIAGNOSTICS deleted_count = ROW_COUNT;
-
-  -- Optional: Log cleanup
-  -- RAISE NOTICE 'Cleaned up % expired OTO coupons', deleted_count;
-
   RETURN deleted_count;
-END;
-$$;
+END $$;
 
 
 ALTER FUNCTION public.cleanup_expired_oto_coupons() OWNER TO postgres;

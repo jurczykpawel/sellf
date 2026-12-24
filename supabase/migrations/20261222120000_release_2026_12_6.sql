@@ -5127,3 +5127,29 @@ REVOKE ALL ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid) FROM P
 GRANT EXECUTE ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid) TO service_role;
 REVOKE EXECUTE ON FUNCTION public.grant_free_product_access(text, integer, text) FROM authenticated;
 REVOKE EXECUTE ON FUNCTION public.grant_free_with_context(text, text, uuid) FROM authenticated;
+
+-- The newest coupon of each transaction, and of each offer and address, is kept switched off: it is the only
+-- record that the offer was already made. Older ones go as before.
+CREATE OR REPLACE FUNCTION public.cleanup_expired_oto_coupons() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE deleted_count integer;
+BEGIN
+  WITH newest AS (
+    (SELECT DISTINCT ON (source_transaction_id, coupon_role) id FROM public.coupons
+      WHERE is_oto_coupon AND source_transaction_id IS NOT NULL
+      ORDER BY source_transaction_id, coupon_role, created_at DESC, id)
+    UNION
+    (SELECT DISTINCT ON (oto_offer_id, allowed_emails, coupon_role) id FROM public.coupons
+      WHERE is_oto_coupon ORDER BY oto_offer_id, allowed_emails, coupon_role, created_at DESC, id)
+  ), expired AS (
+    SELECT id, id IN (SELECT id FROM newest) AS kept FROM public.coupons
+    WHERE is_oto_coupon AND expires_at < now() - interval '1 hour' AND current_usage_count = 0
+  ), switched_off AS (
+    UPDATE public.coupons c SET is_active = false FROM expired e WHERE c.id = e.id AND e.kept AND c.is_active
+  )
+  DELETE FROM public.coupons c USING expired e WHERE c.id = e.id AND NOT e.kept;
+  GET DIAGNOSTICS deleted_count = ROW_COUNT;
+  RETURN deleted_count;
+END $$;
+REVOKE ALL ON FUNCTION public.cleanup_expired_oto_coupons() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cleanup_expired_oto_coupons() TO service_role;

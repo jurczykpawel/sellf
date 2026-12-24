@@ -79,7 +79,9 @@ export async function GET(request: NextRequest) {
     // Build query
     let query = supabase
       .from('coupons')
-      .select(COUPON_API_FIELDS);
+      .select(COUPON_API_FIELDS)
+      // The hourly cleanup keeps an expired, unused offer coupon as the record that the offer was made; not listed.
+      .or(`is_oto_coupon.not.is.true,is_active.is.true,current_usage_count.gt.0,expires_at.is.null,expires_at.gt.${new Date(Date.now() - 3600_000).toISOString()}`);
 
     // Filter by status
     if (status !== 'all') {
