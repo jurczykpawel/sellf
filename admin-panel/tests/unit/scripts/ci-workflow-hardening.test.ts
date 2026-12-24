@@ -286,6 +286,10 @@ describe('a key is in a job only while it is used', () => {
     expect(clone.env.GIT_TERMINAL_PROMPT).toBe('0');
   });
 
+  it('publishes the docs from their own environment', () => {
+    expect(deployDocs.jobs.deploy.environment).toBe('docs');
+  });
+
   it('builds the docs without the Cloudflare token', () => {
     expect(JSON.stringify(deployDocs.jobs.build)).not.toContain('secrets.');
     expect(JSON.stringify(deployDocs.jobs.build)).toContain('npm run build');

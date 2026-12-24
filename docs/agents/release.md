@@ -85,7 +85,7 @@ in Actions: the logs of a public repository are public.
 (category `secret` only) and fails on a match, naming the file and the rule. A test value goes on its
 `ALLOWED` list as (path, rule). `verify-playerstack-bundle` clones the public playerstack repository
 over HTTPS, without a key. `deploy-docs.yml` builds in a job without secrets and publishes the artifact
-from a second job that has the Cloudflare token and runs no repository or docs-site code.
+from a second job in the `docs` environment that has the Cloudflare token and runs no repository or docs-site code.
 
 # Public text guard
 
