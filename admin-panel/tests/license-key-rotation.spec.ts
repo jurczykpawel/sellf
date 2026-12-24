@@ -88,11 +88,34 @@ test('seller changes the signing key; the old key stays published as retired and
     await page.screenshot({ path: test.info().outputPath(`revoke-confirm-${locale}.png`), animations: 'disabled' });
     if (locale === 'pl') await page.getByRole('dialog').getByRole('button', { name: cancel }).click();
   }
+  // Sending the buyers new licenses is preselected; the revoked key stays listed with its progress.
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Send buyers new licenses (1)' })).toBeChecked();
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();
-  await expect(page.locator(`li[data-kid="${first.kid}"]`)).toHaveCount(0, { timeout: 30000 });
+  await expect(page.locator(`li[data-kid="${first.kid}"]`)).toContainText('Revoked · New licenses: 0 of 1', { timeout: 30000 });
+  await page.getByTestId('retired-license-keys').screenshot({ path: test.info().outputPath('reissue-progress-en.png'), animations: 'disabled' });
   const after = await (await request.get(`/api/licenses/jwks?seller=${seller}&after=revoke`)).json();
   expect(after.keys.map((k: { kid: string }) => k.kid)).toEqual([second.kid]);
   expect(verifySellfLicense(before.token, { keys: after.keys })).toMatchObject({ valid: false, reason: 'signature' });
+
+  // Revoked with the box cleared: the new licenses can be sent later.
+  expect((await page.request.post('/api/admin/licenses', { data: { productId: product, email: 'buyer2@example.com' }, headers: { origin: new URL(page.url()).origin } })).status()).toBe(201);
+  const replaced = new Promise<void>(resolve => page.once('dialog', dialog => { void dialog.accept().then(resolve); }));
+  await page.getByRole('button', { name: 'Generate key' }).click();
+  await replaced;
+  await expect(field(page, 'Key ID')).not.toHaveText(second.kid, { timeout: 30000 });
+  kids.push((await shownKey(page)).kid);
+  const row = page.locator(`li[data-kid="${second.kid}"]`);
+  await row.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox').uncheck();
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();
+  await expect(row.getByRole('button', { name: 'Send new licenses' })).toBeVisible({ timeout: 30000 });
+  await page.goto('/pl/dashboard/settings?tab=license');
+  await expect(row.getByRole('button', { name: 'Wyślij nowe licencje' })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator(`li[data-kid="${first.kid}"]`)).toContainText('Unieważniony · Nowe licencje: 0 z 1');
+  await expect(page.getByText(kids.at(-1)!, { exact: true })).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('retired-license-keys').screenshot({ path: test.info().outputPath('reissue-progress-pl.png'), animations: 'disabled' });
+  await row.getByRole('button', { name: 'Wyślij nowe licencje' }).click();
+  await expect(row).toContainText('Nowe licencje: 0 z 1', { timeout: 30000 });
 });
 
 test('a public key pasted as the own key is refused at the field and the current key keeps signing (W363)', async ({ page, request }) => {
