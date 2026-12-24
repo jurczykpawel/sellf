@@ -125,11 +125,13 @@ async function sendToCAPI(
   };
 
   try {
-    await fetch('/api/tracking/fb-capi', {
+    const response = await fetch('/api/tracking/fb-capi', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    // An unread body keeps the request open in the browser.
+    await response.text();
   } catch (error) {
     // Silently fail - tracking should not break the app
     console.error('[Tracking] FB CAPI error:', error);
