@@ -6210,6 +6210,13 @@
     "default": "wsparł projekt"
   },
   "tipJar": {
+    "anonymous": {
+      "n0": "Tajemniczy fan",
+      "n1": "Tajemniczy dobroczyńca",
+      "n2": "Tajemniczy patron",
+      "n3": "Sekretny fan",
+      "n4": "Anonimowy mecenas"
+    },
     "about": "O autorze",
     "recentSupporters": "Ostatni mecenasi",
     "noSupportersYet": "Bądź pierwszym wspierającym",

@@ -89,7 +89,7 @@ export default async function TipJarSidebar({ product }: TipJarSidebarProps) {
                   className="flex items-baseline justify-between gap-3 text-sm"
                 >
                   <span className="text-sf-body">
-                    <span className="font-medium text-sf-heading">{s.displayName}</span>{' '}
+                    <span className="font-medium text-sf-heading">{s.alias == null ? s.displayName : t(`anonymous.n${s.alias}` as 'anonymous.n0')}</span>{' '}
                     {tActions(actionKey as 'default')}
                   </span>
                   <span className="text-xs text-sf-muted whitespace-nowrap">

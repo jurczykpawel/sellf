@@ -1,13 +1,15 @@
 import { unstable_cache } from 'next/cache';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { anonymizeSupporterName } from './anonymize-supporter';
+import { anonymizeSupporterName, anonymousAlias, supporterFirstName } from './anonymize-supporter';
 import { getSupporterActionKey } from './supporter-copy';
 
 const LIMIT = 10;
 
 export interface SupporterEntry {
   displayName: string;
+  /** Set when `displayName` is a stand-in name: its number, for the translated text. */
+  alias: number | null;
   /** Display amount in major currency units. */
   amount: number;
   currency: string;
@@ -80,6 +82,7 @@ export async function getRecentSupporters(slug: string) {
           : null;
         return {
           displayName: anonymizeSupporterName(rawName, row.id as string),
+          alias: supporterFirstName(rawName) ? null : anonymousAlias(row.id as string),
           amount: fromMinorUnits(typeof row.amount === 'number' ? row.amount : 0, row.currency ?? 'USD'),
           currency: (row.currency as string) ?? 'USD',
           when: new Date((row.created_at as string) ?? 0).toISOString().slice(0, 10),

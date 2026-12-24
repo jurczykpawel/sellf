@@ -6210,6 +6210,13 @@
     "default": "supported the project"
   },
   "tipJar": {
+    "anonymous": {
+      "n0": "Mystery fan",
+      "n1": "Mystery benefactor",
+      "n2": "Mystery patron",
+      "n3": "Secret fan",
+      "n4": "Anonymous patron"
+    },
     "about": "About",
     "recentSupporters": "Recent supporters",
     "noSupportersYet": "Be the first supporter",
