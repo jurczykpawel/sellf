@@ -14,6 +14,8 @@
 Triggers in `20261222120000_release_2026_12_6.sql`, tested on the real Auth server by `tests/unit/auth/address-ownership.integration.test.ts` (run it also when the Auth version changes):
 
 - `clear_password_on_first_confirmation`: the first confirmation of an account that was sent a confirmation mail clears `encrypted_password`. Accounts created with `email_confirm: true` keep theirs.
+- `drop_sign_up_name` (same condition, at commit: Auth writes the metadata it holds in memory after confirming): removes `full_name`, `name` and `avatar_url` set before the confirmation. `handle_new_user_registration` copies them to the profile only for a confirmed account; accounts confirmed without a mail (administrator, import, Google, GitHub) get them in `handle_user_email_confirmation`. A stranger's unconfirmed sign-up followed by the owner's Google sign-in therefore leaves the profile without a name.
+- Profile fields are limited by `ProfileUpdateDTO` and by the `profiles_field_limits` constraint (500 characters, no control characters, `avatar_url` 2048; `NOT VALID`, so older rows do not block an upgrade, but such a row must be shortened the next time it is saved).
 - `end_sign_ins_on_address_change`: a changed address clears the password and deletes the sessions, passkeys and identities other than `email`. Issued access tokens stay valid until they expire (`jwt_expiry`).
 - `keep_administrator_password`: at commit, a password written by Auth while an earlier session of the account remains is refused. The admin API ends all sessions with the change, so its passwords are kept; SQL and seeds are not checked.
 

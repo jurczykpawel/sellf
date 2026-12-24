@@ -30,6 +30,16 @@ Why: mail scanners (Microsoft Safe Links: headless Chrome with JavaScript) open 
 - Log: `[auth/callback] email link device=bound`, `device=unbound reason=no_binding|no_cookie|mismatch|limited[ session=existing| session=other account=owner|unknown]` or `refused reason=magic_link_invalid|magic_link_busy`; never the token or address.
 - E2E: open mail links with `openMagicLink()` (browser) or `followMagicLink()` / `followMagicLinkWith()` (HTTP) from `tests/helpers/mailpit.ts`; a browser that requested the link itself needs no helper.
 
+### Page after payment and the offer
+
+Code: `payment-status/page.tsx`, `lib/payment/offer-prefill.ts`, `/api/oto/continue`; tests `tests/unit/buyer-return/`, `tests/unit/outgoing-data/return-page.test.ts`.
+
+- The link to the page travels in history and messages, so the buyer's e-mail and name go on only to the signed-in buyer, to the browser holding the order's device cookie, or (order without that hash) on the first return within 60 minutes of payment.
+- The page sends the sign-in link by itself only within 7 days of payment (the sent marker is kept that long); the resend button always works.
+- The offer address carries `coupon` and `oto`, never the e-mail, the name or the way back: tag managers and pixels read the address. The page seals them into a one-minute AES-GCM ticket (key from `CHECKOUT_BINDING_SECRET`), `/api/oto/continue` sets `sf_offer_<slug>` (HttpOnly, SameSite=Lax, as long as the offer, one per offer and downsell product), and the checkout page reads it on the server (`OfferPrefillProvider`, applied only with `oto=1`). Older links with `email=` and `purchase_return=` still work. Without cookies the offer opens with an empty e-mail field.
+- A profile takes order data only from the caller's own order (`metadata.user_id`) and only when not changed since the order was placed. An order without `user_id` belongs to a signed-in caller only when both addresses are known and equal; `/api/verify-payment` gives anyone else the anonymous fields.
+- `/payment/success` accepts `product` and `success_url` only as single well-formed values, otherwise goes to the shop home.
+
 ### Sign-in mail limits
 
 `address-limit.ts` counts sign-in mails through `checkIdentityRateLimit()` (`src/lib/security/identity-rate-limit.ts`): first the inbox + network pair (5 a day), then the inbox (20 a day); a mail the pair refuses leaves the total untouched. A caller whose request came from a visitor passes `visitorRequest: true` (sign-in and free forms, payment page, lead forms); order mails, participant reminders, license mails and the retry queue count only against the total. The network is `getRateLimitIdentifier()`. Alias domains of one provider are one mailbox (`email-canonical.ts`); the total also ignores a `+tag` at any domain. Bank transfer and participant mails (`orderMail`) count only in `order_mail` (20 a day). Code `address_rate_limited`, retry time and parking of purchase mails are the same for both buckets. Tests: `tests/unit/security/address-limits*.test.ts`.
