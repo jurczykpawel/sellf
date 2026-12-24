@@ -64,8 +64,8 @@ W obu przypadkach sprzedawcą jesteś Ty, więc to Ty ustawiasz stawki i rozlicz
 
 Jeśli sprzedajesz tylko pliki, kursy i e-booki, możesz użyć Sellfa: dodajesz produkt, wpisujesz cenę i wklejasz link do pliku, a Sellf nie bierze prowizji, płacisz opłatę Stripe. Instalujesz go u siebie, a towarów z wysyłką nie obsługuje.
 
-<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/pl/krok-1-produkt.webp" alt="Nowy produkt w Sellfie z linkiem do pliku" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/pl/krok-1-produkt.webp" alt="Nowy produkt w Sellfie z linkiem do pliku" width="816" height="418" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/pl/krok-2-dostep.webp" alt="Kupiony e-book z przyciskiem Pobierz" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/pl/krok-2-dostep.webp" alt="Kupiony e-book z przyciskiem Pobierz" width="859" height="187" loading="lazy" class="phone"></figure>
 
 Jak dodać plik krok po kroku, pokazuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/), a lekcje wideo [sprzedaż kursu z filmami](/blog/sprzedaz-kursu-wideo/). Zobacz też, [co Sellf daje za darmo i w Pro](/#pricing).

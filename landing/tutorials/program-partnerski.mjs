@@ -90,7 +90,7 @@ export default {
     {
       say: {
         pl: 'Znajomy klika ten link i płaci sto osiemdziesiąt złotych zamiast dwustu.',
-        en: 'Her friend clicks that link and pays forty five dollars instead of fifty.',
+        en: 'Her friend clicks that link and pays forty five dollars by card, instead of the full fifty.',
       },
       shot: { name: 'krok-3-kasa', alt: { pl: 'Kasa z kodem partnerki i niższą ceną', en: 'Checkout with the partner’s code and the lower price' } },
       async run(r, { locale, data, m }) {
@@ -99,7 +99,7 @@ export default {
         const applied = r.page.getByText(m('checkout.discountApplied').replace('{discount}', '10%'));
         await r.go(`/${locale}/p/${path}`, applied);
         await r.look(applied.locator('xpath=..'));
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.product }).first(), applied.locator('xpath=..')], 16, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.product }).first(), applied.locator('xpath=..'), r.page.getByText(locale === 'pl' ? 'Razem' : 'Total', { exact: true }).last().locator('xpath=..')], 16, 440);
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.buy(path, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });
         await r.look(sent.locator('..'));
@@ -109,7 +109,7 @@ export default {
     {
       say: {
         pl: 'Kasia otwiera Moje prowizje i widzi swoje trzydzieści sześć złotych. Po okresie oczekiwania robisz jej przelew.',
-        en: 'Kate opens Partner earnings and sees her nine dollars. After the waiting period you send her the money.',
+        en: 'Kate opens Partner earnings and sees her nine dollars there. After the waiting period, you send her the money by bank transfer.',
       },
       shot: { name: 'krok-4-prowizje', alt: { pl: 'Moje prowizje na koncie partnerki', en: 'Partner earnings on the partner’s account' } },
       async run(r, { locale, data, m }) {
@@ -118,11 +118,12 @@ export default {
         await setAuthSession(r.page, data.email, password);
         const title = r.page.getByRole('heading', { name: m('affiliates.portal.title') });
         await r.go(`/${locale}/my-affiliate`, title);
-        // The film runs on Stripe test keys; a shop that sells for real shows no such notice.
+        // The film runs on Stripe test keys; a shop that sells for real shows no such notice or label.
         await r.page.getByText(m('affiliates.portal.testBalances')).evaluate((el) => (el.style.display = 'none')).catch(() => {});
-        const balances = r.page.getByRole('heading', { name: m('affiliates.portal.summary') }).locator('xpath=..');
-        await r.look(balances);
-        await r.shot(this.shot.name, [balances], 8, 440);
+        await r.page.getByText(m('affiliates.portal.test'), { exact: true }).evaluateAll((all) => all.forEach((el) => (el.style.display = 'none')));
+        const summary = r.page.getByRole('heading', { name: m('affiliates.portal.summary') });
+        await r.look(summary);
+        await r.shot(this.shot.name, [summary, r.page.getByText(m('affiliates.portal.help'), { exact: true })], 12, 390);
         const list = r.page.getByRole('heading', { name: m('affiliates.portal.commissions'), exact: true }).locator('xpath=..');
         await r.look(list);
       },

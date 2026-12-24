@@ -14,10 +14,9 @@ export default {
   },
 
   async seed(db, { currency }) {
-    const { data, error } = await db.from('shop_config').select('id').single();
+    // The film's database has no settings row yet; the new product takes the shop's currency.
+    const { error } = await db.from('shop_config').insert({ shop_name: 'Sellf', default_currency: currency });
     if (error) throw error;
-    const set = await db.from('shop_config').update({ default_currency: currency }).eq('id', data.id);
-    if (set.error) throw set.error;
   },
 
   steps: [

@@ -61,8 +61,8 @@ With both platforms you are the seller, so you set the rates and you file the ta
 
 If you sell only files, courses and e-books, you can use Sellf: add a product, set a price and paste the link to the file. Sellf takes no commission and you pay the Stripe fee. You install it yourself, and it does not handle goods that need shipping.
 
-<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/en/krok-1-produkt.webp" alt="A new product in Sellf with a link to the file" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/en/krok-1-produkt.webp" alt="A new product in Sellf with a link to the file" width="816" height="418" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/en/krok-2-dostep.webp" alt="A bought e-book with a Download button" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/woocommerce-czy-shopify-produkty-cyfrowe/en/krok-2-dostep.webp" alt="A bought e-book with a Download button" width="859" height="187" loading="lazy" class="phone"></figure>
 
 To add a file step by step, see [selling e-books on your own site](/en/blog/sprzedaz-plikow-i-ebookow/), and for video lessons [selling a video course](/en/blog/sprzedaz-kursu-wideo/). Also see [what Sellf gives for free and in Pro](/en/#pricing).
