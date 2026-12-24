@@ -1562,10 +1562,11 @@ BEGIN
     END IF;
     IF coupon_id_param IS NOT NULL THEN SELECT * INTO code FROM public.coupons WHERE id=coupon_id_param FOR UPDATE; END IF;
     -- A hold under a per-person limit alone can end before its session does, so real uses are counted again.
-    IF tx.held_coupon_id = coupon_id_param AND code.usage_limit_global IS NULL THEN
+    IF tx.held_coupon_id = coupon_id_param THEN
+      -- The per-person limit is counted for the address that paid, also when the hold names another one.
       IF (SELECT count(*) FROM public.coupon_redemptions r WHERE r.coupon_id=code.id AND r.customer_email=lower(btrim(customer_email_param)))
         >= code.usage_limit_per_user THEN reason := 'coupon_not_redeemed';
-      ELSE
+      ELSIF code.usage_limit_global IS NULL THEN
         -- Within the limit: the use is recorded as this session's, also past the end of its hold.
         INSERT INTO public.coupon_reservations(session_id, coupon_id, product_id, expires_at)
         VALUES (tx.session_id, code.id, line.product_id, now() + interval '1 minute')

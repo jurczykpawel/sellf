@@ -192,6 +192,8 @@ export async function POST(request: NextRequest) {
     let isSubscription = false;
     let sessionExpiresAt: number | null = null;
     let stripeTaxCustomerId: string | null = null;
+    // Stripe keeps the address a Checkout Session was opened with; the buyer cannot change it.
+    let sessionEmail: string | null = null;
 
     const tooManyRequests = () =>
       NextResponse.json(
@@ -234,6 +236,8 @@ export async function POST(request: NextRequest) {
 
       stripeMetadata = session.metadata ?? {};
       sessionExpiresAt = session.expires_at;
+      // Stripe Tax sessions carry a customer instead, created for the address given at opening.
+      sessionEmail = session.customer_email || (session.customer && session.metadata?.email) || null;
       stripeTaxCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
     } else {
       const pi = await stripe.paymentIntents.retrieve(stripeObjectId);
@@ -318,8 +322,8 @@ export async function POST(request: NextRequest) {
       let buyerEmail: string | null = null;
       if (stripeMetadata.coupon_id) {
         const parsed = z.email().max(254).safeParse(
-          typeof (sessionUser?.email ?? email ?? stripeMetadata.email) === 'string'
-            ? (sessionUser?.email ?? email ?? stripeMetadata.email).trim().toLowerCase() : '',
+          typeof (sessionEmail ?? sessionUser?.email ?? email ?? stripeMetadata.email) === 'string'
+            ? (sessionEmail ?? sessionUser?.email ?? email ?? stripeMetadata.email).trim().toLowerCase() : '',
         );
         if (!parsed.success) return NextResponse.json({ success: false, error: 'Valid email is required' }, { status: 400 });
         buyerEmail = parsed.data;

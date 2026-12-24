@@ -15,7 +15,7 @@ export const anonClient = () => createClient(process.env.SUPABASE_URL!, process.
 export const network = () => `10.${[0, 1, 2].map(() => Math.floor(Math.random() * 256)).join('.')}`;
 export const mail = (name: string) => `${name}-${run}-${Math.random().toString(36).slice(2, 7)}@example.com`;
 
-type Session = { id: string; client_secret: string; status: string; mode: string; ui_mode: string; expires_at: number; metadata: Record<string, string>; locale: string; livemode: boolean; payment_intent: null; customer: null; amount_subtotal: number };
+type Session = { id: string; client_secret: string; status: string; mode: string; ui_mode: string; expires_at: number; metadata: Record<string, string>; locale: string; livemode: boolean; payment_intent: null; customer: null; customer_email: string | null; amount_subtotal: number };
 export const sessions = new Map<string, Session>();
 const subtotal = (items: Array<{ quantity?: number; price_data?: { unit_amount?: number } }>) => items.reduce((sum, i) => sum + (i.price_data?.unit_amount ?? 0) * (i.quantity ?? 1), 0);
 export const stripe = {
@@ -24,7 +24,7 @@ export const stripe = {
     create: async (params: any) => {
       const id = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
       const session: Session = { id, client_secret: `${id}_secret_x`, status: 'open', mode: params.mode, ui_mode: params.ui_mode, locale: params.locale,
-        expires_at: params.expires_at ?? Math.floor(Date.now() / 1000) + 86400, metadata: params.metadata ?? {}, livemode: false, payment_intent: null, customer: null,
+        expires_at: params.expires_at ?? Math.floor(Date.now() / 1000) + 86400, metadata: params.metadata ?? {}, livemode: false, payment_intent: null, customer: null, customer_email: params.customer_email ?? null,
         amount_subtotal: subtotal(params.line_items) };
       sessions.set(id, session);
       return session;

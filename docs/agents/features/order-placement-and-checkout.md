@@ -207,4 +207,6 @@ the session; its hold ends after at most 60 minutes, and completion counts the p
 `abandoned`/`cancelled` and on a coupon change; a successful completion deletes the hold. Unpaid transfers count as
 taken units (`sale_units_left`), checked at placement by the `check_transfer_sale_units` trigger. Orders carry
 `metadata.checkout_holds`; paid without a hold after the limit, they are held for the seller (`recordHeldPayment`).
-`payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. Tests: `tests/unit/holds/`.
+`payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. A coupon is checked at "Pay" for the address
+the session was opened with when there is one (Stripe keeps it); a session opened without an address takes the one the
+buyer types, and completion counts the per-person limit for the address that paid (over it: held for the seller). Tests: `tests/unit/holds/`.
