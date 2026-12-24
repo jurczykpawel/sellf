@@ -29,7 +29,7 @@ Przykład: Marek prowadzi szkolenia z arkuszy. Kadrowa chce w grudniu kupić 8 m
 3. Włącza **Ilość** i ustawia **Maksimum** na 20.
 4. Włącza **Uczestnicy** i zaznacza **Pozwól kupującemu uzupełnić uczestników po zapłacie**.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-1-opcja.webp" alt="Opcja uzupełnienia uczestników po zapłacie w ustawieniach koszyka" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-1-opcja.webp" alt="Opcja uzupełnienia uczestników po zapłacie w ustawieniach koszyka" width="912" height="1174" loading="lazy" class="phone"></figure>
 
 To działa dla zwykłego produktu płatnego raz, bez abonamentu i pakietu.
 
@@ -37,17 +37,17 @@ To działa dla zwykłego produktu płatnego raz, bez abonamentu i pakietu.
 
 Wybiera 8 miejsc, podaje dane firmy i zaznacza **Uzupełnię uczestników później**. Płaci raz za wszystkich. Listę dopisze potem z linku w mailu albo w **Moich zakupach** przyciskiem **Uzupełnij uczestników**. Może wkleić ją z tabelki lub wczytać z pliku CSV.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-2-moje-zakupy.webp" alt="Moje zakupy z przyciskiem Uzupełnij uczestników" width="800" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-2-moje-zakupy.webp" alt="Moje zakupy z przyciskiem Uzupełnij uczestników" width="1037" height="1253" loading="lazy" class="phone"></figure>
 
 Listę zapisuje się **tylko raz** i musi mieć tyle osób, ile miejsc. Lepiej poczekać na komplet nazwisk, niż zapisać połowę. Link z maila działa 180 dni.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-3-lista.webp" alt="Formularz z wklejoną listą ośmiu uczestników" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-3-lista.webp" alt="Wklejona lista ośmiu osób i wypełnione pola pierwszych uczestników" width="979" height="1771" loading="lazy" class="phone"></figure>
 
 ## Co widzisz Ty
 
 W **Płatnościach** rozwijasz **1 zamówienie bez uczestników**. Gdy kadrowa zapisze listę, nazwiska pojawią się w zamówieniu.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-4-zamowienie.webp" alt="Zamówienie w panelu z tabelą ośmiu uczestników" width="800" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/pl/krok-4-zamowienie.webp" alt="Zamówienie w panelu z tabelą ośmiu uczestników" width="922" height="912" loading="lazy" class="phone"></figure>
 
 Konto i dostęp dostaje osoba, która kupiła. Uczestnicy trafiają na Twoją listę, więc zaproszenia na zajęcia wysyłasz sam.
 

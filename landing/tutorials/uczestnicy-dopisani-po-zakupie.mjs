@@ -106,7 +106,7 @@ export default {
         await r.click(list, { act: () => list.fill(rows.join('\n')) });
         const apply = r.page.getByRole('button', { name: m('checkout.profile.pasteApply') });
         await r.click(apply, { wide: true });
-        await r.shot('krok-3-lista', [r.page.locator('form')], 8, 440);
+        await r.shot('krok-3-lista', [r.page.locator('form details'), r.page.locator('form ol > li').nth(2)], 8, 440);
         const save = r.page.getByRole('button', { name: m('participantsLater.submit') });
         const saved = r.page.getByText(m('participantsLater.saved'));
         await r.click(save, { act: async () => { await save.click(); await saved.waitFor(); }, wide: true });
@@ -126,7 +126,7 @@ export default {
         await r.click(row.getByRole('button', { name: /szczegóły|details/i }), { wide: true });
         const table = r.page.getByRole('table').filter({ has: r.page.getByText(m('admin.payments.orderDetails.participants'), { exact: true }) });
         await r.look(table);
-        await r.shot(this.shot.name, [table], 10, 440);
+        await r.shot(this.shot.name, [table], 10, 480);
       },
     },
   ],

@@ -28,7 +28,7 @@ An example: Mark teaches spreadsheets. The HR person wants to buy 8 seats in Dec
 3. He turns on **Quantity** and sets **Maximum** to 20.
 4. He turns on **Participants** and ticks **Let the buyer add participants after payment**.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-1-opcja.webp" alt="The option to add participants after payment in the checkout settings" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-1-opcja.webp" alt="The option to add participants after payment in the checkout settings" width="912" height="1116" loading="lazy" class="phone"></figure>
 
 This works for a standard product paid once, without subscriptions or bundles.
 
@@ -36,17 +36,17 @@ This works for a standard product paid once, without subscriptions or bundles.
 
 They pick 8 seats, enter the company details and tick **I'll add participants later**. One payment covers everyone. Later they add the list from a link in an email, or in **My Purchases** with **Add participants**. They can paste it from a spreadsheet or import a CSV file.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-2-moje-zakupy.webp" alt="My Purchases with the Add participants button" width="800" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-2-moje-zakupy.webp" alt="My Purchases with the Add participants button" width="1037" height="1253" loading="lazy" class="phone"></figure>
 
 The list can be saved **only once** and needs as many people as seats. It is better to wait for every name than to save half of them. The email link works for 180 days.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-3-lista.webp" alt="The form with a pasted list of eight participants" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-3-lista.webp" alt="A pasted list of eight people and the filled fields of the first participants" width="979" height="1771" loading="lazy" class="phone"></figure>
 
 ## What you see
 
 Under **Payments** you open **1 order is missing participants**. Once the HR person saves the list, the names appear in the order.
 
-<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-4-zamowienie.webp" alt="The order in the panel with a table of eight participants" width="800" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/uczestnicy-dopisani-po-zakupie/en/krok-4-zamowienie.webp" alt="The order in the panel with a table of eight participants" width="922" height="960" loading="lazy" class="phone"></figure>
 
 The account and access go to the person who bought. Participants are on your list, so you send the class invitations yourself.
 

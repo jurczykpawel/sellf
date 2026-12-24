@@ -29,15 +29,15 @@ Ola wants to record a pottery course, but that is 40 hours of work. First she ch
 3. Under **Sales and settlement** she ticks **Enable Waitlist Signup**.
 4. She unticks **Product is active and visible to users**, saves and sends the link to her regulars.
 
-<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-1-przelacznik.webp" alt="The waitlist signup switched on and the active product box unticked" width="800" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-1-przelacznik.webp" alt="The waitlist signup switched on and the active product box unticked" width="931" height="758" loading="lazy" class="phone"></figure>
 
 Visitors see the course name, the description and a form. They type their email, accept the terms and click **Notify Me**.
 
-<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-2-strona.webp" alt="The course page with the sign-up form and the confirmation" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-2-strona.webp" alt="The course page with the sign-up form and the confirmation" width="936" height="1510" loading="lazy" class="phone"></figure>
 
 Every sign-up goes straight to the connected tool. The list lives there, and on launch day **you** write to it from there.
 
-<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-3-logi.webp" alt="Webhook logs with a successful waitlist delivery" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-3-logi.webp" alt="Webhook logs with a successful waitlist delivery" width="895" height="586" loading="lazy" class="phone"></figure>
 
 ## A sign-up is not enough: sell the first seats
 
@@ -48,7 +48,7 @@ Once the list has names, Ola activates the product and writes a short note under
 | Joined the waitlist | The topic interests them and it cost them nothing |
 | Paid in the presale | They want this course at this price |
 
-If too few seats sell, you give the money back under **Payments** with **Refund** and you do not record. Say so before people pay. Stripe does not return its fee on a refund, so that fee is the only cost of the test.
+If too few seats sell, you give the money back under **Payments** with **Refund** and you do not record. Say so before people pay. Stripe does not return its fee on a refund, so count it as a cost of the test.
 
 ## How many seats have to sell?
 
