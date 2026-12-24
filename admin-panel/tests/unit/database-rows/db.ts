@@ -22,6 +22,10 @@ afterAll(async () => {
   if (coupons.length) sql(`DELETE FROM public.coupon_redemptions WHERE coupon_id IN (${list(coupons)}); DELETE FROM public.coupons WHERE id IN (${list(coupons)});`);
   if (products.length) {
     const ids = list(products);
+    // Affiliate rules refuse deletes by design.
+    sql(`BEGIN; SET LOCAL session_replication_role='replica';
+      DELETE FROM public.affiliate_rules WHERE product_id IN (${ids});
+      DELETE FROM public.affiliate_cocreator_rules WHERE product_id IN (${ids}); COMMIT;`);
     sql(`DELETE FROM public.coupons WHERE oto_offer_id IN (SELECT id FROM public.oto_offers WHERE source_product_id IN (${ids}));
       DELETE FROM public.business_events WHERE product_id IN (${ids});
       DELETE FROM public.payment_transactions WHERE product_id IN (${ids});
