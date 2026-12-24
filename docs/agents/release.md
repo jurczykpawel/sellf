@@ -77,6 +77,10 @@ Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck
 `publish-build` and `publish-image` jobs verify and publish them. A failing migration
 gate stops both artifacts.
 
+Before opening the release PR, run the security review locally with
+`.github/security-scan-instructions.md` and keep its result outside the repository. It does not run
+in Actions: the logs of a public repository are public.
+
 `.github/scripts/scan_tracked_secrets.py` reads every tracked file with the rules of the public text guard
 (category `secret` only) and fails on a match, naming the file and the rule. A test value goes on its
 `ALLOWED` list as (path, rule). `verify-playerstack-bundle` removes the deploy key from the SSH agent

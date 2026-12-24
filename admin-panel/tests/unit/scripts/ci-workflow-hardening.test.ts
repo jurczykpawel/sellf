@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'node:os';
 import path from 'path';
 import { parse } from 'yaml';
@@ -302,5 +302,16 @@ describe('a key is in a job only while it is used', () => {
 describe('build-release.yml scans tracked files for keys', () => {
   it('runs the public text scanner over the repository in the test job', () => {
     expect(jobSource('test')).toContain('run: python3 .github/scripts/scan_tracked_secrets.py');
+  });
+});
+
+describe('every workflow', () => {
+  const files = readdirSync(WORKFLOWS_DIR).filter(file => /\.ya?ml$/.test(file));
+
+  it('leaves the security review to a local run, because Actions logs are public', () => {
+    expect(existsSync(path.join(WORKFLOWS_DIR, 'security-review.yml'))).toBe(false);
+    for (const file of files) {
+      expect(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')).not.toContain('claude-code-security-review');
+    }
   });
 });
