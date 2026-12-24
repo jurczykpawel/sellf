@@ -78,8 +78,8 @@ describe('the demo database after a reset', () => {
       SELECT set_config('demo.read_orders', (SELECT count(*) FROM public.payment_transactions)::text, true);
       SELECT set_config('demo.read_stats', (public.get_dashboard_stats() IS NOT NULL)::int::text, true);
       RESET ROLE; SET ROLE postgres;
-      ${as(BUYER)}
-      ${attempt('buyer', `PERFORM public.grant_free_product_access('starter-guide')`)}
+      SET LOCAL request.jwt.claims='{"role":"service_role"}';
+      ${attempt('buyer', `PERFORM public.grant_free_for_user('${BUYER}', 'starter-guide')`)}
       RESET ROLE; SET ROLE postgres;
       SELECT json_build_object(
         'admin', ${collect(names)},
@@ -95,7 +95,7 @@ describe('the demo database after a reset', () => {
   it('refuses every write of the demo administrator, directly and through administrator functions', () => {
     expect(result.admin).toEqual({
       config: '42501', webhook: '42501', products: '0', rules: '0', attribution: '42501', goal: '42501', refund: '42501',
-      keyAdd: '42501', keyRemove: '0',
+      keyAdd: '42501', keyRemove: '42501',
     });
   });
 

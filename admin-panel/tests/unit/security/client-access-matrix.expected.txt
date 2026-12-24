@@ -63,8 +63,6 @@ function | public.get_variant_group(p_group_id uuid) | anon | definer
 function | public.get_variant_group(p_group_id uuid) | authenticated | definer
 function | public.get_variant_group_by_slug(p_slug text) | anon | definer
 function | public.get_variant_group_by_slug(p_slug text) | authenticated | definer
-function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | authenticated | definer
-function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | authenticated | definer
 function | public.is_admin(user_id_param uuid) | anon | definer
 function | public.is_admin(user_id_param uuid) | authenticated | definer
 function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | authenticated | invoker

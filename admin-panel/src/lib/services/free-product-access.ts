@@ -45,7 +45,8 @@ export interface FreeProductAccessResult {
 /**
  * Grants free access to a product and generates an OTO coupon if configured.
  *
- * The unified public.grant_free_product_access RPC handles eligibility
+ * The unified public.grant_free_product_access RPC (run for the user by
+ * grant_free_for_user, service role only) handles eligibility
  * across all three paths (price=0 / PWYW-free / full-discount coupon) in a
  * single atomic transaction, so the service stays thin: detect "already had
  * access", call the RPC, generate OTO.
@@ -55,8 +56,8 @@ export interface FreeProductAccessResult {
  *   - /auth/product-access                       (magic-link callback)
  *   - /p/[slug]/payment-status                  (fallback when user arrives without session_id)
  *
- * @param userClient   Authenticated user client (RPC uses auth.uid())
- * @param adminClient  Service role client (for access check + OTO generation)
+ * @param userClient   Authenticated client of `user` (their saved free-grant request)
+ * @param adminClient  Service role client (access check, the claim, OTO generation)
  */
 export async function grantFreeProductAccess(
   userClient: SupabaseClient<any, any>,
@@ -114,9 +115,10 @@ export async function grantFreeProductAccess(
       }
       if (!contextId && await isMaintenanceActive()) return refused;
     }
-    const { data: grantResult, error: grantError } = contextId
-      ? await userClient.rpc('grant_free_with_context', { product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: contextId })
-      : await userClient.rpc('grant_free_product_access', { product_slug_param: product.slug, coupon_code_param: couponCode ?? null });
+    // The database takes claims from the server only, which has checked maintenance above.
+    const { data: grantResult, error: grantError } = await adminClient.rpc('grant_free_for_user', {
+      p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: contextId ?? null,
+    });
 
 
     // The database refuses a new free grant while its maintenance switch is on (55000), also when

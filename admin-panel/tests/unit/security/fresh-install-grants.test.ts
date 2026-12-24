@@ -54,15 +54,15 @@ describe('fresh-install grants match production least privilege', () => {
     expect(rows).toEqual([]);
   });
 
-  it('authenticated can execute grant_free_product_access (free product claim)', () => {
+  it('the free product claim is run by the server, not by the account', () => {
     const rows = queryRows(`
       SELECT has_function_privilege(
         'authenticated',
         'public.grant_free_product_access(text, integer, text)',
         'EXECUTE'
-      )::text;
+      )::text || ':' || has_function_privilege('service_role', 'public.grant_free_for_user(uuid, text, text, uuid)', 'EXECUTE')::text;
     `);
-    expect(rows).toEqual(['true']);
+    expect(rows).toEqual(['false:true']);
   });
 
   it('anon still cannot execute grant_free_product_access', () => {

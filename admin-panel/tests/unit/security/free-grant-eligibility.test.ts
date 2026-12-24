@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { deleteChecked, deleteBundleItemsFor, deleteAuthUsers } from '../../helpers/db-cleanup';
+import { claimAs } from '../../helpers/free-claim';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -42,7 +43,7 @@ async function product(fields: Record<string, unknown>): Promise<{ id: string; s
 }
 
 async function grant(slug: string, coupon?: string) {
-  const { data, error } = await user.client.rpc('grant_free_product_access', {
+  const { data, error } = await claimAs(user.client, {
     product_slug_param: slug,
     ...(coupon ? { coupon_code_param: coupon } : {}),
   });

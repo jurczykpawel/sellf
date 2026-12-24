@@ -256,7 +256,7 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
   beforeEach(() => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
     mocks.adminRpc.mockImplementation(async (name: string) =>
-      name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null } : { data: null, error: null },
+      name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null } : { data: name === 'grant_free_for_user' ? true : null, error: null },
     );
   });
 
@@ -264,19 +264,20 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
     return mocks.adminRpc.mock.calls.map(([name]) => name);
   }
 
-  it('grants through the signed-in client with the coupon code', async () => {
-    mocks.userRpc.mockResolvedValue({ data: true, error: null });
+  it('grants for the signed-in buyer with the coupon code', async () => {
+    mocks.userRpc.mockResolvedValue({ data: [], error: null });
 
     const res = await POST(makeRequest({ couponCode: 'free100', locale: 'pl' }));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ freeAccess: true });
     expect(mocks.emitFreeAccessLead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ locale: 'pl' }));
-    expect(mocks.userRpc).toHaveBeenCalledWith('grant_free_product_access', {
+    expect(mocks.adminRpc).toHaveBeenCalledWith('grant_free_for_user', {
+      p_user_id: SIGNED_IN.id,
       product_slug_param: PRODUCT.slug,
       coupon_code_param: 'FREE100',
+      p_request_id: null,
     });
-    expect(adminRpcNames()).not.toContain('grant_free_product_access');
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 
@@ -299,12 +300,13 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
     expect(body.freeAccess).toBeUndefined();
     expect(body.code).toBe('COUPON_OWNED_PRODUCT');
     expect(adminRpcNames()).not.toContain('grant_product_and_bundle_components');
-    expect(mocks.userRpc).not.toHaveBeenCalledWith('grant_free_product_access', expect.anything());
+    expect(adminRpcNames()).not.toContain('grant_free_for_user');
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 
   it('reports failure and records no redemption when the grant is refused', async () => {
-    mocks.userRpc.mockResolvedValue({ data: false, error: null });
+    mocks.adminRpc.mockImplementation(async (name: string) =>
+      name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null } : { data: name === 'grant_free_for_user' ? false : null, error: null });
 
     const res = await POST(makeRequest({ couponCode: 'free100' }));
 
@@ -789,13 +791,12 @@ describe('POST /api/create-payment-intent — seller minimum without an amount',
 describe('POST /api/create-payment-intent — coupon that the claim did not use', () => {
   it('answers COUPON_OWNED_PRODUCT and gives no add-ons when access arrived during the request', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
-    mocks.adminRpc.mockImplementation(async (name: string) => name === 'verify_coupon'
-      ? { data: { valid: true, id: 'c-1', code: 'FREE100', discount_type: 'percentage', discount_value: 100, exclude_order_bumps: false }, error: null }
-      : { data: null, error: null });
-    mocks.userRpc.mockImplementation(async (name: string) => {
-      if (name.startsWith('grant_free')) { mocks.existingAccess = true; return { data: false, error: null }; }
-      return { data: [], error: null };
+    mocks.adminRpc.mockImplementation(async (name: string) => {
+      if (name === 'verify_coupon') return { data: { valid: true, id: 'c-1', code: 'FREE100', discount_type: 'percentage', discount_value: 100, exclude_order_bumps: false }, error: null };
+      if (name === 'grant_free_for_user') { mocks.existingAccess = true; return { data: false, error: null }; }
+      return { data: null, error: null };
     });
+    mocks.userRpc.mockResolvedValue({ data: [], error: null });
     const res = await POST(makeRequest({ couponCode: 'free100' }));
     expect(await res.json()).toMatchObject({ code: 'COUPON_OWNED_PRODUCT' });
     expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'grant_product_and_bundle_components')).toBe(false);

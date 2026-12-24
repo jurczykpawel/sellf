@@ -176,7 +176,7 @@ it('does not let another authenticated account read or consume a checkout contex
   const client = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
   const rows = await client.rpc('free_grant_context', { p_product_id: p.data!.id, p_request_id: request.data! }); expect(rows.error).toBeNull(); expect(rows.data).toEqual([]);
-  const grant = await client.rpc('grant_free_with_context', { product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
+  const grant = await db.rpc('grant_free_for_user', { p_user_id: reader.data.user!.id, product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
   expect((await client.from('free_grant_contexts').select('*')).error).not.toBeNull();
 });
 it('manual issuance accepts the required domain when it is supplied @J21', async () => {

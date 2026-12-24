@@ -279,6 +279,6 @@ describe('a component that cannot be granted', () => {
       ${assert(`EXISTS(SELECT 1 FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}')`, 'The failure must be logged')}
       ${assert(`NOT EXISTS(SELECT 1 FROM public.rate_limits r WHERE r.function_name='log_admin_action_user' AND r.user_id='{buyer}')`, 'The log must not use the buyer limit')}
       DROP TRIGGER aa_w464_refuse ON public.user_product_access;
-      ${claim} ${permanent('forever')} ${endsIn('timed', 30)} ${endsIn('owned', 40)}`);
+      ${claim} ${permanent('forever')} ${endsIn('timed', 30)} ${endsIn('owned', 30)}`);
   });
 });

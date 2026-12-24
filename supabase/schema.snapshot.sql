@@ -9164,6 +9164,30 @@ END $$;
 ALTER FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) OWNER TO postgres;
 
 --
+-- Name: grant_free_for_user(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text DEFAULT NULL::text, p_request_id uuid DEFAULT NULL::uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE previous text := current_setting('request.jwt.claims', true); result boolean;
+BEGIN
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', p_user_id,
+    'email', (SELECT email FROM auth.users WHERE id = p_user_id))::text, true);
+  IF p_request_id IS NULL THEN
+    result := public.grant_free_product_access(product_slug_param, NULL, coupon_code_param);
+  ELSE
+    result := public.grant_free_with_context(product_slug_param, coupon_code_param, p_request_id);
+  END IF;
+  PERFORM set_config('request.jwt.claims', coalesce(previous, ''), true);
+  RETURN result;
+END $$;
+
+
+ALTER FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) OWNER TO postgres;
+
+--
 -- Name: grant_free_product_access(text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9222,6 +9246,10 @@ BEGIN
     END IF;
     IF access_duration_days_param IS NOT NULL AND (access_duration_days_param < 0 OR access_duration_days_param > 3650) THEN
         RETURN FALSE;
+    END IF;
+    -- The term is the seller's; only the server may shorten it.
+    IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+        access_duration_days_param := NULL;
     END IF;
     clean_slug := regexp_replace(product_slug_param, '[^a-zA-Z0-9_-]', '', 'g');
     IF clean_slug IS NULL OR length(clean_slug) = 0 THEN
@@ -9299,6 +9327,8 @@ BEGIN
     ELSE
         v_access_expires_at := NULL;
     END IF;
+    -- Concurrent claims of one account wait here, so only the first finds nothing held.
+    PERFORM pg_advisory_xact_lock(hashtextextended('free_grant:' || current_user_id::text || ':' || product_record.id::text, 0));
     SELECT * INTO held FROM public.user_product_access upa
     WHERE upa.user_id = current_user_id
       AND upa.product_id = product_record.id
@@ -9332,7 +9362,9 @@ BEGIN
             IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
                 RETURN FALSE;
             END IF;
+            PERFORM set_config('sellf.free_claim', 'on', true);
             PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
+            PERFORM set_config('sellf.free_claim', '', true);
         END IF;
         -- TRUE with a coupon means the coupon was used; access already held leaves it unused.
         RETURN coupon_code_param IS NULL;
@@ -9362,7 +9394,9 @@ BEGIN
         access_expires_at = EXCLUDED.access_expires_at,
         access_duration_days = EXCLUDED.access_duration_days,
         access_granted_at = NOW();
+    PERFORM set_config('sellf.free_claim', 'on', true);
     PERFORM public.grant_bundle_components(current_user_id, product_record.id);
+    PERFORM set_config('sellf.free_claim', '', true);
     IF coupon_code_param IS NOT NULL AND v_coupon_id IS NOT NULL THEN
         INSERT INTO public.coupon_redemptions (
             coupon_id, customer_email, user_id, discount_amount, transaction_id
@@ -11350,6 +11384,25 @@ END $$;
 
 
 ALTER FUNCTION public.keep_ended_subscription_ended() OWNER TO postgres;
+
+--
+-- Name: keep_free_claim_term(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_free_claim_term() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF current_setting('sellf.free_claim', true) = 'on' AND OLD.access_expires_at > now()
+     AND NEW.access_expires_at > OLD.access_expires_at THEN
+    NEW.access_expires_at := greatest(OLD.access_expires_at, now() + (NEW.access_expires_at - OLD.access_expires_at));
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.keep_free_claim_term() OWNER TO postgres;
 
 --
 -- Name: keep_refunded_subscription_access_ended(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23176,6 +23229,13 @@ CREATE STATISTICS public.storefront_products_name ON NORMALIZE(name, NFC) FROM p
 ALTER STATISTICS public.storefront_products_name OWNER TO postgres;
 
 --
+-- Name: user_product_access a_keep_free_claim_term; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER a_keep_free_claim_term BEFORE UPDATE ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.keep_free_claim_term();
+
+
+--
 -- Name: user_product_access access_business_event; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -28004,12 +28064,12 @@ function | public.grant_bundle_component_access_impl(user_id_param uuid, product
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
 function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | postgres | EXECUTE | postgres | -
 function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | service_role | EXECUTE | postgres | -
-function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | authenticated | EXECUTE | postgres | -
+function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) | postgres | EXECUTE | postgres | -
+function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access_impl(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
 function | public.grant_free_product_access_impl(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | service_role | EXECUTE | postgres | -
-function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | postgres | EXECUTE | postgres | -
 function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | service_role | EXECUTE | postgres | -
 function | public.grant_manual_bundle_component(p_user_id uuid, p_product_id uuid, p_bundle_access_id uuid) | postgres | EXECUTE | postgres | -
@@ -28086,6 +28146,8 @@ function | public.keep_bundle_component_available() | postgres | EXECUTE | postg
 function | public.keep_bundle_component_available() | service_role | EXECUTE | postgres | -
 function | public.keep_ended_subscription_ended() | postgres | EXECUTE | postgres | -
 function | public.keep_ended_subscription_ended() | service_role | EXECUTE | postgres | -
+function | public.keep_free_claim_term() | postgres | EXECUTE | postgres | -
+function | public.keep_free_claim_term() | service_role | EXECUTE | postgres | -
 function | public.keep_refunded_subscription_access_ended() | postgres | EXECUTE | postgres | -
 function | public.keep_refunded_subscription_ended() | postgres | EXECUTE | postgres | -
 function | public.legacy_pending_free_grant_products() | postgres | EXECUTE | postgres | -

@@ -26,6 +26,7 @@ import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { execSync } from 'child_process';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { claimAs } from '../../helpers/free-claim';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -461,7 +462,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('grants access to a free product', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
@@ -473,7 +474,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('rejects paid product (price > 0)', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: paidProduct.slug,
     });
 
@@ -485,7 +486,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('rejects inactive product and does not grant access', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: inactiveProduct.slug,
     });
 
@@ -499,12 +500,12 @@ describe('grant_free_product_access', () => {
 
   it('is idempotent - already has access returns true', async () => {
     // First grant
-    await authenticatedClient.rpc('grant_free_product_access', {
+    await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
     // Second grant - should return true (early return for existing access)
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
@@ -522,7 +523,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('respects auto_grant_duration_days', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: durationProduct.slug,
     });
 
@@ -551,7 +552,7 @@ describe('grant_free_product_access', () => {
     const client = await createAuthenticatedClient(email, PASSWORD);
 
     // First grant establishes the baseline row.
-    await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    await claimAs(client, { product_slug_param: product.slug });
     const before = await getUserAccess(uid, product.id);
     expect(before).not.toBeNull();
 
@@ -566,7 +567,7 @@ describe('grant_free_product_access', () => {
       .eq('product_id', product.id);
 
     // Second grant must proceed past the early-return and UPSERT the row.
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -600,7 +601,7 @@ describe('grant_free_product_access', () => {
     // First, verify the function works for this product (proves product exists,
     // user is valid, and the grant path succeeds). Without this, a false result
     // below could be "product not found" rather than rate limiting.
-    const { data: baseline, error: baselineErr } = await rlClient.rpc('grant_free_product_access', {
+    const { data: baseline, error: baselineErr } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(baselineErr).toBeNull();
@@ -628,7 +629,7 @@ describe('grant_free_product_access', () => {
       { onConflict: 'user_id,function_name,window_start' },
     );
 
-    const { data, error } = await rlClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
 
@@ -710,7 +711,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('grants access for PWYW product with allow_custom_price=true AND custom_price_min=0', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: pwywFreeProduct.slug,
     });
 
@@ -722,7 +723,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('rejects PWYW product with custom_price_min > 0 (partial-price, no coupon)', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: pwywPaidMinProduct.slug,
     });
 
@@ -734,7 +735,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('rejects non-PWYW paid product without a coupon', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: nonPwywProduct.slug,
     });
 
@@ -757,11 +758,11 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    const first = await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    const first = await claimAs(client, { product_slug_param: product.slug });
     expect(first.error).toBeNull();
     expect(first.data).toBe(true);
 
-    const second = await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    const second = await claimAs(client, { product_slug_param: product.slug });
     expect(second.error).toBeNull();
     expect(second.data).toBe(true);
 
@@ -786,7 +787,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    await claimAs(client, { product_slug_param: product.slug });
 
     const pastExpiry = new Date(Date.now() - 60_000).toISOString();
     const oldGrantedAt = new Date(Date.now() - 60 * 60_000).toISOString();
@@ -797,7 +798,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
       .eq('user_id', uid)
       .eq('product_id', product.id);
 
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -828,7 +829,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -856,7 +857,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(rlProduct.id);
     const rlClient = await createAuthenticatedClient(rlEmail, PASSWORD);
 
-    const baseline = await rlClient.rpc('grant_free_product_access', {
+    const baseline = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(baseline.error).toBeNull();
@@ -881,7 +882,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
       { onConflict: 'user_id,function_name,window_start' },
     );
 
-    const { data, error } = await rlClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(error).toBeNull();

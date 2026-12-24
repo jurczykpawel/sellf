@@ -369,6 +369,10 @@ BEGIN
     IF access_duration_days_param IS NOT NULL AND (access_duration_days_param < 0 OR access_duration_days_param > 3650) THEN
         RETURN FALSE;
     END IF;
+    -- The term is the seller's; only the server may shorten it.
+    IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+        access_duration_days_param := NULL;
+    END IF;
     clean_slug := regexp_replace(product_slug_param, '[^a-zA-Z0-9_-]', '', 'g');
     IF clean_slug IS NULL OR length(clean_slug) = 0 THEN
         RETURN FALSE;
@@ -445,6 +449,8 @@ BEGIN
     ELSE
         v_access_expires_at := NULL;
     END IF;
+    -- Concurrent claims of one account wait here, so only the first finds nothing held.
+    PERFORM pg_advisory_xact_lock(hashtextextended('free_grant:' || current_user_id::text || ':' || product_record.id::text, 0));
     SELECT * INTO held FROM public.user_product_access upa
     WHERE upa.user_id = current_user_id
       AND upa.product_id = product_record.id
@@ -478,7 +484,9 @@ BEGIN
             IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
                 RETURN FALSE;
             END IF;
+            PERFORM set_config('sellf.free_claim', 'on', true);
             PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
+            PERFORM set_config('sellf.free_claim', '', true);
         END IF;
         -- TRUE with a coupon means the coupon was used; access already held leaves it unused.
         RETURN coupon_code_param IS NULL;
@@ -508,7 +516,9 @@ BEGIN
         access_expires_at = EXCLUDED.access_expires_at,
         access_duration_days = EXCLUDED.access_duration_days,
         access_granted_at = NOW();
+    PERFORM set_config('sellf.free_claim', 'on', true);
     PERFORM public.grant_bundle_components(current_user_id, product_record.id);
+    PERFORM set_config('sellf.free_claim', '', true);
     IF coupon_code_param IS NOT NULL AND v_coupon_id IS NOT NULL THEN
         INSERT INTO public.coupon_redemptions (
             coupon_id, customer_email, user_id, discount_amount, transaction_id
@@ -5079,3 +5089,41 @@ CREATE TRIGGER trim_template_history AFTER INSERT ON public.storefront_config_hi
   FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
 CREATE TRIGGER trim_template_history AFTER INSERT ON public.product_offer_history
   FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
+
+-- A free claim of a bundle does not stack periods: a running component ends at the later of its end and
+-- now + its period. Purchases and renewals add as before.
+CREATE FUNCTION public.keep_free_claim_term() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF current_setting('sellf.free_claim', true) = 'on' AND OLD.access_expires_at > now()
+     AND NEW.access_expires_at > OLD.access_expires_at THEN
+    NEW.access_expires_at := greatest(OLD.access_expires_at, now() + (NEW.access_expires_at - OLD.access_expires_at));
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.keep_free_claim_term() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.keep_free_claim_term() TO service_role;
+CREATE TRIGGER a_keep_free_claim_term BEFORE UPDATE ON public.user_product_access
+  FOR EACH ROW EXECUTE FUNCTION public.keep_free_claim_term();
+
+-- Free claims go through the server, which checks its maintenance switch first: it names the signed-in
+-- account, and the claim runs as that account (ownership, limits and the database switch unchanged).
+CREATE FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text DEFAULT NULL,
+  p_request_id uuid DEFAULT NULL) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE previous text := current_setting('request.jwt.claims', true); result boolean;
+BEGIN
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', p_user_id,
+    'email', (SELECT email FROM auth.users WHERE id = p_user_id))::text, true);
+  IF p_request_id IS NULL THEN
+    result := public.grant_free_product_access(product_slug_param, NULL, coupon_code_param);
+  ELSE
+    result := public.grant_free_with_context(product_slug_param, coupon_code_param, p_request_id);
+  END IF;
+  PERFORM set_config('request.jwt.claims', coalesce(previous, ''), true);
+  RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.grant_free_product_access(text, integer, text) FROM authenticated;
+REVOKE EXECUTE ON FUNCTION public.grant_free_with_context(text, text, uuid) FROM authenticated;

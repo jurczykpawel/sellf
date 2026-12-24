@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isFreeProduct } from '@/lib/checkout-modules/profile';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTestDatabaseContainer } from '../helpers/database-container';
+import { claimAs } from '../helpers/free-claim';
 
 const URL_ = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -49,7 +50,7 @@ async function coupon(type: 'percentage' | 'fixed', value: number) {
   return code;
 }
 async function claim(client: SupabaseClient, slug: string, code?: string): Promise<boolean> {
-  const { data, error } = await client.rpc('grant_free_product_access', { product_slug_param: slug, ...(code ? { coupon_code_param: code } : {}) });
+  const { data, error } = await claimAs(client, { product_slug_param: slug, ...(code ? { coupon_code_param: code } : {}) });
   if (error) throw error;
   return data as boolean;
 }

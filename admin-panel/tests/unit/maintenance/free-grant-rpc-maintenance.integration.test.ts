@@ -1,10 +1,9 @@
 /**
- * DB TEST: maintenance mode closes the public free-grant RPCs themselves, not only the Next.js
- * routes. A signed-in buyer can call PostgREST directly (`/rest/v1/rpc/grant_free_product_access`),
- * so the database refuses a NEW free grant while the database switch is on; completing a free-grant
+ * DB TEST: a signed-in buyer cannot call the free-grant functions; the server runs them for the buyer
+ * (`grant_free_for_user`), and the database refuses a NEW free grant while the database switch is on; completing a free-grant
  * request saved before the break (a context only the server can record) and the trusted service-role
  * paths (paid fulfillment) keep working.
- * Every case runs as the real `authenticated` role with buyer claims in a rolled-back transaction.
+ * Refusals run as the real `authenticated` role; every case is a rolled-back transaction.
  *
  * REQUIRES: the local Supabase stack.
  * @see supabase/migrations/20261118000000_release_2026_12_0.sql
@@ -44,24 +43,26 @@ const accessRows = `SELECT 'rows=' || count(*) FROM public.user_product_access a
 const saveContext = `UPDATE ctx SET id = public.prepare_free_grant('w261c-buyer@example.com', (SELECT id FROM public.products WHERE slug = '${SLUG}'), '{}');`;
 
 describe('free-grant RPCs during maintenance (real database privileges)', () => {
-  it('refuses a new free grant called directly by a signed-in buyer, and no access row appears', () => {
-    const result = run(`${maintenanceOn} ${asBuyer} SELECT public.grant_free_product_access('${SLUG}');`);
+  it('refuses a new free grant of a signed-in buyer, and no access row appears', () => {
+    const result = run(`${maintenanceOn} SELECT public.grant_free_for_user('${BUYER}', '${SLUG}');`);
     expect(result.error).toMatch(/Down for maintenance/);
-    const rows = run(`${maintenanceOn} ${asBuyer} SAVEPOINT s; DO $$ BEGIN PERFORM public.grant_free_product_access('${SLUG}'); EXCEPTION WHEN OTHERS THEN NULL; END $$; ${asService} ${accessRows}`);
+    const rows = run(`${maintenanceOn} SAVEPOINT s; DO $$ BEGIN PERFORM public.grant_free_for_user('${BUYER}', '${SLUG}'); EXCEPTION WHEN OTHERS THEN NULL; END $$; ${asService} ${accessRows}`);
     expect(rows.out).toContain('rows=0');
   });
 
-  it('refuses grant_free_with_context without a saved request', () => {
-    expect(run(`${maintenanceOn} ${asBuyer} SELECT public.grant_free_with_context('${SLUG}', NULL, NULL);`).error).toMatch(/Down for maintenance/);
+  it('refuses it also without a saved request named', () => {
+    expect(run(`${maintenanceOn} SELECT public.grant_free_for_user('${BUYER}', '${SLUG}', NULL, NULL);`).error).toMatch(/Down for maintenance/);
   });
 
-  it('the implementation behind the wrapper is not callable by authenticated or anon', () => {
+  it('a signed-in buyer or a visitor cannot call a claim function at all', () => {
+    expect(run(`${asBuyer} SELECT public.grant_free_product_access('${SLUG}');`).error).toMatch(/permission denied/);
+    expect(run(`${asBuyer} SELECT public.grant_free_with_context('${SLUG}', NULL, NULL);`).error).toMatch(/permission denied/);
     expect(run(`${asBuyer} SELECT public.grant_free_product_access_impl('${SLUG}', NULL, NULL);`).error).toMatch(/permission denied/);
     expect(run(`SET LOCAL ROLE anon; SET LOCAL request.jwt.claims='{"role":"anon"}'; SELECT public.grant_free_product_access('${SLUG}');`).error).toMatch(/permission denied/);
   });
 
   it('completes a free-grant request the server saved before the break', () => {
-    const result = run(`${saveContext} ${maintenanceOn} ${asBuyer} SELECT 'granted=' || public.grant_free_with_context('${SLUG}', NULL, (SELECT id FROM ctx)); ${asService} ${accessRows}`);
+    const result = run(`${saveContext} ${maintenanceOn} SELECT 'granted=' || public.grant_free_for_user('${BUYER}', '${SLUG}', NULL, (SELECT id FROM ctx)); ${asService} ${accessRows}`);
     expect(result.error).toBeUndefined();
     expect(result.out).toEqual(expect.arrayContaining(['granted=true', 'rows=1']));
   });
@@ -71,12 +72,12 @@ describe('free-grant RPCs during maintenance (real database privileges)', () => 
       INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
         VALUES ('00000000-0000-4000-8000-00000000c262', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'w261c-other@example.com', now(), '{}', '{}', now(), now());
       SELECT public.prepare_free_grant('w261c-other@example.com', (SELECT id FROM public.products WHERE slug = '${SLUG}'), '{}') IS NOT NULL;
-      ${maintenanceOn} ${asBuyer} SELECT public.grant_free_product_access('${SLUG}');`);
+      ${maintenanceOn} SELECT public.grant_free_for_user('${BUYER}', '${SLUG}');`);
     expect(result.error).toMatch(/Down for maintenance/);
   });
 
   it('grants as before while maintenance is off', () => {
-    const result = run(`${asBuyer} SELECT 'granted=' || public.grant_free_product_access('${SLUG}'); ${asService} ${accessRows}`);
+    const result = run(`SELECT 'granted=' || public.grant_free_for_user('${BUYER}', '${SLUG}'); ${accessRows}`);
     expect(result.error).toBeUndefined();
     expect(result.out).toEqual(expect.arrayContaining(['granted=true', 'rows=1']));
   });
