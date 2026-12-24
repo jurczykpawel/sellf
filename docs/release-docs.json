@@ -2370,5 +2370,14 @@
   "47f9ef2424a47cd8f81f3722724d38270fcf812b": ["custom-checkout.md", "events.md"],
   "4e0de07ac12cf3935f6a3d69aa50afd5e3e626c9": ["custom-checkout.md"],
   "c47e5cde2650f53a19b845f8c1ec283fb40afdfe": ["custom-checkout.md"],
-  "c2ad4492324207657f3b03b5390dd8efe06822ca": ["custom-checkout.md", "events.md"]
+  "c2ad4492324207657f3b03b5390dd8efe06822ca": ["custom-checkout.md", "events.md"],
+  "41da89b6a0a68e95712987326c3151dd256cb62d": ["none — buyer and panel pages read the same fields"],
+  "11449627a2fff89368445f34fbdfa5fe28cc1cab": ["none — keys and profiles are changed in the panel as before"],
+  "d6234a76e9cee5f2dfdca56663946e562f0da408": ["none — the panel is told about new orders as before"],
+  "51a1d1e1e47eff581535327a67448c7a9b42b998": ["api.md"],
+  "1eaa2a77fadad0535f70441939073e8b79593250": ["none — a buyer claims free products as before"],
+  "c1ac187be501d90da7640a47eb0a76617a9a28b5": ["none — an offer still lasts the time the seller set"],
+  "bd781abe1c3f28b116088b6694a801d5960dd324": ["configuration.md"],
+  "5e4d123e39ac13adc3888b499f342edbf8755d82": ["none — cleanup detail"],
+  "40a5b0f5d15ee8f662710f50b1780012195d22b1": ["none — database policy performance, same access"]
 }
