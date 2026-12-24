@@ -2348,5 +2348,6 @@
   "2c4f67a97eb4a81d5ec28a9f25ca38e017964728": ["webhooks.md", "api.md"],
   "19ef6a89723e3fa6ba075c14d36bc6d4cdf59828": ["license-integration.md"],
   "09661e225b8211cebed91e44af6fd5b05ac2eb4f": ["license-integration.md"],
-  "afcf346cd43f92d38b5c02caf8b21e713f05a3fd": ["license-integration.md"]
+  "afcf346cd43f92d38b5c02caf8b21e713f05a3fd": ["license-integration.md"],
+  "f331d972acc2080f8469f7e819bbbeee0edc7608": ["none — wording of two panel texts; the revocation steps are documented in license-integration.md"]
 }
