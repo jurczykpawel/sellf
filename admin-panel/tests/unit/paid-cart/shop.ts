@@ -16,7 +16,8 @@ const made: string[] = [], users: string[] = [];
 afterAll(async () => {
   if (made.length) {
     const ids = made.map(id => `'${id}'`).join(',');
-    sql(`DELETE FROM public.guest_purchases WHERE product_id IN (${ids});
+    sql(`DELETE FROM public.business_events WHERE product_id IN (${ids});
+      DELETE FROM public.guest_purchases WHERE product_id IN (${ids});
       DELETE FROM public.payment_transactions WHERE product_id IN (${ids});
       DELETE FROM public.admin_actions WHERE details->>'product_id' IN (${ids});
       DELETE FROM public.coupons WHERE oto_offer_id IN (SELECT id FROM public.oto_offers WHERE source_product_id IN (${ids}));

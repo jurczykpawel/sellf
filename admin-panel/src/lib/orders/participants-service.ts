@@ -18,6 +18,7 @@ import type { Database } from '@/types/database';
 type Db = SupabaseClient<Database>;
 export type SubmitResult = { ok: true } | { ok: false; code: string; field?: string };
 const BATCH = 50;
+const RETRY_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /** People the order was paid for: the main line, and the saved quantity only for an order without lines. */
 export async function orderSeats(db: Db, orderId: string, details: unknown): Promise<number> {
@@ -39,8 +40,17 @@ export async function submitParticipants(db: Db, orderId: string, quantity: numb
   return result.ok ? { ok: true } : { ok: false, code: result.code ?? 'unavailable' };
 }
 
-/** Stage 1: 24 h after purchase; stage 2: 2 days before the event. Each stage mails at most once; a failed delivery stays pending. */
+/** Stage 1: 24 h after purchase; stage 2: 2 days before the event. Each stage mails at most once; a failed delivery is retried 6 h later. */
 export async function sendParticipantsNotice(db: Db, id: string, stage: 1 | 2 = 1): Promise<'sent' | 'skipped' | 'failed'> {
+  const result = await deliverParticipantsNotice(db, id, stage);
+  if (result === 'failed') {
+    const { error } = await db.from('payment_transactions').update({ participants_mail_retry_at: new Date(Date.now() + RETRY_AFTER_MS).toISOString() }).eq('id', id);
+    if (error) console.error('[participants-mail] Retry time not saved:', id);
+  }
+  return result;
+}
+
+async function deliverParticipantsNotice(db: Db, id: string, stage: 1 | 2): Promise<'sent' | 'skipped' | 'failed'> {
   try {
     const { data: tx } = await db.from('payment_transactions').select('*').eq('id', id).single();
     const sent = stage === 1 ? tx?.participants_mail_sent_at : tx?.participants_reminder2_sent_at;
@@ -64,8 +74,8 @@ export async function sendParticipantsNotice(db: Db, id: string, stage: 1 | 2 = 
         participants_url: participantsUrl, ...(stage === 2 ? { release_text: soon } : {}) } });
     if (!result.ok) return 'failed';
     const now = new Date().toISOString();
-    const { error } = await db.from('payment_transactions').update(stage === 1 ? { participants_mail_sent_at: now }
-      : { participants_reminder2_sent_at: now, participants_mail_sent_at: tx.participants_mail_sent_at ?? now }).eq('id', id);
+    const { error } = await db.from('payment_transactions').update({ participants_mail_retry_at: null, ...(stage === 1 ? { participants_mail_sent_at: now }
+      : { participants_reminder2_sent_at: now, participants_mail_sent_at: tx.participants_mail_sent_at ?? now }) }).eq('id', id);
     return error ? 'failed' : 'sent';
   } catch { console.error('[participants-mail] Delivery awaiting recovery:', id); return 'failed'; }
 }

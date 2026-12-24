@@ -2981,6 +2981,7 @@ export type Database = {
           order_transfer_declared_notified_at: string | null
           paid_at: string | null
           participants_completed_at: string | null
+          participants_mail_retry_at: string | null
           participants_mail_sent_at: string | null
           participants_reminder2_sent_at: string | null
           payment_due_at: string | null
@@ -3060,6 +3061,7 @@ export type Database = {
           order_transfer_declared_notified_at?: string | null
           paid_at?: string | null
           participants_completed_at?: string | null
+          participants_mail_retry_at?: string | null
           participants_mail_sent_at?: string | null
           participants_reminder2_sent_at?: string | null
           payment_due_at?: string | null
@@ -3139,6 +3141,7 @@ export type Database = {
           order_transfer_declared_notified_at?: string | null
           paid_at?: string | null
           participants_completed_at?: string | null
+          participants_mail_retry_at?: string | null
           participants_mail_sent_at?: string | null
           participants_reminder2_sent_at?: string | null
           payment_due_at?: string | null
@@ -8370,6 +8373,7 @@ export type Database = {
           order_transfer_declared_notified_at: string | null
           paid_at: string | null
           participants_completed_at: string | null
+          participants_mail_retry_at: string | null
           participants_mail_sent_at: string | null
           participants_reminder2_sent_at: string | null
           payment_due_at: string | null
