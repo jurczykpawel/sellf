@@ -66,6 +66,7 @@ export default {
         const lesson = r.page.getByRole('heading', { name: data.lesson }).first();
         await r.go(`/${locale}/p/${slug}`, lesson);
         await r.look(lesson);
+        await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), lesson.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]')], 12, 390);
       },
     },

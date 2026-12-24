@@ -29,15 +29,15 @@ Kuba ma kurs fotografii z 2025 roku i wypuszcza nową edycję. Starej nie chce j
 2. Kurs ma już zamówienia, więc Sellf zamiast usuwać pyta **Przenieść do archiwum?** i pokazuje, co się stanie.
 3. Klika **Przenieś do archiwum**.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-1-okno.webp" alt="Okno Przenieść do archiwum z opisem skutków" width="780" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-1-okno.webp" alt="Okno Przenieść do archiwum z opisem skutków" width="802" height="787" loading="lazy" class="phone"></figure>
 
 Kurs znika ze sklepu, z listy produktów i z dodatków w koszyku. Znajdziesz go w liście statusów pod **Archiwum**. Zamówienia i faktury zostają.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-2-filtr.webp" alt="Lista produktów z filtrem Archiwum" width="780" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-2-filtr.webp" alt="Lista produktów z filtrem Archiwum" width="1440" height="385" loading="lazy"></figure>
 
 Kupująca niczego nie zauważa. Otwiera kurs jak wcześniej.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-3-kurs.webp" alt="Kurs w archiwum nadal otwarty u kupującej" width="780" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/pl/krok-3-kurs.webp" alt="Kurs w archiwum nadal otwarty u kupującej" width="917" height="768" loading="lazy" class="phone"></figure>
 
 ## Wyłączenie, archiwum czy usunięcie
 

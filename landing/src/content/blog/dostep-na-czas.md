@@ -29,7 +29,7 @@ Marta otwiera wyzwanie „30 dni gotowania bez mięsa” za 80 zł. Chce, żeby 
 2. W polu **Domyślny czas dostępu (dni)** wpisuje 30. Puste pole oznacza dostęp bez końca.
 3. Zapisuje produkt i wysyła czytelnikom link.
 
-<figure><img src="/assets/blog/dostep-na-czas/pl/krok-1-pole.webp" alt="Pole Domyślny czas dostępu z wpisaną liczbą 30" width="780" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/pl/krok-1-pole.webp" alt="Pole Domyślny czas dostępu z wpisaną liczbą 30" width="802" height="365" loading="lazy" class="phone"></figure>
 
 Na stronie sklepu przy produkcie widać znaczek z liczbą dni, więc kupujący wie przed zapłatą, na jak długo dostaje dostęp.
 
@@ -37,11 +37,11 @@ Na stronie sklepu przy produkcie widać znaczek z liczbą dni, więc kupujący w
 
 Po zakupie Ania otwiera **Moje produkty** i widzi napis „Wygasa” z datą i godziną. Tę samą datę ma na stronie z przepisami.
 
-<figure><img src="/assets/blog/dostep-na-czas/pl/krok-2-data.webp" alt="Lista Moje produkty z datą wygaśnięcia dostępu" width="780" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/pl/krok-2-data.webp" alt="Lista Moje produkty z datą wygaśnięcia dostępu" width="821" height="1022" loading="lazy" class="phone"></figure>
 
 Gdy termin minie, zamiast przepisów pojawia się „Dostęp wygasł” i przycisk „Kup ponownie” z ceną. Ania klika, płaci i dostaje kolejne 30 dni. Przed końcem terminu nie kupi drugi raz tego samego, więc przedłuża dopiero po nim. Ty możesz też sam ustawić jej inną datę w panelu **Użytkownicy**.
 
-<figure><img src="/assets/blog/dostep-na-czas/pl/krok-3-wygasl.webp" alt="Ekran Dostęp wygasł z przyciskiem Kup ponownie" width="780" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/pl/krok-3-wygasl.webp" alt="Ekran Dostęp wygasł z przyciskiem Kup ponownie" width="936" height="1699" loading="lazy" class="phone"></figure>
 
 Sellf nie wysyła przypomnienia przed końcem dostępu, dlatego napisz o terminie już w mailu z zaproszeniem. Gdy dostęp się skończy, Sellf może dać znać Twojemu programowi do maili przez [webhook](https://docs.sellf.app/pl/webhooks/) (potrzebna darmowa rejestracja licencji).
 

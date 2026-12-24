@@ -28,15 +28,15 @@ Kuba has a photography course from 2025 and is releasing a new edition. He no lo
 2. The course already has orders, so instead of deleting it Sellf asks **Move to the archive?** and shows what will happen.
 3. He clicks **Move to archive**.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-1-okno.webp" alt="The Move to the archive window with its effects" width="780" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-1-okno.webp" alt="The Move to the archive window with its effects" width="802" height="787" loading="lazy" class="phone"></figure>
 
 The course leaves the store, the product list and the cart add-ons. You find it in the status list under **Archive**. Orders and invoices stay.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-2-filtr.webp" alt="The product list filtered to Archive" width="780" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-2-filtr.webp" alt="The product list filtered to Archive" width="1440" height="385" loading="lazy"></figure>
 
 The buyer notices nothing. She opens the course as before.
 
-<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-3-kurs.webp" alt="The archived course still open for the buyer" width="780" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/archiwum-zamiast-usuwania/en/krok-3-kurs.webp" alt="The archived course still open for the buyer" width="917" height="830" loading="lazy" class="phone"></figure>
 
 ## Switch off, archive or delete
 

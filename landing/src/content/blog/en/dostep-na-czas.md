@@ -28,7 +28,7 @@ Marta opens a “30 days of meat-free cooking” challenge for $20. She wants ev
 2. In **Default Access Duration (days)** she types 30. An empty field means access with no end.
 3. She saves the product and sends her readers the link.
 
-<figure><img src="/assets/blog/dostep-na-czas/en/krok-1-pole.webp" alt="The Default Access Duration field filled in with 30" width="780" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/en/krok-1-pole.webp" alt="The Default Access Duration field filled in with 30" width="802" height="365" loading="lazy" class="phone"></figure>
 
 In the shop a small badge shows the number of days, so buyers know before paying how long they get.
 
@@ -36,11 +36,11 @@ In the shop a small badge shows the number of days, so buyers know before paying
 
 After buying, Anna opens **My Products** and sees “Expires” with a date and time. The same date is on the page with the recipes.
 
-<figure><img src="/assets/blog/dostep-na-czas/en/krok-2-data.webp" alt="The My Products list with the date access expires" width="780" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/en/krok-2-data.webp" alt="The My Products list with the date access expires" width="821" height="1090" loading="lazy" class="phone"></figure>
 
 When the date passes, the recipes give way to “Access Expired” and a “Purchase Again” button with the price. Anna clicks, pays and gets another 30 days. She cannot buy the same thing again while her access is still running, so she renews after it ends. You can also set a different date for her yourself in the **Users** panel.
 
-<figure><img src="/assets/blog/dostep-na-czas/en/krok-3-wygasl.webp" alt="The Access Expired screen with a Purchase Again button" width="780" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-na-czas/en/krok-3-wygasl.webp" alt="The Access Expired screen with a Purchase Again button" width="936" height="1642" loading="lazy" class="phone"></figure>
 
 Sellf does not send a reminder before access ends, so mention the date in your invitation email. When access ends, Sellf can tell your email tool through a [webhook](https://docs.sellf.app/webhooks/) (it needs a free license registration).
 
