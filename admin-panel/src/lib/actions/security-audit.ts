@@ -86,6 +86,14 @@ function getCacheTtl(result: RawSecurityAuditResult): number {
   return hasIssues ? CACHE_TTL_ISSUES_MS : CACHE_TTL_CLEAN_MS;
 }
 
+/** The demo panel hides the audit, so the action refuses there as writing actions do. */
+const DEMO_REFUSED = { mutating: true };
+
+function refusedAudit({ error, errorCode }: { error?: string; errorCode?: string }, locale: string): SecurityAuditResult {
+  const message = errorCode === 'DEMO_MODE' ? error : getAuditTranslator(locale)(errorCode === 'FORBIDDEN' ? 'forbidden' : errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed');
+  return { success: false, checks: [], timestamp: new Date().toISOString(), error: message };
+}
+
 /**
  * Returns cached audit result if fresh, otherwise runs a fresh audit.
  * TTL: 1h when issues exist (re-check after fix), 24h when all pass.
@@ -100,11 +108,9 @@ export async function getSecurityAudit(locale = 'en'): Promise<SecurityAuditResu
 
     const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
-  });
+  }, DEMO_REFUSED);
 
-  if (!result.success) {
-    return { success: false, checks: [], timestamp: new Date().toISOString(), error: getAuditTranslator(locale)(result.errorCode === 'FORBIDDEN' ? 'forbidden' : result.errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed') };
-  }
+  if (!result.success) return refusedAudit(result, locale);
 
   return translateAudit(result.data!, locale);
 }
@@ -117,11 +123,9 @@ export async function runSecurityAudit(locale = 'en'): Promise<SecurityAuditResu
   const result = await withAdminClient(async ({ user }) => {
     const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
-  });
+  }, DEMO_REFUSED);
 
-  if (!result.success) {
-    return { success: false, checks: [], timestamp: new Date().toISOString(), error: getAuditTranslator(locale)(result.errorCode === 'FORBIDDEN' ? 'forbidden' : result.errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed') };
-  }
+  if (!result.success) return refusedAudit(result, locale);
 
   return translateAudit(result.data!, locale);
 }

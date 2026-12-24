@@ -413,6 +413,20 @@ describe('Security Audit', () => {
     });
   });
 
+  describe('demo mode', () => {
+    it('refuses both reads before anything is asked, also with a cached result', async () => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 404, headers: new Headers({}), json: () => Promise.resolve({}) });
+      expect((await runSecurityAudit()).success).toBe(true);
+      process.env.DEMO_MODE = 'true';
+      vi.mocked(global.fetch).mockClear();
+
+      for (const result of [await getSecurityAudit(), await runSecurityAudit()]) {
+        expect(result).toMatchObject({ success: false, checks: [], error: 'This action is disabled in demo mode' });
+      }
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getSecurityAudit (caching)', () => {
     it('returns cached result on second call', async () => {
       let fetchCount = 0;
