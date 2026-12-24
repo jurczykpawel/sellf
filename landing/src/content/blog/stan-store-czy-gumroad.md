@@ -63,8 +63,8 @@ Gumroad jest sprzedawcą wobec klienta i sam rozlicza podatki od sprzedaży na c
 
 Sellf to własny sklep pod Twoją domeną, bez prowizji. Kody rabatowe i dodatki w koszyku są w darmowej wersji, więc Ola może wstawić w bio link z gotowym kodem. W zamian potrzebujesz własnego serwera, podatki rozliczasz po swojej stronie i nie dostajesz kalendarza rezerwacji ani automatycznych odpowiedzi na Instagramie.
 
-<figure><img src="/assets/blog/stan-store-czy-gumroad/pl/krok-1-kod.webp" alt="Strona planera z zastosowanym kodem z linku i niższą ceną na telefonie" width="936" height="1080" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stan-store-czy-gumroad/pl/krok-1-kod.webp" alt="Strona planera z zastosowanym kodem z linku i niższą ceną na telefonie" width="854" height="1346" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/stan-store-czy-gumroad/pl/krok-2-pobierz.webp" alt="Kupiony planer z przyciskiem Pobierz na telefonie" width="936" height="1080" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stan-store-czy-gumroad/pl/krok-2-pobierz.webp" alt="Kupiony planer z przyciskiem Pobierz na telefonie" width="917" height="245" loading="lazy" class="phone"></figure>
 
 Więcej o prowizjach w [rachunku Gumroad i Sellfa](/blog/alternatywa-dla-gumroad/), o innej parze w [Gumroad czy Payhip](/blog/gumroad-czy-payhip/), a o kodach w [kodach rabatowych na premierę](/blog/kody-rabatowe-na-premiere/). Zobacz też, [co Sellf daje za darmo i w Pro](/#pricing).

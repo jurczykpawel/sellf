@@ -31,7 +31,7 @@ Kasia chce sprzedać swój pierwszy e-book z przepisami za 39 zł. Ma gotowy PDF
 5. Sprawdza zdanie **Kupujący otrzyma** na dole. Przy Kasi mówi o dostępie do jednego materiału po jednorazowej płatności.
 6. Klika **⚡ Publikuj**.
 
-<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/pl/krok-1-wybor.webp" alt="Pytanie „Co sprzedajesz?” i sześć wyborów w formularzu nowego produktu" width="1440" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/pl/krok-1-wybor.webp" alt="Pytanie „Co sprzedajesz?” i sześć wyborów w formularzu nowego produktu" width="859" height="1315" loading="lazy" class="phone"></figure>
 
 Dodaj plik przed publikacją, żeby pierwszy klient od razu miał co pobrać.
 
@@ -52,7 +52,7 @@ Możesz też kliknąć **Ustawię sam** i wypełnić wszystko po swojemu.
 
 Wybór do niczego Cię nie zobowiązuje, bo nic się nie zapisuje, dopóki sam nie zapiszesz produktu. Gdy nowy wybór miałby zmienić coś, co już wpisane, zobaczysz listę zmian i klikniesz **Tak, zmień** albo **Nie zmieniaj**.
 
-<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/pl/krok-2-zmiany.webp" alt="Lista zmian przed przełączeniem na darmowy materiał, z przyciskami „Tak, zmień” i „Nie zmieniaj”" width="1440" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/pl/krok-2-zmiany.webp" alt="Lista zmian przed przełączeniem na darmowy materiał, z przyciskami „Tak, zmień” i „Nie zmieniaj”" width="840" height="566" loading="lazy" class="phone"></figure>
 
 Produktu płaconego raz nie zamienisz na abonament (ani odwrotnie), gdy ktoś go już kupił albo dostał. Wtedy dodajesz nowy produkt.
 

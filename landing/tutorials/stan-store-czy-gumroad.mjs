@@ -54,7 +54,10 @@ export default {
         const applied = r.page.getByText(m('checkout.discountApplied').replace('{discount}', '10%'));
         await r.go(`/${locale}/p/${slug}?coupon=${code}`, applied);
         await r.look(applied.locator('xpath=..'));
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), applied.locator('xpath=..'), r.page.getByText(locale === 'pl' ? 'Razem' : 'Total', { exact: true }).last().locator('xpath=..')], 16, phone.width);
+        // On a phone the discounted total wraps under its label, so it is shown on its own.
+        const total = r.page.getByTestId('order-summary-total');
+        await r.look(total);
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), applied.locator('xpath=..'), total], 16, phone.width);
       },
     },
     {

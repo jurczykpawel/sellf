@@ -30,7 +30,7 @@ Kate wants to sell her first recipe e-book for $12. She has a finished PDF and a
 5. She reads the **Buyer gets** line at the bottom. For Kate it says access to one item after a one-time payment.
 6. She clicks **⚡ Publish**.
 
-<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-1-wybor.webp" alt="The question “What are you selling?” with six choices in the new product form" width="1440" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-1-wybor.webp" alt="The question “What are you selling?” with six choices in the new product form" width="859" height="1267" loading="lazy" class="phone"></figure>
 
 Add the file before you publish, so your first buyer has something to download.
 
@@ -51,7 +51,7 @@ You can also click **I’ll set it up myself** and fill in everything your way.
 
 A choice does not lock you in, because nothing is saved until you save the product. When a new choice would change something already filled in, you see a list of changes and click **Yes, switch** or **Don’t switch**.
 
-<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-2-zmiany.webp" alt="The list of changes before switching to free material, with the “Yes, switch” and “Don’t switch” buttons" width="1440" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-2-zmiany.webp" alt="The list of changes before switching to free material, with the “Yes, switch” and “Don’t switch” buttons" width="840" height="518" loading="lazy" class="phone"></figure>
 
 Once someone has bought or been given the product, you cannot turn a one-time product into a subscription, or the other way round. Add a new product instead.
 

@@ -26,6 +26,8 @@ export default {
             if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
         }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go(`/${locale}/dashboard/products`, add);
+        // In a 450 px high film the dialog would leave a strip for the six choices; a smaller dialog shows them whole.
+        await r.page.addStyleTag({ content: '@media (min-width: 700px) { .sf-modal-overlay > div > div { zoom: .7; max-height: 128vh !important } }' });
         await r.click(add, { wide: true });
       },
     },
