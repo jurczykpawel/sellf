@@ -17028,6 +17028,33 @@ END $$;
 ALTER FUNCTION public.transfer_access_source() OWNER TO postgres;
 
 --
+-- Name: trim_template_history(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.trim_template_history() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'storefront_config_history' THEN
+    DELETE FROM public.storefront_config_history h WHERE h.operation IN ('draft','reset')
+      AND h.revision < (SELECT x.revision FROM public.storefront_config_history x WHERE x.operation IN ('draft','reset')
+        ORDER BY x.revision DESC OFFSET 49 LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM public.storefront_config_history r WHERE r.restored_from = h.revision);
+  ELSE
+    DELETE FROM public.product_offer_history h WHERE h.product_id = NEW.product_id AND h.operation IN ('draft','reset')
+      AND h.revision < (SELECT x.revision FROM public.product_offer_history x
+        WHERE x.product_id = NEW.product_id AND x.operation IN ('draft','reset') ORDER BY x.revision DESC OFFSET 49 LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM public.product_offer_history r
+        WHERE r.product_id = h.product_id AND r.restored_from = h.revision);
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION public.trim_template_history() OWNER TO postgres;
+
+--
 -- Name: update_integrations_config(jsonb, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -23968,6 +23995,20 @@ CREATE TRIGGER trigger_update_webhook_endpoints_updated_at BEFORE UPDATE ON publ
 
 
 --
+-- Name: product_offer_history trim_template_history; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER trim_template_history AFTER INSERT ON public.product_offer_history FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
+
+
+--
+-- Name: storefront_config_history trim_template_history; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER trim_template_history AFTER INSERT ON public.storefront_config_history FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
+
+
+--
 -- Name: categories update_categories_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -28359,6 +28400,8 @@ function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | service_role | EXECUTE | postgres | -
 function | public.transfer_access_source() | postgres | EXECUTE | postgres | -
 function | public.transfer_access_source() | service_role | EXECUTE | postgres | -
+function | public.trim_template_history() | postgres | EXECUTE | postgres | -
+function | public.trim_template_history() | service_role | EXECUTE | postgres | -
 function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | postgres | EXECUTE | postgres | -
 function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | service_role | EXECUTE | postgres | -
 function | public.update_payment_method_config_timestamp() | postgres | EXECUTE | postgres | -

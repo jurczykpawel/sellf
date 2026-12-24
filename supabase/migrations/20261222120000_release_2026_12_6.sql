@@ -5053,3 +5053,29 @@ BEGIN
     ALTER PUBLICATION supabase_realtime SET (publish = 'insert');
   END IF;
 END $$;
+
+-- Template and offer history keeps the latest 50 drafts and resets (offers: per product), in the saving
+-- transaction. Published versions and every revision something was restored from stay.
+CREATE FUNCTION public.trim_template_history() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'storefront_config_history' THEN
+    DELETE FROM public.storefront_config_history h WHERE h.operation IN ('draft','reset')
+      AND h.revision < (SELECT x.revision FROM public.storefront_config_history x WHERE x.operation IN ('draft','reset')
+        ORDER BY x.revision DESC OFFSET 49 LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM public.storefront_config_history r WHERE r.restored_from = h.revision);
+  ELSE
+    DELETE FROM public.product_offer_history h WHERE h.product_id = NEW.product_id AND h.operation IN ('draft','reset')
+      AND h.revision < (SELECT x.revision FROM public.product_offer_history x
+        WHERE x.product_id = NEW.product_id AND x.operation IN ('draft','reset') ORDER BY x.revision DESC OFFSET 49 LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM public.product_offer_history r
+        WHERE r.product_id = h.product_id AND r.restored_from = h.revision);
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.trim_template_history() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.trim_template_history() TO service_role;
+CREATE TRIGGER trim_template_history AFTER INSERT ON public.storefront_config_history
+  FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
+CREATE TRIGGER trim_template_history AFTER INSERT ON public.product_offer_history
+  FOR EACH ROW EXECUTE FUNCTION public.trim_template_history();
