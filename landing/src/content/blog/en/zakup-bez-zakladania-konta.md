@@ -1,7 +1,7 @@
 ---
 title: "Guest checkout: must buyers create an account?"
 keyword: "guest checkout"
-description: "Guest checkout in Sellf: the buyer pays without registering, clicks one link in the email and has the product. No password to invent, no sign-up."
+description: "Guest checkout in Sellf: the buyer pays without registering, clicks one link in the email and has the product. No password, no sign-up before paying."
 date: 2026-12-24
 topic: products
 cover:
@@ -47,12 +47,6 @@ You see the order with her address. If Anna writes that no email came, ask her t
 
 Once signed in, the buyer finds everything bought with that address in **My Products**. No searching the inbox for files.
 
-## Three things to check in your own shop
-
-1. Buy something from your own shop from a plain link. How many fields must you fill in before paying?
-2. Check that the email with the link arrives within a few minutes and stays out of spam.
-3. Open the link on your phone. Can you open the product without inventing a password?
-
 ## And if she closes the tab right after paying?
 
 The link still arrives, about 10 minutes later. Your shop only needs working email sending.
@@ -61,10 +55,16 @@ The link still arrives, about 10 minutes later. Your shop only needs working ema
 
 She pays the same way, with the same address. The new purchase lands in the same **My Products**. Someone already signed in has it right after paying.
 
-One thing to remember: the link works only from the inbox you bought with. It is worth reading the address twice before paying.
+One thing to remember: the link goes to the address given at checkout, so with a typo the email goes somewhere else. It is worth reading the address twice before paying.
 
 ## When an account before buying makes sense
 
 For a company subscription or a members’ area with a lot of material, an account made in advance can be handy. For a single file or course it usually just adds a step.
+
+## Three things to check in your own shop
+
+1. Buy something from your own shop from a plain link. How many fields must you fill in before paying?
+2. Check that the email with the link arrives within a few minutes and stays out of spam.
+3. Open the link on your phone. Can you open the product without inventing a password?
 
 If a customer says the link expired, see the post about [sign-in links in company mail](/en/blog/maile-logowania-w-firmowej-poczcie/). If you sell files, read about [selling ebooks](/en/blog/sprzedaz-plikow-i-ebookow/). See also [what Sellf does](/en/#features).

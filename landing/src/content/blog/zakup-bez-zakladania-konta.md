@@ -1,7 +1,7 @@
 ---
 title: "Zakup bez rejestracji: czy trzeba zakładać konto?"
 keyword: "zakup bez rejestracji"
-description: "Zakup bez rejestracji w Sellfie: klient płaci jako gość, klika jeden link z maila i ma swój produkt. Bez wymyślania hasła i bez zakładania konta."
+description: "Zakup bez rejestracji w Sellfie: klient płaci jako gość, klika jeden link z maila i ma swój produkt. Bez hasła i bez rejestracji przed płatnością."
 date: 2026-12-24
 topic: products
 cover:
@@ -47,12 +47,6 @@ Ty widzisz zamówienie z jej adresem. Gdy Anna napisze „nie mam maila”, popr
 
 Po zalogowaniu kupująca ma w **Moich produktach** wszystko, co kupiła na ten adres. Nie musi przeszukiwać skrzynki w poszukiwaniu plików.
 
-## Trzy rzeczy do sprawdzenia w Twoim sklepie
-
-1. Kup coś u siebie na próbę, prosto ze zwykłego linku. Ile pól musisz wypełnić, zanim zapłacisz?
-2. Sprawdź, czy mail z linkiem przychodzi w ciągu kilku minut i nie ląduje w spamie.
-3. Otwórz link na telefonie. Czy produkt da się otworzyć bez wymyślania hasła?
-
 ## A jeśli zamknie kartę od razu po płatności?
 
 Link i tak przyjdzie, po około 10 minutach. Trzeba tylko, żeby w Twoim sklepie działała wysyłka maili.
@@ -61,10 +55,16 @@ Link i tak przyjdzie, po około 10 minutach. Trzeba tylko, żeby w Twoim sklepie
 
 Płaci tak samo, podając ten sam adres. Nowy zakup trafia do tych samych **Moich produktów**. Kto jest już zalogowany, ma go od razu po płatności.
 
-Jedna rzecz, o której warto pamiętać: link działa tylko z tej skrzynki, na którą kupiono. Warto dwa razy spojrzeć na adres przed płatnością.
+Jedna rzecz, o której warto pamiętać: link przychodzi na adres podany przy zakupie, więc przy literówce mail trafi gdzie indziej. Warto dwa razy spojrzeć na adres przed płatnością.
 
 ## Kiedy konto przed zakupem ma sens
 
 Przy abonamencie dla firmy albo strefie z dużą liczbą materiałów konto założone wcześniej bywa wygodne. Przy jednym pliku czy kursie zwykle tylko dodaje krok.
+
+## Trzy rzeczy do sprawdzenia w Twoim sklepie
+
+1. Kup coś u siebie na próbę, prosto ze zwykłego linku. Ile pól musisz wypełnić, zanim zapłacisz?
+2. Sprawdź, czy mail z linkiem przychodzi w ciągu kilku minut i nie ląduje w spamie.
+3. Otwórz link na telefonie. Czy produkt da się otworzyć bez wymyślania hasła?
 
 Jeśli klient pisze, że link wygasł, zajrzyj do wpisu o [linkach logowania w firmowej poczcie](/blog/maile-logowania-w-firmowej-poczcie/). Gdy sprzedajesz pliki, przeczytaj o [sprzedaży e-booków](/blog/sprzedaz-plikow-i-ebookow/). Zobacz też [funkcje Sellfa](/#features).

@@ -7,7 +7,6 @@ topic: products
 cover:
   product: "A gardening course"
   price: "$40"
-  field: "no code box"
   button: "Buy"
   result: "Nobody goes hunting"
 draft: true

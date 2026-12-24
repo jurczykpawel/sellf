@@ -7,7 +7,6 @@ topic: products
 cover:
   product: "Kurs o ogrodzie"
   price: "150 zł"
-  field: "bez pola na kod"
   button: "Kupuję"
   result: "Nikt nie szuka"
 draft: true
