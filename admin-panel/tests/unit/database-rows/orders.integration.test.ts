@@ -1,6 +1,6 @@
-/** A buyer reads of their own order only what their pages show (F-e58e4e4132). */
+/** A buyer reads of their own order only what their pages show (F-e58e4e4132), and Realtime sends new orders only (DB-08). */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { account, order, product, type Account } from './db';
+import { account, order, product, sql, db, type Account } from './db';
 
 let buyer: Account, admin: Account, item: string, paid: { id: string; session: string };
 beforeAll(async () => {
@@ -43,3 +43,27 @@ describe('the other columns stay with the server', () => {
   });
 });
 
+describe('Realtime', () => {
+  it('publishes inserts only when orders are the only published table', () => {
+    expect(sql(`SELECT count(*) FROM pg_publication_tables WHERE pubname='supabase_realtime';`)).toBe('1');
+    expect(sql(`SELECT concat(pubinsert,pubupdate,pubdelete,pubtruncate) FROM pg_publication WHERE pubname='supabase_realtime';`)).toBe('tfff');
+  });
+
+  it('tells the panel about a new order and nothing about a deleted one', async () => {
+    const events: Array<{ eventType: string; new: Record<string, unknown>; old: Record<string, unknown> }> = [];
+    const channel = admin.client.channel(`rows-${paid.id}`);
+    await new Promise<void>((resolve, reject) => channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_transactions' }, event => { events.push(event as never); })
+      .on('system', {}, message => { if (message.extension === 'postgres_changes' && message.status === 'ok') resolve(); })
+      .subscribe((status, error) => { if (status === 'CHANNEL_ERROR') reject(error); }));
+    const seen = (id: string) => events.filter(e => (e.new?.id ?? e.old?.id) === id).map(e => e.eventType);
+    const gone = order(item, buyer);
+    await expect.poll(() => seen(gone.id), { timeout: 15000 }).toContain('INSERT');
+    expect(events.find(e => e.new.id === gone.id)!.new).toMatchObject({ status: 'completed', amount: 12300, currency: 'PLN' });
+    await db.from('payment_transactions').delete().eq('id', gone.id);
+    const after = order(item, buyer);
+    await expect.poll(() => seen(after.id), { timeout: 15000 }).toContain('INSERT');
+    expect(seen(gone.id)).toEqual(['INSERT']);
+    await admin.client.removeChannel(channel);
+  }, 45000);
+});

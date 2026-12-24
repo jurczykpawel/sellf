@@ -5043,3 +5043,13 @@ DROP POLICY "Admin users can delete their own API keys" ON public.api_keys;
 REVOKE UPDATE ON public.profiles FROM authenticated;
 GRANT UPDATE (first_name, last_name, full_name, display_name, company_name, tax_id, address_line1, address_line2, city,
   state, zip_code, country, preferred_language, timezone, updated_at) ON public.profiles TO authenticated;
+
+-- Row security does not filter Realtime deletes, and the panel listens to new orders only. A publication the seller
+-- added own tables to stays as it is.
+DO $$
+BEGIN
+  IF (SELECT array_agg(schemaname || '.' || tablename) FROM pg_publication_tables WHERE pubname = 'supabase_realtime')
+     = ARRAY['public.payment_transactions'] THEN
+    ALTER PUBLICATION supabase_realtime SET (publish = 'insert');
+  END IF;
+END $$;
