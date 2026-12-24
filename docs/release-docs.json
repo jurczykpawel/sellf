@@ -2412,5 +2412,6 @@
   "b4017e3c2be812351dd0523c14e74c8f1d56f163": ["api.md"],
   "9f8795b1fd40cb8afa94c366f26f902ba51dcfef": ["none — demo mode only; the panel already hides the audit there"],
   "9eff50c03e4767e99e0dc6b18ebd954f6c17dc8d": ["none — an unusual icon value now gets the default supporter text"],
-  "e1865f870ccb06e60f8feac7bd59ac067bf2133d": ["custom-checkout.md"]
+  "e1865f870ccb06e60f8feac7bd59ac067bf2133d": ["custom-checkout.md"],
+  "f6875a3586cab0beab268553b2b746d044cf3c89": ["none — corrects a statement of the unreleased 2026.12.6 migration; the result is the same"]
 }

@@ -51,6 +51,8 @@ the migration history must stay reviewable. Rules:
    wrong (see below); `schema:check` fails when the snapshot differs. Only the release build runs
    `lint:migrations --release` (against the previous tag), which also fails when more than 8
    migrations were added since that tag, so an unconsolidated release cannot be built.
+   `UPDATE` and `DELETE` always carry a `WHERE`: the updater connection refuses them without one, while
+   `db reset` and `schema:check` accept them (the gate lane `historical-upgrade` covers this path).
 8. **Transport size:** the updater shipped with 2026.11.0 and later streams SQL and JSON from
    files, so it has no per-file size limit. Releases requiring it set `MIN_UPDATER_VERSION=2`;
    CI then publishes only the v2 signed manifest. Installations on **2026.10.6 or earlier must
