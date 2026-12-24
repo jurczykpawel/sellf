@@ -153,6 +153,10 @@ pm2 reload sellf-admin
 pm2 gracefulReload sellf-admin
 ```
 
+After you change the Stripe key in the panel, restart the processes with
+`pm2 restart sellf-admin`: in cluster mode the other processes can keep using the
+previous key for up to an hour.
+
 ### Monitoring & Logs
 
 ```bash
