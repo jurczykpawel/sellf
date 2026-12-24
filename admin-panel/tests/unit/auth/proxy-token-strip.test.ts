@@ -1,7 +1,8 @@
 /** A one-time sign-in token never reaches a page: only /auth/callback may receive it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { proxy } from '@/proxy';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
+import { config, proxy } from '@/proxy';
 
 const get = (path: string) => proxy(new NextRequest(`http://localhost${path}`));
 
@@ -23,5 +24,17 @@ describe('token_hash outside the sign-in callback', () => {
   it.each(['/auth/callback', '/pl/auth/callback', '/en/auth/callback'])('leaves %s its token', async path => {
     const response = await get(`${path}?token_hash=abc&type=magiclink`);
     expect(response.headers.get('location') ?? '').not.toMatch(/^http:\/\/localhost(\/(en|pl))?\/auth\/callback$/);
+  });
+});
+
+describe('token_hash on an address that ends like an image', () => {
+  const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+
+  it.each(['/pl/p/x.png', '/p/course.svg', '/photo.webp'])('brings %s into the proxy when it carries a token', (path) => {
+    expect(runs(`${path}?token_hash=a&type=email`)).toBe(true);
+  });
+
+  it.each(['/pl/p/x.png', '/icon.svg', '/_next/static/chunks/app.js'])('leaves %s without a token outside', (path) => {
+    expect(runs(`${path}?download=1`)).toBe(false);
   });
 });

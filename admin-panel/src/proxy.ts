@@ -509,5 +509,7 @@ export const config = {
      * - api (handled by the matcher above)
      */
     '/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Any address carrying a sign-in token, image endings included, so it can be taken out.
+    { source: '/:path*', has: [{ type: 'query', key: 'token_hash' }] },
   ],
 }
