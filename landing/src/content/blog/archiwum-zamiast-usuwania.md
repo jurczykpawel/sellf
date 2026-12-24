@@ -13,7 +13,7 @@ cover:
 draft: true
 ---
 
-Wycofanie produktu ze sprzedaży, gdy ktoś już go kupił, zrób przez archiwum: produkt znika ze sklepu, a kupujący dalej otwierają swoje materiały. Samo wyłączenie produktu zamyka stronę także kupującym.
+Najbezpieczniejsze wycofanie produktu ze sprzedaży to archiwum: produkt, który ktoś już kupił, znika ze sklepu, a kupujący dalej otwierają swoje materiały. Samo wyłączenie produktu zamyka stronę także kupującym.
 
 <figure class="film">
 <player-stack src="/assets/blog/archiwum-zamiast-usuwania/film-pl.mp4" poster="/assets/blog/archiwum-zamiast-usuwania/film-pl.webp" title="Stara edycja kursu w archiwum"></player-stack>

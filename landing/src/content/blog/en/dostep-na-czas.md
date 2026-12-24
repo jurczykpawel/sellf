@@ -46,7 +46,7 @@ Sellf does not send a reminder before access ends, so mention the date in your i
 
 ## When everyone starts on the same day
 
-Marta starts cooking on 8 January. Under **Sales and settlement** she sets **Available From** to 1 January and **Available Until** to 7 January, and types 37 days of access. That way even a buyer from the first day keeps the recipes until the challenge ends. Later buyers keep them a little longer. When sales close, buyers still see the materials until their own date.
+Marta starts cooking on 8 January. Under **Sales and settlement** she sets **Available From** to 1 January, 12:00 am and **Available Until** to 7 January, 11:59 pm, and types 37 days of access. That way even a buyer from the first day keeps the recipes until the challenge ends. Later buyers keep them a little longer. When sales close, buyers still see the materials until their own date.
 
 ## A second example: a meal plan for one month
 

@@ -47,7 +47,7 @@ Sellf nie wysyła przypomnienia przed końcem dostępu, dlatego napisz o termini
 
 ## Gdy wszyscy zaczynają tego samego dnia
 
-Marta rusza z gotowaniem 8 stycznia. W sekcji **Sprzedaż i rozliczenia** ustawia **Dostępny od** na 1 stycznia i **Dostępny do** na 7 stycznia, a w czasie dostępu wpisuje 37 dni. Dzięki temu także osoba, która kupiła pierwszego dnia, ma przepisy do końca wyzwania. Kto kupił później, ma je odrobinę dłużej. Po zamknięciu sprzedaży kupujący nadal widzą materiały do swojego terminu.
+Marta rusza z gotowaniem 8 stycznia. W sekcji **Sprzedaż i rozliczenia** ustawia **Dostępny od** na 1 stycznia, 0:00 i **Dostępny do** na 7 stycznia, 23:59, a w czasie dostępu wpisuje 37 dni. Dzięki temu także osoba, która kupiła pierwszego dnia, ma przepisy do końca wyzwania. Kto kupił później, ma je odrobinę dłużej. Po zamknięciu sprzedaży kupujący nadal widzą materiały do swojego terminu.
 
 ## Drugi przykład: jadłospis na miesiąc
 
