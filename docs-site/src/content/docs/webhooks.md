@@ -1130,6 +1130,12 @@ Each delivery attempt has 5 seconds, including the check of the address (DNS). A
 subscription status, so a Stripe redelivery of the same attempt is sent once. Access in Sellf ends according to the
 product's `payment_grace_days`.
 
+## When a subscription is announced
+
+`subscription.created` means the subscription works: it is sent once, when it first is `active` or `trialing` (at once for a trial, after the first payment otherwise). A later recovery from `past_due` sends `subscription.updated` only.
+
+A guest who opens a subscription checkout and never pays gets no account in your shop, and you get no subscription events for it. A guest can open 30 unpaid "pay what you want" subscriptions per hour from one network; the next one is refused with `429`.
+
 ## Address changes, limits and product scope
 
 - **Custom headers belong to the address.** A `PATCH` that changes `url` (also only the path) of a webhook with stored headers must send `custom_headers` again, or `custom_headers: null` to remove them (no Pro license needed to remove). Otherwise it returns `400 INVALID_INPUT` with `details.custom_headers: ["required_on_url_change"]`.

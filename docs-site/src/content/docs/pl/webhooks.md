@@ -900,6 +900,12 @@ Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wska
 subskrypcji, więc ponowne dostarczenie tej samej próby przez Stripe daje jedną wysyłkę. Dostęp w Sellf kończy się
 według ustawienia produktu `payment_grace_days`.
 
+## Kiedy wychodzi zdarzenie o nowej subskrypcji
+
+`subscription.created` oznacza, że subskrypcja działa: wychodzi raz, gdy po raz pierwszy ma status `active` albo `trialing` (przy okresie próbnym od razu, bez niego po pierwszej płatności). Późniejszy powrót z `past_due` wysyła tylko `subscription.updated`.
+
+Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji. Gość może otworzyć z jednej sieci 30 nieopłaconych subskrypcji „zapłać, ile chcesz” na godzinę; następna dostaje `429`.
+
 ## Zmiana adresu, limity i zakres produktów
 
 - **Własne nagłówki są przypisane do adresu.** `PATCH`, który zmienia `url` (także samą ścieżkę) webhooka z zapisanymi nagłówkami, musi podać `custom_headers` od nowa albo `custom_headers: null`, żeby je usunąć (usunięcie nie wymaga licencji Pro). Inaczej zwraca `400 INVALID_INPUT` z `details.custom_headers: ["required_on_url_change"]`.
