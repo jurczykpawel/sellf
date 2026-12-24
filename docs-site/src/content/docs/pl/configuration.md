@@ -96,7 +96,7 @@ kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
 | Tax Rates | Write (zapis) | `tax_rate_write` | Wymagane | Stawki VAT przy płatności |
 | Payment Method Configurations | Read (odczyt) | `payment_method_configurations_read` | Wymagane | Wybór metod płatności w Ustawieniach → Płatności |
 | Webhook Endpoints, Event Destinations | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
-| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
+| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach i kraj sprzedawcy, gdy kupujący podaje numer VAT (tylko odczyt) |
 <!-- stripe-key-permissions:end -->
 
 Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym

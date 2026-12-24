@@ -96,7 +96,7 @@ category header sets every permission in that category, so set the individual ro
 | Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
 | Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
 | Webhook Endpoints, Event Destinations | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
-| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings, and the seller country when a buyer enters a VAT number (read only) |
 <!-- stripe-key-permissions:end -->
 
 Sellf checks Read access automatically: it reads each resource once (a one-item list,
