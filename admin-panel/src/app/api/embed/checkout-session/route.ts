@@ -209,7 +209,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (parsed.value.couponCode && await couponBudgetSpent(parsed.value.couponCode)) {
+  if (parsed.value.couponCode && await couponBudgetSpent(parsed.value.couponCode, { checkout: true })) {
     await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'rate_limited' });
     return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
   }
@@ -266,10 +266,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof CheckoutError) {
       if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired();
-      // Same per-code rule as the storefront check: only a rejected code spends the budget.
+      // Same rule as the shop checkout: only a rejected code spends the budget.
       // Reached after the captcha, so it cannot be probed anonymously.
       if (error.code === COUPON_REJECTED_CODE && parsed.value.couponCode
-        && !(await recordRejectedCouponAttempt(parsed.value.couponCode))) {
+        && !(await recordRejectedCouponAttempt(parsed.value.couponCode, { checkout: true }))) {
         await logEmbedCheckoutEvent(adminClient, {
           productId: product.id,
           productSlug: product.slug,
