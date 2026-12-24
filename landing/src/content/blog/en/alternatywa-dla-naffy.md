@@ -57,7 +57,7 @@ Not on naffy: [naffy says](https://help.naffy.io/pl/czy-aby-sprzedawac-na-naffy-
 
 You add a product, set the price and paste a link to the file. The buyer pays in złoty and you see the revenue and orders in the panel.
 
-<figure><img src="/assets/blog/alternatywa-dla-naffy/en/krok-1-panel.webp" alt="Sellf payments panel with 2,970 zł revenue and 30 transactions" width="670" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-naffy/en/krok-1-panel.webp" alt="Sellf payments panel with 2,970 zł revenue and 30 transactions" width="907" height="787" loading="lazy" class="phone"></figure>
 
 You install Sellf yourself, so count the time for that, or someone who will do it. Attaching a file is described in [selling ebooks on your own website](/en/blog/sprzedaz-plikow-i-ebookow/). Comparing other platforms? See the [Gumroad alternative](/en/blog/alternatywa-dla-gumroad/).
 

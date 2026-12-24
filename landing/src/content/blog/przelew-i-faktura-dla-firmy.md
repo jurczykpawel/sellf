@@ -28,7 +28,7 @@ Ustawiasz to raz, w czterech krokach:
 
 1. Wejdź w **Ustawienia → Płatności** i włącz **Włącz przelew tradycyjny**. Wpisz **Odbiorca przelewu** i **Numer rachunku (polski IBAN lub NRB)**. Sellf przyjmuje tylko polski numer konta i sprawdza jego cyfry kontrolne.
 
-   <figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-1-konto.webp" alt="Ustawienia przelewu tradycyjnego: włączony przelew, odbiorca i numer rachunku" width="700" height="700" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-1-konto.webp" alt="Ustawienia przelewu tradycyjnego: włączony przelew, odbiorca i numer rachunku" width="806" height="1008" loading="lazy" class="phone"></figure>
 
 2. W produkcie otwórz **Dane w koszyku** i włącz **Własny koszyk dla tego produktu**.
 3. Włącz **Nabywca** z typem **Organizacja** i zaznacz **Przelew tradycyjny: Organizacja**.
@@ -40,11 +40,11 @@ Termin płatności i treść tytułu przelewu też wybierasz w ustawieniach.
 
 Osoba z urzędu wybiera **Przelew tradycyjny**, wpisuje dane i klika **Zamawiam z obowiązkiem zapłaty**. Widzi numer konta, kwotę, tytuł przelewu i termin, które może wydrukować albo zapisać jako PDF.
 
-<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-2-dane.webp" alt="Strona zamówienia z danymi do przelewu: odbiorca, numer rachunku, kwota i termin płatności" width="700" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-2-dane.webp" alt="Strona zamówienia z danymi do przelewu: odbiorca, numer rachunku, kwota i termin płatności" width="859" height="1200" loading="lazy" class="phone"></figure>
 
 Gdy pieniądze przyjdą, otwierasz zamówienie w **Płatnościach**, wpisujesz datę wpływu i klikasz **Oznacz jako opłacone**. Wpłatę sprawdzasz sam na wyciągu, Sellf nie łączy się z bankiem. W tym samym oknie widzisz dane nabywcy i odbiorcy.
 
-<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-3-wplata.webp" alt="Zamówienie w panelu: zaksięgowana kwota, data wpływu i przycisk Oznacz jako opłacone" width="700" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/pl/krok-3-wplata.webp" alt="Zamówienie w panelu: zaksięgowana kwota, data wpływu i przycisk Oznacz jako opłacone" width="806" height="547" loading="lazy" class="phone"></figure>
 
 ## Faktura w Fakturowni
 

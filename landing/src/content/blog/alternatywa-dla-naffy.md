@@ -56,7 +56,7 @@ Na naffy nie: [naffy pisze](https://help.naffy.io/pl/czy-aby-sprzedawac-na-naffy
 
 Dodajesz produkt, wpisujesz cenę i wklejasz link do pliku. Klientka płaci w złotówkach, a w panelu widzisz przychód i zamówienia.
 
-<figure><img src="/assets/blog/alternatywa-dla-naffy/pl/krok-1-panel.webp" alt="Panel płatności Sellfa z przychodem 2970 zł i 30 transakcjami" width="670" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-naffy/pl/krok-1-panel.webp" alt="Panel płatności Sellfa z przychodem 2970 zł i 30 transakcjami" width="907" height="787" loading="lazy" class="phone"></figure>
 
 Sellfa instalujesz u siebie, więc dolicz na to czas albo osobę, która to zrobi. Jak dodać plik, opisuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/). Porównujesz też inne platformy? Zobacz [prowizję Gumroad](/blog/alternatywa-dla-gumroad/).
 

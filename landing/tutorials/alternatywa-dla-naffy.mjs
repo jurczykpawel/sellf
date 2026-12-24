@@ -11,6 +11,11 @@ export default {
   async seed(db, { name }) {
     const { data: product, error } = await db.from('products').insert({ name, slug, price, currency: 'PLN', description: name, is_active: true, vat_rate: 23 }).select('id').single();
     if (error) throw error;
+    // Show revenue as sold, in złoty; by default the panel converts it to dollars.
+    const { data: users } = await db.auth.admin.listUsers();
+    const preferences = { displayCurrency: 'PLN', currencyViewMode: 'grouped' };
+    const saved = await db.auth.admin.updateUserById(users.users[0].id, { user_metadata: { preferences } });
+    if (saved.error) throw saved.error;
     // Twenty-nine earlier sales of this month; the one on film makes it thirty.
     const now = new Date().toISOString();
     const sales = Array.from({ length: 29 }, (_, i) => ({
@@ -23,8 +28,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Płacisz naffy sześć procent od każdej sprzedaży? Zobacz, jak to samo wygląda we własnym sklepie. Klientka widzi Twój planer za dziewięćdziesiąt dziewięć złotych.',
-        en: 'Do you pay naffy six percent of every sale? See how the same sale looks in your own store. The buyer sees your planner for ninety nine złoty.',
+        pl: 'Płacisz naffy sześć procent od każdej sprzedaży? Zobacz, jak to samo wygląda we własnym sklepie. Dodajesz produkt, wpisujesz cenę i wklejasz link do pliku. Klientka widzi Twój planer za dziewięćdziesiąt dziewięć złotych.',
+        en: 'Do you pay naffy six percent of every sale? See how the same sale looks in your own store. You add the product, set the price and paste the link to your file. The buyer sees your planner for ninety nine złoty.',
       },
       async run(r, { locale }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
@@ -35,8 +40,8 @@ export default {
     },
     {
       say: {
-        pl: 'Płaci w złotówkach, bez zakładania konta. Pieniądze idą na Twoje konto Stripe.',
-        en: 'She pays in złoty, with no account needed. The money goes to your Stripe account.',
+        pl: 'Płaci w złotówkach, kartą albo BLIK-iem, bez zakładania konta. Pieniądze idą na Twoje konto Stripe, a link do planera przychodzi na e-mail.',
+        en: 'She pays in złoty, by card or BLIK, with no account needed. The money goes to your Stripe account, and the link to the planner arrives by email.',
       },
       async run(r, { locale, m, signIn }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));

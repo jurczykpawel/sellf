@@ -29,7 +29,7 @@ You set it up once, in four steps:
 
 1. Go to **Settings → Payments** and turn on **Enable traditional bank transfers**. Fill in **Account holder** and **Account number (Polish IBAN or NRB)**. Sellf accepts only a Polish account number and checks its digits.
 
-   <figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-1-konto.webp" alt="Bank transfer settings: transfers enabled, account holder and account number" width="700" height="700" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-1-konto.webp" alt="Bank transfer settings: transfers enabled, account holder and account number" width="806" height="950" loading="lazy" class="phone"></figure>
 
 2. In the product, open **Checkout data** and turn on **Custom checkout for this product**.
 3. Turn on **Buyer** with the **Organization** type and tick **Traditional bank transfer: Organization**.
@@ -41,11 +41,11 @@ You also choose the payment deadline and the transfer title there.
 
 The person in the office picks **Traditional bank transfer**, fills in the details and clicks **Order with obligation to pay**. They see your account number, the amount, the transfer title and the deadline, and can print the page or save it as a PDF.
 
-<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-2-dane.webp" alt="Order page with transfer details: account holder, account number, amount and deadline" width="700" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-2-dane.webp" alt="Order page with transfer details: account holder, account number, amount and deadline" width="859" height="1200" loading="lazy" class="phone"></figure>
 
 When the money arrives, you open the order in **Payments**, enter the date received and click **Mark as paid**. You check the bank statement yourself, as Sellf does not connect to your bank. The same window shows the buyer and recipient details.
 
-<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-3-wplata.webp" alt="Order in the panel: booked amount, date received and the Mark as paid button" width="700" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przelew-i-faktura-dla-firmy/en/krok-3-wplata.webp" alt="Order in the panel: booked amount, date received and the Mark as paid button" width="806" height="413" loading="lazy" class="phone"></figure>
 
 ## The invoice in Fakturownia
 

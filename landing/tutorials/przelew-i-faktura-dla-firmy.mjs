@@ -11,7 +11,7 @@ export default {
       school: ['Szkoła Podstawowa w Przykładowie', 'Szkolna 2', '00-001', 'Przykładowo'],
     },
     en: {
-      name: 'Resident service training', holder: 'Tom Training', first: 'Anna', last: 'Nowak',
+      name: 'Resident service training', holder: 'Tom Training', title: 'Order {order_number}', first: 'Anna', last: 'Nowak',
       town: ['Town of Sampleton', 'Rynek 1', '00-001', 'Sampleton'],
       school: ['Sampleton Primary School', 'Szkolna 2', '00-001', 'Sampleton'],
     },
@@ -51,10 +51,13 @@ export default {
         await r.click(tab, { wide: true });
         const region = r.page.getByRole('region', { name: m('bankTransfer.title'), exact: true });
         const enable = region.getByLabel(m('bankTransfer.bank_transfer_enabled'));
+        // The saved settings arrive a moment after the form; typing earlier would be overwritten.
+        await region.locator('button:enabled', { hasText: m('bankTransfer.save') }).waitFor();
         await r.click(enable, { act: () => enable.check() });
         await r.type(region.getByLabel(m('bankTransfer.bank_account_holder')), data.holder);
         const number = region.getByLabel(m('bankTransfer.bank_account_number'));
         await r.type(number, account);
+        if (data.title) await region.getByLabel(m('bankTransfer.bank_transfer_title_template')).fill(data.title);
         await r.shot(this.shot.name, [region.getByRole('heading').first(), enable.locator('xpath=..'), region.getByLabel(m('bankTransfer.bank_account_holder')).locator('xpath=..'), number.locator('xpath=..')], 14, 390);
         const save = region.getByRole('button', { name: m('bankTransfer.save'), exact: true });
         const act = async () => {
