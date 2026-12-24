@@ -52,6 +52,15 @@ describe('lead form limits', () => {
     expect(rows.data?.[0]?.call_count).toBe(6);
   });
 
+  it('counts the +tag variants of an address in one daily total', async () => {
+    const [local, domain] = address('lead-tag').split('@');
+    for (let i = 0; i < 20; i++) await db.rpc('check_application_rate_limit', { identifier_param: `email:${local}@${domain}`, action_type_param: 'leads_email', max_requests: 20, window_minutes: 1440 });
+    network();
+    expect(await submit(`${local}+one@${domain}`)).toBe(429);
+    network();
+    expect(await submit(remember(address('lead-plain')))).toBe(200);
+  });
+
   it('refuses the 121st request of a minute from one network before reading the database', async () => {
     network();
     const identifier = `ip:${visitor.ip}`;

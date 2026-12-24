@@ -13,7 +13,7 @@ import { DisposableEmailService } from '@/lib/services/disposable-email';
 import { buildEmbedCorsHeaders, getSellfBaseUrl, loadAllowedOriginsForProduct } from '@/lib/embed/checkout-embed';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
-import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
+import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { emitFreeAccessLead } from '@/lib/services/free-access-events';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -128,7 +128,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
     } catch { validProof = false; }
     if (!validProof) return reply(request, origins, 400, { error: 'Invalid verification' });
     // Counted only past the proof, per network first, so an address keeps its own allowance.
-    if (!await checkIdentityRateLimit('leads_email', `email:${canonicalizeEmailForBucket(body.email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440)) return tooMany(request, origins);
+    if (!await checkIdentityRateLimit('leads_email', `email:${canonicalizeEmailForBucket(body.email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440, `email:${withoutPlusTag(body.email)}`)) return tooMany(request, origins);
     if (!(await DisposableEmailService.validateEmail(body.email).catch(() => ({ isValid: false }))).isValid) return reply(request, origins, 400, { error: 'Invalid email' });
     const confirmation = secret();
     const { error } = await client.from('lead_submissions').insert({

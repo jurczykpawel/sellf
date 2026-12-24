@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
-import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
+import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
 import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
 import { isJsonContentType, isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { sanitizeForLog } from '@/lib/logger';
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!await checkIdentityRateLimit('waitlist_email', `email:${canonicalizeEmailForBucket(email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440)) {
+    if (!await checkIdentityRateLimit('waitlist_email', `email:${canonicalizeEmailForBucket(email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440, `email:${withoutPlusTag(email)}`)) {
       return NextResponse.json({ error: 'Too many signup attempts. Please try again later.' }, { status: 429 });
     }
 

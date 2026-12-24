@@ -70,4 +70,15 @@ describe('waitlist signup', () => {
     expect(await signup({})).toBe(429);
     expect(events).toHaveLength(20);
   });
+
+  it('shares the twenty a day between the +tag variants of one address', async () => {
+    const [local, domain] = address('wait-tag').split('@');
+    for (let n = 0; n < 4; n++) {
+      network();
+      for (let i = 0; i < 5; i++) expect(await guest(`${local}+${n}-${i}@${domain}`)).toBe(200);
+    }
+    network();
+    expect(await guest(`${local}+more@${domain}`)).toBe(429);
+    expect(await guest(address('wait-plain'))).toBe(200);
+  });
 });
