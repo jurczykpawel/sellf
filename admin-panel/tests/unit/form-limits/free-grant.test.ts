@@ -45,7 +45,7 @@ describe('pending free products', () => {
     const thrown = await GET(new Request(`${SITE}/auth/product-access?product=${slug}&free_grant=${requestId}`)).catch((e: unknown) => e);
     return String((thrown as { digest?: string }).digest).split(';')[2];
   };
-  const claim = (slug: string) => grantAccess(new NextRequest(`${SITE}/api/public/products/${slug}/grant-access`, { method: 'POST' }), { params: Promise.resolve({ slug }) });
+  const claim = (slug: string) => grantAccess(new NextRequest(`${SITE}/api/public/products/${slug}/grant-access`, { method: 'POST', headers: { 'content-length': '0' } }), { params: Promise.resolve({ slug }) });
 
   it('sends the link of a dropped request to the product page, where one claim grants it', async () => {
     network();

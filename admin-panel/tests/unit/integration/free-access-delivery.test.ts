@@ -135,7 +135,7 @@ it.each(['magic-link', 'signed-in', 'pending', 'lead-confirmation', 'lead-no-con
   expect(delivery.body.data.product).toMatchObject({ id: productId, slug, name: 'Three day free guide', price: 0, currency: 'PLN' });
   expect(Number.isNaN(Date.parse(delivery.body.timestamp))).toBe(false);
   // A repeat via another entry point must not create another delivery.
-  expect((await grantAccess(new NextRequest(`${process.env.SITE_URL}/api/public/products/${slug}/grant-access`, { method: 'POST' }), { params: Promise.resolve({ slug }) })).status).toBe(200);
+  expect((await grantAccess(new NextRequest(`${process.env.SITE_URL}/api/public/products/${slug}/grant-access`, { method: 'POST', headers: { 'content-length': '0' } }), { params: Promise.resolve({ slug }) })).status).toBe(200);
   if (!isLead) await Promise.all([0, 1].map(() => emitFreeAccessLead(db, { product: { id: productId, slug }, user: { id: user.id, email } })));
   expect(deliveries()).toHaveLength(1);
   const logs = await db.from('webhook_logs').select('id,status,payload').eq('endpoint_id', endpointId);

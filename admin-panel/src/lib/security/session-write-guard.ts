@@ -45,3 +45,12 @@ export function isSessionWriteAllowed(request: Request): boolean {
 
   return !requestDeclaresBody(request) || isJsonContentType(request);
 }
+
+/**
+ * The rule for buyer forms: also a form served on another address of the same shop (www, a second
+ * port) posts to itself, which the browser marks `same-origin`; a sister subdomain gets `same-site`.
+ */
+export function isOwnPageWrite(request: Request): boolean {
+  return isSessionWriteAllowed(request)
+    || (request.headers.get('sec-fetch-site') === 'same-origin' && (!requestDeclaresBody(request) || isJsonContentType(request)));
+}

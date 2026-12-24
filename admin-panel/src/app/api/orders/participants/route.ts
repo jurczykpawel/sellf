@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { canEditParticipants } from '@/lib/orders/participants-access';
+import { verifyParticipantsToken } from '@/lib/orders/participants-token';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 import { orderSeats, submitParticipants } from '@/lib/orders/participants-service';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -18,6 +20,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const parsed = inputSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400);
     const { orderId, token, people } = parsed.data;
+    // The signed link authorises itself; the session cookie only for a request of the shop's own page.
+    if (!isOwnPageWrite(request) && !verifyParticipantsToken(token, orderId)) return reply({ error: 'Forbidden' }, 403);
     const db = createAdminClient();
     const { data: tx } = await db.from('payment_transactions').select('user_id,order_details').eq('id', orderId).maybeSingle();
     if (!tx || !await canEditParticipants(orderId, token, tx.user_id)) return reply({ error: 'Not found' }, 404);

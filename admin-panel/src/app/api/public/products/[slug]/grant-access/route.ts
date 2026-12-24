@@ -3,6 +3,7 @@ import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values'
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
@@ -29,6 +30,7 @@ export async function POST(
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!isOwnPageWrite(request)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     // Rate limiting
     const rateLimitOk = await checkRateLimit('grant_access', 5, 60, user.id);
