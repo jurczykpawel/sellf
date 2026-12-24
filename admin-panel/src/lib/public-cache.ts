@@ -13,7 +13,10 @@ export function publicCacheKey(key: string[]): string {
   return 'public-v1:' + instance + ':' + createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
-/** Call only with bounded keys and explicit public projections, without caller identity. */
+/** Thrown inside the cached function, so a miss is never written to the cache (Next keeps entries on disk). */
+class PublicMiss extends Error {}
+
+/** Call only with keys bounded when found, and explicit public projections, without caller identity. */
 export async function boundedPublicRead<T>(key: string[], tags: string[], read: () => Promise<T | null>, options: PublicReadOptions<T> = {}): Promise<T | null> {
   const redisKey = publicCacheKey(key);
   const parts = [redisKey];
@@ -35,8 +38,14 @@ export async function boundedPublicRead<T>(key: string[], tags: string[], read: 
         if (fresh(stored)) return stored.value;
       } catch { /* Continue with the tagged cache or authoritative read. */ }
     }
+    const found = async (): Promise<PublicEntry<T>> => {
+      const read = await authoritative();
+      if (!read) throw new PublicMiss();
+      return read;
+    };
     let entry: PublicEntry<T> | null = null;
-    try { entry = await unstable_cache(authoritative, parts, { revalidate: 60, tags })(); } catch { /* Read directly below. */ }
+    try { entry = await unstable_cache(found, parts, { revalidate: 60, tags })(); }
+    catch (error) { if (error instanceof PublicMiss) return null; /* Otherwise read directly below. */ }
     if (!fresh(entry)) entry = await authoritative();
     if (!fresh(entry)) return null;
     if (options.redis) {
