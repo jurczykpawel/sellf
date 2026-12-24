@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applicationSchema } from '@/lib/affiliates/admin/contracts';
-import { account, db, order, product, sql, trackCoupon, type Account } from './db';
+import { account, db, order, product, sql, type Account } from './db';
 
 const signedIn = vi.hoisted(() => ({ user: null as unknown }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }));
@@ -27,7 +27,22 @@ beforeAll(async () => {
   program = (await db.from('affiliate_programs').select('*').single()).data;
   await setProgram({ p_enabled: true, p_terms_version: 'rows-v1', p_terms: { en: 'Terms', pl: 'Regulamin' } });
 });
+const partners: Array<{ member: string; coupon: string }> = [];
+// The ledger refuses deletes by design; the fixtures go with triggers off, so no commission stays in other tests' data.
 afterAll(async () => {
+  if (partners.length) {
+    const members = partners.map(p => `'${p.member}'`).join(','), coupons = partners.map(p => `'${p.coupon}'`).join(',');
+    sql(`BEGIN; SET LOCAL session_replication_role='replica';
+      CREATE TEMP TABLE gone ON COMMIT DROP AS SELECT transaction_id AS id FROM public.coupon_redemptions WHERE coupon_id IN (${coupons});
+      DELETE FROM public.affiliate_ledger WHERE member_id IN (${members});
+      DELETE FROM public.affiliate_commissions WHERE payment_id IN (SELECT id FROM gone);
+      DELETE FROM public.affiliate_work WHERE payment_id IN (SELECT id FROM gone);
+      DELETE FROM public.payment_line_items WHERE transaction_id IN (SELECT id FROM gone);
+      DELETE FROM public.payment_transactions WHERE id IN (SELECT id FROM gone);
+      DELETE FROM public.coupon_redemptions WHERE coupon_id IN (${coupons});
+      DELETE FROM public.affiliate_coupon_bindings WHERE coupon_id IN (${coupons});
+      DELETE FROM public.coupons WHERE id IN (${coupons}); COMMIT;`);
+  }
   await setProgram({ p_enabled: program.enabled, p_terms_version: program.terms_version, p_terms: program.terms });
 });
 
@@ -86,7 +101,7 @@ async function partner(email: string) {
   await rpc('affiliate_member_update', { p_actor: admin.id, p_member: member.id, p_expected_version: member.version, p_status: 'approved', p_reason: 'test' });
   const made = await db.from('coupons').insert({ code: `ROWS${tag.toUpperCase()}`, discount_type: 'percentage', discount_value: 10 }).select('id').single();
   if (made.error) throw made.error;
-  trackCoupon(made.data.id);
+  partners.push({ member: member.id, coupon: made.data.id });
   await rpc('affiliate_coupon_bind', { p_actor: admin.id, p_coupon: made.data.id, p_member: member.id, p_expected_version: 0 });
   return { who: { id: who.id, email }, member: member.id as string, coupon: made.data.id as string };
 }
