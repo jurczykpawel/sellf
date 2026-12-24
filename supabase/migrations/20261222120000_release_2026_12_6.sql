@@ -5140,7 +5140,7 @@ BEGIN
       ORDER BY source_transaction_id, coupon_role, created_at DESC, id)
     UNION
     (SELECT DISTINCT ON (oto_offer_id, allowed_emails, coupon_role) id FROM public.coupons
-      WHERE is_oto_coupon ORDER BY oto_offer_id, allowed_emails, coupon_role, created_at DESC, id)
+      WHERE is_oto_coupon AND oto_offer_id IS NOT NULL ORDER BY oto_offer_id, allowed_emails, coupon_role, created_at DESC, id)
   ), expired AS (
     SELECT id, id IN (SELECT id FROM newest) AS kept FROM public.coupons
     WHERE is_oto_coupon AND expires_at < now() - interval '1 hour' AND current_usage_count = 0

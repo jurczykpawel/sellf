@@ -19,7 +19,7 @@ const products: string[] = [], users: string[] = [], coupons: string[] = [];
 // Rows left behind would count in the shop-wide statistics other tests read.
 afterAll(async () => {
   const list = (ids: string[]) => ids.map(id => `'${id}'`).join(',');
-  if (coupons.length) sql(`DELETE FROM public.coupons WHERE id IN (${list(coupons)});`);
+  if (coupons.length) sql(`DELETE FROM public.coupon_redemptions WHERE coupon_id IN (${list(coupons)}); DELETE FROM public.coupons WHERE id IN (${list(coupons)});`);
   if (products.length) {
     const ids = list(products);
     sql(`DELETE FROM public.coupons WHERE oto_offer_id IN (SELECT id FROM public.oto_offers WHERE source_product_id IN (${ids}));
