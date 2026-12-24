@@ -213,6 +213,9 @@ Cena zero korzysta z istniejącej ścieżki darmowego dostępu; embed odsyła wt
 standardowego checkout. JPY wymaga liczb całkowitych. Kupony nie zmieniają historii
 najniższej ceny Omnibus. Typ dostępny dla wszystkich sprzedawców.
 
+`GET /coupons` pomija kupony z ofert jednorazowych, które wygasły niewykorzystane ponad godzinę temu.
+Część z nich Sellf przechowuje, wyłączone, jako zapis, że oferta była już pokazana.
+
 `GET /coupons/{id}/stats` liczy rabat, który zamówienie faktycznie dostało: suma cen katalogowych
 zapisanych pozycji zamówienia minus suma po rabacie (razem z dodatkami). Zamówienia zakończone, zanim
 Sellf zapisywał ceny pozycji po rabacie, mają tylko zapłaconą cenę, więc ich realizacje pokazują `discount_amount: 0`.

@@ -130,6 +130,10 @@ With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a s
 - **Webhook**: registered from Settings, or found in Stripe by the shop's address when you added it
   yourself (the endpoint is enabled and `STRIPE_WEBHOOK_SECRET` is set). "Webhook status unknown"
   means Stripe did not answer the check.
+- **Another key in `STRIPE_SECRET_KEY`**: a webhook signing secret saved in Sellf belongs to the key it was
+  registered with. A new key of the same account that can read the webhook endpoint keeps it.
+  Otherwise Sellf uses `STRIPE_WEBHOOK_SECRET` and shows the webhook as not registered: click
+  **Create Webhook**, or set the variable to the secret of an endpoint you added in Stripe.
 - **Restricted key (`rk_`)**: the permission warning appears until you click **Check permissions again**
   for the current key.
 
