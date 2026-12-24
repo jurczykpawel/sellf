@@ -52,6 +52,13 @@ both the price and the minimum.
 - A product with required form fields is claimed only after they are filled. An account can try 20 coupon codes
   an hour on free claims.
 
+## Tip jar: the supporters list
+
+The tip jar template shows the last supporters with the amount and the day of the payment. The
+checkout has a box, unchecked by default: **Show my first name in the supporters list**. Without
+it, the supporter appears under a neutral nickname. Payments made before this box existed are
+shown under a nickname too.
+
 ## Company lookup
 
 Set the GUS key once in **Settings → Integrations**. With the integration enabled,

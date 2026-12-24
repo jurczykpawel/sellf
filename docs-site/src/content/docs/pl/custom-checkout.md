@@ -52,6 +52,12 @@ PlayerStack (cena 0) i w embedzie (cena 0). Kupon kwotowy daje produkt za darmo,
 - Produkt z wymaganymi polami formularza można odebrać dopiero po ich wypełnieniu. Konto ma 20 prób kuponu na
   godzinę przy darmowym odbiorze.
 
+## Napiwki: lista wspierających
+
+Szablon napiwków pokazuje ostatnich wspierających z kwotą i dniem wpłaty. W kasie jest pole,
+domyślnie niezaznaczone: **Pokaż moje imię na liście wspierających**. Bez zaznaczenia wspierający
+widnieje pod nazwą zastępczą. Wpłaty sprzed dodania tego pola też są pokazywane pod nazwą zastępczą.
+
 ## Pobieranie danych firmy
 
 Klucz GUS ustawiasz raz w **Ustawienia → Integracje**. Przy włączonej integracji dane

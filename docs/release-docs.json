@@ -2350,5 +2350,10 @@
   "09661e225b8211cebed91e44af6fd5b05ac2eb4f": ["license-integration.md"],
   "afcf346cd43f92d38b5c02caf8b21e713f05a3fd": ["license-integration.md"],
   "f331d972acc2080f8469f7e819bbbeee0edc7608": ["none — wording of two panel texts; the revocation steps are documented in license-integration.md"],
-  "e180c6cc09c78a68c046e0d7b15050750117707a": ["cookie-consent.md"]
+  "e180c6cc09c78a68c046e0d7b15050750117707a": ["cookie-consent.md"],
+  "4980698b1d422b92da67978acaa253b52c3bd851": ["none — the buyer is sent to the same address as before; the panel field is unchanged"],
+  "f0be44aab316daef7727422548901bf063d03159": ["custom-checkout.md"],
+  "6d4139c6283e70bf63787257c3a813488dff645a": ["none — the bundle page shows the same list and saving"],
+  "352878c879966cbdcb1728400bb8fe614ffa02f2": ["none — an internal cache change with no visible effect"],
+  "1c61cf051a48e96f342b2bc4d9fcce51b4ba4463": ["none — hidden products disappear from public lists as they already do from the shop"]
 }
