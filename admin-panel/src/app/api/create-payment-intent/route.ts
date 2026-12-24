@@ -12,7 +12,7 @@ import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
@@ -384,6 +384,30 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      if (isPwywSubscription) {
+        const v = validateCustomAmount(customAmount, product);
+        if (!v.ok) {
+          return NextResponse.json({ error: v.error }, { status: 400 });
+        }
+        // The seller's minimum may sit below the smallest amount Stripe charges.
+        const smallest = minimumChargeAmount(product.currency);
+        if (toMinorUnits(customAmount as number, product.currency) < toMinorUnits(smallest, product.currency)) {
+          return NextResponse.json({ error: `Amount must be at least ${smallest} ${product.currency}`, code: 'AMOUNT_BELOW_MINIMUM' }, { status: 400 });
+        }
+        if (!finalEmail) {
+          return NextResponse.json(
+            { error: 'Email is required for recurring support' },
+            { status: 400 },
+          );
+        }
+        if (!user) {
+          const { maxRequests, windowMinutes, actionType } = RATE_LIMITS.GUEST_SUBSCRIPTION;
+          if (!await checkRateLimit(actionType, maxRequests, windowMinutes)) {
+            return NextResponse.json({ error: 'Too many payment attempts. Please try again later.' }, { status: 429 });
+          }
+        }
+      }
+
       const checkoutConfig = await getCheckoutConfig();
       const customerId = finalEmail
         ? await getOrCreateStripeCustomer({
@@ -401,21 +425,6 @@ export async function POST(request: NextRequest) {
       });
 
       if (isPwywSubscription) {
-        const v = validateCustomAmount(customAmount, product);
-        if (!v.ok) {
-          return NextResponse.json({ error: v.error }, { status: 400 });
-        }
-        // The seller's minimum may sit below the smallest amount Stripe charges.
-        const smallest = minimumChargeAmount(product.currency);
-        if (toMinorUnits(customAmount as number, product.currency) < toMinorUnits(smallest, product.currency)) {
-          return NextResponse.json({ error: `Amount must be at least ${smallest} ${product.currency}`, code: 'AMOUNT_BELOW_MINIMUM' }, { status: 400 });
-        }
-        if (!customerId) {
-          return NextResponse.json(
-            { error: 'Email is required for recurring support' },
-            { status: 400 },
-          );
-        }
         const stripeProductId = await ensureStripeProduct({
           stripe,
           dataClient,
@@ -429,7 +438,7 @@ export async function POST(request: NextRequest) {
           stripe,
           amount: customAmount as number,
           currency: subscriptionProduct.currency,
-          customer: customerId,
+          customer: customerId!,
           stripeProductId,
           productId: subscriptionProduct.id,
           productSlug: subscriptionProduct.slug,

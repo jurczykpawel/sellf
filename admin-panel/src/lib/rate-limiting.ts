@@ -295,6 +295,12 @@ export const RATE_LIMITS = {
     windowMinutes: 1,
     actionType: 'stripe_webhook',
   },
+  // Unpaid "pay what you want" subscriptions a guest opens, per network. Each amount change opens one.
+  GUEST_SUBSCRIPTION: {
+    maxRequests: 30,
+    windowMinutes: 60,
+    actionType: 'guest_subscription',
+  },
   // Customer self-service: cancel/resume their own subscription. Each call hits Stripe.
   // Tight to prevent flapping; legitimate users only need a couple of clicks.
   SUBSCRIPTION_MUTATION: {

@@ -438,6 +438,42 @@ async function resolveSubscriptionContext(
   };
 }
 
+/**
+ * A guest's subscription that never started (unpaid, or ended with no paid invoice and no trial)
+ * gets no account, row or seller event. Not for invoice.paid: a paid invoice is the start.
+ */
+async function neverStartedGuestSubscription(
+  sub: Stripe.Subscription, supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe,
+): Promise<boolean> {
+  if (sub.status !== 'incomplete' && sub.status !== 'incomplete_expired' && sub.status !== 'canceled') return false;
+  const stored = await supabase.from('subscriptions').select('id').eq('stripe_subscription_id', sub.id).maybeSingle();
+  if (stored.error) throw new Error('Stored subscription unavailable');
+  if (stored.data || await signedInBuyer(platformClient, sub)) return false;
+  if (sub.status !== 'canceled') return true;
+  if (sub.trial_end) return false;
+  return !(await stripe.invoices.list({ subscription: sub.id, status: 'paid', limit: 1 })).data.length;
+}
+
+const neverStarted = (sub: Stripe.Subscription): HandlerResult => ({ processed: true, message: `Subscription never started: ${sub.id}` });
+
+/** An expired checkout leaves no buyer-typed fields behind; false when it must be retried. */
+async function removeExpiredCheckoutFields(supabase: AdminClient, sub: Stripe.Subscription, productId: string): Promise<boolean> {
+  if (sub.status !== 'incomplete_expired') return true;
+  const { error } = await supabase.from('subscription_checkout_fields').delete()
+    .eq('product_id', productId).eq('reference', sub.metadata.sf_attr_ref ?? sub.id);
+  return !error;
+}
+
+/** Sent once per subscription, when it starts working: the delivery key drops repeats and the parallel event. */
+async function announceSubscriptionCreated(supabase: AdminClient, ctx: SubscriptionContext, sub: Stripe.Subscription): Promise<void> {
+  const payload = buildSubscriptionCreatedPayload({
+    customer: customerSummary(ctx.userId, ctx.email),
+    product: ctx.product,
+    subscription: sub,
+  });
+  await WebhookService.trigger('subscription.created', payload, supabase, payload.product.id, sub.id);
+}
+
 async function upsertSubscriptionRow(
   supabase: AdminClient,
   ctx: SubscriptionContext,
@@ -524,7 +560,8 @@ async function endedMeanwhile(supabase: AdminClient, subscriptionRowId: string, 
 /**
  * Subscription events can be delivered out of order. Once the stored row is in
  * a terminal state, an event snapshot claiming otherwise may be older than the
- * one that ended it, so the live Stripe state decides.
+ * one that ended it, so the live Stripe state decides. The same for `incomplete`
+ * over a row that already left it: Stripe never returns a subscription there.
  */
 async function currentSubscriptionState(
   sub: Stripe.Subscription,
@@ -533,7 +570,8 @@ async function currentSubscriptionState(
 ): Promise<Stripe.Subscription> {
   const storedTerminal =
     priorStatus !== null && TERMINAL_STATUSES.has(priorStatus as Stripe.Subscription.Status);
-  if (!storedTerminal || TERMINAL_STATUSES.has(sub.status)) return sub;
+  const leftIncomplete = sub.status === 'incomplete' && priorStatus !== null && priorStatus !== 'incomplete';
+  if (!leftIncomplete && (!storedTerminal || TERMINAL_STATUSES.has(sub.status))) return sub;
   return stripe.subscriptions.retrieve(sub.id);
 }
 
@@ -696,6 +734,7 @@ export async function handleSubscriptionCreated(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(undefined, sub);
   if (!email) {
     const customer = await stripe.customers.retrieve(
@@ -725,12 +764,7 @@ export async function handleSubscriptionCreated(
     }
   }
 
-  const payload = buildSubscriptionCreatedPayload({
-    customer: customerSummary(ctx.userId, ctx.email),
-    product: ctx.product,
-    subscription: current,
-  });
-  await WebhookService.trigger('subscription.created', payload, supabase, payload.product.id);
+  if (STATUSES_GRANTING_ACCESS.has(sub.status)) await announceSubscriptionCreated(supabase, ctx, current);
 
   return { processed: true, message: `Subscription created: ${sub.id}` };
 }
@@ -746,6 +780,11 @@ export async function handleSubscriptionUpdated(
   stripe: Stripe,
   previousAttributes?: Partial<Stripe.Subscription>
 ): Promise<HandlerResult> {
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) {
+    const productId = productIdFromSubscription(sub);
+    return !productId || await removeExpiredCheckoutFields(supabase, sub, productId)
+      ? neverStarted(sub) : { processed: false, message: 'Checkout fields cleanup unavailable' };
+  }
   const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
   if ('failure' in buyer) return { processed: false, message: buyer.failure };
   const email = buyer.email;
@@ -756,10 +795,8 @@ export async function handleSubscriptionUpdated(
 
   const current = await currentSubscriptionState(sub, ctx.priorStatus, stripe);
   const subscriptionRowId = await upsertSubscriptionRow(supabase, ctx, current);
-  if (current.status === 'incomplete_expired') {
-    const cleanup = await supabase.from('subscription_checkout_fields').delete()
-      .eq('product_id', ctx.productId).eq('reference', current.metadata.sf_attr_ref ?? current.id);
-    if (cleanup.error) return { processed: false, message: 'Checkout fields cleanup unavailable' };
+  if (!await removeExpiredCheckoutFields(supabase, current, ctx.productId)) {
+    return { processed: false, message: 'Checkout fields cleanup unavailable' };
   }
   // A cancellation handled meanwhile has the last word: this older snapshot changes nothing.
   if (subscriptionRowId && await endedMeanwhile(supabase, subscriptionRowId, current)) {
@@ -811,6 +848,10 @@ export async function handleSubscriptionUpdated(
   const canceled = current.status === 'canceled'
     ? await applyCanceledSubscription(current, supabase, stripe, subscriptionRowId, ctx) : null;
   if (canceled && !canceled.processed) return canceled;
+
+  if (previousAttributes?.status === 'incomplete' && STATUSES_GRANTING_ACCESS.has(sub.status)) {
+    await announceSubscriptionCreated(supabase, ctx, current);
+  }
 
   const payload = buildSubscriptionUpdatedPayload({
     customer: customerSummary(ctx.userId, ctx.email),
@@ -894,6 +935,7 @@ export async function handleSubscriptionDeleted(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
   if ('failure' in buyer) return { processed: false, message: buyer.failure };
   const email = buyer.email;
@@ -995,6 +1037,7 @@ export async function handleInvoiceUpcoming(
   }
 
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(invoice, sub);
   if (!email) {
     if (!invoice.customer) return { processed: false, message: 'No customer on upcoming invoice' };
@@ -1262,6 +1305,7 @@ export async function handleInvoicePaymentFailed(
   }
 
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(invoice, sub);
   if (!email) {
     const customer = await stripe.customers.retrieve(

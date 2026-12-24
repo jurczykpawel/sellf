@@ -46,9 +46,9 @@ it('keeps the Stripe customer an account already has', async () => {
   expect(await subscribe(buyer.email, `cus_other_${run}`, { user_id: buyer.id }, 'incomplete')).toBe(buyer.id);
   expect(await customerOf(buyer.id)).toBe(`cus_own_${run}`);
 });
-it('links no Stripe customer to an account from an unpaid guest subscription on its address', async () => {
+it('links no Stripe customer to an account from a guest subscription on its address', async () => {
   const buyer = await account('guest');
-  expect(await subscribe(buyer.email, `cus_guest_${run}`, {}, 'incomplete')).toBe(buyer.id);
+  expect(await subscribe(buyer.email, `cus_guest_${run}`)).toBe(buyer.id);
   expect(await customerOf(buyer.id)).toBeUndefined();
 });
 it('links the customer of a signed-in subscription to the account', async () => {
