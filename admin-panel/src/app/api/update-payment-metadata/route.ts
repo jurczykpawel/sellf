@@ -417,10 +417,11 @@ export async function POST(request: NextRequest) {
         const matcher = sessionId
           ? { session_id: sessionId }
           : { stripe_payment_intent_id: piId as string };
-        const { error: updateError } = await admin
+        const { data: changed, error: updateError } = await admin
           .from('payment_transactions')
           .update({ custom_field_values: valuesResult.values })
-          .match(matcher);
+          .match({ ...matcher, status: 'pending' })
+          .select('id');
         if (updateError) {
           console.error('[update-payment-metadata] failed to persist custom_field_values:', updateError);
           return NextResponse.json(
@@ -428,7 +429,9 @@ export async function POST(request: NextRequest) {
             { status: 500 },
           );
         }
-        return null;
+        // Answers change only before payment.
+        return changed?.length ? null
+          : NextResponse.json({ success: false, error: 'Failed to save custom field values', code: 'details_not_saved' }, { status: 409 });
       };
     }
 
