@@ -5278,7 +5278,7 @@
           "Sign in to Vercel and add the Supabase integration",
           "Paste 5 Stripe + secret values (one-liner commands in guide)",
           "Hit deploy, wait ~3 min for first build",
-          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Create Webhook' in admin"
         ],
         "footnote": "Vercel Hobby is for personal / non-commercial use (rarely enforced for small sites). For commercial shops at scale → VPS path or Vercel Pro ($20/mo).",
         "ctaLabel": "Deploy to Vercel"
@@ -5295,7 +5295,7 @@
           "Sign in to Netlify, fork the repo",
           "Create a Supabase project (manual — no integration yet)",
           "Paste 10 env vars in Netlify (full list in guide)",
-          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Create Webhook' in admin"
         ],
         "footnote": "Netlify free tier: 100 GB bandwidth, 300 build minutes / month. Plenty for early-stage shops.",
         "ctaLabel": "Deploy to Netlify"
@@ -5312,7 +5312,7 @@
           "Pick A) edit one env file + 1 curl-bash OR B) 3 OAuth-style curl-bashes (no key pasting)",
           "DNS, Caddy, Let's Encrypt cert, PM2 — all automatic, ~3 min build",
           "Sign up at the live URL with your SELLF_ADMIN_EMAIL address — that account is the admin",
-          "(Optional) Stripe via admin Settings → Payments → Register webhook"
+          "(Optional) Stripe via admin Settings → Payments → Create Webhook"
         ],
         "footnote": "Sweet spot: ~$5/mo VPS + Supabase Cloud free. Scales to $25–45/mo only when you actually hit usage limits.",
         "ctaLabel": "Self-host guide"
@@ -5358,7 +5358,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "vercel.com/deployments",
-            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
+            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Create Webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5390,7 +5390,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "app.netlify.com/sites/your-shop",
-            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
+            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Create Webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5416,7 +5416,7 @@
           {
             "title": "(Optional) Add Stripe — admin UI, two cards in one page",
             "url": "https://sellf.example.com/dashboard/settings",
-            "caption": "The shop already runs without Stripe — catalog, lead magnets and waitlist signups all work out of the box. Wire Stripe in only when you actually want to sell paid products: sign in as admin, open Settings → Payments. Two cards on the same page — paste Stripe pk + sk into the API keys card (saved encrypted to your Supabase DB), then click 'Register webhook' in the second card. Sellf calls Stripe for you and stores the signing secret. Prefer editing files? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf works too.",
+            "caption": "The shop already runs without Stripe — catalog, lead magnets and waitlist signups all work out of the box. Wire Stripe in only when you actually want to sell paid products: sign in as admin, open Settings → Payments. Two cards on the same page — paste Stripe pk + sk into the API keys card (saved encrypted to your Supabase DB), then click 'Create Webhook' in the second card. Sellf calls Stripe for you and stores the signing secret. Prefer editing files? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf works too.",
             "visual": "admin-webhook"
           }
         ]

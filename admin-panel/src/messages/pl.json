@@ -5278,7 +5278,7 @@
           "Logujesz się do Vercel i dodajesz integrację Supabase",
           "Wklejasz 5 wartości Stripe + sekretów (jednolinijkowe komendy w guide)",
           "Klikasz deploy, czekasz ~3 min na build",
-          "Rejestracja adresem z SELLF_ADMIN_EMAIL → klik 'Zarejestruj webhook' w adminie"
+          "Rejestracja adresem z SELLF_ADMIN_EMAIL → klik 'Utwórz webhook' w adminie"
         ],
         "footnote": "Vercel Hobby jest oficjalnie do użytku prywatnego (przy małych sklepach rzadko ktoś się czepia). Przy większej skali komercyjnej → VPS albo Vercel Pro ($20/mies).",
         "ctaLabel": "Deploy na Vercel"
@@ -5295,7 +5295,7 @@
           "Logujesz się do Netlify, forkujesz repo",
           "Tworzysz projekt Supabase ręcznie (Netlify nie ma integracji)",
           "Wklejasz 10 zmiennych env w Netlify (pełną listę masz w przewodniku)",
-          "Rejestrujesz się adresem z SELLF_ADMIN_EMAIL → 'Zarejestruj webhook' w panelu"
+          "Rejestrujesz się adresem z SELLF_ADMIN_EMAIL → 'Utwórz webhook' w panelu"
         ],
         "footnote": "Netlify free: 100 GB transferu, 300 minut buildu na miesiąc. Spokojnie starczy na start.",
         "ctaLabel": "Deploy na Netlify"
@@ -5312,7 +5312,7 @@
           "Wybierasz: A) edytujesz jeden plik env + 1 komenda, B) 3 komendy z OAuth (bez paste'owania kluczy)",
           "DNS, Caddy, cert Let's Encrypt, PM2 — wszystko samo, build ~3 min",
           "Otwierasz live URL, rejestrujesz się adresem z SELLF_ADMIN_EMAIL — to konto jest adminem",
-          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Register webhook"
+          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Utwórz webhook"
         ],
         "footnote": "Złoty środek: VPS za ~$5/mies + Supabase Cloud na darmowym planie. Do $25-45/mies dochodzisz dopiero jak faktycznie złapiesz limity.",
         "ctaLabel": "Przewodnik self-host"
@@ -5358,7 +5358,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "vercel.com/deployments",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), wchodzisz w Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), wchodzisz w Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5390,7 +5390,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "app.netlify.com/sites/twoj-sklep",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5416,7 +5416,7 @@
           {
             "title": "(Opcjonalnie) Stripe — dwie karty w panelu",
             "url": "https://sellf.example.com/dashboard/settings",
-            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Register webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
+            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Utwórz webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
             "visual": "admin-webhook"
           }
         ]

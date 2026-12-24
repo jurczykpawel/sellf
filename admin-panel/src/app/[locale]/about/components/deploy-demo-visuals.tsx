@@ -475,7 +475,7 @@ function TerminalMock({ kind }: { kind: 'deploy' | 'env' }) {
             <span>root@vps:~#</span>
             <span className="text-emerald-300 font-semibold">pm2 restart sellf-sellf</span>
           </div>
-          <div className="mt-1 text-zinc-500 italic text-[11px]">Then in the admin: Settings → Payments → Register webhook.</div>
+          <div className="mt-1 text-zinc-500 italic text-[11px]">Then in the admin: Settings → Payments → Create Webhook.</div>
         </>
       )}
     </div>
@@ -534,7 +534,7 @@ function AdminWebhookMock() {
             aria-hidden="true"
             tabIndex={-1}
           >
-            <Key className="w-4 h-4" /> Register webhook
+            <Key className="w-4 h-4" /> Create Webhook
           </button>
           <div className="text-[10px] text-sf-muted italic text-center leading-snug">
             One click → Stripe endpoint created, signing secret saved in DB.
