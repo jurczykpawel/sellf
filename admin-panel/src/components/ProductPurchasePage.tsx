@@ -10,11 +10,13 @@ import { getTemplate } from '@/lib/checkout-templates/registry';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
+import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
+import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
-import type { BundleComponentSummary } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
+import type { BundleContents } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
 
-const getBundleComponents = cache(async (bundleProductId: string): Promise<BundleComponentSummary[]> => {
+const getBundleComponents = cache(async (bundleProductId: string) => {
   const { data: items, error } = await createPublicClient()
     .from('bundle_items').select('component_product_id').eq('bundle_product_id', bundleProductId).order('display_order');
   if (error) { console.error('[ProductPurchasePage] Bundle membership unavailable'); return []; }
@@ -55,7 +57,12 @@ export default async function ProductPurchasePage({ product }: { product: Produc
 
   // Resolve bundle components for the "This bundle includes:" block. Empty for
   // non-bundles, so the showcase renders unchanged.
-  const bundleComponents = product.is_bundle ? await getBundleComponents(product.id) : [];
+  // Only names, icons and the computed saving reach the browser; component rows stay on the server.
+  const components = product.is_bundle ? await getBundleComponents(product.id) : [];
+  const bundleContents: BundleContents | undefined = components.length ? {
+    components: components.map(({ id, name, icon }) => ({ id, name, icon })),
+    anchor: computeBundleAnchor(getEffectiveUnitPrice(product), components),
+  } : undefined;
 
   // Dispatch to the registered template (default / tip-jar / future). Unknown
   // slugs fall back to default — verified by tests/unit/checkout-templates/registry.test.ts.
@@ -70,7 +77,7 @@ export default async function ProductPurchasePage({ product }: { product: Produc
       taxMode={taxMode}
       collectTermsOfService={collectTermsOfService}
       collectInvoiceRecipient={collectInvoiceRecipient}
-      bundleComponents={bundleComponents}
+      bundleContents={bundleContents}
     />
   );
 }

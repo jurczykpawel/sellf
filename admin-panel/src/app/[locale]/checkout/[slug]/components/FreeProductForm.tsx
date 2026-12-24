@@ -29,7 +29,7 @@ import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import ProductShowcase from './ProductShowcase';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import type { BundleContents } from './BundleContentsPreview';
 import FunnelTestBanner from './FunnelTestBanner';
 import AccessGrantedCard from './AccessGrantedCard';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
@@ -41,10 +41,10 @@ const noop = () => {};
 interface FreeProductFormProps {
   product: Product;
   collectTermsOfService: boolean;
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
 }
 
-export default function FreeProductForm({ product, collectTermsOfService, bundleComponents }: FreeProductFormProps) {
+export default function FreeProductForm({ product, collectTermsOfService, bundleContents }: FreeProductFormProps) {
   const tAuth = useTranslations('auth');
   const tDemo = useTranslations('demo');
   const t = useTranslations('productView');
@@ -289,7 +289,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
   };
 
   const renderProductInfo = () => (
-    <ProductShowcase product={product} bundleComponents={bundleComponents} />
+    <ProductShowcase product={product} bundleContents={bundleContents} />
   );
 
   // Admin-only funnel preview: banner + simulation button → walks the free → OTO

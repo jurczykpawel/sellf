@@ -17,18 +17,19 @@ import { getTrialDays } from '@/lib/checkout/trial-display';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import BundleContentsPreview from './BundleContentsPreview';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
+import type { BundleContents } from './BundleContentsPreview';
 
 interface ProductShowcaseProps {
   product: Product;
   taxMode?: TaxMode;
   /** Bundle components when product.is_bundle; renders the "includes" block. */
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
   /** The buyer's trial as the checkout answered; the product's setting when not given. */
   trialDays?: number | null;
 }
 
-export default function ProductShowcase({ product, taxMode, bundleComponents, trialDays: buyerTrialDays }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, taxMode, bundleContents, trialDays: buyerTrialDays }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
   const locale = useLocale();
@@ -253,12 +254,13 @@ export default function ProductShowcase({ product, taxMode, bundleComponents, tr
       )}
 
       {/* Bundle contents + adaptive savings (only for bundles with components) */}
-      {bundleComponents && bundleComponents.length > 0 && (
+      {bundleContents && (
         <div className="mt-8">
+          {/* The saving follows the price shown here, which drops the sale once its units run out. */}
           <BundleContentsPreview
-            bundlePrice={getEffectiveUnitPrice(product)}
             currency={product.currency}
-            components={bundleComponents}
+            components={bundleContents.components}
+            anchor={computeBundleAnchor(getEffectiveUnitPrice(product), [{ price: bundleContents.anchor.componentsSum }])}
           />
         </div>
       )}

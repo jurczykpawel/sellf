@@ -53,7 +53,7 @@ import type { TaxMode } from '@/lib/actions/shop-config';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import type { EventSession } from '@/lib/events/presentation';
 import type { CheckoutSessionIdentity } from '@/lib/checkout/session-queue';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import type { BundleContents } from './BundleContentsPreview';
 import ProductShowcase from './ProductShowcase';
 import CustomPaymentForm from './CustomPaymentForm';
 import FunnelTestBanner from './FunnelTestBanner';
@@ -77,7 +77,7 @@ interface PaidProductFormProps {
   taxMode?: TaxMode;
   collectInvoiceRecipient?: boolean;
   collectTermsOfService: boolean;
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
   /**
    * `standalone` (default): full page shell + ProductShowcase + form.
    * `embedded`: form column only (host template provides product info / chrome).
@@ -90,7 +90,7 @@ const noopSubscribe = () => () => {};
 /** How long the browser waits for a checkout session to be created, updated or expired. */
 const SESSION_REQUEST_TIMEOUT_MS = 15_000;
 
-export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
+export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleContents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
   const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
@@ -988,7 +988,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase trialDays={trialDays} product={pricedProduct} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
+          <ProductShowcase trialDays={trialDays} product={pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents} />
           {renderCheckoutForm()}
         </div>
       </div>

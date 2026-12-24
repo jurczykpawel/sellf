@@ -12,9 +12,10 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import BundleContentsPreview, {
-  type BundleComponentSummary,
-} from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
+import BundleContentsPreview from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
+import { computeBundleAnchor, type BundleComponentPrice } from '@/lib/services/bundle-pricing';
+
+type Component = BundleComponentPrice & { id: string; name: string; icon: string };
 
 const messages = {
   checkout: {
@@ -26,27 +27,31 @@ const messages = {
 function render(props: {
   bundlePrice: number;
   currency: string;
-  components: BundleComponentSummary[];
+  components: Component[];
 }): string {
   return renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
       { locale: 'en', messages },
-      createElement(BundleContentsPreview, props),
+      createElement(BundleContentsPreview, {
+        currency: props.currency,
+        components: props.components,
+        anchor: computeBundleAnchor(props.bundlePrice, props.components),
+      }),
     ),
   );
 }
 
 function makeComponent(
-  overrides: Partial<BundleComponentSummary> & Pick<BundleComponentSummary, 'id' | 'name' | 'price'>,
-): BundleComponentSummary {
+  overrides: Partial<Component> & Pick<Component, 'id' | 'name' | 'price'>,
+): Component {
   return {
     icon: '📦',
     ...overrides,
   };
 }
 
-const components: BundleComponentSummary[] = [
+const components: Component[] = [
   makeComponent({ id: 'a', name: 'Course A', icon: '🎓', price: 60 }),
   makeComponent({ id: 'b', name: 'Course B', icon: '📘', price: 40 }),
 ];
@@ -86,7 +91,7 @@ describe('BundleContentsPreview', () => {
 
   it('weights PWYW components by custom_price_min, not price', () => {
     // PWYW component: price 0 but suggested min 30; other 40 → sum 70, bundle 50 → save 20 (~29%)
-    const pwyw: BundleComponentSummary[] = [
+    const pwyw: Component[] = [
       makeComponent({ id: 'p', name: 'Pay What You Want', price: 0, allow_custom_price: true, custom_price_min: 30 }),
       makeComponent({ id: 'q', name: 'Fixed', price: 40 }),
     ];
