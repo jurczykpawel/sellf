@@ -11,7 +11,7 @@ Dodaj termin: daty początku i końca, strefę czasową, tytuł, miejsce, opcjon
 
 Każdy termin wymaga przynajmniej jednego progu. Przykład: **30 miejsc po 47 zł** do określonej daty, następnie **67 zł** bez limitu progu. Limit progu i wspólna pula terminu są niezależne. Sellf wybiera najtańszy dostępny próg; rezerwacje zmniejszają dostępność przez 30 minut. Uruchamiaj `/api/cron?job=seat-reservations-expire` co minutę z istniejącym `CRON_SECRET`, aby wygasłe rezerwacje zwalniały miejsca. Podaj etykietę, cenę, limit miejsc, opcjonalny koniec sprzedaży i unikalną kolejność każdego progu.
 
-Liczba miejsc zarezerwowanych na czas niedokończonej płatności jest ograniczona w każdym terminie: 3 na adres e-mail i sieć, 5 na sieć i 10 łącznie na adres e-mail.
+Liczba nieopłaconych zamówień trzymających miejsca jest ograniczona w każdym terminie: 3 na adres e-mail i sieć, 5 na sieć i 10 łącznie na adres e-mail.
 
 Zapisz produkt, otwórz ponownie ustawienia i wybierz **Co zobaczy kupujący / zamówienia**. Podgląd korzysta z tego samego wyliczenia dostępności co checkout i pokazuje liczbę miejsc w bieżącej cenie, następną cenę i termin zakończenia sprzedaży. Widok terminu zawiera sprzedane, zarezerwowane i wolne miejsca oraz stronicowaną listę zamówień z uczestnikami. **Eksport uczestników CSV** obejmuje potwierdzonych uczestników i wymaga tej samej licencji Sellf co eksport płatności.
 
