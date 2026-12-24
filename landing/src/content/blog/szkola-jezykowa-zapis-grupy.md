@@ -31,7 +31,7 @@ Kasia ustawia to raz:
 3. Włącza **Ilość** i ustawia **Maksimum** na 20.
 4. Włącza **Uczestnicy** i zapisuje produkt.
 
-   <figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/pl/krok-1-koszyk.webp" alt="Ustawienia koszyka produktu: ilość i uczestnicy" width="800" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/pl/krok-1-koszyk.webp" alt="Ustawienia koszyka produktu: ilość i uczestnicy" width="912" height="1174" loading="lazy" class="phone"></figure>
 
 Kadrowa otwiera stronę kursu, wybiera pięć miejsc i wpisuje dla każdego imię, nazwisko i osobny e-mail. Może też wkleić listę prosto z tabelki albo wczytać ją z pliku. Na koniec płaci raz za wszystkich. Jeśli woli przelew po fakturze, całą drogę opisuje [przelew i faktura dla firmy](/blog/przelew-i-faktura-dla-firmy/).
 
@@ -41,7 +41,7 @@ Dostęp do kursu w sklepie i e-mail z linkiem dostaje osoba, która kupuje. Ucze
 
 Listę znajdziesz w **Płatnościach**: otwórz zamówienie i zajrzyj do sekcji **Dane z koszyka**. Są tam firma, liczba miejsc i tabela uczestników.
 
-<figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/pl/krok-2-lista.webp" alt="Zamówienie w panelu: tabela pięciu uczestników z imionami, nazwiskami i adresami" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/pl/krok-2-lista.webp" alt="Zamówienie w panelu: tabela pięciu uczestników z imionami, nazwiskami i adresami" width="830" height="646" loading="lazy" class="phone"></figure>
 
 ## Firma nie zna jeszcze nazwisk?
 

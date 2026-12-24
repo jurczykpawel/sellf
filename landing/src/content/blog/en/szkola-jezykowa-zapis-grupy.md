@@ -30,7 +30,7 @@ Kate sets it up once:
 3. She turns on **Quantity** and sets **Maximum** to 20.
 4. She turns on **Participants** and saves the product.
 
-   <figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/en/krok-1-koszyk.webp" alt="Checkout settings of the product: quantity and participants" width="800" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/en/krok-1-koszyk.webp" alt="Checkout settings of the product: quantity and participants" width="912" height="1116" loading="lazy" class="phone"></figure>
 
 The HR person opens the course page, picks five seats and enters a first name, last name and a separate email for each. She can also paste the list straight from a spreadsheet or load it from a file. Then she pays once for everyone. If she would rather pay by bank transfer against an invoice, see [selling training courses to companies](/en/blog/przelew-i-faktura-dla-firmy/).
 
@@ -40,7 +40,7 @@ The person who buys gets access to the course in your store and an email with a 
 
 You find the list in **Payments**: open the order and look at **Checkout data**. It shows the company, the number of seats and the table of participants.
 
-<figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/en/krok-2-lista.webp" alt="Order in the panel: a table of five participants with names and email addresses" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/szkola-jezykowa-zapis-grupy/en/krok-2-lista.webp" alt="Order in the panel: a table of five participants with names and email addresses" width="826" height="694" loading="lazy" class="phone"></figure>
 
 ## No names yet?
 

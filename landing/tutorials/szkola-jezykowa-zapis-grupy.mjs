@@ -46,8 +46,8 @@ export default {
     },
     {
       say: {
-        pl: 'Kadrowa wybiera pięć miejsc, podaje dane firmy i wpisuje pięć osób. Płaci raz, kartą, za wszystkie.',
-        en: 'The HR person picks five seats, enters the company details and types in five people. One card payment covers them all.',
+        pl: 'Kadrowa wybiera pięć miejsc, podaje dane firmy i wpisuje pięć osób. Płaci raz, kartą, za wszystkie. Listę z tabelki może też po prostu wkleić.',
+        en: 'The HR person picks five seats, enters the company details and types in five people. One card payment covers them all. A list from a spreadsheet can simply be pasted in.',
       },
       async run(r, { locale, data, m }) {
         const page = r.page;
@@ -88,8 +88,8 @@ export default {
     },
     {
       say: {
-        pl: 'W panelu Kasia otwiera zamówienie i widzi gotową listę pięciu uczestników z adresami.',
-        en: 'In the panel Kate opens the order and sees the list of five participants with their addresses.',
+        pl: 'W panelu Kasia otwiera zamówienie i widzi gotową listę pięciu uczestników z adresami. Zaproszenia na zajęcia wysyła im sama.',
+        en: 'In the panel Kate opens the order and sees the list of five participants with their addresses. She sends them the class invitations herself.',
       },
       shot: { name: 'krok-2-lista', alt: { pl: 'Zamówienie w panelu: tabela pięciu uczestników z imionami, nazwiskami i adresami', en: 'Order in the panel: a table of five participants with names and email addresses' } },
       async run(r, { locale, data, m, signIn }) {

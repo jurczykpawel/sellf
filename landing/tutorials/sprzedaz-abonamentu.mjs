@@ -117,7 +117,7 @@ async function deliverStripeEvents(db) {
     for (const event of events.reverse()) {
       if (event.type.startsWith('customer.')) made.push(event.data.object.id);
       const payload = JSON.stringify(event);
-      const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
       const response = await fetch('http://localhost:3955/api/webhooks/stripe', { method: 'POST', headers: { 'stripe-signature': signature }, body: payload });
       console.log(`delivered ${event.type}: ${response.status}`);
     }
