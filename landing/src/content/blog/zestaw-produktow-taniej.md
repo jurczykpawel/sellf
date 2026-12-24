@@ -25,10 +25,10 @@ Sprzedaż pakietowa w Sellfie to zestaw z gotowych produktów z jedną ceną. R�
 Przykład: Magda ma trzy e-booki po 49, 59 i 69 zł. Chce je sprzedać razem za 129 zł.
 
 1. W panelu otwórz **Produkty** i kliknij **Nowy zestaw**.
-2. Wpisz nazwę i cenę 129, potem przejdź dalej.
+2. Wpisz nazwę i cenę 129, potem kliknij **Dalej**.
 3. W **Składnikach zestawu** trzy razy użyj **Dodaj składnik** i wybierz e-booki.
 4. Sprawdź podgląd pod listą: 177,00 zł przekreślone i „oszczędzasz 48,00 zł (27%)”.
-5. Kliknij **Publikuj**.
+5. Kliknij **⚡ Publikuj**.
 
 Najpierw e-booki muszą być produktami w Twoim sklepie. Kolejność na liście zmienisz, przeciągając pozycje, i taką samą zobaczy klient. Zestaw ma własny adres, więc możesz go linkować w newsletterze albo pod postem, tak jak każdy inny produkt.
 

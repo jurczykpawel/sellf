@@ -28,7 +28,7 @@ Example: Barry sells a course for $50 and wants the first 50 people to pay $39.
 3. Type 50 in **Quantity Limit**.
 4. Click **Update Product**.
 
-Then open the course page as a buyer sees it and check that the lower price shows. It takes one screen, with nothing to send around and nothing to add to your links.
+Then open the course page as a buyer sees it and check that the lower price shows. The course link stays the same, so you can share it right away.
 
 The buyer sees $50 crossed out, the price of $39 and a line such as “Only 12 left at this price!”. A unit leaves the counter when someone pays. After the fiftieth sale the page and the checkout show $50.
 
@@ -38,7 +38,7 @@ The regular price, with nothing crossed out and no counter. There is nothing to 
 
 ## What does an early bird price cost you?
 
-This is an example, not a customer result. Barry takes $11 less on each lower-priced sale. Over 50 units that is $550 less revenue for the same number of sales. The offer pays off if it brings more buyers, or brings them sooner and that matters to you.
+This is an example, not a customer result. Barry takes $11 less on each lower-priced sale. Over 50 units that is $550 less revenue for the same number of sales. The offer pays off when it brings more buyers, or when you want quick sales at launch.
 
 ## Limited sale price, coupon or event tiers?
 

@@ -52,6 +52,15 @@ export default {
       shot: { name: 'krok-1-kod', alt: { pl: 'Okno z kodem login wall do wklejenia na stronę', en: 'The window with the login wall code to paste on a page' } },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
+        // The film runs on localhost; a reader's snippet carries the address of their shop. Swapped before the first
+        // paint of the window, so the local address is never in a frame; the blog of the film needs the original.
+        await r.page.addInitScript(() => new MutationObserver(() => {
+          const el = document.querySelector('pre code');
+          const local = /http:\/\/localhost:\d+/g;
+          if (!el || !el.textContent.match(local)) return;
+          window.__snippet = el.textContent;
+          el.textContent = el.textContent.replace(local, 'https://shop.example.com');
+        }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go(`/${locale}/dashboard/products`, edit);
         const row = edit.locator('xpath=ancestor::tr[1]');
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
@@ -61,9 +70,7 @@ export default {
         await r.click(r.page.getByText(m('admin.products.generateLoginwallSnippet'), { exact: true }), { wide: true });
         const code = r.page.locator('pre code');
         await code.waitFor();
-        snippet = await code.textContent();
-        // The film runs on localhost; a reader's snippet carries the address of their shop.
-        await code.evaluate((el) => (el.textContent = el.textContent.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com')));
+        snippet = await r.page.evaluate(() => window.__snippet);
         await r.look(code);
         const copy = r.page.getByRole('button', { name: m('loginwallSnippet.copyCode') }).first();
         await r.shot(this.shot.name, [r.page.getByText(m('loginwallSnippet.snippetLabel'), { exact: true }), copy, r.page.locator('pre')], 14, 440);

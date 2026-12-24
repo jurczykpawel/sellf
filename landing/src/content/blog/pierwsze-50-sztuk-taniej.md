@@ -29,7 +29,7 @@ Przykład: Bartek sprzedaje kurs za 200 zł i chce, żeby pierwsze 50 osób pła
 3. W polu **Limit ilości** wpisz 50.
 4. Kliknij **Aktualizuj produkt**.
 
-Potem otwórz stronę kursu tak, jak zobaczy ją klient, i sprawdź, czy widać niższą cenę. Nie musisz niczego rozsyłać ani dopisywać do linków.
+Potem otwórz stronę kursu tak, jak zobaczy ją klient, i sprawdź, czy widać niższą cenę. Link do kursu zostaje ten sam, więc możesz go od razu wysłać.
 
 Kupujący widzi przekreślone 200 zł, cenę 149 zł i napis, na przykład „Tylko 12 sztuk w tej cenie!”. Sztuka znika z licznika, gdy ktoś zapłaci. Po pięćdziesiątej sprzedaży strona i kasa pokazują 200 zł.
 
@@ -39,7 +39,7 @@ Zwykłą cenę, bez przekreślenia i bez licznika. Nie musisz niczego wyłącza�
 
 ## Ile kosztuje taka promocja?
 
-To przykład, a nie wynik klienta. Bartek na każdej tańszej sprzedaży bierze o 51 zł mniej. Przy 50 sztukach to 2550 zł mniej przychodu przy tej samej liczbie sprzedaży. Promocja opłaca się, jeśli dzięki niej kupi więcej osób albo kupią szybciej, a to dla Ciebie ma wartość.
+To przykład, a nie wynik klienta. Bartek na każdej tańszej sprzedaży bierze o 51 zł mniej. Przy 50 sztukach to 2550 zł mniej przychodu przy tej samej liczbie sprzedaży. Promocja opłaca się, gdy dzięki niej kupi więcej osób albo gdy zależy Ci na szybkiej sprzedaży na start.
 
 ## Cena z limitem, kod rabatowy czy progi przy wydarzeniu?
 

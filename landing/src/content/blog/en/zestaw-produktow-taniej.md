@@ -24,10 +24,10 @@ Bundle pricing in Sellf means one product made of products you already have, wit
 Example: Megan has three e-books at $12, $15 and $18. She wants to sell them together for $33.
 
 1. In the panel open **Products** and click **New bundle**.
-2. Type a name and the price 33, then continue to the next step.
+2. Type a name and the price 33, then click **Continue Setup**.
 3. Under **Bundle components** use **Add a component** three times and pick the e-books.
 4. Check the preview under the list: $45.00 crossed out and “save $12.00 (27%)”.
-5. Click **Publish**.
+5. Click **⚡ Publish**.
 
 The e-books have to be products in your shop first. Drag the items to change their order, and buyers see the same order. The bundle has its own address, so you can link it in a newsletter or under a post like any other product.
 
