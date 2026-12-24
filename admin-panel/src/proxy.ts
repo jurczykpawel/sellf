@@ -121,7 +121,9 @@ let _cspOriginsExpiresAt = 0
 function originOf(url?: string | null): string | null {
   if (!url) return null
   try {
-    return new URL(url).origin
+    const { origin, hostname } = new URL(url)
+    // In the header these would start another source list or directive.
+    return /[;,\s]/.test(hostname) ? null : origin
   } catch {
     return null
   }
