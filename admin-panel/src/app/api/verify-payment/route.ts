@@ -71,10 +71,12 @@ export async function POST(request: NextRequest) {
     // Use the unified payment verification function
     const result = await verifyPaymentSession(session_id, user);
 
-    // The session_id is the only credential here and it travels in URLs, so an
-    // anonymous caller gets status + flow fields only (explicit allowlist). The
+    // The session_id is the only credential here and it travels in URLs, so anyone
+    // but the proven owner of the order gets status + flow fields only (explicit allowlist). The
     // post-purchase page renders buyer details server-side via the lib function.
-    const body = user ? result : pickAnonymousFields(result);
+    const owner = !!user && (result.metadata?.user_id === user.id
+      || (!!user.email && result.customer_email?.toLowerCase() === user.email.toLowerCase()));
+    const body = owner ? result : pickAnonymousFields(result);
 
     // Handle errors
     if (result.error) {

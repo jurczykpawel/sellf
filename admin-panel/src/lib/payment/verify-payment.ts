@@ -16,6 +16,8 @@ import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } fr
 import { redactEmail } from '@/lib/logger';
 import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
 import { ORDER_DEVICE_KEY, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
+import { sanitizeMetadataField } from '@/lib/stripe/security';
+import { TAX_ID_MAX_LENGTH } from '@/lib/validation/tax-id';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -49,20 +51,24 @@ function readOrderUserId(metadata: Stripe.Metadata | null | undefined): string |
 
 /**
  * A signed-in caller may complete an order only as its owner: the recorded `user_id` when set,
- * otherwise the buyer email. Anonymous callers fall through to the guest flow.
+ * otherwise the buyer email, which both sides must have. An order with no address yet (an open session)
+ * only tells its state. Anonymous callers fall through to the guest flow.
  */
 function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string | null, buyerEmail: string | null | undefined): boolean {
   if (!user) return true;
   if (ownerUserId) return ownerUserId === user.id;
   const buyer = buyerEmail?.toLowerCase();
   const caller = user.email?.toLowerCase();
-  return !buyer || !caller || buyer === caller;
+  return !buyer || buyer === caller;
 }
 
 /**
  * Helper function to update user profile with customer data from payment
  *
- * ALWAYS updates (for logged-in users):
+ * Only from the caller's own order (`metadata.user_id`), and only over a profile not changed since the
+ * order was placed, so reopening an old receipt leaves newer edits.
+ *
+ * ALWAYS updates:
  * - Customer name: first_name, last_name, full_name
  *
  * ONLY if invoice requested (needs_invoice='true'):
@@ -74,36 +80,37 @@ function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string |
 async function updateProfileWithCompanyData(
   serviceClient: AdminClient,
   userId: string,
-  metadata: Record<string, string | undefined>
+  metadata: Stripe.Metadata,
+  orderedAt: number
 ): Promise<void> {
+  if (readOrderUserId(metadata) !== userId) return;
   try {
     const updateData: Record<string, string> = {
       updated_at: new Date().toISOString()
     };
 
     // ALWAYS save customer name (from ANY payment, even without invoice)
-    if (metadata.first_name) updateData.first_name = metadata.first_name;
-    if (metadata.last_name) updateData.last_name = metadata.last_name;
-    if (metadata.full_name) updateData.full_name = metadata.full_name;
+    if (metadata.first_name) updateData.first_name = sanitizeMetadataField(metadata.first_name, 100);
+    if (metadata.last_name) updateData.last_name = sanitizeMetadataField(metadata.last_name, 100);
+    if (metadata.full_name) updateData.full_name = sanitizeMetadataField(metadata.full_name, 200);
 
     // Save company data ONLY if invoice was requested
     if (metadata.needs_invoice === 'true') {
-      if (metadata.nip) updateData.tax_id = metadata.nip;
-      if (metadata.company_name) updateData.company_name = metadata.company_name;
-      if (metadata.address) updateData.address_line1 = metadata.address;
-      if (metadata.city) updateData.city = metadata.city;
-      if (metadata.postal_code) updateData.zip_code = metadata.postal_code;
-      if (metadata.country) updateData.country = metadata.country;
+      if (metadata.nip) updateData.tax_id = sanitizeMetadataField(metadata.nip, TAX_ID_MAX_LENGTH);
+      if (metadata.company_name) updateData.company_name = sanitizeMetadataField(metadata.company_name, 200);
+      if (metadata.address) updateData.address_line1 = sanitizeMetadataField(metadata.address, 300);
+      if (metadata.city) updateData.city = sanitizeMetadataField(metadata.city, 100);
+      if (metadata.postal_code) updateData.zip_code = sanitizeMetadataField(metadata.postal_code, 20);
+      if (metadata.country) updateData.country = sanitizeMetadataField(metadata.country, 100);
     }
 
     // Only update if we have data to save
     if (Object.keys(updateData).length > 1) { // > 1 because updated_at is always present
-      const { error } = await serviceClient
-        .from('profiles')
-        .upsert({
-          id: userId,
-          ...updateData
-        });
+      const changed = await serviceClient.from('profiles').update(updateData)
+        .eq('id', userId).lt('updated_at', new Date(orderedAt * 1000).toISOString()).select('id');
+      // No row to update: a missing profile is created, a newer one stays.
+      const { error } = changed.error || changed.data.length ? changed
+        : await serviceClient.from('profiles').upsert({ id: userId, ...updateData }, { onConflict: 'id', ignoreDuplicates: true });
 
       if (error) {
         console.error('Failed to update profile with customer data:', error);
@@ -352,17 +359,7 @@ async function getProcessedPaymentFromDatabase(
     return null; // Not in database, need to verify with Stripe
   }
 
-  if (user && transaction.user_id && transaction.user_id !== user.id) {
-    return {
-      session_id: sessionId,
-      status: 'complete',
-      payment_status: 'paid',
-      error_code: 'ACCOUNT_MISMATCH', access_granted: false, error: 'Session does not belong to current user'
-    };
-  }
-
-  if (user && !transaction.user_id && transaction.customer_email &&
-      user.email && transaction.customer_email.toLowerCase() !== user.email.toLowerCase()) {
+  if (!isCallerOrderOwner(user, transaction.user_id, transaction.customer_email)) {
     return {
       session_id: sessionId,
       status: 'complete',
@@ -433,6 +430,7 @@ async function getProcessedPaymentFromDatabase(
     currency: transaction.currency,
     metadata: {
       product_id: transaction.product_id,
+      ...(transaction.user_id ? { user_id: transaction.user_id } : {}),
       // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
       ...(locale ? { locale } : {}),
       ...orderDeviceEntry(transaction.metadata),
@@ -679,7 +677,8 @@ export async function verifyPaymentSession(
             await updateProfileWithCompanyData(
               serviceClient,
               user.id,
-              session.metadata as Record<string, string | undefined>
+              session.metadata,
+              session.created
             );
           }
 
@@ -969,7 +968,8 @@ export async function verifyPaymentIntent(
             await updateProfileWithCompanyData(
               serviceClient,
               user.id,
-              paymentIntent.metadata
+              paymentIntent.metadata,
+              paymentIntent.created
             );
           }
 
