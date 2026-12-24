@@ -21,6 +21,7 @@ afterAll(async () => {
       DELETE FROM public.guest_purchases WHERE product_id IN (${ids});
       DELETE FROM public.payment_transactions WHERE product_id IN (${ids});
       DELETE FROM public.admin_actions WHERE details->>'product_id' IN (${ids});
+      DELETE FROM public.oto_offers WHERE source_product_id IN (${ids});
       DELETE FROM public.products WHERE id IN (${ids});`);
   }
   for (const id of users) await db.auth.admin.deleteUser(id);

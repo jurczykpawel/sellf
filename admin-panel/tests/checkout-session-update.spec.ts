@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type Stripe from 'stripe';
-import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { test, startNativeCheckout, clickNativeCheckoutPay } from './helpers/checkout-intent';
 import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { clearPaidCheckout, refundEvent, recordedEvent, sendStripeEvent, testStripe } from './helpers/stripe-test-events';
@@ -244,4 +244,53 @@ test('cart selected during Stripe initialization pays the updated total @J660', 
     expect(paid.status).toBe('complete');
     expect(paid.amount_total).toBe(1200);
   } finally { release(); }
+});
+
+test('a cart for three people shrunk to one is paid and recorded for one', async ({ page, request }) => {
+  test.setTimeout(240000);
+  const groupSlug = `shrunk-group-${randomUUID().slice(0, 8)}`, since = Math.floor(Date.now() / 1000) - 5;
+  const product = await insert<{ id: string }>('products', { slug: groupSlug, name: `Shrunk group ${groupSlug}`, price: 50, currency: 'PLN', is_active: true, vat_exempt: true,
+    checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' }, { id: 'participants', required: true, prefill_from_buyer: false }] } });
+  productIds.push(product.id);
+  await page.route(/\/(payment\/success|p\/[^/]+\/payment-status)/, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>returned</p>' }));
+  await acceptAllCookies(page);
+  await page.goto(`/en/checkout/${groupSlug}?email=${encodeURIComponent(email)}`);
+  await startNativeCheckout(page);
+  const card = page.frameLocator('iframe[title="Secure payment input frame"][src*="elements-inner-payment"]');
+  const payWith = async (number: string) => {
+    await expect(card.locator('input[name="number"]')).toBeVisible({ timeout: 60000 });
+    await card.locator('input[name="number"]').fill(number);
+    await card.locator('input[name="expiry"]').fill('1234');
+    await card.locator('input[name="cvc"]').fill('123');
+    await declineLinkSignup(card);
+    await clickNativeCheckoutPay(page);
+  };
+  const fillPeople = async (count: number) => {
+    for (let i = 0; i < count; i++) for (const [key, value] of [['first_name', 'Pat'], ['last_name', 'Member'], ['email', `${groupSlug}-${i}@example.com`]]) {
+      await page.locator(`[id="participants.${i}.${key}"]`).fill(value);
+    }
+  };
+  await page.getByLabel('Quantity', { exact: true }).fill('3');
+  await startNativeCheckout(page);
+  await page.locator('[id="buyer.first_name"]').fill('Group');
+  await page.locator('[id="buyer.last_name"]').fill('Buyer');
+  await fillPeople(3);
+  for (const checkbox of await page.locator('input[type="checkbox"]').all()) if (await checkbox.isVisible() && !await checkbox.isChecked()) await checkbox.check();
+  await payWith('4000000000000002');
+  await expect(page.getByText(/declined/i).first()).toBeVisible({ timeout: 60000 });
+
+  await page.getByLabel('Quantity', { exact: true }).fill('1');
+  const response = await startNativeCheckout(page);
+  const sessionId = (await response.json()).checkoutSessionId as string;
+  sessionIds.add(sessionId);
+  await fillPeople(1);
+  await payWith('4242424242424242');
+  await page.waitForURL(/payment\/success|payment-status/, { timeout: 120000 });
+  const event = await recordedEvent('checkout.session.completed', item => (item.data.object as Stripe.Checkout.Session).id === sessionId, since);
+  expect((await sendStripeEvent(request, event)).status()).toBe(200);
+  const { data: order } = await supabaseAdmin.from('payment_transactions').select('status,order_details').eq('session_id', sessionId).single();
+  expect(order!.status).toBe('completed');
+  expect(order!.order_details).toMatchObject({ quantity: { value: 1 } });
+  expect((order!.order_details as { participants: { people: unknown[] } }).participants.people).toHaveLength(1);
+  expect((order!.order_details as { details_missing?: boolean }).details_missing).toBeUndefined();
 });
