@@ -247,13 +247,15 @@ Each API key has a `scopes` array that controls what it can access.
 | `analytics:read` | View analytics and reports (aggregates only) |
 | `payments:read` | View payment transactions and export them as CSV |
 | `payments:write` | Add order notes, book and cancel bank transfers, set co-creator shares (together with `products:write`) |
+| `payments:refund` | Refund payments |
 | `webhooks:read` | View webhook configuration and delivery status (delivery bodies also need `users:read` or `payments:read`) |
 | `webhooks:write` | Manage webhooks (create, update, delete, test), which send buyer data to the address you set |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
 | `integrations:write` | Manage tracking and consent integrations. Setting `umami_script_url`, `umami_website_id`, `gtm_container_id`, `gtm_server_container_url`, `facebook_pixel_id`, `ga4_measurement_id`, `google_ads_conversion_id` or `external_consent` needs a key with full access |
 | `refund-requests:read` | View refund requests |
 | `refund-requests:write` | Process refund requests |
-| `system:read` | View system status and update info |
+| `system:read` | View system status, update info and checkout settings |
+| `system:write` | Switch maintenance mode, change checkout settings, start an upgrade |
 | `licenses:read` | List issued licenses and read one license with its token (Pro) |
 | `licenses:write` | Issue and revoke licenses (Pro) |
 | `imports:read` | List history import batches, their report and item results |
@@ -635,7 +637,7 @@ Moves orders, customers and access from another shop into Sellf; the whole proce
 | POST | `/webhooks/{id}/test` | `webhooks:write` | Send test event |
 | GET | `/webhooks/logs` | `webhooks:read` | List delivery logs |
 | POST | `/webhooks/logs/{logId}/retry` | panel session | Retry failed delivery |
-| POST | `/webhooks/logs/{logId}/archive` | `webhooks:write` | Archive log entry |
+| POST | `/webhooks/logs/{logId}/archive` | `webhooks:write` | Archive a failed delivery (any other status: 409) |
 | GET | `/webhooks/events?status=abandoned` | `webhooks:read` | Business events abandoned before delivery (no payload) |
 | POST | `/webhooks/events/{id}/retry` | panel session | Re-queue an abandoned business event |
 
@@ -789,7 +791,7 @@ the TSA instance, so there is no separate generator.
 |--------|------|-------|-------------|
 | GET | `/system/status` | `system:read` | System status and version |
 | GET | `/system/update-check` | `system:read` | Check for updates |
-| POST | `/system/upgrade` | `system:read` | Trigger self-upgrade |
+| POST | `/system/upgrade` | `system:write` | Trigger self-upgrade |
 | GET | `/system/upgrade-status` | `system:read` | Poll upgrade progress |
 | GET | `/system/maintenance` | `system:read` | Maintenance mode: state, source (`file`, `env`, `database`), server file path |
 | PATCH | `/system/maintenance` | `system:write` | Switch maintenance mode (database source): `{ "enabled": true, "message"?, "expected_end_at"? }` |
