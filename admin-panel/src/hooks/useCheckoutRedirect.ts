@@ -36,6 +36,16 @@ interface UseCheckoutRedirectReturn {
   handleRedirectToProduct: () => void;
 }
 
+/** Any failure means "no address", so the buyer moves on to the next destination. */
+async function fetchRedirectUrl(slug: string): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/public/products/${encodeURIComponent(slug)}/access`, { signal: AbortSignal.timeout(5000) });
+    return response.ok ? (await response.json()).redirectUrl ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useCheckoutRedirect({
   product,
   bumpSelected,
@@ -63,10 +73,11 @@ export function useCheckoutRedirect({
       return;
     }
 
-    // Priority 2: product.success_redirect_url (admin-configured)
+    // Priority 2: the product's after-purchase address (admin-configured), given by the access check.
     // Must pass isSafeRedirectUrl — external HTTPS URLs are allowed only if same-origin
-    if (product.success_redirect_url && isSafeRedirectUrl(product.success_redirect_url)) {
-      router.push(product.success_redirect_url);
+    const configured = await fetchRedirectUrl(product.slug);
+    if (configured && isSafeRedirectUrl(configured)) {
+      router.push(configured);
       return;
     }
 
@@ -102,7 +113,7 @@ export function useCheckoutRedirect({
 
     // Priority 6: default — product page
     router.push(productUrl(product.slug));
-  }, [product.slug, product.success_redirect_url, router, bumpSelected, searchParams, isFunnelTest, funnelTestOtoSlug, getFunnelTestOtoReady, getFunnelTestOtoSlug, t]);
+  }, [product.slug, router, bumpSelected, searchParams, isFunnelTest, funnelTestOtoSlug, getFunnelTestOtoReady, getFunnelTestOtoSlug, t]);
 
   // Countdown and auto-redirect after access granted
   useEffect(() => {

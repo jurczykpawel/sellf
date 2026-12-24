@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { servesBuyerContent } from '@/lib/payment/product-access-decision';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function GET(
   request: NextRequest,
@@ -37,10 +38,20 @@ export async function GET(
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
+    // The after-purchase address: for a buyer with access, and for the administrator's funnel test.
+    const { data: isAdmin } = await supabase.rpc('is_admin');
+    const redirect = async (hasAccess: boolean) => {
+      if (!hasAccess && !isAdmin) return {};
+      const { data } = await createAdminClient().from('products')
+        .select('success_redirect_url').eq('id', product.id).single();
+      return { redirectUrl: data?.success_redirect_url ?? null };
+    };
+
     // Inactive products deny access; archived ones keep serving their buyers.
     if (!servesBuyerContent(product)) {
       return NextResponse.json({ 
-        hasAccess: false, 
+        hasAccess: false,
+        ...await redirect(false),
         reason: 'inactive',
         product: {
           name: product.name,
@@ -75,7 +86,8 @@ export async function GET(
       const isTemporallyAvailable = (!availableFrom || availableFrom <= now) && (!availableUntil || availableUntil > now);
       
       return NextResponse.json({ 
-        hasAccess: false, 
+        hasAccess: false,
+        ...await redirect(false),
         reason: isTemporallyAvailable ? 'no_access' : 'temporal',
         product: {
           name: product.name,
@@ -94,7 +106,8 @@ export async function GET(
 
     if (isExpired) {
       return NextResponse.json({ 
-        hasAccess: false, 
+        hasAccess: false,
+        ...await redirect(false),
         reason: 'expired',
         product: {
           name: product.name,
@@ -107,6 +120,7 @@ export async function GET(
     // User has valid access
     return NextResponse.json({ 
       hasAccess: true,
+      ...await redirect(true),
       userAccess: {
         access_expires_at: userAccess.access_expires_at,
         access_duration_days: userAccess.access_duration_days,

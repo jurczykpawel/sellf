@@ -27044,8 +27044,6 @@ column | public.products.name | anon | SELECT | postgres | -
 column | public.products.name | authenticated | SELECT | postgres | -
 column | public.products.omnibus_exempt | anon | SELECT | postgres | -
 column | public.products.omnibus_exempt | authenticated | SELECT | postgres | -
-column | public.products.pass_params_to_redirect | anon | SELECT | postgres | -
-column | public.products.pass_params_to_redirect | authenticated | SELECT | postgres | -
 column | public.products.preview_video_config | anon | SELECT | postgres | -
 column | public.products.preview_video_config | authenticated | SELECT | postgres | -
 column | public.products.preview_video_url | anon | SELECT | postgres | -
@@ -27076,8 +27074,6 @@ column | public.products.slug | anon | SELECT | postgres | -
 column | public.products.slug | authenticated | SELECT | postgres | -
 column | public.products.stripe_price_id | anon | SELECT | postgres | -
 column | public.products.stripe_price_id | authenticated | SELECT | postgres | -
-column | public.products.success_redirect_url | anon | SELECT | postgres | -
-column | public.products.success_redirect_url | authenticated | SELECT | postgres | -
 column | public.products.thumbnail_url | anon | SELECT | postgres | -
 column | public.products.thumbnail_url | authenticated | SELECT | postgres | -
 column | public.products.trial_days | anon | SELECT | postgres | -

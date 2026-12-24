@@ -20,7 +20,9 @@ function grantedProductColumns(): string[] {
   const events = readMigrationSource('20261023080000_event_reservations.sql');
   const archive = readMigrationSource('20261114100001_product_archive_owner_access.sql');
   const additions = [...(phase1 + profiles + events + archive).matchAll(/GRANT SELECT \(([^)]+)\) ON public\.products TO anon, authenticated/g)].flatMap(m => m[1].split(','));
-  return [...match[1].split(','), ...additions].map(c => c.trim()).filter(Boolean);
+  const release = readFileSync(join(__dirname, '../../../../supabase/migrations/20261222120000_release_2026_12_6.sql'), 'utf-8');
+  const revoked = [...release.matchAll(/REVOKE SELECT \(([^)]+)\) ON public\.products FROM anon, authenticated/g)].flatMap(m => m[1].split(',').map(c => c.trim()));
+  return [...match[1].split(','), ...additions].map(c => c.trim()).filter(c => c && !revoked.includes(c));
 }
 
 describe('products public columns', () => {

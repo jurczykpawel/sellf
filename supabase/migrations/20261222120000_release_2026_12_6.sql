@@ -4182,3 +4182,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.reissue_license(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reissue_license(uuid, text, text, text, text) TO service_role;
+
+-- Public data.
+-- The after-purchase address belongs to the buyer: the server reads it with the service role.
+REVOKE SELECT (success_redirect_url, pass_params_to_redirect) ON public.products FROM anon, authenticated;

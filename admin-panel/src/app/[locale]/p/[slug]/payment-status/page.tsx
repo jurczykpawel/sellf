@@ -79,7 +79,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Paid receipts use the verified order's product; the public catalogue keeps its visibility rules.
   let productQuery = productClient
     .from('products')
-    .select('id, name, slug, description, icon, price, currency, allow_custom_price, custom_price_min, success_redirect_url, pass_params_to_redirect')
+    .select('id, name, slug, description, icon, price, currency, allow_custom_price, custom_price_min')
     .eq('slug', resolvedParams.slug);
   if (typeof verifiedProductId === 'string') productQuery = productQuery.eq('id', verifiedProductId);
   const { data: product, error: productError } = await productQuery.single();
@@ -190,6 +190,11 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     errorMessage = 'An error occurred while verifying payment status';
   }
 
+  // The after-purchase address is read only once the payment or the access is confirmed.
+  const { data: delivery } = accessGranted || paymentStatus === 'magic_link_sent'
+    ? await createAdminClient().from('products').select('success_redirect_url, pass_params_to_redirect').eq('id', product.id).single()
+    : { data: null };
+
   // The URL carries the order id and travels in links and history (verify-payment shows such a caller no
   // buyer details): the first return from payment sends the sign-in link, later visits only offer the
   // resend, and a visitor who is not signed in sees a masked address (E3-B10, C-U7).
@@ -282,8 +287,8 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         customerName,
         couponCode: otoInfo.coupon_code,
         baseUrl: getPublicBaseUrl(),
-        hideBump: hasHideBumpParam(product.success_redirect_url),
-        passParams: product.pass_params_to_redirect || false,
+        hideBump: hasHideBumpParam(delivery?.success_redirect_url),
+        passParams: delivery?.pass_params_to_redirect || false,
         sourceProductId: product.id,
         sessionId: session_id,
         purchaseReturn: `/${resolvedParams.locale}/p/${product.slug}/payment-status?${new URLSearchParams({ ...(session_id ? { session_id } : {}), ...(payment_intent ? { payment_intent } : {}), offer_declined: '1' })}`,
@@ -343,13 +348,13 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       const overrideRedirectUrl = resolvedSearchParams.success_url
         ? resolveSafeRedirectPath(resolvedSearchParams.success_url)
         : null;
-      const targetUrl = overrideRedirectUrl || product.success_redirect_url;
+      const targetUrl = overrideRedirectUrl || delivery?.success_redirect_url;
 
       if (targetUrl) {
         const redirectResult = buildSuccessRedirectUrl({
           targetUrl,
           baseUrl: getPublicBaseUrl(),
-          passParams: product.pass_params_to_redirect || false,
+          passParams: delivery?.pass_params_to_redirect || false,
           customerEmail: forwardedEmail,
           productId: product.id,
           sessionId: session_id,

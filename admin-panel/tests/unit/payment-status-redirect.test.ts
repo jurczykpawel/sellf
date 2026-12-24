@@ -157,7 +157,7 @@ describe('Payment status page.tsx — source verification', () => {
     expect(pageSource).toMatch(
       /isSuccessfulPayment\s*=\s*\(accessGranted\s*&&\s*paymentStatus\s*===\s*'completed'\)\s*\|\|\s*paymentStatus\s*===\s*'magic_link_sent'/,
     );
-    expect(pageSource).toContain('product.success_redirect_url');
+    expect(pageSource).toContain('delivery?.success_redirect_url');
     expect(pageSource).toContain('buildSuccessRedirectUrl');
   });
 
