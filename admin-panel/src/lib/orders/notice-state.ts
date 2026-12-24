@@ -18,6 +18,10 @@ export function paidNoticeRetryDelay(attempt: number): number {
 export function paidNoticeDue(now: string): string {
   return `transfer_paid_mail_retry_at.is.null,transfer_paid_mail_retry_at.lte.${now}`;
 }
+/** `.or()` filter for the other notices whose retry time has come; `now` as for {@link paidNoticeDue}. */
+export function noticeDue(now: string): string {
+  return `notice_mail_retry_at.is.null,notice_mail_retry_at.lte.${now}`;
+}
 export function noticeMatchesStatus(notice: OrderNotice, status: string): boolean {
   return (ORDER_NOTICES[notice].statuses as readonly string[]).includes(status);
 }

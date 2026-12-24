@@ -57,5 +57,8 @@ sets `settled_via='stripe'` and the PaymentIntent (refunds reconcile as for card
 an admin mark-paid becomes `duplicate` and is refunded automatically (`sellf-dup-refund-<attempt>`).
 A refund or dispute of a pay-link payment that is not stored yet (`pendingPaymentResult`: our marker and an attempt
 that is not `completed`/`duplicate`) is answered with 500, so Stripe redelivers it after the completion.
+A refused `placed`, `reminder` or `cancelled` notice is counted in `notice_mail_attempts`: the first retry is the next
+cron run, later ones wait as payment confirmations do (`notice_mail_retry_at`), and the 30th refusal keeps the claim for
+the administrator's manual retry. A change of the order status starts the count over.
 `transfer_mail_sent_at` records successful delivery for `fulfillment-resume`. Sellf does not send its own transactional emails: Auth magic
 links remain the email channel, and sellers may send messages from `order.placed`.

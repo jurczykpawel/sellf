@@ -4,7 +4,7 @@ import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { transferDeadline } from '@/lib/orders/transfer-format';
 import { orderMoney, minorOrderLines } from '@/lib/orders/event-money';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
-import { ORDER_NOTICES, paidNoticeDue } from '@/lib/orders/notice-state';
+import { ORDER_NOTICES, noticeDue, paidNoticeDue } from '@/lib/orders/notice-state';
 import { buildOrderPayLink } from '@/lib/orders/transfer-token';
 import { expireOrderPaymentSessions, sessionsToExpire } from '@/lib/orders/payment-attempt-sessions';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -119,10 +119,10 @@ async function runReservations(db: SupabaseClient<Database>, run: (id: string, a
     ['order.reopened', transfers().not('reopened_at', 'is', null).is('order_reopened_notified_at', null)],
   ];
   for (const [event, query] of pending) for (const id of await ids(query.limit(BATCH))) await run(id, () => dispatchTransferEvent(db, id, event));
-  for (const id of await ids(transfers().eq('status', 'awaiting_payment').not('order_reminder_notified_at', 'is', null).is('reminder_mail_sent_at', null).limit(BATCH))) {
+  for (const id of await ids(transfers().eq('status', 'awaiting_payment').not('order_reminder_notified_at', 'is', null).is('reminder_mail_sent_at', null).or(noticeDue(now)).limit(BATCH))) {
     await run(id, () => sendOrderNotice(db, id, 'reminder'));
   }
-  for (const id of await ids(transfers().eq('status', 'cancelled').not('order_cancelled_notified_at', 'is', null).is('cancelled_mail_sent_at', null).limit(BATCH))) {
+  for (const id of await ids(transfers().eq('status', 'cancelled').not('order_cancelled_notified_at', 'is', null).is('cancelled_mail_sent_at', null).or(noticeDue(now)).limit(BATCH))) {
     await run(id, () => sendOrderNotice(db, id, 'cancelled'));
   }
 }
@@ -163,7 +163,7 @@ export async function runTransferJob(db: SupabaseClient<Database>, job: 'bank-tr
     for (const tx of data ?? []) await run(tx.id, () => fulfillTransfer(db, tx.id));
     const mail = await db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer')
       // Transfer details only while the transfer is still awaited; a paid order gets the payment confirmation.
-      .in('status', [...ORDER_NOTICES.placed.statuses]).is('transfer_mail_sent_at', null)
+      .in('status', [...ORDER_NOTICES.placed.statuses]).is('transfer_mail_sent_at', null).or(noticeDue(new Date().toISOString()))
       // Recovery window: orders placed before the mail was sent for every transfer are not mailed retroactively.
       .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(BATCH);
     if (mail.error) throw new Error('Transfer mail unavailable');

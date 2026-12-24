@@ -5929,6 +5929,12 @@ BEGIN
     NEW.transfer_paid_mail_retry_at := NULL;
     NEW.transfer_paid_mail_attempts := 0;
   END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+      NEW.notice_mail_attempts := 0;
+      NEW.notice_mail_retry_at := NULL;
+    END IF;
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -11708,6 +11714,8 @@ CREATE TABLE public.payment_transactions (
     held_coupon_id uuid,
     held_sale_quantity integer DEFAULT 0 NOT NULL,
     participants_mail_retry_at timestamp with time zone,
+    notice_mail_attempts integer DEFAULT 0 NOT NULL,
+    notice_mail_retry_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),

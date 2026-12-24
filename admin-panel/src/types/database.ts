@@ -2970,6 +2970,8 @@ export type Database = {
           livemode: boolean
           metadata: Json
           net_total: number | null
+          notice_mail_attempts: number
+          notice_mail_retry_at: string | null
           order_cancelled_notified_at: string | null
           order_details: Json | null
           order_invoice_issued_notified_at: string | null
@@ -3050,6 +3052,8 @@ export type Database = {
           livemode?: boolean
           metadata?: Json
           net_total?: number | null
+          notice_mail_attempts?: number
+          notice_mail_retry_at?: string | null
           order_cancelled_notified_at?: string | null
           order_details?: Json | null
           order_invoice_issued_notified_at?: string | null
@@ -3130,6 +3134,8 @@ export type Database = {
           livemode?: boolean
           metadata?: Json
           net_total?: number | null
+          notice_mail_attempts?: number
+          notice_mail_retry_at?: string | null
           order_cancelled_notified_at?: string | null
           order_details?: Json | null
           order_invoice_issued_notified_at?: string | null
@@ -8372,6 +8378,8 @@ export type Database = {
           livemode: boolean
           metadata: Json
           net_total: number | null
+          notice_mail_attempts: number
+          notice_mail_retry_at: string | null
           order_cancelled_notified_at: string | null
           order_details: Json | null
           order_invoice_issued_notified_at: string | null

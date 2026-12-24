@@ -5230,3 +5230,31 @@ ALTER POLICY "Users can view own video events" ON public.video_events
 ALTER POLICY "Users can insert own video events" ON public.video_events
   WITH CHECK (EXISTS (SELECT 1 FROM public.video_progress
     WHERE video_progress.id = video_events.progress_id AND video_progress.user_id = (select auth.uid())));
+
+-- A refused notice about a transfer order (placed, reminder, cancelled) is counted and waits for its
+-- next try, like the payment confirmation. A change of the order's state starts the count over.
+ALTER TABLE public.payment_transactions
+  ADD COLUMN IF NOT EXISTS notice_mail_attempts integer DEFAULT 0 NOT NULL,
+  ADD COLUMN IF NOT EXISTS notice_mail_retry_at timestamptz;
+CREATE OR REPLACE FUNCTION public.clear_outdated_order_notice_state() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = ''
+    AS $$
+BEGIN
+  IF NEW.status NOT IN ('awaiting_payment', 'completed') THEN NEW.transfer_mail_delivery_unknown := false; END IF;
+  IF NEW.status <> 'awaiting_payment' THEN NEW.reminder_mail_delivery_unknown := false; END IF;
+  IF NEW.status <> 'cancelled' THEN NEW.cancelled_mail_delivery_unknown := false; END IF;
+  IF NEW.status <> 'completed' THEN
+    NEW.transfer_paid_mail_delivery_unknown := false;
+    NEW.transfer_paid_mail_retry_at := NULL;
+    NEW.transfer_paid_mail_attempts := 0;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+      NEW.notice_mail_attempts := 0;
+      NEW.notice_mail_retry_at := NULL;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
