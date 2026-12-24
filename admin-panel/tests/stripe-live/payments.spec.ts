@@ -18,6 +18,7 @@ import { supabaseAdmin, createTestUser, createTestAdmin, setAuthSession } from '
 import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { extractMagicLink, waitForEmail, searchMessages, openMagicLink } from '../helpers/mailpit';
+import { arriveAtProduct } from '../helpers/guest-details';
 import { declineLinkSignup } from '../helpers/stripe-link';
 import { describeUnacknowledged, unacknowledged, type LogRow } from '../helpers/webhook-ack-report';
 
@@ -234,7 +235,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     }
     if (options.subscriptionFields && s.buyerId) {
       clock=await stripe.testHelpers.testClocks.create({frozen_time:Math.floor(Date.now()/1000)});
-      const customer=await stripe.customers.create({test_clock:clock.id,email:s.email});
+      const customer=await stripe.customers.create({test_clock:clock.id,email:s.email,metadata:{sellf_user_id:s.buyerId}});
       expect((await supabaseAdmin.from('stripe_customers').upsert({user_id:s.buyerId,stripe_customer_id:customer.id})).error).toBeNull();
     }
     if (options.event) {
@@ -540,7 +541,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         const magicLink = extractMagicLink(message.HTML || message.Text || '');
         expect(magicLink, 'Delivered post-checkout magic link').toBeTruthy();
         await openMagicLink(page, magicLink!);
-        await expect(page).toHaveURL(new RegExp(`/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
+        await arriveAtProduct(page, slug);
         await page.goto('/en/my-products');
         await expect(page).toHaveURL(/\/my-products(?:[/?]|$)/);
         const { data: buyerId, error: buyerError } = await supabaseAdmin.rpc('find_user_id_by_email', { p_email: s.email });
