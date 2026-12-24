@@ -9,7 +9,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 const SLUG_RE = /^[a-z0-9-]{1,96}$/;
-const bodySchema = z.object({ product: z.string().regex(SLUG_RE).optional() });
+// `origin`: the page a seller's server expects the token to come from (optional).
+const bodySchema = z.object({ product: z.string().regex(SLUG_RE).optional(), origin: z.unknown().optional() });
 
 function bearer(request: NextRequest): string | null {
   const header = request.headers.get('authorization') ?? '';
@@ -57,6 +58,14 @@ async function resolveAllowedOrigin(
   const product = await loadProductBySlug(slug);
   const reflected = (await originAllowedForProduct(product, origin)) ? origin : null;
   return { product, reflected };
+}
+
+/** Every page named for this check (browser header, server field) has to be the one the token was issued for. */
+function matchesAudience(audience: string | undefined, named: unknown[]): boolean {
+  return !audience || named.every(
+    (value) => value === null || value === undefined
+      || (typeof value === 'string' && URL.canParse(value) && new URL(value).origin === audience),
+  );
 }
 
 function queryProductFrom(request: NextRequest): string | undefined {
@@ -148,6 +157,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const access =
     verified.valid &&
     verified.auth &&
+    matchesAudience(verified.aud, [origin, parsed.success ? parsed.data.origin : undefined]) &&
     verified.req.includes(slug) &&
     !!product &&
     servesBuyerContent(product) &&

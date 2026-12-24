@@ -157,7 +157,7 @@ In the product list, **Escape** closes the **More actions** menu and returns foc
 
 ## Checking a gate token on your server
 
-Your server sends the visitor's gate token to `POST /api/loginwall/verify` and acts only on `{"access": true}`. The limit is 120 checks a minute for each signed-in buyer, so one server can ask for all its buyers. Requests without a valid signed-in token share 120 a minute for each network. A `429` answer means the check was not made: answer your visitor with `503` ("try again in a moment"), not with a refusal. The examples in the gate snippet window do this; update a copy made earlier.
+Your server sends the visitor's gate token to `POST /api/loginwall/verify` and acts only on `{"access": true}`. Send the address of the page that shows the gate in the `origin` field (for example `{"product": "slug", "origin": "https://your-site.example"}`): a token issued for another page is then refused. The browser check does this on its own. The limit is 120 checks a minute for each signed-in buyer, so one server can ask for all its buyers. Requests without a valid signed-in token share 120 a minute for each network. A `429` answer means the check was not made: answer your visitor with `503` ("try again in a moment"), not with a refusal. The examples in the gate snippet window do this; update a copy made earlier.
 
 ## Access from several purchases
 
