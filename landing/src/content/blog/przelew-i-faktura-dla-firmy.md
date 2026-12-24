@@ -34,7 +34,7 @@ Ustawiasz to raz, w czterech krokach:
 3. Włącz **Nabywca** z typem **Organizacja** i zaznacz **Przelew tradycyjny: Organizacja**.
 4. Włącz **Odbiorca** i **Ilość**, żeby gmina mogła wskazać szkołę i kupić pięć miejsc.
 
-Termin płatności i treść tytułu przelewu też wybierasz w ustawieniach.
+Termin płatności i treść tytułu przelewu wybierasz w tych samych ustawieniach płatności co numer konta. Zwykła firma zamawia tak samo: podaje swój NIP, a odbiorcę pomija.
 
 ## Co dostaje gmina i co robisz Ty
 

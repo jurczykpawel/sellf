@@ -35,7 +35,7 @@ You set it up once, in four steps:
 3. Turn on **Buyer** with the **Organization** type and tick **Traditional bank transfer: Organization**.
 4. Turn on **Recipient** and **Quantity**, so the town can name the school and buy five seats.
 
-You also choose the payment deadline and the transfer title there.
+The payment deadline and the transfer title are in the same payment settings as the account number. A regular company orders the same way: it gives its own tax number and skips the recipient.
 
 ## What the buyer gets and what you do
 

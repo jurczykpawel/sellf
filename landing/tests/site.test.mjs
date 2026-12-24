@@ -81,7 +81,7 @@ test('privacy pages and the 404 have explicit indexing policies', () => {
   assert.match(read('dist/404.html'), /name="robots" content="noindex"/);
 });
 
-test('all inline scripts are covered by the generated publishing policy', async () => {
+test('the publishing policy covers inline scripts and leaves out JSON-LD, which browsers never run', async () => {
   const { createHash } = await import('node:crypto');
   const policy = read('dist/_headers');
   assert.ok(policy.split('\n').every((line) => line.length <= 2000));
@@ -94,11 +94,11 @@ test('all inline scripts are covered by the generated publishing policy', async 
   ]) {
     const html = read(`dist/${path}`);
     for (const script of html.matchAll(
-      /<script\b[^>]*>([\s\S]*?)<\/script>/g,
+      /<script\b([^>]*)>([\s\S]*?)<\/script>/g,
     )) {
-      if (!script[1]) continue;
-      const hash = createHash('sha256').update(script[1]).digest('base64');
-      assert.ok(policy.includes(`'sha256-${hash}'`), path);
+      if (!script[2]) continue;
+      const hash = createHash('sha256').update(script[2]).digest('base64');
+      assert.equal(policy.includes(`'sha256-${hash}'`), !script[1].includes('application/ld+json'), path);
     }
     for (const block of html.matchAll(
       /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,

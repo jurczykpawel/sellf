@@ -41,11 +41,12 @@ async function inspect(dir) {
       const html = await readFile(path, 'utf8');
       for (const [file] of html.matchAll(/\/assets\/blog\/[^"'\s,?#)]+/g)) blogMedia.add(decodeURIComponent(file.slice(1)));
       for (const script of html.matchAll(
-        /<script\b[^>]*>([\s\S]*?)<\/script>/g,
+        /<script\b([^>]*)>([\s\S]*?)<\/script>/g,
       ))
-        if (script[1])
+        // JSON-LD is data the browser never runs; its hash would only lengthen the header with every post.
+        if (script[2] && !script[1].includes('application/ld+json'))
           hashes.add(
-            `'sha256-${createHash('sha256').update(script[1]).digest('base64')}'`,
+            `'sha256-${createHash('sha256').update(script[2]).digest('base64')}'`,
           );
     }
   }
