@@ -167,7 +167,8 @@ test('(a) organization places transfer with immediate access, unpaid invoice, pr
   const placed = await checked(await db.from('webhook_logs').select('payload').eq('endpoint_id', endpointId).eq('event_type', 'order.placed').single());
   expect(JSON.stringify(placed.payload)).not.toContain('?token=');
   expect(await readBuyerPayload(placed.payload)).toMatchObject({ data: { order: { transfer: { account: 'PL61109010140000071219812874' } } } });
-  await checked(await db.from('payment_transactions').update({ payment_due_at: '2000-01-01T00:00:00Z' }).eq('id', orderId).select());
+  // An issued invoice keeps the seat until the payment term, so both dates pass together.
+  await checked(await db.from('payment_transactions').update({ payment_due_at: '2000-01-01T00:00:00Z', release_at: '2000-01-01T00:00:00Z' }).eq('id', orderId).select());
   expect((await page.request.get('/api/cron?job=bank-transfer-overdue', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).ok()).toBe(true);
   expect((await db.from('payment_transactions').select('order_overdue_notified_at').eq('id', orderId).single()).data?.order_overdue_notified_at).toBeTruthy();
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123'); await page.goto('/pl/dashboard');
