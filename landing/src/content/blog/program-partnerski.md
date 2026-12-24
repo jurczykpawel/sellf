@@ -58,9 +58,9 @@ Kasia loguje się i otwiera **Moje prowizje**. Widzi tam swój kod, stawkę, lis
 ## O czym pamiętać?
 
 - Prowizja należy się za jednorazowe zakupy z kodem partnera, więc partner dzieli się linkiem z tym kodem. Abonamenty jej nie dają, tak samo jak zakup partnera z własnym kodem.
-- Prowizja jest do wypłaty po 30 dniach, a gdy termin zwrotu produktu jest dłuższy, po nim. Ustaw przy produkcie termin zwrotu, bo przy bezterminowym prowizja nigdy nie będzie do wypłaty.
+- Prowizja jest do wypłaty po 30 dniach, a przy dłuższym terminie zwrotu 2 dni po nim. Oba terminy zmienisz w ustawieniach programu. Ustaw przy produkcie termin zwrotu, bo przy bezterminowym prowizja nigdy nie będzie do wypłaty.
 - Po zwrocie prowizja sama się zmniejsza.
-- Wypłatę robisz sam przelewem ze swojego banku, a w **Wypłatach** ją odznaczasz. Domyślnie zbiera się od 100 zł.
+- Wypłatę robisz sam przelewem ze swojego banku, a w **Wypłatach** ją odznaczasz. Domyślnie zbiera się od 100 zł, a w innej walucie ustaw własną kwotę.
 - Umowę i podatek od prowizji ustal z księgową.
 
 Gdy partnerzy już sprzedają, możesz [zwiększyć wartość każdego zamówienia](/blog/jak-zwiekszyc-wartosc-zamowienia/). Jeśli dopiero stawiasz kurs, zacznij od [sprzedaży kursu z filmami](/blog/sprzedaz-kursu-wideo/). Program partnerski jest w Sellfie bez dodatkowych opłat, zobacz [co jest w cenie](/#pricing).

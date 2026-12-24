@@ -6,7 +6,7 @@ topic: funnels
 cover:
   product: "Photography course"
   price: "$50"
-  button: "Buy with code KASIA10"
+  button: "Buy with code KATE10"
   result: "$9 commission for Kate"
 draft: true
 ---
@@ -25,9 +25,9 @@ Ola teaches a $50 photography course. Her student Kate recommends it to friends 
 
 Before you start, switch on the job that works out commissions. It is one line from the [ready guide](https://docs.sellf.app/configuration/#affiliate-commission-worker).
 
-1. **Turn the program on and set the commission.** Open **Affiliate program** in the panel, in **Program settings** write the terms, tick **Program enabled** and click **Save program**. Then open the product, go to **Sales and settlement**, enable **Affiliate commission**, enter 20% and click **Save commission now**.
+1. **Turn the program on and set the commission.** Open **Affiliate program** in the panel, in **Program settings** write the terms, tick **Program enabled**, set **Minimum payout** in USD (for example $25) and click **Save program**. Then open the product, go to **Sales and settlement**, enable **Affiliate commission**, enter 20% and click **Save commission now**.
 2. **Approve your partner.** Kate fills in the application at your shop address followed by `/en/affiliates/apply`. In **Partners**, click **Approve**.
-3. **Give her a link with a code.** Create a coupon such as `KASIA10` with 10% off, save it, and in the same window assign Kate with **Assign coupon**. Send Kate the course page address followed by `?coupon=KASIA10`.
+3. **Give her a link with a code.** Create a coupon such as `KATE10` with 10% off, save it, and in the same window assign Kate with **Assign coupon**. Send Kate the course page address followed by `?coupon=KATE10`.
 
 ## How much is left after the commission?
 
@@ -39,8 +39,8 @@ An example for a seller who charges no sales tax, a US card, [Stripe rates](http
 | Buyer’s 10% discount | $5.00 |
 | Buyer pays | $45.00 |
 | Kate’s commission (20%) | $9.00 |
-| Stripe fee (2.9% and $0.30) | $1.31 |
-| **Ola keeps** | **$34.69** |
+| Stripe fee (2.9% and $0.30) | $1.61 |
+| **Ola keeps** | **$34.39** |
 
 If you charge tax on top of the price or within it, the commission is counted on the amount after the discount and without tax.
 
@@ -57,7 +57,7 @@ Kate signs in and opens **Partner earnings**. She sees her code, her rate, the l
 ## What should you remember?
 
 - Commissions come from purchases made with the partner’s code, so the partner shares the link with that code. Only one-time purchases count. Subscriptions earn none, and neither does a partner buying with their own code.
-- A commission is payable after 30 days, or later if the product’s refund period is longer. Set a refund period on the product: with an unlimited one the commission never becomes payable.
+- A commission is payable after 30 days, and with a longer refund period 2 days after it ends. You can change both in the program settings. Set a refund period on the product: with an unlimited one the commission never becomes payable.
 - After a refund the commission is reduced on its own.
 - You pay partners yourself by bank transfer and mark it in **Payouts**.
 - Ask your accountant about the agreement and the tax on commissions.
