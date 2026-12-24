@@ -116,10 +116,14 @@ export default {
         const { setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
         await r.page.context().clearCookies({ name: /^sb-/ });
         await setAuthSession(r.page, data.email, password);
+        // The film runs on Stripe test keys: the notice about them is hidden before the page appears, so no frame shows it.
+        await r.page.addInitScript(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync('p[class*="notice"] { display: none !important }');
+          document.adoptedStyleSheets = [sheet];
+        });
         const title = r.page.getByRole('heading', { name: m('affiliates.portal.title') });
         await r.go(`/${locale}/my-affiliate`, title);
-        // The film runs on Stripe test keys; a shop that sells for real shows no such notice or label.
-        await r.page.getByText(m('affiliates.portal.testBalances')).evaluate((el) => (el.style.display = 'none')).catch(() => {});
         await r.page.getByText(m('affiliates.portal.test'), { exact: true }).evaluateAll((all) => all.forEach((el) => (el.style.display = 'none')));
         const summary = r.page.getByRole('heading', { name: m('affiliates.portal.summary') });
         await r.look(summary);
