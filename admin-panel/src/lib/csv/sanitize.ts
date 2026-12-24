@@ -3,7 +3,7 @@ export function csvField(field: unknown): string {
   const str = String(field ?? '');
   // A spreadsheet that splits on semicolons, tabs or lines starts a new cell inside the value.
   const lead = /^\s*/.exec(str)![0];
-  const rest = str.slice(lead.length).replace(/([;\t\r\n]\s*)(?=[=+\-@])/g, "$1'");
+  const rest = str.slice(lead.length).replace(/([;\t\r\n][\s"]*)(?=[=+\-@])/g, "$1'");
   const prefixed = `${/^[=+\-@]/.test(rest) ? "'" : ''}${lead}${rest}`;
   return `"${prefixed.replace(/"/g, '""')}"`;
 }
