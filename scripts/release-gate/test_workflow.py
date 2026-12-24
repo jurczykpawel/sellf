@@ -1,6 +1,9 @@
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
+
+import all as gate
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,8 +31,26 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual([name for name, job in jobs.items() if "environment:" in job], ["checks", "stripe"])
         self.assertIn("environment: release-gate", jobs["stripe"])
         self.assertIn("environment: release-gate", jobs["checks"])
-        # The fixed-tunnel secret reaches only the two steps that run lanes; the lane code hands it to the groups that need it.
-        self.assertEqual(workflow.count("RELEASE_GATE_TUNNELS: ${{ secrets.RELEASE_GATE_TUNNELS }}"), 2)
+        # Each lane gets a secret only if its code reads it; the conditions in the YAML follow all.py.
+        def given(job, name, lane):
+            expression = re.search(rf"\n          {name}: \$\{{\{{ (.+) \}}\}}\n", jobs[job]).group(1)
+            expression = expression.replace("&&", "and").replace("||", "or")
+            expression = re.sub(r"startsWith\(matrix\.lane, ('\w+')\)", r"lane.startswith(\1)", expression)
+            expression = re.sub(r"secrets\.\w+|github\.token", "'key'", expression.replace("matrix.lane", "lane"))
+            return eval(expression, {"lane": lane})
+
+        with patch.dict(gate.os.environ, {"RC_GATE_ONLY_SPEC": ""}):
+            lanes = {"checks": gate.matrix(False)["lane"], "stripe": gate.matrix(True)["lane"]}
+        with patch.dict(gate.os.environ, {"RC_GATE_ONLY_SPEC": "tests/a.spec.ts"}):
+            lanes["checks"] += gate.matrix(False)["lane"]
+        for job, names in lanes.items():
+            for lane in names:
+                with self.subTest(lane=lane):
+                    self.assertEqual(given(job, "RELEASE_GATE_TUNNELS", lane), "key" if gate.uses_tunnels(lane) else "")
+                    if job == "checks":  # second.py hands the token to the upgrade rehearsal
+                        self.assertEqual(given(job, "RC_GATE_GITHUB_TOKEN", lane), "key" if lane == "second" else "")
+        self.assertEqual(workflow.count("secrets.RELEASE_GATE_TUNNELS"), 2)
+        self.assertEqual(workflow.count("github.token"), 1)
         self.assertRegex(jobs["stripe"], r"\n    strategy:\n(?:      [^\n]+\n)*      max-parallel: 1\n")
         self.assertEqual(workflow.count("oven-sh/setup-bun@"), workflow.count("no-cache: true"))
         for action in re.findall(r"(?m)^\s*(?:- )?uses: (.+)$", workflow):

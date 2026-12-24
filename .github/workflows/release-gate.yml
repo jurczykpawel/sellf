@@ -160,12 +160,12 @@ jobs:
           node --version
       - name: Run gate lane
         env:
-          RC_GATE_GITHUB_TOKEN: ${{ github.token }}
+          RC_GATE_GITHUB_TOKEN: ${{ matrix.lane == 'second' && github.token || '' }}
           RC_GATE_UPDATE_SNAPSHOTS: ${{ inputs.snapshots }}
           RC_GATE_ONLY_SPEC: ${{ inputs.only_spec }}
           RC_GATE_REPEAT_EACH: ${{ inputs.repeat_each }}
           RC_GATE_SERVER: ${{ inputs.server }}
-          RELEASE_GATE_TUNNELS: ${{ secrets.RELEASE_GATE_TUNNELS }}
+          RELEASE_GATE_TUNNELS: ${{ (matrix.lane == 'repeat' || startsWith(matrix.lane, 'chromium')) && secrets.RELEASE_GATE_TUNNELS || '' }}
         run: |
           ( while sleep 15; do echo "HOST disk_free=$(df -h / | awk 'NR==2{print $4}') mem_avail_mb=$(free -m | awk '/Mem/{print $7}') load=$(cut -d' ' -f1 /proc/loadavg) shmem_mb=$(awk '/^Shmem:/{print int($2/1024)}' /proc/meminfo) cached_mb=$(awk '/^Cached:/{print int($2/1024)}' /proc/meminfo) slab_mb=$(awk '/^Slab:/{print int($2/1024)}' /proc/meminfo) dockerdir=$(sudo du -sm /var/lib/docker 2>/dev/null | cut -f1)MB top=$(ps -eo rss=,comm= --sort=-rss | head -4 | awk '{printf "%s:%dMB,", $2, $1/1024}') ctr=$(docker stats --no-stream --format '{{.Name}}:{{.MemUsage}}' 2>/dev/null | sort -t: -k2 -rh | head -3 | cut -d/ -f1 | tr '\n' ',')"; done ) &
           python3 -B gate/scripts/release-gate/all.py "$RC_GATE_LANE"
@@ -215,7 +215,7 @@ jobs:
           STRIPE_SANDBOX_SECRET_KEY: ${{ secrets.STRIPE_SANDBOX_SECRET_KEY }}
           STRIPE_SANDBOX_PUBLISHABLE_KEY: ${{ secrets.STRIPE_SANDBOX_PUBLISHABLE_KEY }}
           STRIPE_SANDBOX_ACCOUNT_ID: ${{ secrets.STRIPE_SANDBOX_ACCOUNT_ID }}
-          RELEASE_GATE_TUNNELS: ${{ secrets.RELEASE_GATE_TUNNELS }}
+          RELEASE_GATE_TUNNELS: ${{ matrix.lane == 'stripe-live' && secrets.RELEASE_GATE_TUNNELS || '' }}
           RC_GATE_SERVER: ${{ inputs.server }}
         run: python3 -B gate/scripts/release-gate/all.py "$RC_GATE_LANE"
       - *validate-receipt
