@@ -185,6 +185,15 @@ Catalogue searches accept at most 100 Unicode characters after trimming and NFC 
 
 The refund request dialog supports keyboard focus containment, Escape to close, and focus return to its opening button.
 
+## Removing access from a subscriber
+
+In **Users → Manage access**, **Remove** on a product the person still pays for by subscription asks **Stop the payments too?** first. A subscription still charges while it is in a trial, active, past due, unpaid or paused and no end is scheduled.
+
+- **Stop payments and remove access** cancels every such subscription of this person to this product in Stripe at once, without a refund or proration, then removes the access. A trial ends without a charge. If Stripe does not answer, the access stays and you can try again.
+- **Remove access only** removes the access; Stripe keeps charging.
+
+**Also revoke the license** works as usual. When you leave it unticked and stop the payments, a subscription license runs to the end of the paid period. Access that comes from a bundle bought as a subscription is removed with one click: the payments belong to the bundle's own entry. The [API](/api/) removes access only.
+
 ## Cart updates before payment
 
 While a cart update is running or queued, the Pay button is disabled and checkout explains that the total is being updated. This also applies when a buyer changes a quantity and immediately returns to its previous value. If the server detects a changed quantity at submission, checkout asks the buyer to review the cart before paying again.

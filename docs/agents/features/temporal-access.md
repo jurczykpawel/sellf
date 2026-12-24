@@ -93,7 +93,15 @@ ends at `paid_until`, or is deleted when there is no paid period.
 
 `mutate_access('revoke')` sets `subscriptions.access_revoked_at` on the account's running subscriptions of that
 product and on cancelled ones with a paid period left. A grant by hand clears it. A subscription bought afterwards is
-not marked. Stripe keeps billing: revoking access does not cancel the subscription.
+not marked. Revoking access does not by itself cancel the subscription.
+
+The panel can cancel it first (`DELETE /api/users/{id}/access?end_subscription=true`; API v1 and MCP cannot). GET marks
+an entry `charges_subscription` when `chargingSubscriptions` (`src/lib/services/subscription-end.ts`) finds one:
+`trialing`, `active`, `past_due`, `unpaid` or `paused` without `cancel_at_period_end`. The route writes
+`subscription_cancel_requested`, cancels each in Stripe at once, then revokes. A Stripe error keeps the access (502
+`SUBSCRIPTION_CANCEL_FAILED`); one Stripe does not have is ended locally and reported once. The webhook may remove the
+access before the route does, so a missing row is success and the grant's license links are read beforehand.
+Tests: `tests/unit/end-subscription-charges/`.
 
 An event that only ends a stored subscription (`canceled`, `unpaid`, `incomplete_expired`) applies to the stored
 account and product whatever the Stripe price, metadata, or customer (also deleted or without an e-mail) now say.

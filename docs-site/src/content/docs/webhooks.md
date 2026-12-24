@@ -278,7 +278,7 @@ changed in Stripe or the Stripe customer was deleted.
 
 When you revoke access by hand (panel or API), the running subscription no longer gives it back: renewals,
 cancel and resume leave it revoked until you grant access again. A subscription bought later works normally.
-The subscription itself keeps billing in Stripe, so cancel it there if the buyer should stop paying.
+The subscription itself keeps billing in Stripe. When you remove the access in the panel, **Remove** asks whether to [stop the payments too](/custom-checkout/#removing-access-from-a-subscriber); after removing it through the API, cancel the subscription in Stripe if the buyer should stop paying.
 
 ### `refund.issued` — refund + credit-note VAT
 

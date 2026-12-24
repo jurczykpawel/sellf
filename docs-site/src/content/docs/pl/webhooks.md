@@ -251,7 +251,7 @@ w Stripe i po usunięciu klienta w Stripe.
 
 Gdy odbierzesz dostęp ręcznie (panel albo API), trwająca subskrypcja już go nie przywraca: odnowienie, anulowanie
 i wznowienie zostawiają go odebranym, dopóki nie nadasz dostępu ponownie. Subskrypcja kupiona później działa
-normalnie. Sama subskrypcja nadal pobiera opłaty w Stripe, więc anuluj ją tam, jeśli kupujący ma przestać płacić.
+normalnie. Sama subskrypcja nadal pobiera opłaty w Stripe. Gdy odbierasz dostęp w panelu, **Usuń** pyta, czy [zakończyć też opłaty](/pl/custom-checkout/#odbieranie-dostępu-subskrybentowi); po odebraniu go przez API anuluj subskrypcję w Stripe, jeśli kupujący ma przestać płacić.
 
 ## Spory płatnicze
 
