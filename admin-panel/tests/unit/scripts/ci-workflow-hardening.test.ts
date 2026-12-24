@@ -309,11 +309,21 @@ describe('build-release.yml scans tracked files for keys', () => {
 
 describe('every workflow', () => {
   const files = readdirSync(WORKFLOWS_DIR).filter(file => /\.ya?ml$/.test(file));
+  interface Step { uses?: string; with?: Record<string, unknown> }
 
   it('leaves the security review to a local run, because Actions logs are public', () => {
     expect(existsSync(path.join(WORKFLOWS_DIR, 'security-review.yml'))).toBe(false);
     for (const file of files) {
       expect(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')).not.toContain('claude-code-security-review');
     }
+  });
+
+  it('checks out without leaving the token in the git config', () => {
+    const offenders = files.flatMap(file => Object.entries<{ steps?: Step[] }>(
+      parse(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')).jobs,
+    ).flatMap(([job, { steps = [] }]) => steps
+      .filter(step => step.uses?.startsWith('actions/checkout@') && step.with?.['persist-credentials'] !== false)
+      .map(() => `${file}: ${job}`)));
+    expect(offenders).toEqual([]);
   });
 });
