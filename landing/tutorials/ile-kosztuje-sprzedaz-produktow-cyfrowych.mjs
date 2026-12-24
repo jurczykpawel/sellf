@@ -16,7 +16,7 @@ export default {
     // Forty-nine earlier sales of this month; the one on film makes it fifty.
     const now = new Date().toISOString();
     const added = await db.from('payment_transactions').insert(Array.from({ length: 49 }, (_, i) => ({
-      product_id: product.id, customer_email: `klient${i + 1}@example.com`, amount: price * 100, currency, status: 'completed', session_id: `cs_test_film${i}`, created_at: now,
+      product_id: product.id, customer_email: `${currency === 'PLN' ? 'klient' : 'buyer'}${i + 1}@example.com`, amount: price * 100, currency, status: 'completed', session_id: `cs_test_film${i}`, created_at: now,
     })));
     if (added.error) throw added.error;
   },
@@ -37,11 +37,14 @@ export default {
     },
     {
       say: {
-        pl: 'Klientka płaci kartą, a pieniądze idą na Twoje konto Stripe. Stripe pobiera swoją opłatę, a Sellf nie dolicza prowizji.',
-        en: 'The buyer pays by card and the money goes to your Stripe account. Stripe takes its card fee, and Sellf adds no commission.',
+        pl: 'Klientka widzi tę cenę na stronie produktu i płaci kartą, bez zakładania konta. Pieniądze idą na Twoje konto Stripe. Stripe pobiera swoją opłatę, a Sellf nie dolicza prowizji.',
+        en: 'The buyer sees that price on the product page and pays by card, with no account needed. The money goes to your Stripe account. Stripe takes its card fee, and Sellf adds no commission.',
       },
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
+        const email = r.page.getByPlaceholder('you@example.com').first();
+        await r.go(`/${locale}/p/${slug}`, email);
+        await r.look(email);
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.buy(slug, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });
         await r.look(sent.locator('..'));

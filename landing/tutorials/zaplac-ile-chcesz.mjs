@@ -19,7 +19,7 @@ export default {
     if (saved.error) throw saved.error;
     const day = 24 * 3600 * 1000;
     const added = await db.from('payment_transactions').insert(earlier.map((amount, i) => ({
-      product_id: product.id, customer_email: `klient${i + 1}@example.com`, amount: amount * 100, currency, status: 'completed', session_id: `cs_test_film${i}`,
+      product_id: product.id, customer_email: `${currency === 'PLN' ? 'klient' : 'buyer'}${i + 1}@example.com`, amount: amount * 100, currency, status: 'completed', session_id: `cs_test_film${i}`,
       created_at: new Date(Date.now() - (i + 1) * day / 2).toISOString(),
     })));
     if (added.error) throw added.error;
@@ -72,7 +72,7 @@ export default {
         const block = r.page.getByRole('heading', { name: m('checkout.customPrice.title') }).locator('..');
         await r.go(`/${locale}/p/${slug}`, block);
         await waitForHydration(email);
-        await r.shot(this.shot.name, [block], 12, 390);
+        await r.shot(this.shot.name, [block], 12, 460);
         const preset = block.getByRole('button').filter({ hasText: String(data.chosen) });
         await r.click(preset, { wide: true });
         await r.type(email, 'anna@example.com');
@@ -91,7 +91,7 @@ export default {
     {
       say: {
         pl: 'W Płatnościach widzisz, ile kto wpłacił. Po kilkunastu zakupach wiesz, która kwota trafia najczęściej.',
-        en: 'In Payments you see what each person paid. After a dozen sales you know which amount comes up most.',
+        en: 'In Payments you see what each person paid. After a dozen sales you know which amount comes up most, and you can settle on a price.',
       },
       shot: { name: 'krok-3-platnosci', alt: { pl: 'Lista płatności z różnymi kwotami od kupujących', en: 'The payments list with different amounts from buyers' } },
       async run(r, { locale }) {
