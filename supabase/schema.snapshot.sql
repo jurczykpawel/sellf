@@ -2190,6 +2190,7 @@ BEGIN
   OR ((select auth.uid()) IS NOT NULL AND (select auth.uid())<>p_user)
   OR NOT EXISTS(SELECT 1 FROM auth.users WHERE id=p_user AND email_confirmed_at IS NOT NULL) THEN
   RAISE EXCEPTION 'Verified account required' USING ERRCODE='42501'; END IF;
+ IF p_code LIKE 'creator-%' THEN RAISE EXCEPTION 'Reserved code' USING ERRCODE='22023'; END IF;
  SELECT * INTO prog FROM public.affiliate_programs FOR SHARE;
  IF NOT prog.enabled OR prog.terms_version IS DISTINCT FROM p_terms_version THEN RAISE EXCEPTION 'Terms changed' USING ERRCODE='PT409'; END IF;
  SELECT * INTO old FROM public.affiliate_memberships WHERE user_id=p_user FOR UPDATE;
@@ -2281,7 +2282,7 @@ BEGIN
  END LOOP;
  IF b.id IS NOT NULL AND prog.enabled AND member_status='approved' AND pt.status IN ('completed','partially_refunded','refunded','disputed') THEN
   SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
-   WHERE am.id=b.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+   WHERE am.id=b.member_id AND (u.id=pt.user_id OR public.affiliate_email_key(u.email)=public.affiliate_email_key(pt.customer_email))) INTO self_match;
   waiting:=pt.fulfillment_pending;
   net_missing:=NOT waiting AND EXISTS(
    SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
@@ -2367,7 +2368,7 @@ BEGIN
     IF member_status IS NULL OR member_status NOT IN ('approved','pending') THEN CONTINUE; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||upper(li.currency),0));
     SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
-     WHERE am.id=crule.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+     WHERE am.id=crule.member_id AND (u.id=pt.user_id OR public.affiliate_email_key(u.email)=public.affiliate_email_key(pt.customer_email))) INTO self_match;
     base:=li.net_amount;
     earned:=CASE WHEN self_match THEN 0 WHEN crule.percentage_bps IS NOT NULL THEN round(base::numeric*crule.percentage_bps/10000)::bigint ELSE least(base,crule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
@@ -2772,7 +2773,8 @@ CREATE FUNCTION public.affiliate_creator_accept(p_user uuid, p_terms_version tex
 DECLARE old public.affiliate_memberships; result public.affiliate_memberships; t public.affiliate_creator_terms;
 BEGIN
  IF (select auth.role()) IS DISTINCT FROM 'service_role' OR p_user IS NULL
-  OR ((select auth.uid()) IS NOT NULL AND (select auth.uid())<>p_user) THEN
+  OR ((select auth.uid()) IS NOT NULL AND (select auth.uid())<>p_user)
+  OR NOT EXISTS(SELECT 1 FROM auth.users WHERE id=p_user AND email_confirmed_at IS NOT NULL) THEN
   RAISE EXCEPTION 'Account required' USING ERRCODE='42501'; END IF;
  SELECT * INTO old FROM public.affiliate_memberships WHERE user_id=p_user FOR UPDATE;
  IF old.id IS NULL OR NOT EXISTS(SELECT 1 FROM public.affiliate_cocreator_rules WHERE member_id=old.id) THEN
@@ -2855,6 +2857,22 @@ END $$;
 
 
 ALTER FUNCTION public.affiliate_creator_terms_publish(p_actor uuid, p_expected_version text, p_terms_version text, p_terms jsonb) OWNER TO postgres;
+
+--
+-- Name: affiliate_email_key(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.affiliate_email_key(p_email text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN domain IN ('gmail.com','googlemail.com') THEN replace(name,'.','') || '@gmail.com' ELSE name || '@' || domain END
+  FROM (SELECT split_part(split_part(email,'@',1),'+',1) AS name, split_part(email,'@',2) AS domain
+    FROM (SELECT lower(regexp_replace(p_email,'\s','','g')) AS email) a) b
+$$;
+
+
+ALTER FUNCTION public.affiliate_email_key(p_email text) OWNER TO postgres;
 
 --
 -- Name: affiliate_enqueue(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -27727,6 +27745,8 @@ function | public.affiliate_creator_accept(p_user uuid, p_terms_version text) | 
 function | public.affiliate_creator_accept(p_user uuid, p_terms_version text) | service_role | EXECUTE | postgres | -
 function | public.affiliate_creator_terms_publish(p_actor uuid, p_expected_version text, p_terms_version text, p_terms jsonb) | postgres | EXECUTE | postgres | -
 function | public.affiliate_creator_terms_publish(p_actor uuid, p_expected_version text, p_terms_version text, p_terms jsonb) | service_role | EXECUTE | postgres | -
+function | public.affiliate_email_key(p_email text) | postgres | EXECUTE | postgres | -
+function | public.affiliate_email_key(p_email text) | service_role | EXECUTE | postgres | -
 function | public.affiliate_enqueue() | postgres | EXECUTE | postgres | -
 function | public.affiliate_entry_eligible(p_kind text, p_amount bigint, p_previously_paid boolean, p_ready boolean, p_referral_ok boolean, p_creator_ok boolean) | postgres | EXECUTE | postgres | -
 function | public.affiliate_entry_eligible(p_kind text, p_amount bigint, p_previously_paid boolean, p_ready boolean, p_referral_ok boolean, p_creator_ok boolean) | service_role | EXECUTE | postgres | -

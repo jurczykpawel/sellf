@@ -7,7 +7,8 @@ import type { ProgramInput } from '@/lib/affiliates/model';
 const reference = z.string().min(1).max(200).regex(/^[^\r\n]+$/).refine(value => value.trim().length > 0);
 export const programUpdateSchema = programSchema.extend({ version: z.union([z.literal('0'), versionSchema]), terms_version: reference });
 export const applicationSchema = z.strictObject({
-  code: z.string().regex(/^[a-z0-9_-]{3,40}$/), display_name: z.string().trim().min(1).max(120),
+  // "creator-" codes are generated for co-creators.
+  code: z.string().regex(/^(?!creator-)[a-z0-9_-]{3,40}$/), display_name: z.string().trim().min(1).max(120),
   channel: z.string().trim().max(500), terms_version: reference, accepted: z.literal(true), captcha_token: z.string().min(1).max(16384),
 });
 export const memberUpdateSchema = z.strictObject({ member_id: z.uuid(), version: versionSchema, status: z.enum(['approved', 'rejected', 'suspended', 'terminated']), reason: reference });
