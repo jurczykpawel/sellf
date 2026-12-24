@@ -99,7 +99,7 @@ export default {
       },
       async run(r, { data, m }) {
         // The stack of the film has its own mailbox; the helper reads the address when it is imported.
-        process.env.MAILPIT_URL = 'http://127.0.0.1:55624';
+        process.env.MAILPIT_URL = 'http://127.0.0.1:45624';
         const { waitForEmail, extractMagicLink, openMagicLink } = await import('../../admin-panel/tests/helpers/mailpit.ts');
         const mail = await waitForEmail(email, { timeout: 60_000 });
         await openMagicLink(r.page, extractMagicLink(mail.HTML));

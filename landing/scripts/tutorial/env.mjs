@@ -38,7 +38,8 @@ export function startStack() {
   for (const name of ['migrations', 'templates']) cpSync(`${repo}/supabase/${name}`, `${dir}/${name}`, { recursive: true });
   const config = readFileSync(`${repo}/supabase/config.toml`, 'utf8')
     .replace(/^project_id = .*/m, `project_id = "${project}"`)
-    .replace(/\b543(\d\d)\b/g, '556$1')
+    // Below 49152: macOS hands higher ports to outgoing connections, which then blocks the stack at random.
+    .replace(/\b543(\d\d)\b/g, '456$1')
     .replace(/:3000\b/g, `:${appPort}`);
   writeFileSync(`${dir}/config.toml`, config);
   writeFileSync(`${dir}/seed.sql`, ''); // the demo seed would put its own products and admin into the film
