@@ -101,13 +101,16 @@ export default {
         const customer = r.page.locator('tbody').getByText('anna@example.com').first();
         await r.go(`/${locale}/dashboard/payments`, customer);
         await r.look(customer.locator('xpath=ancestor::tr[1]'));
-        // Only the buyer and the amount: the whole table is too small to read on a phone.
-        await r.page.addStyleTag({ content: 'table{width:360px!important;min-width:0!important}td:nth-child(1),td:nth-child(n+4),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}tbody tr:nth-child(n+7){display:none!important}' });
-        const rows = r.page.locator('tbody');
-        await rows.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-        await r.look(rows);
+        await r.look(r.page.locator('tbody'));
+        // Only the buyer and the amount, so the picture reads on a phone; a tab of its own keeps the narrow table out of the film.
+        const tab = await r.page.context().newPage();
+        await tab.goto(`/${locale}/dashboard/payments`, { timeout: 180_000 });
+        const rows = tab.locator('tbody');
+        await rows.getByText('anna@example.com').first().waitFor({ timeout: 120_000 });
+        await tab.addStyleTag({ content: 'nextjs-portal,[data-sonner-toaster]{display:none!important}table{width:360px!important;min-width:0!important}td:nth-child(1),td:nth-child(n+4),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}tbody tr:nth-child(n+7){display:none!important}' });
         const png = await rows.screenshot({ animations: 'disabled' });
         await sharp(png).webp({ quality: 86 }).toFile(resolve(import.meta.dirname, `../public/assets/blog/zaplac-ile-chcesz/${locale}/${this.shot.name}.webp`));
+        await tab.close();
       },
     },
   ],
