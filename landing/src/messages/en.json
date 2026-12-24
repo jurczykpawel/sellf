@@ -166,7 +166,7 @@
       "desc": "Sell recurring access instead of one-time. Monthly, yearly, with or without a trial. Customers cancel themselves and invoices arrive automatically.",
       "feature1": "Recurring billing on month, year, or any Stripe interval",
       "feature2": "Optional free trial per product",
-      "feature3": "Customer portal: cancel, resume, update card"
+      "feature3": "Customer portal: cancel and resume"
     },
     "digital": {
       "title": "Digital Products",

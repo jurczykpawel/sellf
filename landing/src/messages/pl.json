@@ -166,7 +166,7 @@
       "desc": "Sprzedawaj dostęp cykliczny zamiast jednorazowego. Miesięcznie, rocznie, z okresem próbnym lub bez. Klient anuluje sam, faktury wpadają automatycznie.",
       "feature1": "Płatności cykliczne (miesiąc, rok, dowolny interwał Stripe)",
       "feature2": "Opcjonalny okres próbny per produkt",
-      "feature3": "Panel klienta: anuluj, wznów, zmień kartę"
+      "feature3": "Panel klienta: anuluj i wznów"
     },
     "digital": {
       "title": "Produkty Cyfrowe",
