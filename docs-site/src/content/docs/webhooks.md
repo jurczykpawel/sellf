@@ -570,7 +570,6 @@ When a delivery fails (network error, non-2xx response, SSRF block) the worker r
 | 2 → 3   |                    5 min |
 | 3 → 4   |                   30 min |
 | 4 → 5   |                    2 hrs |
-| 5 → 6   |                   12 hrs |
 
 After the 5th failed attempt the delivery enters the **dead-letter queue** (status `permanently_failed`). It stays there until an admin clicks **Replay** in `/dashboard/webhooks/deliveries`, at which point the attempt counter resets to 0 and the row goes back to `pending_retry` with `next_retry_at = NOW()` for the worker to pick up.
 
@@ -597,7 +596,7 @@ pending_retry --(worker, fail, >=max)--> permanently_failed [failed_permanently_
 permanently_failed --(admin Replay)-->  pending_retry [attempt_count=0, next_retry_at=now]
 pending_retry --(admin Cancel)-->       permanently_failed
 pending_retry --(admin Force now)-->    pending_retry [next_retry_at=now]
-* --(admin Archive)-->                  archived
+failed, permanently_failed --(admin Archive)--> archived
 ```
 
 ## Admin actions per status
@@ -624,7 +623,7 @@ Changing an endpoint URL records the change time and closes scheduled deliveries
 | `POST /replay` | DLQ Replay. Only valid for `permanently_failed`; resets `attempt_count` to 0 and re-queues for immediate retry. |
 | `POST /force-retry` | Pulls a `pending_retry` row forward to `next_retry_at = NOW()`. |
 | `POST /cancel` | Flips a `pending_retry` row to `permanently_failed`. |
-| `POST /archive` | Soft-archives any row. |
+| `POST /archive` | Soft-archives a `failed` or `permanently_failed` row; any other status gets `409`. |
 
 Listing logs supports filters `status=pending_retry|permanently_failed|all_failed` in addition to the existing `success|failed|archived|retried|all` values. `all_failed` is the union `failed + pending_retry + permanently_failed`.
 
