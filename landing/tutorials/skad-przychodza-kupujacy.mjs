@@ -1,6 +1,5 @@
 /** Film and pictures of the post: two tagged links, purchases from both, the Sales sources report and the source box of one order. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
-import { baseUrl } from '../scripts/tutorial/env.mjs';
 
 export default {
   data: {
@@ -30,13 +29,12 @@ export default {
       async run(r, { locale, data, m }) {
         await hideEmptyFrame(r.page);
         await showAddress(r.page, data.host);
-        // The newsletter buyers come first and off camera, each in a browser of their own.
+        // The newsletter buyers come first and off camera. Each one is forgotten before the next, like a different browser.
         for (const [email, name] of data.others) {
-          const context = await r.page.context().browser().newContext({ baseURL: baseUrl, locale });
-          await buy(await context.newPage(), link(locale, data, 'newsletter', 'email'), m, email, name);
-          await context.close();
+          await buy(r.page, link(locale, data, 'newsletter', 'email'), m, email, name);
+          await r.page.evaluate(() => localStorage.clear());
+          await r.page.context().clearCookies({ name: /^sb-/ });
         }
-        await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.go(link(locale, data, 'instagram', 'social'), title);
         await r.look(title);
