@@ -352,7 +352,7 @@ Pole `tier` w liście i szczegółach licencji pochodzi z zapisanego tokenu wyst
 
 Klucz API z uprawnieniem `licenses:write` wydaje licencję przez `POST /api/v1/licenses`
 (`{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`) i odwołuje ją
-przez `DELETE /api/v1/licenses/{id}`. Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie jednej licencji cofa **wszystkie licencje tego zamówienia** (także dodatki order bump i składniki pakietu); odpowiedź wymienia zmienione identyfikatory w `revokedLicenses`, a każda licencja ma własne `license.revoked` i wpis w dzienniku. `domain` działa tylko wtedy, gdy produkt ma pole
+przez `DELETE /api/v1/licenses/{id}`. Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie jednej licencji cofa **wszystkie licencje tego zamówienia** (także dodatki order bump i składniki płatnego pakietu; w darmowym pakiecie odebranym od 2026.12.7 każdy składnik to osobne zamówienie); odpowiedź wymienia zmienione identyfikatory w `revokedLicenses`, a każda licencja ma własne `license.revoked` i wpis w dzienniku. `domain` działa tylko wtedy, gdy produkt ma pole
 **Domena licencji**; bez tego pola Sellf je pomija i licencja nie ma domeny. `licenses:read` daje listę `GET /api/v1/licenses`
 (filtry `product_id`, `email`, `status`, `source`, bez tokenów) i pojedynczą licencję z tokenem
 `GET /api/v1/licenses/{id}`. Wydanie wysyła `license.issued` i, o ile nie podasz `sendEmail: false`,

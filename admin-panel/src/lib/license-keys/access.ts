@@ -40,6 +40,29 @@ async function grantLicenseOrder(admin: AdminClient, accessId: string, next = fa
   return { orderId: data.length ? `access_${accessId}.${data.length}` : `access_${accessId}` };
 }
 
+export interface ClaimOrder { orderId: string; accessGrantId?: string }
+
+/**
+ * Order number of the license a free claim of `productId` carries: the claim's own, also inside a free bundle.
+ * A claim whose license was revoked gets a new one only when the access was given again after that.
+ */
+export async function claimLicenseOrder(admin: AdminClient, input: { userId: string; productId: string; access?: { id: string; grantedAt: string } }): Promise<ClaimOrder> {
+  const { userId, productId, access } = input;
+  const own = freeClaimOrderId(userId, productId);
+  const { data, error } = await admin.from('issued_licenses').select('order_id,revoked_at').eq('product_id', productId)
+    .or(access ? `order_id.eq.${own},access_grant_id.eq.${access.id}` : `order_id.eq.${own}`).order('issued_at');
+  if (error) console.error('[free-access] Earlier license unavailable');
+  if (!data?.length) return { orderId: own };
+  const active = data.find(license => !license.revoked_at);
+  if (active) return { orderId: active.order_id };
+  const revokedAt = Math.max(...data.map(license => Date.parse(license.revoked_at!)));
+  if (!access || Date.parse(access.grantedAt) <= revokedAt) return { orderId: data.at(-1)!.order_id };
+  const requested = await admin.from('user_product_access').update({ license_requested: true }).eq('id', access.id);
+  if (requested.error) console.error('[free-access] License request unavailable');
+  const next = await grantLicenseOrder(admin, access.id);
+  return 'error' in next ? { orderId: own } : { orderId: next.orderId, accessGrantId: access.id };
+}
+
 export async function issueAccessLicense(
   admin: AdminClient,
   input: { userId: string; productId: string; accessId: string; actorUserId: string; source: 'manual' | 'api'; origin: string; license?: z.infer<typeof accessLicenseSchema>['license'] },

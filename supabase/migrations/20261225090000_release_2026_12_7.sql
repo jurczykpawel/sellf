@@ -2123,3 +2123,79 @@ BEGIN
     jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', 0));
   RETURN coalesce(v_previous, 0);
 END $$;
+
+-- ===== Licenses of free bundle claims =====
+-- The bundle whose free claim issued a component license, under the component's own claim number.
+ALTER TABLE public.issued_licenses ADD COLUMN IF NOT EXISTS claimed_bundle_id uuid;
+
+-- Removing a free bundle with its license also takes the component licenses its claims issued.
+CREATE OR REPLACE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid DEFAULT NULL::uuid, p_access_id uuid DEFAULT NULL::uuid, p_values jsonb DEFAULT '{}'::jsonb, p_actor jsonb DEFAULT '{}'::jsonb) RETURNS SETOF public.user_product_access
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access; old public.issued_licenses;
+  renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
+  bundled uuid[];
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF renewal IS NOT NULL AND jsonb_typeof(renewal) <> 'object' THEN RAISE EXCEPTION 'Invalid access license' USING ERRCODE='22023'; END IF;
+  PERFORM set_config('sellf.grant_source', 'manual', true);
+  IF p_action = 'revoke' THEN
+    FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id
+      AND (id = p_access_id OR (p_access_id IS NULL AND product_id = p_product_id)) FOR UPDATE LOOP
+      IF coalesce((p_values->>'revoke_license')::boolean, false) THEN
+        -- A free claim issues under its own order id, without a link to the access row.
+        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text]
+          || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
+        -- A free bundle numbers each component license separately. Where the bundle's own license is revoked,
+        -- the component keys its claims issued go too, unless another bundle still held by a free claim has them.
+        IF EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.product_id = a.product_id AND l.revoked_at IS NOT NULL
+            AND l.order_id IN ('access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text)) THEN
+          PERFORM public.revoke_issued_licenses(ARRAY(
+            SELECT l.id FROM public.issued_licenses l
+            WHERE l.user_id = a.user_id AND l.claimed_bundle_id IS NOT NULL AND l.revoked_at IS NULL
+              AND (l.claimed_bundle_id = a.product_id
+                OR l.product_id IN (SELECT i.component_product_id FROM public.bundle_items i WHERE i.bundle_product_id = a.product_id))
+              AND NOT EXISTS (SELECT 1 FROM public.user_product_access held
+                JOIN public.bundle_items i ON i.bundle_product_id = held.product_id
+                WHERE held.user_id = a.user_id AND held.id <> a.id AND held.grant_source = 'free' AND i.component_product_id = l.product_id)
+            ORDER BY l.id), NULL, 'manual');
+        END IF;
+      END IF;
+    END LOOP;
+  END IF;
+  -- Read before the change: revoking the bundle access removes its links.
+  IF p_action = 'revoke' OR (p_action = 'update' AND p_values ? 'access_expires_at') THEN
+    SELECT array_agg(DISTINCT m.component_access_id) INTO bundled
+      FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
+      WHERE b.user_id = p_user_id AND (b.id = p_access_id OR (p_access_id IS NULL AND b.product_id = p_product_id));
+  END IF;
+  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values - 'grant_license', p_actor) LOOP
+    IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
+      UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
+    END IF;
+    IF p_action = 'grant' THEN PERFORM public.grant_bundle_components(p_user_id, a.product_id, p_bundle_access_id => a.id); END IF;
+    IF renewal IS NOT NULL THEN
+      SELECT * INTO old FROM public.issued_licenses l
+        WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
+          AND l.license_key = renewal->>'previous_key' FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='PT409'; END IF;
+      IF renewal ? 'order_id' THEN
+        PERFORM public.revoke_issued_licenses(ARRAY[old.id], NULL, 'manual');
+        -- bind_access_license accepts only this grant's own numbered order identity.
+        INSERT INTO public.issued_licenses(seller_id, original_seller_id, product_id, email, user_id, order_id, access_grant_id,
+            customer_locale, kid, license_key, expires_at, issuance_source, license_domain)
+          VALUES(old.seller_id, old.original_seller_id, old.product_id, old.email, old.user_id, renewal->>'order_id', a.id,
+            old.customer_locale, renewal->>'kid', renewal->>'license_key', (renewal->>'expires_at')::timestamptz, old.issuance_source, old.license_domain);
+      ELSE
+        -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
+        UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
+            expires_at = (renewal->>'expires_at')::timestamptz
+          WHERE l.id = old.id;
+      END IF;
+    END IF;
+    RETURN NEXT a;
+  END LOOP;
+  IF bundled IS NOT NULL THEN PERFORM public.sync_manual_bundle_components(p_user_id, bundled, p_action, p_actor); END IF;
+  PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
+END $$;

@@ -780,7 +780,7 @@ The `tier` in license lists and details comes from the stored issued token. It k
 | GET | `/licenses` | `licenses:read` | List; filters `product_id`, `email`, `status` (`active`/`expired`/`revoked`), `source` (`purchase`/`manual`/`api`); no tokens |
 | POST | `/licenses` | `licenses:write` | Issue `{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`; returns the license with `token`, `jwksUrl`, `crlUrl`, `emailSent`, `emailPending` |
 | GET | `/licenses/{id}` | `licenses:read` | One license including its signed `token` |
-| DELETE | `/licenses/{id}` | `licenses:write` | Permanent revocation (same as the panel). A license key carries the order, not the single license, so this revokes **every license of the same order** (order bumps and bundle components too). The response lists the ids it changed in `revokedLicenses`; each gets its own `license.revoked` event and audit entry |
+| DELETE | `/licenses/{id}` | `licenses:write` | Permanent revocation (same as the panel). A license key carries the order, not the single license, so this revokes **every license of the same order** (order bumps and components of a paid bundle too; in a free bundle claimed since 2026.12.7 each component is its own order). The response lists the ids it changed in `revokedLicenses`; each gets its own `license.revoked` event and audit entry |
 
 Issuance and revocation send `license.issued` / `license.revoked`. The product must have
 license issuance enabled and the seller an active signing key, otherwise `409 CONFLICT`.
