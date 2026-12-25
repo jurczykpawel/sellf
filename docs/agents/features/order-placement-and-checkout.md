@@ -91,7 +91,9 @@ with one sentence and a new session; after `INVALID_CUSTOM_AMOUNT` it reads the 
 The browser purchase event of the status page reports what the server event reports: the paid amount and currency of
 the stored order as one item of the main product (quantity 1), with the event ID of the order session
 (`lib/payment/paid-purchase.ts`). Before an order is stored (subscriptions) it takes the amount Stripe reported; free
-access reports 0; an amount that cannot be read sends no browser purchase event.
+access reports 0; an amount that cannot be read sends no browser purchase event. The amount and order session reach only
+the buyer's browser (the rule of `forwardBuyerDetails` on the page); `/api/tracking/fb-capi` names the event after the
+stored order session and skips an order the webhook already sent.
 
 `priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
 coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a

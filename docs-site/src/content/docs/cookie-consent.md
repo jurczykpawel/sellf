@@ -21,7 +21,7 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 **Buyer details after payment.** The page after payment adds the buyer's e-mail and name to the offer or thank-you address for the signed-in buyer and in the browser that placed the order. Orders without that mark (embed checkout on your page, older orders) get them on the first return, within 60 minutes of payment.
 
-**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days.
+**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days. The payment page sends it only from the buyer's browser: a signed-in buyer, the device that placed the order, or the first return from payment before the sign-in link was mailed.
 
 ## Table of Contents
 
