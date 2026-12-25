@@ -73,7 +73,7 @@ licencji. Każdy klucz zachowuje okres ważności swojego produktu. Jeśli wysy�
 przez Supabase, Sellf wysyła wszystkie wydane klucze z nazwami produktów w jednym mailu.
 Dotyczy to także pakietów za 0 zł i odbioru z kuponem 100%.
 
-Gdy dodasz składnik do darmowego pakietu, kupujący, który odbierze pakiet ponownie, dostanie mail tylko z brakującymi kluczami. Klucz cofnięty przy zachowanym dostępie nie jest wysyłany ponownie.
+Gdy dodasz składnik do darmowego pakietu, kupujący, który odbierze pakiet ponownie, dostanie mail tylko z brakującymi kluczami do składników, do których ma nadal ważny dostęp, a nic, gdy pakietu nie da się już odebrać. Klucz cofnięty przy zachowanym dostępie nie jest wysyłany ponownie.
 
 W darmowym pakiecie klucz składnika ma ten sam numer zamówienia co przy darmowym odbiorze samego produktu, więc kupujący, który odebrał produkt osobno, ma do niego jeden klucz. Gdy odbierasz użytkownikowi dostęp z zaznaczonym **Odbierz też licencję**:
 
