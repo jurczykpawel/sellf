@@ -217,7 +217,8 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       const current = await db.rpc('license_mail_is_current', { p_email: row.email, p_keys: keys });
       if (current.error) { errors++; continue; }
       if (current.data !== true) {
-        await db.from('auth_mail_retries').delete().eq('id', row.id);
+        const discarded = await db.rpc('finish_license_mail', { p_retry_id: row.id, p_completed: true, p_error: 'stale' });
+        if (discarded.error) { errors++; continue; }
         processed++;
         continue;
       }

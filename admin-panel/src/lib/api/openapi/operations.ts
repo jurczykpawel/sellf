@@ -288,9 +288,11 @@ const UPSELLS: ApiOperation[] = [
   { operationId: 'list_order_bumps', method: 'GET', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List order bumps',
     query: z.object({ product_id: uuid.optional().describe('Filter by main product'), ...page }) },
   { operationId: 'create_order_bump', method: 'POST', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create an order bump',
+    description: 'Both products must use the same sales_mode.',
     bodyHint: 'main_product_id, bump_product_id, bump_title (required); bump_price (number|null), bump_description, is_active (default true), display_order, access_duration_days' },
   { operationId: 'get_order_bump', method: 'GET', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get an order bump' },
   { operationId: 'update_order_bump', method: 'PATCH', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_WRITE, summary: 'Update an order bump',
+    description: 'Both products must use the same sales_mode.',
     bodyHint: 'Any of: bump_product_id, bump_price, bump_title, bump_description, is_active, display_order, access_duration_days' },
   { operationId: 'delete_order_bump', method: 'DELETE', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204], summary: 'Delete an order bump' },
   { operationId: 'get_product_oto', method: 'GET', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get the one-time offer shown after buying a product' },
@@ -314,11 +316,27 @@ const COUPONS: ApiOperation[] = [
       + 'each recent redemption carries its currency. total_discount_amount and amount hold the same sum only when all orders share one currency, otherwise null.' },
 ];
 
+const paymentResponse = z.looseObject({
+  id: z.string().uuid(), amount: z.number(), currency: z.string(),
+  sales_mode: z.enum(['direct','managed']),
+  document_issuer: z.enum(['shop','link']).describe('Issue a shop invoice only for shop.'),
+  tax_liability: z.enum(['stripe','shop','review']).nullable(),
+  presentment_amount: z.number().int().nullable().describe('Buyer amount in minor units, when available.'),
+  presentment_currency: z.string().nullable(),
+  base_amount: z.number().int().nullable().describe('Converted orders only: value in the product currency (minor units) at the rate frozen on the order, before refunds. Sum this, not amount.'),
+  base_currency: z.string().nullable(),
+  exchange_rate: z.string().nullable().describe('1 unit of base_currency = exchange_rate units of currency, margin included.'),
+  exchange_rate_mid: z.string().nullable(),
+  exchange_margin_bps: z.number().int().nullable(),
+  exchange_rate_source: z.string().nullable(),
+  exchange_rate_at: z.string().nullable(),
+});
+
 const PAYMENTS: ApiOperation[] = [
-  { operationId: 'list_payments', method: 'GET', path: '/payments', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'list', summary: 'List payments',
+  { operationId: 'list_payments', method: 'GET', path: '/payments', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'list', summary: 'List payments', response: paymentResponse,
     query: z.object({ ...page, status: z.string().optional(), product_id: uuid.optional(), email: z.string().optional(), search: z.string().max(200).optional(),
       date_from: paymentDateSchema.optional(), date_to: paymentDateSchema.optional(), sort: z.string().optional(), embed: z.string().optional() }) },
-  { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment' },
+  { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment', response: paymentResponse },
   { operationId: 'update_payment_metadata', method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
@@ -401,7 +419,7 @@ const LICENSES: ApiOperation[] = [
     query: z.object({ ...page, product_id: uuid.optional(), email: z.string().optional(), status: z.enum(['active', 'expired', 'revoked']).optional(), source: z.enum(['purchase', 'manual', 'api']).optional() }) },
   { operationId: 'issue_license', method: 'POST', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_WRITE, status: [201], summary: 'Issue a license key', description: 'Emits license.issued; the buyer gets the key by mail unless sendEmail is false.', body: licenseRequestSchema },
   { operationId: 'get_license', method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token' },
-  { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'Emits license.revoked.' },
+  { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'A license key carries the order, not the single license, so this revokes every license of the same order (bump or bundle components too) and returns the ids it changed in `revokedLicenses`. Emits license.revoked and writes an audit entry for each.' },
 ];
 
 const IMPORTS: ApiOperation[] = [

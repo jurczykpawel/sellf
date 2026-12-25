@@ -332,14 +332,16 @@ export async function POST(request: NextRequest) {
       }
       const admin = createAdminClient();
       const { data: line, error: lineError } = await admin.from('payment_line_items')
-        .select('quantity, unit_price, payment_transactions!inner(session_id)')
+        .select('quantity, unit_price, payment_transactions!inner(session_id, metadata)')
         .eq('payment_transactions.session_id', stripeObjectId).eq('item_type', 'main_product').maybeSingle();
+      // A converted line holds the buyer-currency price; holds count in the product currency.
+      const baseUnitPrice = (line?.payment_transactions.metadata as { base_unit_price?: number } | null | undefined)?.base_unit_price;
       let hold;
       try {
         if (lineError) throw new Error(lineError.message);
         hold = await holdCheckout(admin, {
           sessionId: isCheckoutSession ? stripeObjectId : null, productId, couponId: stripeMetadata.coupon_id || null,
-          quantity: line?.quantity ?? 1, unitPrice: line?.unit_price ?? 0, currency: profileProduct!.currency,
+          quantity: line?.quantity ?? 1, unitPrice: baseUnitPrice ?? line?.unit_price ?? 0, currency: profileProduct!.currency,
           email: buyerEmail ?? (stripeMetadata.email || null), source: await getRateLimitIdentifier(), expiresAt: sessionExpiresAt,
         });
       } catch (error) {

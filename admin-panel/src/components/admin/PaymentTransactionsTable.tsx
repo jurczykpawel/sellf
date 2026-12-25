@@ -26,6 +26,8 @@ import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
 import AttributionSection from '@/components/admin/AttributionSection';
 import InvoiceSection from '@/components/admin/InvoiceSection';
 import OrderDetailsSection from '@/components/admin/OrderDetailsSection';
+import PaymentExchangeSection from '@/components/admin/PaymentExchangeSection';
+import { baseShare } from '@/lib/fx/base';
 import { usePaymentDetailSections } from '@/hooks/usePaymentDetailSections';
 import type { IssueRefundError } from '@/lib/refunds/issue';
 import type { PaymentTransaction, PaymentTransactionLineItem } from '@/types/payment';
@@ -166,6 +168,16 @@ export default function PaymentTransactionsTable({
     }).format(amount);
   };
 
+
+  /** `minor` units of the order; a converted one also shows that share of its product currency value. */
+  const orderMoney = (transaction: PaymentTransaction, minor: number, baseMinor?: number) => {
+    const charged = formatCurrency(minor, transaction.currency);
+    if (!transaction.base_currency || transaction.base_amount == null) return charged;
+    return `${charged} · ${formatCurrency(baseMinor ?? baseShare(transaction.base_amount, transaction.amount, minor), transaction.base_currency)}`;
+  };
+  /** The remainder takes the rest of the base value, so refunded and remaining add up to it. */
+  const remainingMoney = (transaction: PaymentTransaction) => orderMoney(transaction, Math.max(transaction.amount - transaction.refunded_amount, 0),
+    (transaction.base_amount ?? 0) - baseShare(transaction.base_amount ?? 0, transaction.amount, transaction.refunded_amount));
 
   const getTransactionDisplayItems = (transaction: PaymentTransaction): PaymentTransactionLineItem[] => {
     const storedItems = transaction.line_items ?? [];
@@ -398,8 +410,8 @@ export default function PaymentTransactionsTable({
                 <div className="text-xs font-medium uppercase tracking-wider text-sf-muted">
                   {t('payment')}
                 </div>
-                <div className="text-sm text-sf-heading">
-                  {formatCurrency(detailsTransaction.amount, detailsTransaction.currency)}
+                <div className="text-sm text-sf-heading" data-testid="order-amounts">
+                  {orderMoney(detailsTransaction, detailsTransaction.amount)}
                 </div>
                 <div className="text-xs text-sf-muted">
                   {t(`statuses.${detailsTransaction.status}`)}
@@ -464,6 +476,7 @@ export default function PaymentTransactionsTable({
               </div>
             </div>
 
+<PaymentExchangeSection transaction={detailsTransaction} />
 <PaymentEventSection result={detailSections?.event ?? null} currency={detailsTransaction.currency} />
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
@@ -501,13 +514,13 @@ export default function PaymentTransactionsTable({
                   <div className="flex justify-between gap-4">
                     <span className="text-sf-muted">{t('refundedTotal')}</span>
                     <span className="font-medium text-sf-danger">
-                      {formatCurrency(detailsTransaction.refunded_amount, detailsTransaction.currency)}
+                      {orderMoney(detailsTransaction, detailsTransaction.refunded_amount)}
                     </span>
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-sf-muted">{t('remaining')}</span>
                     <span className="font-medium text-sf-heading">
-                      {formatCurrency(Math.max(detailsTransaction.amount - detailsTransaction.refunded_amount, 0), detailsTransaction.currency)}
+                      {remainingMoney(detailsTransaction)}
                     </span>
                   </div>
                 </>
@@ -595,6 +608,14 @@ export default function PaymentTransactionsTable({
                   <p id="sf-refund-amount-hint" className="mt-1 text-xs text-sf-muted">
                     {tRefund('amountHint', { amount: formatCurrency(refundRemaining, refundTransaction.currency) })}
                   </p>
+                  {refundAmount?.ok && refundTransaction.base_currency && refundTransaction.base_amount != null && (
+                    <p className="mt-1 text-xs text-sf-muted">
+                      {tRefund('atOrderRate', { amount: formatCurrency(
+                        baseShare(refundTransaction.base_amount, refundTransaction.amount, refundTransaction.refunded_amount + refundAmount.amountMinor)
+                          - baseShare(refundTransaction.base_amount, refundTransaction.amount, refundTransaction.refunded_amount),
+                        refundTransaction.base_currency) })}
+                    </p>
+                  )}
                   {refundAmount?.ok === false && (
                     <p id="sf-refund-amount-error" role="alert" className="mt-1 text-xs text-sf-danger">
                       {tRefund(refundAmount.error === 'exceedsRemaining' ? 'amountExceedsRemaining' : currencyExponent(refundTransaction.currency) === 0 ? 'amountInvalidWhole' : 'amountInvalid', { amount: formatCurrency(refundRemaining, refundTransaction.currency) })}

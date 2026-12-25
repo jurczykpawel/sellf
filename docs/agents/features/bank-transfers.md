@@ -2,11 +2,15 @@
 
 Placement is counted per e-mail and NIP with `checkIdentityRateLimit()`, right before the order is written (a form that fails a check counts nothing): 10 an hour per identity and network, then 40 an hour per identity; 10 requests per 5 minutes per IP stays on top.
 
+The transfer form shows the email length limit next to the address and clears its field summary when the last email, profile or custom field error clears.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.
 The captcha-gated `/api/orders/bank-transfer` shares module and price validation with
-online checkout. `bank_transfer_order` serializes unpaid limits per normalized email,
+online checkout. Managed products cannot use a transfer or quick pay from the signed link.
+The pay route checks both the saved mode and the product's current mode before a payment attempt
+(see [Tryb płatności](order-placement-and-checkout.md#tryb-płatności)). `bank_transfer_order` serializes unpaid limits per normalized email,
 stores transfer instructions and the due date, consumes coupons, and holds event seats
 without expiry. **Unpaid limit:** a guest may hold `bank_transfer_max_unpaid_per_email` unpaid orders per
 address and network (`metadata.event_ip`, none = one shared), and three times that (at least 10) per address;

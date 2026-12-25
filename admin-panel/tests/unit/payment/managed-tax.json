@@ -1,0 +1,169 @@
+{
+  "t2a": {
+    "country": "PL",
+    "presentment_details": null,
+    "amount_tax": 9350,
+    "lines": [
+      {
+        "amount_total": 50000,
+        "amount_tax": 9350,
+        "amount_subtotal": 50000,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 9350,
+            "rate": {
+              "country": "PL",
+              "effective_percentage": 23.0,
+              "inclusive": true,
+              "jurisdiction": "Poland",
+              "percentage": 23.0,
+              "tax_type": "vat"
+            },
+            "taxability_reason": "standard_rated",
+            "taxable_amount": 40650
+          }
+        ]
+      }
+    ]
+  },
+  "t2e": {
+    "country": "GB",
+    "presentment_details": {
+      "presentment_amount": 9836,
+      "presentment_currency": "gbp"
+    },
+    "amount_tax": 8333,
+    "lines": [
+      {
+        "amount_total": 50000,
+        "amount_tax": 8333,
+        "amount_subtotal": 50000,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 8333,
+            "rate": {
+              "country": "GB",
+              "effective_percentage": 20.0,
+              "inclusive": true,
+              "jurisdiction": "United Kingdom",
+              "percentage": 20.0,
+              "tax_type": "vat"
+            },
+            "taxability_reason": "standard_rated",
+            "taxable_amount": 41667
+          }
+        ]
+      }
+    ]
+  },
+  "t2i": {
+    "country": "PL",
+    "presentment_details": null,
+    "amount_tax": 0,
+    "lines": [
+      {
+        "amount_total": 50000,
+        "amount_tax": 0,
+        "amount_subtotal": 50000,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 0,
+            "rate": {
+              "country": "PL",
+              "effective_percentage": 0.0,
+              "inclusive": true,
+              "jurisdiction": "Poland",
+              "percentage": 23.0,
+              "tax_type": "vat"
+            },
+            "taxability_reason": "reverse_charge",
+            "taxable_amount": 0
+          }
+        ]
+      }
+    ]
+  },
+  "t3a": {
+    "country": "US",
+    "presentment_details": {
+      "presentment_amount": 12576,
+      "presentment_currency": "usd"
+    },
+    "amount_tax": 0,
+    "lines": [
+      {
+        "amount_total": 50000,
+        "amount_tax": 0,
+        "amount_subtotal": 50000,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 0,
+            "rate": {
+              "country": "US",
+              "effective_percentage": 0.0,
+              "inclusive": true,
+              "jurisdiction": "New York",
+              "percentage": 8.875,
+              "tax_type": "sales_tax"
+            },
+            "taxability_reason": "product_exempt",
+            "taxable_amount": 0
+          }
+        ]
+      }
+    ]
+  },
+  "t2j": {
+    "country": "PL",
+    "presentment_details": null,
+    "amount_tax": 9821,
+    "lines": [
+      {
+        "amount_total": 50000,
+        "amount_tax": 9350,
+        "amount_subtotal": 50000,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 9350,
+            "rate": {
+              "country": "PL",
+              "effective_percentage": 23.0,
+              "inclusive": true,
+              "jurisdiction": "Poland",
+              "percentage": 23.0,
+              "tax_type": "vat"
+            },
+            "taxability_reason": "standard_rated",
+            "taxable_amount": 40650
+          }
+        ]
+      },
+      {
+        "amount_total": 9900,
+        "amount_tax": 471,
+        "amount_subtotal": 9900,
+        "currency": "pln",
+        "taxes": [
+          {
+            "amount": 471,
+            "rate": {
+              "country": "PL",
+              "effective_percentage": 5.0,
+              "inclusive": true,
+              "jurisdiction": "Poland",
+              "percentage": 5.0,
+              "tax_type": "vat"
+            },
+            "taxability_reason": "reduced_rated",
+            "taxable_amount": 9429
+          }
+        ]
+      }
+    ]
+  }
+}

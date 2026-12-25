@@ -13,3 +13,11 @@ describe('otherActiveLicensesOfOrder', () => {
     expect(otherActiveLicensesOfOrder({ order_id: 'o2', revoked_at: '2026-01-01' }, active)).toBe(1);
   });
 });
+
+describe('activeProductNamesOfOrder', () => {
+  it('lists each product once', async () => {
+    const { activeProductNamesOfOrder } = await import('@/lib/license-keys/order-siblings');
+    const rows = [{ order_id: 'o1', products: { name: 'A' } }, { order_id: 'o1', products: { name: 'A' } }, { order_id: 'o1', product_name: 'B' }, { order_id: 'o2', product_name: 'C' }];
+    expect(activeProductNamesOfOrder('o1', rows)).toEqual(['A', 'B']);
+  });
+});

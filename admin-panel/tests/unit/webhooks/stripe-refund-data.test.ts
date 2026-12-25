@@ -82,7 +82,7 @@ beforeEach(() => {
   mocks.refundRetrieve.mockResolvedValue(refund);
   mocks.getStripeServer.mockResolvedValue({ refunds: { list: mocks.list, retrieve: mocks.refundRetrieve }, charges: { retrieve: mocks.retrieve }, paymentIntents: { retrieve: async () => recordedPayment }, checkout: { sessions: { list: async () => ({ data: [] }) } } });
   mocks.trigger.mockResolvedValue(undefined);
-  mocks.revoke.mockResolvedValue({ warnings: [] });
+  mocks.revoke.mockResolvedValue({ success: true, warnings: [] });
   mocks.update.mockImplementation((values) => {
     const commit = () => { Object.assign(transaction, values); return { data: [{ id: transaction.id }], error: null }; };
     const chain = { eq: () => chain, is: () => chain, select: async () => commit(),
@@ -266,7 +266,7 @@ describe('Stripe refund authoritative data', () => {
 describe('recorded refund variants', () => {
   it('revokes access before telling receivers a full refund is confirmed @J34', async () => {
     const order: string[] = [];
-    mocks.revoke.mockImplementation(async () => { order.push('revoke'); return { warnings: [] }; });
+    mocks.revoke.mockImplementation(async () => { order.push('revoke'); return { success: true, warnings: [] }; });
     mocks.trigger.mockImplementation(async (event: string) => { order.push(event); });
     expect((await deliver()).status).toBe(200);
     expect(confirmsFullRefund(mocks.trigger.mock.calls[0][1])).toBe(true);

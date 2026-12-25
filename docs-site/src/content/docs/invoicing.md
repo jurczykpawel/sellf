@@ -22,6 +22,10 @@ then open **Details**. Search covers the full payment history, including older o
 
 Automatic invoicing applies to orders placed from the moment it is enabled.
 
+If Sellf temporarily cannot save the buyer details collected by Stripe, automatic invoicing waits for the next payment verification or Stripe notification. The buyer can keep the confirmation page open while Sellf retries. They do not need to pay again.
+
+If a name or street address exceeds the field limit, Sellf saves the shortened text. If the database permanently rejects the buyer details, Sellf logs the error and fulfills the paid order using the details already available.
+
 Set the VAT exemption basis when selling exempt products, and enable the exemption
 basis option in Fakturownia. The line template supports `{product}`, `{date}`,
 `{session}` and `{tier}`. Prices, quantities, tax and allocated discounts come from
@@ -57,6 +61,10 @@ connection test requires `FAKTUROWNIA_TEST_DOMAIN` and `FAKTUROWNIA_TEST_TOKEN`.
 Exemption text referring to articles 113, 43 or 82 maps to Fakturownia's documented
 KSeF exemption choice; the original text is retained in invoice notes. Configure
 KSeF authorization and automatic submission in Fakturownia itself.
+
+## Foreign currency orders
+
+When the buyer paid in a [converted currency](/foreign-sales/) other than PLN, the invoice is in that currency and Sellf asks Fakturownia to convert the VAT to PLN at the NBP rate (`exchange_currency: PLN`, `exchange_kind: nbp`). Sellf sends no rate date, so Fakturownia uses its default: its help page describes the day before the sale date. Ask your accountant whether that fits your case. Orders in the product currency are invoiced as before.
 
 ## Tax ID and company details
 

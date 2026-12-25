@@ -37,8 +37,9 @@ export function useMagicLink({
   showInteractiveWarning,
   onSendFailed,
   autoSend = true,
-}: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number; deferred: boolean } {
+}: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number; deferred: boolean; resendQueued?: string } {
   const [magicLinkSent, setMagicLinkSent] = useState(!autoSend);
+  const [resendQueued, setResendQueued] = useState<string>();
   // The link waits for the purchase to be stored and leaves within a minute (QA3-G U2 follow-up).
   const [deferred, setDeferred] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
@@ -66,6 +67,7 @@ export function useMagicLink({
 
     if (!captchaToken || retryCountdown > 0) return;
     setError(null);
+    setResendQueued(undefined);
 
     if (requestInFlight.current) return;
     requestInFlight.current = true;
@@ -99,6 +101,7 @@ export function useMagicLink({
           // The server parked the link and cron delivers it, even if the buyer closes this page. Past the
           // inbox limit it can only go out when the limit resets, so the page names that time.
           if (result.retryAfterSeconds) {
+            if (resend) setResendQueued(magicLinkRetryAt(result.retryAfterSeconds, locale));
             setError(t('paidLinkQueuedAfterLimit', { time: magicLinkRetryAt(result.retryAfterSeconds, locale) }));
             setRetryCountdown(result.retryAfterSeconds);
           } else {
@@ -168,6 +171,7 @@ export function useMagicLink({
 
   return {
     retryCountdown,
+    resendQueued,
     sent: magicLinkSent,
     sending: sendingMagicLink || autoSending,
     showSpinnerForMinTime,

@@ -1,6 +1,8 @@
 'use client';
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
+import { emailFormatProblem } from '@/lib/validations/email-format';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import CaptchaWidget from '@/components/captcha/CaptchaWidget';
@@ -13,10 +15,11 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
+export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
   onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
   termsAccepted: boolean; onTermsAcceptedChange(value: boolean): void; onProcessingChange?(value: boolean): void;
+  moduleErrors?: FieldError[];
   disabled: boolean; onModuleErrors(errors: FieldError[]): void;
   product: Product; email: string; lockedEmail?: boolean; onEmailChange(value: string): void; moduleValues: Record<string, unknown>; sessionId: string | null;
   bumpIds: string[]; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
@@ -26,6 +29,9 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   useEffect(() => { onProcessingChange?.(busy); }, [busy, onProcessingChange]);
   useEffect(() => () => onProcessingChange?.(false), [onProcessingChange]);
+  const emailProblem = emailFormatProblem(email);
+  const fixing = error === ct('profile.fixFields');
+  const showSummary = !fixing || emailProblem || moduleErrors?.length || Object.keys(fieldErrors).length;
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (disabled || !captcha.token || busy || (showTos && !accepted)) return;
@@ -33,7 +39,7 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
     onModuleErrors(modules.success ? [] : modules.errors);
     const answers = validateCustomFieldValues(fields, values, { requireAll: true });
     setFieldErrors(answers.ok ? {} : answers.errors);
-    if (!modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
+    if (emailProblem || !modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
     setBusy(true); setError('');
     try {
       const attribution = await readBrowserAttribution();
@@ -53,11 +59,17 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
     } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }
   }
   return <form onSubmit={submit} className="space-y-4 mt-4">
-    <label className="block">Email<input type="email" required readOnly={lockedEmail} value={email} onChange={e => onEmailChange(e.target.value)} className="block w-full rounded-lg border border-sf-border bg-sf-input p-3" /></label>
-    <CustomCheckoutFieldsForm fields={fields} values={values} onChange={next => { onValuesChange(next); if (Object.keys(fieldErrors).length) setFieldErrors({}); }} errors={fieldErrors} disabled={busy} />
+    <label className="block">Email<input type="email" aria-invalid={fixing && !!emailProblem} aria-describedby={fixing && emailProblem ? 'transfer-email-error' : undefined} required readOnly={lockedEmail} value={email} onChange={e => onEmailChange(e.target.value)} className="block w-full rounded-lg border border-sf-border bg-sf-input p-3" /></label>
+    {fixing && emailProblem && <p id="transfer-email-error" role="alert" className="text-sf-danger">{ct(emailProblem === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat')}</p>}
+    <CustomCheckoutFieldsForm fields={fields} values={values} onChange={next => {
+      onValuesChange(next);
+      if (!fixing) return;
+      const result = validateCustomFieldValues(fields, next, { requireAll: true });
+      setFieldErrors(result.ok ? {} : result.errors);
+    }} errors={fieldErrors} disabled={busy} />
     {showTos && <label className="flex gap-2"><input type="checkbox" required checked={accepted} onChange={e => setAccepted(e.target.checked)} /><span>{ct('iAgree')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/terms`} target="_blank" rel="noreferrer">{ct('termsOfService')}</a> {ct('and')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/privacy`} target="_blank" rel="noreferrer">{ct('privacyPolicy')}</a></span></label>}
     <CaptchaWidget onVerify={captcha.onVerify} onError={captcha.onError} onTimeout={captcha.onTimeout} resetTrigger={captcha.resetTrigger} />
-    {error && <p role="alert" className="text-sf-danger">{error}</p>}
+    {error && !!showSummary && <p role="alert" className="text-sf-danger">{error}</p>}
     <button disabled={disabled || busy || !captcha.token || (showTos && !accepted)} className="w-full rounded-xl bg-sf-accent-bg text-sf-inverse p-4 font-semibold disabled:opacity-50">{busy ? ct('processing') : t('placeOrder')}</button>
   </form>;
 }

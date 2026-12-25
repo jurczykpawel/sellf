@@ -56,10 +56,8 @@ export function sanitizeMetadataField(value: string | undefined, maxLength: numb
   // Trim whitespace
   sanitized = sanitized.trim();
 
-  // Enforce length limit
-  sanitized = sanitized.substring(0, maxLength);
-
-  return sanitized;
+  // The UTF-16 limit can split a surrogate pair. Keep the result valid for PostgREST.
+  return sanitized.substring(0, maxLength).toWellFormed();
 }
 
 /**

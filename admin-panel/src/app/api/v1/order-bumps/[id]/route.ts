@@ -234,6 +234,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       .single();
 
     if (error) {
+      if (error.code === '23514' && error.message === 'bump_sales_mode_mismatch') {
+        return apiError(request, 'VALIDATION_ERROR', 'Products must use the same payment mode', { bump_product_id: [error.message] });
+      }
       console.error('Error updating order bump:', error);
 
       // Handle unique constraint violation

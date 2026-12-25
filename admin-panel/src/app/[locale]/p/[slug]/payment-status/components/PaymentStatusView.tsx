@@ -27,6 +27,7 @@ export default function PaymentStatusView({
   sessionId,
   paymentIntentId,
   redirectUrl,
+  converted,
   autoSendMagicLink,
   autoRefresh = false,
 }: PaymentStatusViewProps) {
@@ -85,18 +86,18 @@ export default function PaymentStatusView({
 
     track('purchase', {
       transactionId,
-      value: product.price,
-      currency: product.currency,
+      value: converted?.value ?? product.price,
+      currency: converted?.currency ?? product.currency,
       items: [{
         item_id: product.id,
         item_name: product.name,
-        price: product.price,
+        price: converted?.price ?? product.price,
         quantity: 1,
       }],
       // A masked address is for display only; the server-side purchase event carries the real one.
       userEmail: customerEmailMasked ? undefined : customerEmail || undefined,
     }, purchaseEventId);
-  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
+  }, [paymentStatus, accessGranted, product, converted, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
 
   if (paymentStatus === 'account_mismatch') {
     return <PaymentStatusLayout product={product} statusInfo={statusInfo}>
@@ -211,6 +212,7 @@ export default function PaymentStatusView({
             product={product}
             customerEmail={customerEmail}
             magicLinkSent={magicLink.sent}
+            resendQueued={magicLink.resendQueued}
             linkDeferred={magicLink.deferred}
             termsAccepted={terms.accepted}
             captchaToken={turnstile.token}

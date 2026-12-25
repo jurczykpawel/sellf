@@ -1107,10 +1107,9 @@ describe.skipIf(!hasSupabase)('license issuance wiring → purchase.completed pa
 });
 
 // ==============================================================================================
-// Concurrent fulfillment attempts may both reach the queue. The canonical-order
-// suite below uses real endpoint rows and proves delivery deduplication per order.
+// A repurchase has a new order. Repeated events for that same order still share one delivery.
 describe.skipIf(!hasSupabase)('concurrent fulfillment delegation', () => {
-  async function registeredPending(extraMeta: Record<string, string> = {}) {
+  async function registeredPending() {
     const product = await createProduct();
     const cs = uniq('cs');
     const pi = uniq('pi');
@@ -1118,46 +1117,22 @@ describe.skipIf(!hasSupabase)('concurrent fulfillment delegation', () => {
     createdEmails.push(email);
     const userId = await createAuthUser(email);
     await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, userId });
-    return { product, cs, pi, email, userId, extraMeta };
+    return { product, cs, pi, email, userId };
   }
-  const purchaseCount = () => triggerSpy.mock.calls.filter(([e]) => e === 'purchase.completed').length;
-
-  it('checkout: concurrent delivery WITHOUT repurchase → both attempts recover fulfillment through the queue', async () => {
-    const { product, cs, pi, email, userId } = await registeredPending();
-    const ev = checkoutEvent({
-      id: cs, mode: 'payment', payment_status: 'paid',
-      metadata: { product_id: product.id, user_id: userId }, customer_details: { email },
-      payment_intent: pi, amount_total: 1000, amount_subtotal: 1000, currency: 'usd',
-    });
-    await Promise.all([post(ev), post(ev)]);
-    expect(purchaseCount()).toBe(2);
-  });
-
-  it('checkout: concurrent delivery WITH repurchase=true → both attempts delegate to the queue', async () => {
-    const { product, cs, pi, email, userId } = await registeredPending();
-    const ev = checkoutEvent({
-      id: cs, mode: 'payment', payment_status: 'paid',
-      metadata: { product_id: product.id, user_id: userId, repurchase: 'true' }, customer_details: { email },
-      payment_intent: pi, amount_total: 1000, amount_subtotal: 1000, currency: 'usd',
-    });
-    await Promise.all([post(ev), post(ev)]);
-    expect(purchaseCount()).toBe(2);
-  });
-
-  it('PI: concurrent delivery WITHOUT repurchase → both attempts recover fulfillment through the queue', async () => {
-    const { product, cs, pi, email, userId } = await registeredPending();
-    h.stripe = makeStripeShim({ sessionsByPI: [{ id: cs, amount_subtotal: 1000 }] });
-    const ev = piEvent({ id: pi, amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id, user_id: userId } });
-    await Promise.all([post(ev), post(ev)]);
-    expect(purchaseCount()).toBe(2);
-  });
-
-  it('PI: concurrent delivery WITH repurchase=true → fires twice (override)', async () => {
-    const { product, cs, pi, email, userId } = await registeredPending();
-    h.stripe = makeStripeShim({ sessionsByPI: [{ id: cs, amount_subtotal: 1000 }] });
-    const ev = piEvent({ id: pi, amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id, user_id: userId, repurchase: 'true' } });
-    await Promise.all([post(ev), post(ev)]);
-    expect(purchaseCount()).toBe(2);
+  it.each(['checkout', 'intent'] as const)('queues one purchase for concurrent %s deliveries', async path => {
+    for (const repurchase of [false, true]) {
+      const { product, cs, pi, email, userId } = await registeredPending();
+      const metadata = { product_id: product.id, user_id: userId, ...(repurchase ? { repurchase: 'true' } : {}) };
+      h.stripe = makeStripeShim({ sessionsByPI: [{ id: cs, amount_subtotal: 1000 }] });
+      const ev = path === 'checkout' ? checkoutEvent({
+        id: cs, mode: 'payment', payment_status: 'paid', metadata, customer_details: { email },
+        payment_intent: pi, amount_total: 1000, amount_subtotal: 1000, currency: 'usd',
+      }) : piEvent({ id: pi, amount: 1000, currency: 'usd', receipt_email: email, metadata });
+      const results = await Promise.all([post(ev), post(ev)]);
+      expect(results.map(r => r.status)).toContain(200);
+      expect(triggerSpy.mock.calls.filter(([e, data]) =>
+        e === 'purchase.completed' && data.order.paymentIntentId === pi)).toHaveLength(1);
+    }
   });
 });
 

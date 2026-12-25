@@ -95,6 +95,41 @@ subscriptions use the invoice ID as their order identity. A failed license attem
 or interrupted fulfillment is recovered by a subsequent event or verification.
 An order recorded as completed does not imply its delivery has finished.
 
+### Who issues the document?
+
+**Issue your own invoice only when `documentIssuer` is `shop`.** Read the following fields in
+`order` for `purchase.completed` and in `payment` for `refund.issued`, `refund.updated`,
+`dispute.created` and `dispute.closed`.
+
+| Field | Direct sale | Managed Payments |
+| --- | --- | --- |
+| `salesMode` | `direct` (including older orders) | `managed` |
+| `documentIssuer` | `shop` | `link` |
+| `taxLiability` | `null` | `stripe`, `shop` or `review` |
+| `presentmentAmount` | `null` | Buyer amount in minor units, or `null` |
+| `presentmentCurrency` | `null` | Buyer currency, or `null` |
+
+With `salesMode` set to `managed`, Stripe sells through Link, including when the shop handles tax.
+For example, an order for 500 PLN keeps `amount: 50000` and `currency: "PLN"` even if the buyer
+paid 98.36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Use `refund.amount` for
+the amount of an individual refund.
+
+### Exchange fields of a converted order
+
+`order` in `purchase.completed` and `payment` in refund and dispute events carry these fields. They are `null` when the buyer paid in the product currency. `amount`, `grossTotal`, `netTotal`, `taxTotal` and `refund.amount` stay what was charged, in the paid currency.
+
+| Field | Example | Meaning |
+|---|---|---|
+| `baseAmount` | `10004` | Value of the order in the product currency (minor units) at the order's rate, before refunds |
+| `baseCurrency` | `"PLN"` | Product currency |
+| `exchangeRate` | `"0.2298162"` | 1 unit of `baseCurrency` in the paid currency, margin included |
+| `exchangeRateMid` | `"0.22531"` | Rate without the margin |
+| `exchangeMarginBps` | `200` | Margin in basis points |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` or `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Date of the rate |
+
+An automation that adds up revenue in the product currency reads `baseAmount` (and `amount` when `baseAmount` is `null`). The share of a refund is `baseAmount × refund.totalRefunded / amount`, rounded.
+
 ### `purchase.completed` — VAT tax snapshot
 
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax
@@ -157,6 +192,15 @@ products), `purchase.completed` also carries the granted components and any issu
 - **Per-product webhook scoping:** a bundle purchase fires for the bundle **and** every component
   product id, so an endpoint scoped to a component still receives the event.
 
+#### Free bundles
+
+When a buyer claims a bundle priced at zero or uses a 100% coupon, `lead.captured` includes
+`data.licenses[]` for all issued keys, including the bundle’s own key if enabled. Each entry
+has the same fields as in `purchase.completed` (`productId`, `token`, `kid`, `jwksUrl`, `expiresAt`).
+Sellf omits the array when no keys were issued. `data.license` still refers only to the
+claimed product. If only components issue keys, this field is absent. A single free product
+continues to use only `data.license`.
+
 #### Transfer order paid online
 
 A bank-transfer order the buyer paid by card from the order page (possible only while it awaits payment, never after cancellation) sends `purchase.completed` with
@@ -211,6 +255,8 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
   scale accordingly.
 - `nip` / address fields appear only for B2B (a tax id on the invoice); `net`/`tax`/`vatRate`
   only when tax was captured (`taxSnapshotStatus: captured`).
+- `invoice.paid` `vatRate` is the percentage of the Stripe tax rate applied to the invoice. When Stripe
+  gives none, it is worked out from the rounded `net` and `tax`; it is `null` with no or several tax components.
 - `taxIdType` (`pl_nip`, `eu_vat`, `other`) and `taxIdCountry` follow the company country and
   appear next to `nip` in both `invoice.paid` and `purchase.completed` (`invoice` object); both are
   `null` when there is no tax id. Profile checkouts also store `tax_id_type`, `tax_id_country`
@@ -440,6 +486,9 @@ that dispute: you receive `license.issued` followed by `license.revoked` with
 `dispute.stripeDisputeId`, and `purchase.completed.licenses[]` omits it. A win or a closed inquiry
 restores it (`license.restored`).
 
+In `license.issued` and `license.updated`, `license.expiresAt` is the expiry saved for the license when the
+message is sent, together with `licenseKey`: an access extension made before delivery shows its new date.
+
 `license.updated` reports a changed license expiry deadline, including cancellation without
 a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
 valid now. For a subscription the signed token is unchanged. For a license issued with a manual
@@ -460,7 +509,7 @@ emails off, deliver the new key from this webhook.
 
 ### `license.revoked` / `license.restored` — Pro
 
-Full refunds, order cancellations and chargebacks revoke every license of the order, including order bumps and bundle components. Each changed license produces its own `license.revoked` event. Quick-pay and offline transfer orders use the same rule. Partial refunds keep licenses active. Historical signed `license.order` claims and CRL hashes stay unchanged.
+Full refunds, order cancellations and chargebacks revoke every license of the order, including order bumps and bundle components. Each changed license produces its own `license.revoked` event. Quick-pay and offline transfer orders use the same rule. Partial refunds keep licenses active. Revoking one license by hand (panel or `DELETE /licenses/{id}`) revokes every license of its order in the same way, because a license key carries the order and not the single license; the panel names the products before it asks to confirm. Historical signed `license.order` claims and CRL hashes stay unchanged.
 
 Each actual revocation-status change creates a committed notification. Repeating
 an unchanged status creates no extra event. Both subscriptions and dispatch require
@@ -928,6 +977,12 @@ the receiver gets it once; still deduplicate by envelope `id`.
 | `product.sold_out` | Held (unexpired) plus confirmed seats reached an event session's capacity. | `session.id/label/startsAt/capacity/taken/remaining`, the `reservation` that filled it. Seats freed later are reported by `seats.released`. |
 
 `actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). The refund request returned to `pending` after the failed Stripe refund it approved is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
+
+When Sellf charged the buyer in their own currency (price converted from your shop currency), `commission.*` reports
+the commission in your shop currency, while the `order` block keeps the charged currency. `commission.baseAmount` is the
+line net converted at the rate saved with the order, not a net from `order`. Example: a 22,99 € purchase with a 20 zł rule
+sends `commission.amount = 2000`, `commission.currency = "PLN"`, `commission.baseAmount = 8133` (81,33 zł net) and
+`order.amount = 2299`, `order.currency = "EUR"`.
 
 A partner commission becomes payable when `eligibleAt` passes; Sellf does not send a separate event
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)

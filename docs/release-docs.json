@@ -1,4 +1,17 @@
 {
+  "8cd006a9a5477de53b8a8c59f3f248b720dcaafa": [
+    "buyer-emails.md"
+  ],
+  "e40d3eed82561e18f9aaeeb6382f1dbf793d010a": [
+    "buyer-emails.md"
+  ],
+  "b244fde10ec76522e4865ca9d39c5d3d80f35b19": [
+    "configuration.md"
+  ],
+  "83db20135dd1963fe1dccb46bd1e26eb0a9621ef": [
+    "webhooks.md",
+    "license-integration.md"
+  ],
   "04377cb935a59ac4f469d27e7835259c16f8476a": [
     "bank-transfers.md"
   ],
@@ -2101,6 +2114,106 @@
   "112df3e7e9b9fe4fec345ec52c965b807d121fcb": [
     "none — test-only change: the payment-page consent withdraw E2E waits for the Pixel on that page; no product behaviour changes"
   ],
+  "db59980ed91bc10e94884ff5fcc57095af189dd9": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "49496b7f0a025ff7ecb6213f91cb379ea17c5fcd": [
+    "none — follow-up of the duplicate-slug fix of this package: a failed lookup of taken addresses no longer blocks opening the copy; no documented behaviour changes"
+  ],
+  "ea4ac82bec54d14dc38487ad48cae5f66aad821f": [
+    "none — follow-up of the licenses bundle fixes of this package: the component guard reacts to a type change only, the refusal shows at the type field, duplicate addresses are normalized; no documented behaviour changes"
+  ],
+  "469e8e50125de0df22cea9eb413bc7d9b74c1fe4": [
+    "api.md"
+  ],
+  "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
+    "api.md",
+    "bank-transfers.md"
+  ],
+  "b05fce9b9d91d57474c4d11399e214f818431447": [
+    "none — database model only; behaviour reaches buyers with the currency checkout packages"
+  ],
+  "620dbc8b0b5df005929fbfd0eef07f64d38a053e": [
+    "none — database guards of the unreleased currency model; no documented behaviour changes"
+  ],
+  "a4676f702dbb01af63e8d5cafb0d0bde9cf73beb": [
+    "configuration.md"
+  ],
+  "043f1a484cedc1c0d6a5178ce9735f2c6cba948a": [
+    "webhooks.md"
+  ],
+  "50844b00b575735832050b08733181efc30579a3": [
+    "custom-checkout.md"
+  ],
+  "4954c3a759ba92d18b9f7fb2783f5649b7bf5d8f": [
+    "custom-checkout.md"
+  ],
+  "4c95796aab4a23cfd788114cf85256cf3fe71362": [
+    "api.md"
+  ],
+  "5a1d7a514a9b8c449707f2abeccaae2eee407919": [
+    "none — settings screen stays hidden until the currency checkout package"
+  ],
+  "4f0613ff5b7cac69590050a80eb7a15b0033b226": [
+    "none — Managed Payments stays hidden until the settings screen package"
+  ],
+  "fdbb4f4ff94bb87ba91c03034c6a26a5118fc2ff": [
+    "none — foreign sales settings stay hidden until the product page package"
+  ],
+  "4a5092b9d4cdf5c4d5c04a1420ab656a9e710a3d": [
+    "none — managed session diagnostics and embedded coupon reservation order only"
+  ],
+  "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
+    "none — buyer currency stays hidden until the product page package"
+  ],
+  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": [
+    "none — Managed Payments stays hidden until the release guide package"
+  ],
+  "30eca91bdaeaadc1005b7a0e0c41110c35135a06": [
+    "none — Managed Payments stays hidden until the release guide package"
+  ],
+  "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "ebaf973e12cfb8345b07fa95053652c448b7dedc": [
+    "none — reapplying the same unreleased migration preserves its function definition without changing the API or shop settings"
+  ],
+  "69b1017dce8ecaeebde5b54c6b48c2bead20befa": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "7c36ddfe730b249e7363d6a3ae69fa75f5d8451e": [
+    "webhooks.md"
+  ],
+  "2dd82f6ac290bb0c3bf19250f8a954638a51fe17": [
+    "webhooks.md"
+  ],
+  "382d19ac8dd239ad9f5f622f591ed9743058cb6f": [
+    "webhooks.md"
+  ],
+  "5879717fd172ebaf597c1c0085a28471fb5106c8": [
+    "webhooks.md"
+  ],
+  "3836254b40b6035701fee8fec3d1cf4a9a4b553a": [
+    "cookie-consent.md"
+  ],
+  "b671da4ad4d8361b5dc97a5b98983a3a640149c7": [
+    "invoicing.md"
+  ],
+  "775d948e72a3ae9888475a3f015175074b55e448": [
+    "invoicing.md"
+  ],
+  "00424ca06c3c8b447dbf2112e4f46017b429dda4": [
+    "none — Checkout feedback fixes only. Transfer rules, coupon eligibility and mail delivery schedules are unchanged."
+  ],
+  "58655ea8bd29e81f5f0cabaa98b9e6d50439f539": [
+    "none — Restores the existing Escape action after a backdrop click. No editor workflow changes."
+  ],
+  "4618eba51c6aefaa2da9620768c17cca835d61e9": [
+    "none — Restores existing order links and explains the existing search limit and manual license email. No new seller steps."
+  ],
   "b41a493f9c45cc5237b7b3a11f11b1b334affc7c": [
     "configuration.md"
   ],
@@ -2415,5 +2528,54 @@
   "e1865f870ccb06e60f8feac7bd59ac067bf2133d": ["custom-checkout.md"],
   "f6875a3586cab0beab268553b2b746d044cf3c89": ["none — corrects a statement of the unreleased 2026.12.6 migration; the result is the same"],
   "dfbc831624dee8bebc3895efe6ff46ecb40a3c84": ["buyer-emails.md"],
-  "3109c548d195975aff00cd8a6dfd3c3d8fd99e8c": ["none — the fields are locked for the moment of saving; the settings work as described"]
+  "3109c548d195975aff00cd8a6dfd3c3d8fd99e8c": ["none — the fields are locked for the moment of saving; the settings work as described"],
+  "95f2353507cc2037b3f4aacf6c39a63c7414c2f2": [
+    "none — a second Stripe event for one payment is accepted as in released versions; only the unreleased order claim answered it with an error"
+  ],
+  "4990927dae3967937e3beef9ac346e70e8438f56": [
+    "webhooks.md"
+  ],
+  "3bc7cb75a479767d70d003a58b847b04ef98142a": [
+    "webhooks.md"
+  ],
+  "b6c17a0f73e4b1b789d9604cec6598bb839832a9": [
+    "none — If-None-Match now follows the ETag support already described for the API specification"
+  ],
+  "fd43d8d132a8e0a47f79337d4bad0674d68a592d": [
+    "none — limits the wait for Stripe and keeps the documented rate of invoices without tax"
+  ],
+  "50fecf12f4808a98d25da5b64320f26ac79b5164": [
+    "foreign-sales.md"
+  ],
+  "c86cfb9f5311c8dba439291d9f3750c1caf4343c": [
+    "foreign-sales.md"
+  ],
+  "7c636ab17352e7efb00378b8844bbd9edf99d0d0": [
+    "foreign-sales.md",
+    "cookie-consent.md"
+  ],
+  "338332a2d55a2d2200775260579a86407e3a7cce": [
+    "foreign-sales.md"
+  ],
+  "286fc3ab7f575ebdb3bef79d56d5f596aff25636": [
+    "foreign-sales.md"
+  ],
+  "74faeaca5167f5575ae969f534d2af3b824d7e1d": [
+    "none — spacing between a note and the form of the unreleased buyer currency page"
+  ],
+  "44fcf9459e33e1641ca428d03ac29d1cf69f2e80": [
+    "foreign-sales.md"
+  ],
+  "b8eeb98c0447597ade8a91ee0aaef5a89beaf212": [
+    "foreign-sales.md"
+  ],
+  "3e10abc4ef92f4b60229e427da7b51098cb538d2": [
+    "foreign-sales.md",
+    "webhooks.md",
+    "api.md",
+    "invoicing.md"
+  ],
+  "73d7afe1fe8c819d1d9e7de347def0d453e827bc": [
+    "none — explicit grants of an unchanged revenue function in the unreleased migration"
+  ]
 }

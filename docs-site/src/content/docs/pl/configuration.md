@@ -211,6 +211,8 @@ To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu 
 | Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
 | Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
 
+Długie wiersze w blokach kodu zawijają się na ekranie. Przycisk **Kopiuj kod** zachowuje oryginalny podział wierszy. Szeroką tabelę przewiniesz palcem w bok lub strzałkami po przejściu do niej klawiszem Tab. Listy zadań są tylko do odczytu.
+
 Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
 zapisujesz w `content_config.content_items` z `type` `external_link`
 (`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
@@ -319,6 +321,11 @@ wypłacić, również przez ręczne korekty. Przed kolejną sprzedażą ustaw og
 okres zwrotu, jeśli prowizje mają dojrzewać; zapisane prowizje zachowują pierwotną
 politykę. Prowizje testowe są widoczne, ale nie wchodzą do rzeczywistych wypłat.
 
+Gdy Sellf obciąża kupującego w jego walucie (cena przeliczona z waluty sklepu), prowizja liczy się w walucie sklepu
+od kwoty netto pozycji przeliczonej po kursie zapisanym w zamówieniu. Partner ma więc jedno saldo i jeden próg wypłaty.
+Przykład: sprzedaż w EUR przy regule 20 zł daje prowizję 20 zł w saldzie PLN, a reguła 30% daje 30% kwoty netto
+w złotych.
+
 **Udział współtwórcy.** W **Produkt → Sprzedaż i rozliczenia → Udział współtwórcy** dajesz jednej osobie (po adresie
 e-mail jej konta) procent albo stałą kwotę z każdej sprzedaży produktu jednorazowego, z kuponem lub bez. Udział
 sumuje się z prowizją partnera, także gdy to ta sama osoba, i dotyczy tylko zakupów po zapisaniu. Opublikuj
@@ -352,6 +359,8 @@ elementu embeda. Kupujący nadal może go zmienić:
 `POST /api/embed/checkout-session` przyjmuje opcjonalne `couponCode` (litery, cyfry, `_`, `.`, `-`;
 do 64 znaków). Nieprawidłowy lub niemożliwy do użycia kod zwraca `400` z polem `error`, bez
 tworzenia sesji.
+
+Osadzony checkout pokazuje cenę w walucie produktu; Stripe nie przelicza jej na walutę kupującego (Sellf wyłącza Adaptive Pricing Stripe w sesjach osadzonych i na stronach płatności Stripe, także przy **Zapłać online** dla zamówienia).
 
 ## Przerwa techniczna
 

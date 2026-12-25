@@ -7,6 +7,8 @@ import {
   SubscriptionSection,
   ProductTypeRadio,
 } from '../../sections';
+import { productFieldErrorMessage } from '../../field-error-message';
+import { useLocale } from 'next-intl';
 import type { ProductFormData, TranslationFunction } from '../../types';
 import type { TaxMode } from '@/lib/actions/shop-config';
 
@@ -46,6 +48,7 @@ export const BasicsPanel: React.FC<BasicsPanelProps> = ({
   taxMode,
   isEditing,
 }) => {
+  const locale = useLocale();
   const uxType = formData.ux_product_type;
   const isLeadMagnet = uxType === 'lead-magnet';
   const isTipJar = uxType === 'tip-jar';
@@ -61,6 +64,12 @@ export const BasicsPanel: React.FC<BasicsPanelProps> = ({
           setFormData={setFormData}
           isEditing={isEditing}
         />
+      )}
+
+      {fieldErrors?.product_type === 'bundle_component' && (
+        <p id="product-type-error" role="alert" className="text-sm text-sf-danger">
+          {productFieldErrorMessage(fieldErrors.product_type, locale)}
+        </p>
       )}
 
       <BasicInfoSection

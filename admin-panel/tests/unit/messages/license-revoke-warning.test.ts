@@ -1,4 +1,4 @@
-/** Warning before revoking one license of an order with more of them. */
+/** Warning before revoking one license of an order with more of them: names the products that go with it. */
 import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
@@ -11,15 +11,18 @@ const find = (node: unknown): string | undefined => {
   if (typeof record.confirmRevokeOrder === 'string') return record.confirmRevokeOrder;
   return Object.values(record).map(find).find(Boolean);
 };
-const format = (locale: string, messages: unknown, count: number) =>
-  createTranslator({ locale, messages: { m: find(messages)! } })('m', { count });
+const format = (locale: string, messages: unknown, count: number, products: string) =>
+  createTranslator({ locale, messages: { m: find(messages)! } })('m', { count, products });
 
 describe('confirmRevokeOrder', () => {
-  it.each([
-    [1, 'disables the other license of this order'],
-    [2, 'disables the other 2 licenses of this order'],
-  ])('en, %i', (count, expected) => expect(format('en', en, count)).toContain(expected));
-  it.each([
-    [1, '1 inną licencję'], [2, '2 inne licencje'], [4, '4 inne licencje'], [5, '5 innych licencji'], [22, '22 inne licencje'],
-  ])('pl, %i', (count, expected) => expect(format('pl', pl, count)).toContain(expected));
+  it('en lists the products and says all of them are turned off', () => {
+    const text = format('en', en, 3, 'A, B, C');
+    expect(text).toContain('part of an order with 3 products: A, B, C');
+    expect(text).toContain('turns off all of them');
+  });
+  it('pl lists the products and says all of them are turned off', () => {
+    const text = format('pl', pl, 3, 'A, B, C');
+    expect(text).toContain('częścią zamówienia z 3 produktami: A, B, C');
+    expect(text).toContain('cofnięcie wyłączy wszystkie');
+  });
 });

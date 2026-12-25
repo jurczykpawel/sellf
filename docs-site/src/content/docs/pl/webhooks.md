@@ -96,6 +96,50 @@ payloadzie pozostaje stałe.
 
 Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
 
+## Darmowe pakiety
+
+Gdy kupujący odbierze pakiet za 0 zł lub użyje kuponu 100%, zdarzenie `lead.captured` zawiera
+w `data.licenses[]` wszystkie wydane klucze, w tym klucz samego pakietu, jeśli jest włączony.
+Każdy wpis ma te same pola co w `purchase.completed` (`productId`, `token`, `kid`, `jwksUrl`, `expiresAt`).
+Jeśli Sellf nie wydał żadnego klucza, pomija tablicę. Pole `data.license` nadal dotyczy wyłącznie
+odebranego produktu. Gdy klucze mają tylko składniki, tego pola nie ma. Pojedynczy darmowy
+produkt nadal korzysta tylko z `data.license`.
+
+## Kto wystawia dokument?
+
+**Własną fakturę wystawiaj tylko, gdy `documentIssuer` = `shop`.** W zdarzeniu `purchase.completed`
+odczytaj poniższe pola z `order`, a w `refund.issued`, `refund.updated`, `dispute.created` i
+`dispute.closed` z `payment`.
+
+| Pole | Zwykła sprzedaż | Managed Payments |
+| --- | --- | --- |
+| `salesMode` | `direct` (także starsze zamówienia) | `managed` |
+| `documentIssuer` | `shop` | `link` |
+| `taxLiability` | `null` | `stripe`, `shop` albo `review` |
+| `presentmentAmount` | `null` | Kwota kupującego w najmniejszych jednostkach waluty albo `null` |
+| `presentmentCurrency` | `null` | Waluta kupującego albo `null` |
+
+Gdy `salesMode` ma wartość `managed`, sprzedawcą jest Stripe pod marką Link, również gdy podatek rozlicza sklep.
+Zamówienie za 500 zł zachowuje `amount: 50000` i `currency: "PLN"`, nawet gdy kupujący zapłacił
+98,36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Kwotę pojedynczego zwrotu
+odczytaj z `refund.amount`.
+
+### Pola przeliczenia waluty
+
+`order` w `purchase.completed` oraz `payment` w zdarzeniach zwrotów i sporów mają poniższe pola. Gdy kupujący zapłacił w walucie produktu, wynoszą `null`. `amount`, `grossTotal`, `netTotal`, `taxTotal` i `refund.amount` to nadal kwoty obciążenia w walucie zapłaty.
+
+| Pole | Przykład | Znaczenie |
+|---|---|---|
+| `baseAmount` | `10004` | Wartość zamówienia w walucie produktu (najmniejsze jednostki) po kursie zamówienia, przed zwrotami |
+| `baseCurrency` | `"PLN"` | Waluta produktu |
+| `exchangeRate` | `"0.2298162"` | Ile jednostek waluty zapłaty to 1 jednostka `baseCurrency`, z marżą |
+| `exchangeRateMid` | `"0.22531"` | Kurs bez marży |
+| `exchangeMarginBps` | `200` | Marża w punktach bazowych |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` albo `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Data kursu |
+
+Automatyzacja, która sumuje przychód w walucie produktu, czyta `baseAmount` (a gdy jest `null`, `amount`). Udział zwrotu to `baseAmount × refund.totalRefunded / amount`, zaokrąglone.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
@@ -135,6 +179,10 @@ spoza UE wysyła `nip: null` z nazwą i adresem. Gdy sklep zbiera osobnego odbio
 zawiera go w zapisanym formacie snake_case (`v`, `differs: true`, `company_name`, `nip`, `address`,
 `postal_code`, `city`, `country`, `tax_id_type`, `tax_id_country`); w innym przypadku pola nie ma.
 Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
+
+`invoice.paid` podaje w `vatRate` procent stawki podatkowej Stripe zastosowanej na fakturze. Gdy Stripe
+jej nie podaje, stawka wynika z zaokrąglonych `net` i `tax`; przy braku podatku lub kilku jego składnikach
+ma wartość `null`.
 
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
@@ -325,6 +373,9 @@ odwołana przez ten spór: dostajesz `license.issued`, a po nim `license.revoked
 z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wygrany
 spór albo zamknięte zapytanie ją przywraca (`license.restored`).
 
+W `license.issued` i `license.updated` pole `license.expiresAt` to termin zapisany przy licencji w chwili
+wysyłki, razem z `licenseKey`: przedłużenie dostępu przed dostawą daje już nową datę.
+
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
 zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
 Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
@@ -346,7 +397,7 @@ z tego webhooka.
 
 ## `license.revoked` / `license.restored` — Pro
 
-Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
+Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Ręczne cofnięcie jednej licencji (panel albo `DELETE /licenses/{id}`) cofa tak samo wszystkie licencje jej zamówienia, bo klucz licencji niesie numer zamówienia, a nie pojedynczą licencję; panel przed potwierdzeniem wymienia produkty. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
 
 Każda rzeczywista zmiana stanu odwołania tworzy trwałe powiadomienie. Powtórzenie
 niezmienionego statusu nie dodaje zdarzenia. Subskrypcja i wysyłka obu typów wymagają
@@ -401,6 +452,17 @@ Sellf zapisuje dostawę przed pierwszą próbą i wysyła ją od razu. Dotyczy t
 przycisku **Wyślij test**: test ma jedną próbę, bez automatycznych ponowień.
 Historia dostaw domyślnie pokazuje wszystkie statusy. Filtr nieudanych dostaw
 obejmuje również oczekujące ponowienia i dostawy po wyczerpaniu prób.
+
+Po błędzie (sieć, odpowiedź inna niż 2xx, blokada adresu) Sellf czeka coraz dłużej:
+
+| Próba | Przerwa przed następną |
+|------:|-----------------------:|
+| 1 → 2 |                  1 min |
+| 2 → 3 |                  5 min |
+| 3 → 4 |                 30 min |
+| 4 → 5 |                    2 h |
+
+Po 5. nieudanej próbie dostawa jest trwale nieudana (`permanently_failed`) i czeka na ręczne **Replay**.
 
 Ponowienia nieudanych lub przerwanych zwykłych dostaw wymagają osobnego zadania
 uruchamianego co minutę. Samo uruchomienie aplikacji przez PM2 go nie ustawia.
@@ -692,6 +754,12 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 | `product.sold_out` | Miejsca wstrzymane (niewygasłe) i potwierdzone osiągnęły pojemność terminu wydarzenia. | `session.id/label/startsAt/capacity/taken/remaining`, `reservation`, która go wypełniła. Zwolnione później miejsca zgłasza `seats.released`. |
 
 `actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe, który zatwierdziła, jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
+
+Gdy Sellf obciążył kupującego w jego walucie (cena przeliczona z waluty sklepu), `commission.*` podaje prowizję w walucie
+sklepu, a blok `order` zostaje w walucie, którą zapłacił kupujący. `commission.baseAmount` to kwota netto pozycji
+przeliczona po kursie zapisanym w zamówieniu, a nie kwota netto z `order`. Przykład: zakup za 22,99 € przy regule 20 zł
+wysyła `commission.amount = 2000`, `commission.currency = "PLN"`, `commission.baseAmount = 8133` (81,33 zł netto) oraz
+`order.amount = 2299`, `order.currency = "EUR"`.
 
 Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysyła osobnego zdarzenia
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)

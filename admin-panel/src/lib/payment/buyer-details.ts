@@ -86,10 +86,11 @@ export function buildBuyerDetails(input: RawBuyerInput, source: BuyerDetails['so
   };
 }
 
+export class BuyerSaveError extends Error {}
+
 /**
  * Fill order_details.buyer from Stripe data for a stored session or invoice key.
- * Idempotent (the database leaves an existing buyer untouched) and never throws:
- * fulfilment must not depend on it.
+ * The database leaves an existing buyer untouched. Retry storage failures before invoicing.
  */
 export async function backfillBuyerDetails(
   supabase: AdminClient,
@@ -123,15 +124,20 @@ export async function backfillBuyerDetails(
       'stripe_metadata',
     );
 
+    if (!(buyer.full_name || buyer.company_name || buyer.nip || buyer.address || buyer.city || buyer.postal_code ||
+          buyer.country || buyer.needs_invoice || buyer.terms_accepted)) return;
     const { error } = await supabase.rpc('set_payment_order_buyer', {
       p_buyer: buyer,
       p_session_id: input.sessionId,
       p_only_if_missing: true,
     });
-    if (error) {
-      console.error('[backfillBuyerDetails] Failed to save buyer details:', error.message);
-    }
+    if (error) throw error;
   } catch (error) {
-    console.error('[backfillBuyerDetails] Failed:', error instanceof Error ? error.message : 'Unknown error');
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (/^((22|23|54)[A-Z0-9]{3}|P0001|PGRST1\d{2})$/.test(code)) {
+      console.error('[backfillBuyerDetails] Invalid buyer details:', code);
+      return;
+    }
+    throw new BuyerSaveError('Buyer details storage unavailable');
   }
 }

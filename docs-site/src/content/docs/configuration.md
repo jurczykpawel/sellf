@@ -208,6 +208,8 @@ What a buyer gets on the product page after purchase is set in the product form 
 | External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
 | Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
 
+Long lines in code blocks wrap on screen. **Copy code** preserves the original line breaks. If a table is wider than the page, swipe sideways or focus the table with Tab and use the arrow keys. Task lists are read-only.
+
 The product form previews the text as the buyer will see it. Through the API and MCP the same
 items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
@@ -310,6 +312,11 @@ Products with unlimited refunds create permanently held commissions: these canno
 be paid out, even through manual adjustments. Set a finite refund period before
 future sales if commissions should become payable; existing snapshots retain the
 original policy. Test-mode commissions are visible but excluded from real payouts.
+
+When Sellf charges a buyer in their own currency (the price converted from your shop currency), the commission is
+counted in your shop currency from the line net converted at the rate saved with the order, so a partner keeps one
+balance and one payout threshold. Example: a sale in EUR with a 20 zł commission rule gives a 20 zł commission in the
+partner's PLN balance; a 30% rule gives 30% of the net in złoty.
 
 **Co-creator share.** In **Product → Sales and settlement → Co-creator share** you give one person (by the e-mail
 of their account) a percentage or fixed amount of every purchase of a one-time product, with or without a coupon.

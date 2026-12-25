@@ -5,6 +5,7 @@
  * reservation deadline no new online payment starts; the order waits for the release job.
  * @see migration 20261118000000_release_2026_12_0.sql (open/complete_order_payment_attempt)
  */
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
 import { fulfillTransfer } from '@/lib/orders/bank-transfer-service';
 import { expireOrderPaymentSessions } from '@/lib/orders/payment-attempt-sessions';
 import { isReservationOverdue } from '@/lib/orders/transfer-format';
@@ -13,9 +14,15 @@ import { DUPLICATE_PAYMENT_REFUND_SOURCE } from '@/lib/services/refund-webhook-p
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 
 type Db = SupabaseClient<Database>;
-export interface QuickPayOrder { id: string; payment_provider: string; status: string; amount: number; currency: string; product_id: string | null; coupon_id: string | null; order_number: number | null; customer_email: string }
+export interface QuickPayOrder {
+  id: string; payment_provider: string; status: string; amount: number; currency: string; product_id: string | null;
+  coupon_id: string | null; order_number: number | null; customer_email: string;
+  sales_mode?: string | null;
+  products?: { sales_mode?: string | null } | null;
+}
 export type QuickPayQuote =
   | { mode: 'settle'; amount: number; currency: string }
   | { mode: 'paid' }
@@ -56,6 +63,8 @@ const isExpiryTooClose = (error: unknown): boolean => {
  */
 export async function createQuickPaySession(db: Db, stripe: Stripe, tx: QuickPayOrder, quote: Extract<QuickPayQuote, { amount: number }>,
   opts: { baseUrl: string; returnUrl: string; now: Date; productName: string }, replaced = false): Promise<{ url: string }> {
+  const problem = await paymentModeProblem(db, tx.products ?? tx, { entry: 'quick_pay', locale: 'en', orderMode: tx.sales_mode });
+  if (problem) throw new Error(problem.code);
   const expires = new Date(opts.now.getTime() + ATTEMPT_MINUTES * 60000);
   const { data, error } = await db.rpc('open_order_payment_attempt', { p_id: tx.id, p_kind: quote.mode, p_amount: quote.amount, p_currency: quote.currency,
     p_expires_at: expires.toISOString(), p_now: opts.now.toISOString() });
@@ -65,13 +74,15 @@ export async function createQuickPaySession(db: Db, stripe: Stripe, tx: QuickPay
   const metadata = { sellf_payment_attempt: attempt.id, sellf_order: tx.id, ...(await stripeInstanceMetadata()) };
   let session: Stripe.Checkout.Session;
   try {
-    session = await stripe.checkout.sessions.create({
+    const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment', customer_email: tx.customer_email, expires_at: Math.floor(Date.parse(attempt.expires_at) / 1000),
       line_items: [{ quantity: 1, price_data: { currency: quote.currency.toLowerCase(), unit_amount: quote.amount,
         product_data: { name: `${opts.productName} — #${tx.order_number ?? ''}`.slice(0, 250) } } }],
       metadata, payment_intent_data: { metadata },
       success_url: opts.returnUrl, cancel_url: opts.returnUrl,
-    }, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
+    };
+    applyAdaptivePricingOff(params);
+    session = await stripe.checkout.sessions.create(params, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
   } catch (stripeError) {
     if (attempt.reused && isStripeKeyInUse(stripeError)) throw new QuickPayInProgressError();
     if (attempt.reused && attempt.status === 'opening' && !replaced && isExpiryTooClose(stripeError)) {

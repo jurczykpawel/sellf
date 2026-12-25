@@ -23,6 +23,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView, toWebhookAttribution } from '@/lib/attribution/report';
+/** Stripe holds the buyer's redirect up to 10 s for checkout.session.completed; this leaves 2 s for the rest. */
+const CLAIM_WAIT_MS = 8_000;
+const CLAIM_POLL_MS = 250;
 type OrderClient = SupabaseClient<any, any, any>;
 
 type PaymentProvider = { kind: 'stripe'; stripe: Stripe; sessionId: string; paymentIntentId?: string | null }
@@ -52,11 +55,39 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
   if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
-  let query = args.supabase.from('payment_transactions').select('id, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via');
+  const { tx, claim } = await claimOrder(args, provider);
+  if (!claim) return;
+  try {
+    await deliverClaimedOrder(args, provider, tx, claim);
+  } catch (error) {
+    const { error: releaseError } = await args.supabase.from('payment_transactions').update({ fulfillment_claimed_at: null })
+      .eq('id', tx.id).eq('fulfillment_claimed_at', claim);
+    if (releaseError) console.error('[fulfillPaidOrder] Claim release failed:', releaseError.code);
+    throw error;
+  }
+}
+
+/** Waits for an attempt in progress; without a claim another attempt has closed the order. */
+async function claimOrder(args: FulfillmentInput, provider: PaymentProvider) {
+  for (const deadline = Date.now() + CLAIM_WAIT_MS; ;) {
+    const tx = await readOrder(args, provider);
+    if (tx.fulfillment_pending !== true) return { tx, claim: null };
+    const { data: claim, error } = await args.supabase.rpc('claim_order_fulfillment', { p_id: tx.id });
+    if (!error) return { tx, claim };
+    if (error.code !== '55P03' || Date.now() + CLAIM_POLL_MS > deadline) throw new Error('Order fulfillment unavailable');
+    await new Promise(resolve => setTimeout(resolve, CLAIM_POLL_MS));
+  }
+}
+
+async function readOrder(args: FulfillmentInput, provider: PaymentProvider) {
+  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at');
   query = args.transactionId ? query.eq('id', args.transactionId) : query.eq('session_id', provider.kind === 'stripe' ? provider.sessionId : null);
   const { data: tx, error } = await query.single();
   if (error || !tx) throw new Error('Order transaction unavailable');
-  if (tx.fulfillment_pending !== true) return;
+  return tx;
+}
+
+async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProvider, tx: Awaited<ReturnType<typeof readOrder>>, claim: string) {
   const { data: items, error: itemsError } = await args.supabase.from('payment_line_items').select('product_id,item_type,discounted_total,currency,vat_rate,tax_behavior,vat_exempt,net_amount,tax_amount,session_id,tier_id,session_label,session_starts_at,tier_label').eq('transaction_id', tx.id);
   if (itemsError) throw new Error('Order items unavailable');
   const bumpProductIds: string[] = (items ?? []).filter((item: { item_type: string }) => item.item_type === 'order_bump').map((item: { product_id: string }) => item.product_id);
@@ -70,6 +101,12 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
   const orderKey = provider.kind === 'offline' ? tx.id : provider.paymentIntentId || tx.session_id;
+  const captureTax = () => provider.kind === 'offline' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
+    managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
+    sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
+  });
+  // Early dispute notifications need Link's tax and presentment fields before license issuance.
+  const managedTax = tx.sales_mode === 'managed' ? await captureTax() : undefined;
   if (provider.kind === 'stripe' && provider.paymentIntentId) {
     await reconcileEarlyDisputes(provider.stripe, args.supabase, provider.paymentIntentId);
   }
@@ -88,12 +125,9 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
     await scheduleGuestAccessMail(args.supabase, { email: tx.customer_email || args.customerEmail, productSlug: product.slug,
       locale: metadata.locale === 'pl' ? 'pl' : 'en', order: orderKey });
   }
-  const taxSnapshot = provider.kind === 'offline' ? snapshotFromRows(items ?? []) : await captureAndPersistOrderTax({
-    stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
-    sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
-  });
+  const taxSnapshot = tx.sales_mode === 'managed' ? managedTax : await captureTax();
   const payload = await buildPurchaseWebhookPayload({
-    eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
+    salesMode: tx.sales_mode, exchange: tx, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
     userId: tx.user_id, productId: args.productId, bumpProductIds,
     componentProductIds, metadata, stripeCustomerDetails: args.customerDetails,
     amount: args.amount, currency: args.currency, sessionId: provider.kind === 'stripe' ? tx.session_id : undefined,
@@ -124,35 +158,34 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   }
   await issueInvoiceForTransaction(tx.id, { client: args.supabase });
   const { error: savedError } = await args.supabase.from('payment_transactions').update({
-    fulfillment_pending: false,
-  }).eq('id', tx.id);
+    fulfillment_pending: false, fulfillment_claimed_at: null,
+  }).eq('id', tx.id).eq('fulfillment_claimed_at', claim).select('id').single();
   if (savedError) throw new Error('Order fulfillment state unavailable');
   const slug = 'slug' in payload.product ? payload.product.slug : null;
+  const conversion = serverPurchaseConversion({
+    kind: provider.kind, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
+    productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
+    slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,
+    email: tx.customer_email || args.customerEmail, baseUrl: getPublicBaseUrl(),
+  });
+  if (conversion) await trackServerSideConversion(conversion).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
   if (provider.kind === 'stripe' && args.source === 'stripe_webhook') {
     if (typeof slug === 'string') {
       revalidateTag('recent-supporters', { expire: 0 });
       revalidateTag(`product:${slug}`, { expire: 0 });
     }
   }
-  const conversion = serverPurchaseConversion({
-    kind: provider.kind, source: args.source, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
-    productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
-    slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,
-    email: tx.customer_email || args.customerEmail, baseUrl: getPublicBaseUrl(),
-  });
-  if (conversion) trackServerSideConversion(conversion).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
 }
 
 /**
- * Purchase sent from the server: once per order (the Stripe webhook for card payments, the confirmation of a bank
- * transfer), with the marketing consent stored with the order (purchase_attribution.consent) and the event id the
- * thank-you page uses, so Meta deduplicates the browser and server events.
+ * The attempt that closes the order sends Purchase with the saved marketing consent
+ * and the thank-you page's event ID so Meta can deduplicate browser and server events.
  */
 export function serverPurchaseConversion(input: {
-  kind: 'stripe' | 'offline'; source?: 'stripe_webhook'; txId: string; sessionId: string | null; consent: string | null;
+  kind: 'stripe' | 'offline'; txId: string; sessionId: string | null; consent: string | null;
   productId: string; productName: string; slug: string | null; amount: number; currency: string; email: string; baseUrl: string;
 }): ServerTrackingData | null {
-  if (input.kind === 'stripe' && (input.source !== 'stripe_webhook' || !input.sessionId)) return null;
+  if (input.kind === 'stripe' && !input.sessionId) return null;
   const ref = input.kind === 'stripe' ? input.sessionId! : input.txId;
   const value = fromMinorUnits(input.amount, input.currency);
   return {
@@ -180,7 +213,7 @@ export async function reconcileEarlyDisputes(stripe: Stripe, supabase: OrderClie
     const listed = new Set(disputes.data.map(dispute => dispute.id));
     const missing = await Promise.all(recorded.filter(id => !listed.has(id)).map(id => stripe.disputes.retrieve(id)));
     for (const dispute of [...disputes.data, ...missing]) {
-      const result = await handleChargeDispute(dispute, supabase as never, stripe, false);
+      const result = await handleChargeDispute(dispute, supabase as never, stripe, false, undefined, 'fulfillment');
       if (!result.processed) console.error('[fulfillPaidOrder] Early dispute deferred:', dispute.id, result.message);
     }
   } catch (error) {

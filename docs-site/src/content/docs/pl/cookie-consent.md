@@ -13,6 +13,10 @@ Wszystkie ustawienia są w panelu: `/dashboard/integrations`. Nie potrzebujesz z
 
 **Zdarzenia zakupu.** `Purchase` z przeglądarki bierze kwotę, walutę i produkt z zapisanego zamówienia i wychodzi raz na zamówienie. Konwersje z serwera mają ten sam numer zdarzenia, więc Meta liczy je raz. Dziennik zdarzeń trzyma 90 dni.
 
+## Ciasteczko z wyborem waluty
+
+Gdy działa [sprzedaż za granicę](/pl/foreign-sales/), a kupujący wybierze walutę na stronie produktu, sklep zapisuje ten wybór w ciasteczku `sellf_currency`: sam kod waluty (na przykład `EUR`), `SameSite=Lax`, 180 dni. Zapis następuje dopiero po kliknięciu, nigdy na podstawie rozpoznanego kraju. Ciasteczko nie ma żadnego identyfikatora i służy tylko do zapamiętania wyboru kupującego. Dopisz je do listy ciasteczek w swojej polityce prywatności.
+
 ## Kto pyta o zgodę
 
 Zakładka **Zgody** → *Kto pyta kupującego o zgodę na ciasteczka*. Wybierz jedno, żeby kupujący nie dostał pytania dwa razy.
@@ -79,6 +83,8 @@ Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładowa
 W formularzu Sellf liczy się decyzja w chwili kliknięcia „Zapłać”, więc jeśli kupujący odrzuci wszystkie opcjonalne ciasteczka na stronie płatności, zamówienie zostanie zapisane bez zgody marketingowej.
 
 Zdarzenia Purchase i Lead wysyłane z serwera korzystają ze zgody zapisanej przy zamówieniu lub zapisie na darmowy produkt (karta, BLIK, potwierdzony przelew). Kupujący ze zgodą, który zamknął kartę przed stroną podziękowania, nadal zostanie policzony, z tym samym identyfikatorem zdarzenia (`purchase_<id>`), bez podwójnego liczenia.
+
+Przy jednorazowej płatności Stripe realizację zamówienia może zakończyć strona potwierdzenia lub webhook Stripe. Zdarzenie Purchase z serwera wysyła tylko ta ścieżka, która zakończy realizację jako pierwsza.
 
 | *Tryb wysyłania konwersji* | Zgodził się na marketing | Nie zgodził się |
 |------|------|------|

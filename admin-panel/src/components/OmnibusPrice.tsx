@@ -9,11 +9,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { buyerPrice } from '@/lib/fx/buyer';
+import type { BuyerQuote } from '@/lib/fx/buyer';
 
 interface OmnibusPriceProps {
   productId: string;
   currentPrice: number;
   currency: string;
+  /** False until the buyer currency is known. */
+  ready?: boolean;
+  quote?: BuyerQuote | null;
   showAlways?: boolean; // Force display (for admin preview, testing)
 }
 
@@ -27,9 +32,12 @@ interface LowestPriceData {
 export default function OmnibusPrice({
   productId,
   currency,
+  ready = true,
+  quote,
   showAlways = false
 }: OmnibusPriceProps) {
   const t = useTranslations('checkout');
+  const tCurrency = useTranslations('buyerCurrency');
   const locale = useLocale();
   const [lowestPriceData, setLowestPriceData] = useState<LowestPriceData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +67,7 @@ export default function OmnibusPrice({
   }, [productId]);
 
   // Don't show anything while loading
-  if (loading) {
+  if (loading || !ready) {
     return null;
   }
 
@@ -74,17 +82,19 @@ export default function OmnibusPrice({
   }
 
   // Format price using Intl.NumberFormat
-  const formatter = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: lowestPriceData.currency || currency,
-  });
+  const lowest = lowestPriceData.lowestPrice;
+  const own = lowestPriceData.currency || quote?.base || currency;
+  const format = (amount: number, code: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(amount);
+  // Same rate and price endings as the current price; a history in another currency stays as recorded.
+  const converted = quote && own === quote.base;
 
   return (
     <div
       className="text-sm text-sf-muted mt-2 flex items-center gap-1"
       data-testid="omnibus-price"
     >
-      <span>{t('lowestPriceLabel')}: {formatter.format(lowestPriceData.lowestPrice)}</span>
+      <span>{t('lowestPriceLabel')}: {converted
+        ? `${format(buyerPrice(lowest, quote), quote.currency)} ${tCurrency('omnibusEquivalent', { amount: format(lowest, own) })}` : format(lowest, own)}</span>
       <Tooltip
         content={
           <>

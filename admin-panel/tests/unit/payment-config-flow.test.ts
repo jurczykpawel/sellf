@@ -42,7 +42,9 @@ const paymentIntentRoutePath = resolve(
   __dirname,
   '../../src/app/api/create-payment-intent/route.ts'
 );
-const paymentIntentRouteSource = readFileSync(paymentIntentRoutePath, 'utf-8');
+// Since Q the route prices and places the order through the shared service; both sources are checked.
+const paymentIntentRouteSource = readFileSync(paymentIntentRoutePath, 'utf-8') + '\n'
+  + readFileSync(resolve(__dirname, '../../src/lib/orders/checkout-order.ts'), 'utf-8');
 
 const customPaymentFormPath = resolve(
   __dirname,

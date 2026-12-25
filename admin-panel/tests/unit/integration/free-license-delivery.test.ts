@@ -4,7 +4,7 @@ useSupabaseBuyerEmails();
 import { createServer } from 'node:http';
 import { NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -29,7 +29,7 @@ import { GET as publicKeys } from '@/app/api/licenses/jwks/route';
 import { claimPendingFreeGrants } from '@/lib/services/pending-free-grants';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
-import { signLicense } from '@/lib/license-keys/format';
+import { verifyLicense, signLicense } from '@/lib/license-keys/format';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { verifyWebhookSignature } from '@/lib/services/webhook-queue/signature';
@@ -38,7 +38,7 @@ import { waitForEmail, extractMagicLink, searchMessages } from '../../helpers/ma
 interface LeadMessage {
   id: string;
   event: string;
-  data: { customer: { email: string }; license?: { token: string; kid: string; jwksUrl: string } };
+  data: { customer: { email: string }; licenses?: unknown[]; license?: { token: string; kid: string; jwksUrl: string } };
 }
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const platformKey = generateSellerKeypair(), sellerKey = generateSellerKeypair();
@@ -71,7 +71,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (endpointId) { await db.from('webhook_logs').delete().eq('endpoint_id', endpointId); await db.from('webhook_endpoints').delete().eq('id', endpointId); }
-  if (products.length) { await db.from('issued_licenses').delete().in('product_id', products); await db.from('products').delete().in('id', products); }
+  if (products.length) { await db.from('bundle_items').delete().in('bundle_product_id', products); await db.from('issued_licenses').delete().in('product_id', products); await db.from('products').delete().in('id', products); }
   if (sellerId) { await db.from('seller_license_keys').delete().eq('seller_id', sellerId); users.push(sellerId); }
   for (const id of users) { await db.from('audit_log').delete().eq('user_id', id); await db.auth.admin.deleteUser(id); }
   if (savedPlatformLicense !== undefined) await db.from('integrations_config').update({ sellf_license: savedPlatformLicense }).eq('id', 1);
@@ -196,4 +196,96 @@ it('answers a rejected checkout domain with the field to fix, never a generic fa
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, code: 'invalid_request', fieldErrors: { _sellf_license_domain: code } });
   }
+});
+
+it.each(['guest', 'coupon', 'mixed', 'failure', 'unlicensed', 'parent'])('delivers free bundle keys once via %s', async (flow) => {
+  const log = vi.spyOn(console, 'error');
+  onTestFinished(() => { log.mockRestore(); });
+  const email = `bundle-${crypto.randomUUID()}@example.com`;
+  const slug = `bundle-${crypto.randomUUID()}`;
+  const couponCode = flow === 'coupon' ? crypto.randomUUID().slice(0, 8).toUpperCase() : undefined;
+  const create = async (name: string, enabled: boolean, days: number, bundle = false) => {
+    const row = await db.from('products').insert({
+      name, slug: bundle ? slug : `${slug}-${days}`, seller_id: sellerId, currency: 'PLN',
+      is_active: true, is_bundle: bundle, price: bundle && !couponCode ? 0 : 50,
+      issue_license_on_purchase: enabled, license_duration_days: days,
+      custom_checkout_fields: flow === 'failure' && days === 7
+        ? [{ id: '_sellf_license_domain', type: 'domain', label: { en: 'Domain', pl: 'Domena' }, required: true, max_length: 253 }] : [],
+    }).select('id,slug,name').single().throwOnError();
+    products.push(row.data.id);
+    return { ...row.data, days };
+  };
+  const bundle = await create('Creator bundle', flow === 'parent', 60, true);
+  const a = await create('First tool', !['mixed', 'unlicensed'].includes(flow), 7);
+  const b = await create('Second tool', flow !== 'unlicensed', 30);
+  await db.from('bundle_items').insert([a, b].map((item, index) => ({
+    bundle_product_id: bundle.id, component_product_id: item.id, display_order: index,
+  }))).throwOnError();
+  await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpointId, product_id: bundle.id }).throwOnError();
+  if (couponCode) {
+    const { data } = await db.from('coupons').insert({ code: couponCode, discount_type: 'percentage', discount_value: 100, is_active: true }).select('id').single().throwOnError();
+    onTestFinished(async () => {
+      await db.from('coupon_redemptions').delete().eq('coupon_id', data.id);
+      await db.from('coupons').delete().eq('id', data.id);
+    });
+  }
+  state.client = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const claim = async () => {
+    const url = `${process.env.SITE_URL}/api/public/products/${slug}/grant-access`;
+    const result = await grantAccess(new NextRequest(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ couponCode, customFieldValues: {} }) }), { params: Promise.resolve({ slug }) });
+    expect(result.status).toBe(200);
+  };
+  if (flow === 'guest') {
+    const result = await magicRequest(new Request(`${process.env.SITE_URL}/api/auth/magic-link`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, flow: 'free_product', productSlug: slug, locale: 'pl', captchaToken: 'owned-fixture' }) }));
+    expect(result.status).toBe(200);
+    const link = new URL(extractMagicLink((await waitForEmail(email)).HTML!)!);
+    const verified = await state.client.auth.verifyOtp({ token_hash: link.searchParams.get('token_hash')!, type: 'signup' });
+    expect(verified.error).toBeNull();
+    users.push(verified.data.user!.id);
+    await expect(productAccess(new Request(new URL(link.searchParams.get('redirect_to')!, process.env.SITE_URL)))).rejects.toThrow('NEXT_REDIRECT');
+  } else {
+    const password = crypto.randomUUID();
+    const buyer = await db.auth.admin.createUser({ email, password, email_confirm: true });
+    users.push(buyer.data.user!.id);
+    expect((await state.client.auth.signInWithPassword({ email, password })).error).toBeNull();
+    await claim();
+  }
+  const userId = (await state.client.auth.getUser()).data.user!.id;
+  const order = `free_${userId}_${bundle.id}`;
+  const read = async () => (await db.from('issued_licenses').select('product_id,license_key').eq('order_id', order).order('product_id').throwOnError()).data;
+  const expected = flow === 'unlicensed' ? [] : ['mixed', 'failure'].includes(flow) ? [b] : flow === 'parent' ? [bundle, a, b] : [a, b];
+  if (flow === 'failure') expect(log).toHaveBeenCalledWith('[free-access] License issuance failed', a.id, 'issueLicense: Invalid custom field values');
+  const rows = await read();
+  expect(rows).toHaveLength(expected.length);
+  const access = await db.from('user_product_access').select('product_id').eq('user_id', userId).in('product_id', [bundle.id, a.id, b.id]).throwOnError();
+  expect(access.data).toHaveLength(3);
+  const leads = () => messages.filter(entry => entry.data.customer.email === email);
+  await expect.poll(() => leads().length).toBe(1);
+  const payload = leads()[0].data;
+  if (flow === 'parent') expect(payload.license?.token).toBe(rows.find(row => row.product_id === bundle.id)?.license_key);
+  else expect(payload).not.toHaveProperty('license');
+  if (!expected.length) expect(payload).not.toHaveProperty('licenses');
+  else expect(payload.licenses).toHaveLength(expected.length);
+  const mailCount = (flow === 'guest' ? 1 : 0) + Number(expected.length > 0);
+  await expect.poll(async () => (await searchMessages(email)).length, { timeout: 15000 }).toBe(mailCount);
+  for (const item of expected) {
+    const token = rows.find(row => row.product_id === item.id)!.license_key;
+    const verified = verifyLicense(token, sellerKey.publicKeyPem, {});
+    expect(verified.valid).toBe(true);
+    if (!verified.valid) throw Error('Invalid license');
+    const exp = verified.claims.iat + item.days * 86400;
+    expect(verified.claims).toMatchObject({ order, product: item.slug, exp });
+    expect(payload).toMatchObject({ licenses: expect.arrayContaining([expect.objectContaining({
+      productId: item.id, token, kid: sellerKey.kid, jwksUrl: expect.stringContaining(sellerId), expiresAt: new Date(exp * 1000).toISOString(),
+    })]) });
+    const mail = await waitForEmail(email);
+    expect(mail.HTML).toContain(token);
+    expect(mail.HTML).toContain(item.name);
+  }
+  await claim();
+  expect(await read()).toEqual(rows);
+  expect(await searchMessages(email)).toHaveLength(mailCount);
+  expect(leads()).toHaveLength(1);
 });

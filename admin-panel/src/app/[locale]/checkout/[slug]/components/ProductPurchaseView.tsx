@@ -24,6 +24,7 @@ interface ProductPurchaseViewProps {
   bundleContents?: BundleContents;
   layoutMode?: 'standalone' | 'embedded';
   afterCheckoutSlot?: React.ReactNode;
+  buyerCurrency?: boolean;
 }
 
 type UnavailableReason = 'not_started' | 'expired' | 'inactive' | null;
@@ -54,7 +55,7 @@ function getProductUnavailableReason(product: Product): UnavailableReason {
   return null; // Product is available
 }
 
-export default function ProductPurchaseView({ product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleContents, layoutMode = 'standalone', afterCheckoutSlot }: ProductPurchaseViewProps) {
+export default function ProductPurchaseView({ product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleContents, layoutMode = 'standalone', afterCheckoutSlot, buyerCurrency }: ProductPurchaseViewProps) {
   const unavailableReason = getProductUnavailableReason(product);
 
   // Show waitlist form if product is unavailable AND waitlist is enabled
@@ -73,7 +74,7 @@ export default function ProductPurchaseView({ product, paymentMethodOrder, expre
       ) : usesFreeProductForm(product) ? (
         <FreeProductForm product={product} collectTermsOfService={collectTermsOfService} bundleContents={bundleContents} />
       ) : (
-        <PaidProductForm product={product} paymentMethodOrder={paymentMethodOrder} expressCheckoutConfig={expressCheckoutConfig} taxMode={taxMode} layoutMode={layoutMode} afterCheckoutSlot={afterCheckoutSlot} collectTermsOfService={collectTermsOfService} collectInvoiceRecipient={collectInvoiceRecipient} bundleContents={bundleContents} />
+        <PaidProductForm product={product} paymentMethodOrder={paymentMethodOrder} expressCheckoutConfig={expressCheckoutConfig} taxMode={taxMode} layoutMode={layoutMode} afterCheckoutSlot={afterCheckoutSlot} collectTermsOfService={collectTermsOfService} collectInvoiceRecipient={collectInvoiceRecipient} bundleContents={bundleContents} buyerCurrency={buyerCurrency} />
       )}
 
       </div>

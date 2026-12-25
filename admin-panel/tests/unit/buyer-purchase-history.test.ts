@@ -165,4 +165,9 @@ describe('buyer purchase history', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(messages.refundRequestSent));
     expect(toasts.error).not.toHaveBeenCalled();
   });
+  it.each(['pl', 'en'] as const)('shows a fixed discount in its saved currency (%s)', locale => {
+    fixture.coupon = '4.6EUR';
+    showPage(locale);
+    return waitFor(() => expect(document.body.textContent).toContain(formatPrice(4.6, 'EUR', locale)));
+  });
 });

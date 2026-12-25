@@ -23,7 +23,7 @@ import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import type { LicenseRevocationReason } from '@/lib/license-keys/revoke';
-import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { backfillBuyerDetails, BuyerSaveError } from '@/lib/payment/buyer-details';
 import { captureAndPersistInvoiceTax } from '@/lib/services/tax-snapshot';
 import { fromMinorUnits, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import {
@@ -300,7 +300,6 @@ async function resolveSubscriptionContext(
   // The event only ends a subscription: a stored one ends whatever its price or metadata now say.
   endOnly = false,
 ): Promise<SubscriptionContextResult> {
-  email = normalizePurchaseEmail(email);
   // The first webhook for a given stripe_subscription_id stores the
   // product_id mapping in public.subscriptions. Subsequent events read
   // back the stored binding instead of trusting subscription.metadata, and
@@ -308,9 +307,11 @@ async function resolveSubscriptionContext(
   // binding survives admin product-price rollover.
   const { data: existingSub } = await supabase
     .from('subscriptions')
-    .select('product_id, stripe_price_id, user_id, status')
+    .select('id, product_id, stripe_price_id, user_id, status')
     .eq('stripe_subscription_id', sub.id)
     .maybeSingle();
+
+  email = normalizePurchaseEmail(email);
 
   const metaProductId = productIdFromSubscription(sub);
   const subPriceId = (sub.items.data[0] as unknown as { price?: { id?: string } })?.price?.id;
@@ -714,11 +715,17 @@ async function buyerEmail(
   email = customer.deleted ? null : customer.email ?? null;
   if (email) return { email };
   if (TERMINAL_STATUSES.has(sub.status)) {
-    const stored = await supabase.from('subscriptions').select('user_id').eq('stripe_subscription_id', sub.id).maybeSingle();
+    const stored = await supabase.from('subscriptions').select('id, user_id').eq('stripe_subscription_id', sub.id).maybeSingle();
     if (stored.error) return { failure: 'Stored subscription unavailable' };
     if (stored.data?.user_id) {
       const { data } = await platformClient.auth.admin.getUserById(stored.data.user_id);
       if (data.user?.email) return { email: data.user.email };
+      const order = await supabase.from('payment_transactions').select('customer_email')
+        .eq('subscription_id', stored.data.id).in('status', ['completed', 'partially_refunded'])
+        .not('customer_email', 'is', null).neq('customer_email', '')
+        .order('created_at', { ascending: false }).order('id').limit(1).maybeSingle();
+      if (order.error) return { failure: 'Subscription order email unavailable' };
+      if (order.data?.customer_email) return { email: order.data.customer_email };
     }
   }
   return { failure: customer.deleted ? 'Customer is deleted' : 'No email on customer' };
@@ -1204,20 +1211,19 @@ export async function handleInvoicePaid(
     if (buyerSourceError) throw buyerSourceError;
     const intent = !session && paymentIntentId ? await stripe.paymentIntents.retrieve(paymentIntentId) : null;
     const buyerMetadata = { ...sub.metadata, ...invoice.metadata, ...session?.metadata, ...intent?.metadata };
-    if (session || buyerMetadata.full_name || buyerMetadata.first_name) {
-      await backfillBuyerDetails(supabase, {
-        sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    await backfillBuyerDetails(supabase, {
+      sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    });
+    if (!sub.metadata.full_name && buyerMetadata.full_name) {
+      await stripe.subscriptions.update(sub.id, {
+        metadata: Object.fromEntries([
+          'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
+          'company_name', 'address', 'city', 'postal_code', 'country',
+        ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
       });
-      if (!sub.metadata.full_name && buyerMetadata.full_name) {
-        await stripe.subscriptions.update(sub.id, {
-          metadata: Object.fromEntries([
-            'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
-            'company_name', 'address', 'city', 'postal_code', 'country',
-          ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
-        });
-      }
     }
   } catch (error) {
+    if (error instanceof BuyerSaveError) return { processed: false, message: error.message };
     console.error('[handleInvoicePaid] Buyer details unavailable:', error instanceof Error ? error.message : 'Unknown error');
   }
   if (insertedTx.fulfillment_pending !== true) return { processed: true, message: `Invoice already booked: ${invoice.id}` };
@@ -1260,6 +1266,7 @@ export async function handleInvoicePaid(
   // VAT order-level snapshot for this renewal invoice: net/tax/status on the tx row +
   // the invoice.paid webhook payload. Fail-safe — never blocks billing or access.
   const taxSnapshot = await captureAndPersistInvoiceTax({
+    stripe,
     supabase,
     invoice,
     transactionId: insertedTx?.id,

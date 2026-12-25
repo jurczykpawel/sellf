@@ -63,6 +63,7 @@ export default defineConfig({
 						{ slug: 'custom-checkout' },
 						{ slug: 'invoicing' },
 						{ slug: 'taxes' },
+						{ slug: 'foreign-sales' },
 						{ slug: 'bank-transfers' },
 						{ slug: 'events' },
 						{ slug: 'purchase-attribution' },

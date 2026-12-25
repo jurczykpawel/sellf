@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
+import { clickPaymentAction } from './helpers/payment-action';
 import pl from '../src/messages/pl.json';
 
 let admin: Awaited<ReturnType<typeof createTestAdmin>>;
@@ -11,12 +12,14 @@ let productId: string;
 const transactionIds: string[] = [];
 const prefix = `ui-polish-${randomUUID()}`;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
-test.beforeAll(async () => {
+test.beforeAll(async ({ request }) => {
   admin = await createTestAdmin(prefix);
   buyer = await createTestUser(prefix);
   const { data, error } = await db.from('products').insert({ name: prefix, slug: prefix, price: 30, currency: 'PLN', is_active: true }).select('id').single();
   if (error) throw error;
   productId = data!.id;
+  // The dev server compiles a route on its first request; the tests below time the decision, not that compile.
+  for (const action of ['mark-paid', 'cancel']) expect((await request.post(`/api/v1/payments/${randomUUID()}/${action}`, { data: {} })).status()).toBe(401);
 });
 test.afterAll(async () => {
   if (transactionIds.length) await db.from('payment_transactions').delete().in('id', transactionIds);
@@ -65,10 +68,10 @@ for (const action of ['mark-paid', 'cancel'] as const) {
     });
     if (action === 'mark-paid') {
       await transfer.getByLabel('Data wpływu').fill(new Date().toISOString().slice(0, 10));
-      await transfer.getByRole('button', { name: 'Oznacz jako opłacone' }).click();
+      await clickPaymentAction(page, transfer.getByRole('button', { name: 'Oznacz jako opłacone' }), action);
     } else {
       await transfer.getByLabel('Powód anulowania').fill('Rezygnacja klienta');
-      await transfer.getByRole('button', { name: 'Anuluj zamówienie' }).click();
+      await clickPaymentAction(page, transfer.getByRole('button', { name: 'Anuluj zamówienie' }), action);
     }
     try {
       await expect.poll(() => refreshRequested).toBe(true);

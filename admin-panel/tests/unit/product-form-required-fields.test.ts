@@ -280,6 +280,15 @@ describe('bundle component errors from the server', () => {
   });
 });
 
+describe('bundle component kept one-time', () => {
+  it('shows the refusal at the product type field, worded in both languages', async () => {
+    const { productFieldErrorMessage } = await import('@/components/ProductFormModal/field-error-message');
+    expect(serverFieldErrors({ product_type: ['bundle_component'] }).product_type).toBe('bundle_component');
+    expect(productFieldErrorMessage('bundle_component', 'pl')).toBe('Ten produkt jest składnikiem pakietu, więc musi zostać produktem jednorazowym.');
+    expect(productFieldErrorMessage('bundle_component', 'en')).toBe('This product is a bundle component, so it must stay a one-time product.');
+  });
+});
+
 describe('slug used by another product', () => {
   it('marks the slug as taken and words it apart from a malformed slug', async () => {
     const { productFieldErrorMessage } = await import('@/components/ProductFormModal/field-error-message');

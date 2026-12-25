@@ -519,10 +519,11 @@ describe('Stripe Integration Security', () => {
     });
 
     it('production route source contains the 500-char guard', () => {
+      // Since Q the route prices and places the order through the shared service; both sources are checked.
       const CREATE_PI_SOURCE = readFileSync(
         resolve(__dirname, '../../../src/app/api/create-payment-intent/route.ts'),
         'utf-8'
-      );
+      ) + '\n' + readFileSync(resolve(__dirname, '../../../src/lib/orders/checkout-order.ts'), 'utf-8');
       expect(CREATE_PI_SOURCE).toContain('ids.length > 500');
       expect(CREATE_PI_SOURCE).toContain('lastIndexOf(\',\')');
       // Webhook fallback recovers the full list from pending transaction metadata

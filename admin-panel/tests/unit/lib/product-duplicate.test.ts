@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { duplicateProductDraft } from '@/lib/product-duplicate';
+import { duplicateProductDraft, duplicateSlug, normalizeSlugBase } from '@/lib/product-duplicate';
+import { validateSlug } from '@/lib/validations/product';
 import type { Product } from '@/types';
 
 const source = {
@@ -14,7 +15,7 @@ const source = {
 describe('duplicateProductDraft', () => {
   it('drops product identity and renames the copy', () => {
     const copy = duplicateProductDraft(source, '[COPY] ');
-    expect(copy.id).toBe(''); expect(copy.slug).toBe(''); expect(copy.name).toBe('[COPY] Warsztat');
+    expect(copy.id).toBe(''); expect(copy.slug).toBe('warsztat-kopia'); expect(copy.name).toBe('[COPY] Warsztat');
   });
   it('keeps sessions and tiers but without the source ids', () => {
     const copy = duplicateProductDraft(source, '[COPY] ');
@@ -27,5 +28,39 @@ describe('duplicateProductDraft', () => {
   it('starts the copy of an archived product outside the archive', () => {
     const copy = duplicateProductDraft({ ...source, archived_at: '2026-12-01T10:00:00Z', is_active: false } as Product, '[COPY] ');
     expect(copy.archived_at ?? null).toBeNull();
+  });
+});
+
+describe('duplicateSlug', () => {
+  it('names the copy after the original', () => expect(duplicateSlug('kurs-ai')).toBe('kurs-ai-kopia'));
+  it('adds a number while the address is taken', () => {
+    expect(duplicateSlug('kurs-ai', new Set(['kurs-ai-kopia']))).toBe('kurs-ai-kopia-2');
+    expect(duplicateSlug('kurs-ai', new Set(['kurs-ai-kopia', 'kurs-ai-kopia-2']))).toBe('kurs-ai-kopia-3');
+  });
+  it('stays a valid address of at most 80 characters', () => {
+    const long = `${'a'.repeat(79)}-b`;
+    for (const taken of [new Set<string>(), new Set([duplicateSlug(long)])]) {
+      const slug = duplicateSlug(long, taken);
+      expect(slug.length).toBeLessThanOrEqual(80);
+      expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+  it('normalizes a stored address the database allows but validateSlug refuses', () => {
+    expect(duplicateSlug('Kurs_AI--Stary')).toBe('kurs-ai-stary-kopia');
+    expect(normalizeSlugBase('Kurs_AI--Stary')).toBe('kurs-ai-stary');
+    expect(validateSlug(duplicateSlug('Kurs_AI--Stary', new Set(['kurs-ai-stary-kopia']))).isValid).toBe(true);
+  });
+  it('clips a 100-character address so the suffix fits the limit', () => {
+    const slug = duplicateSlug('x'.repeat(100));
+    expect(slug.length).toBeLessThanOrEqual(80);
+    expect(validateSlug(slug).isValid).toBe(true);
+    expect(duplicateSlug('Y_'.repeat(50), new Set([duplicateSlug('Y_'.repeat(50))])).length).toBeLessThanOrEqual(80);
+  });
+  it('uses the suffix of the panel language', () => {
+    expect(duplicateSlug('kurs-ai', new Set(), '-copy')).toBe('kurs-ai-copy');
+    expect(duplicateProductDraft(source, '[COPY] ', new Set(), '-copy').slug).toBe('warsztat-copy');
+  });
+  it('the draft takes the free address', () => {
+    expect(duplicateProductDraft(source, '[COPY] ', new Set(['warsztat-kopia'])).slug).toBe('warsztat-kopia-2');
   });
 });

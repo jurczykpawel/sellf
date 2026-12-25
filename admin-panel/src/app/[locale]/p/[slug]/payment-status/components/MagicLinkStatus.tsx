@@ -9,6 +9,7 @@ interface MagicLinkStatusProps {
   product: Product;
   customerEmail?: string;
   magicLinkSent: boolean;
+  resendQueued?: string;
   /** The link waits for the purchase to be stored and leaves within a minute. */
   linkDeferred?: boolean;
   termsAccepted: boolean;
@@ -42,7 +43,8 @@ export default function MagicLinkStatus({
   captchaError,
   captchaTimeout,
   showInteractiveWarning,
-  magicLinkError,
+  resendQueued,
+  magicLinkError: deliveryError,
   retryCountdown,
   sending,
   sendMagicLink,
@@ -55,6 +57,8 @@ export default function MagicLinkStatus({
   redirectUrl,
   countdown,
 }: MagicLinkStatusProps) {
+  const waiting = magicLinkSent && resendQueued;
+  const magicLinkError = waiting ? null : deliveryError;
   const t = useTranslations('paymentStatus');
   const tCompliance = useTranslations('compliance');
   const tSecurity = useTranslations('security');
@@ -156,7 +160,7 @@ export default function MagicLinkStatus({
               ✅ {linkDeferred ? t('paidLinkSoon') : t('magicLinkSent')}
             </h3>
             <p className="text-sf-success text-sm">
-              {linkDeferred ? t('paidLinkSoonDetails', { email: customerEmail || '' }) : t('checkEmailForLoginLink', { email: customerEmail || '' })}
+              {waiting ? t('resendQueuedAt', { time: waiting }) : linkDeferred ? t('paidLinkSoonDetails', { email: customerEmail || '' }) : t('checkEmailForLoginLink', { email: customerEmail || '' })}
             </p>
             {/* Show countdown if redirect is configured */}
             {redirectUrl && countdown !== undefined && (

@@ -80,6 +80,9 @@ BEGIN
   INSERT INTO public.storefront_config_history (revision, operation, published)
   SELECT revision, 'legacy-import', published FROM public.storefront_config;
 
+  -- Sales currencies and their countries were emptied above; the starting data comes from the migration's own function.
+  PERFORM public._seed_sales_currencies();
+
   -- The default rules as installed (a copy of what the migrations leave; the demo-reset test compares them).
   INSERT INTO public.attribution_channel_rules(priority, channel, field, operator, value, is_default) VALUES
     (100, 'affiliate',      'medium',        'in',       'affiliate,partner,affiliates', true),

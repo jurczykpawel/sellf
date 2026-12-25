@@ -50,6 +50,9 @@ const visitorChanges = `
   UPDATE public.attribution_settings SET click_id_retention_days = 1 WHERE ctid IS NOT NULL;
   UPDATE public.storefront_config SET draft = published WHERE ctid IS NOT NULL;
   UPDATE public.attribution_channel_rules SET is_active = false WHERE ctid IS NOT NULL;
+  UPDATE public.sales_currencies SET enabled = false, margin_bps = 50 WHERE currency = 'EUR';
+  DELETE FROM public.sales_currency_countries WHERE country = 'AT';
+  UPDATE public.shop_config SET foreign_sales_mode = 'convert' WHERE ctid IS NOT NULL;
   INSERT INTO public.attribution_channel_rules(priority, channel, field, operator, value)
     VALUES (1, 'visitor', 'source', 'equals', 'visitor');`;
 
@@ -70,7 +73,10 @@ const state = `SELECT json_build_object(
   'retention', (SELECT click_id_retention_days FROM public.attribution_settings),
   'storefrontDraft', (SELECT draft FROM public.storefront_config),
   'customRules', (SELECT count(*) FROM public.attribution_channel_rules WHERE NOT is_default),
-  'inactiveRules', (SELECT count(*) FROM public.attribution_channel_rules WHERE NOT is_active)
+  'inactiveRules', (SELECT count(*) FROM public.attribution_channel_rules WHERE NOT is_active),
+  'eur', (SELECT json_build_object('enabled', enabled, 'margin', margin_bps) FROM public.sales_currencies WHERE currency = 'EUR'),
+  'austria', (SELECT currency FROM public.sales_currency_countries WHERE country = 'AT'),
+  'foreignSales', (SELECT foreign_sales_mode FROM public.shop_config)
 );`;
 
 describe('demo_reset_data() on the migrated schema', () => {
@@ -109,6 +115,10 @@ describe('demo_reset_data() on the migrated schema', () => {
       maintenance: false, gtm: null, bankHolder: '', exemption: '', retention: 30,
       storefrontDraft: null, customRules: 0, inactiveRules: 0,
     });
+  });
+
+  it('puts the sales currencies and countries back to the starting data', () => {
+    expect(after).toMatchObject({ eur: { enabled: true, margin: null }, austria: 'EUR', foreignSales: 'off' });
   });
 });
 

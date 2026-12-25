@@ -17,7 +17,7 @@
  */
 import http from 'node:http';
 
-const PORT = Number(process.env.FX_STUB_PORT) || 3779;
+const PORT = Number(process.env.FX_STUB_PORT ?? 3779);
 
 // Fixed rates relative to each base currency. Numbers are arbitrary but
 // internally consistent (each currency's own rate is 1.0); they exist only so
@@ -59,6 +59,10 @@ const server = http.createServer((req, res) => {
 
     console.log(`[fx-stub] GET ${url.pathname}${url.search} -> base=${base} (request #${requestCount})`);
 
+    if (process.env.FX_STUB_STATUS === '500') {
+      res.writeHead(500).end();
+      return;
+    }
     if (!rates) {
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: `fx-stub: no fixed rates for base "${base}"` }));
@@ -69,7 +73,7 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({
       amount: 1,
       base,
-      date: '2026-01-01',
+      date: process.env.FX_STUB_DATE ?? '2026-01-01',
       rates,
     }));
     return;
@@ -80,7 +84,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[fx-stub] listening on http://127.0.0.1:${PORT} (serving /v1/latest with fixed rates)`);
+  console.log(`[fx-stub] listening on http://127.0.0.1:${server.address().port} (serving /v1/latest with fixed rates)`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

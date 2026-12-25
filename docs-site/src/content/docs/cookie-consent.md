@@ -25,6 +25,7 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 ## Table of Contents
 
+- [Currency choice cookie](#currency-choice-cookie)
 - [Who asks for consent](#who-asks-for-consent)
 - [Architecture Overview](#architecture-overview)
 - [Quick Setup](#quick-setup)
@@ -47,6 +48,10 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 - [Key Files](#key-files)
 
 ---
+
+## Currency choice cookie
+
+When [foreign sales](/foreign-sales/) are on and the buyer picks a currency on a product page, the shop stores that choice in `sellf_currency`: the bare currency code (for example `EUR`), `SameSite=Lax`, 180 days. It is written only after the click, never from the detected country, holds no identifier and serves only the choice the buyer made. Add it to the cookie list in your privacy policy.
 
 ## Who asks for consent
 
@@ -216,6 +221,8 @@ Umami is a privacy-focused alternative to Google Analytics. Sign up at [umami.is
 The Sellf checkout uses the decision in effect when the buyer clicks **Pay**, so rejecting all optional cookies on the payment page records the order without marketing consent.
 
 Server-side Purchase and Lead events use the marketing consent recorded with the order or free signup (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
+
+For a one-time Stripe payment, either the confirmation page or a Stripe webhook can finish the order. Only the first to finish sends the server-side Purchase.
 
 | Mode | Buyer accepted marketing | Buyer did not |
 |------|--------------------------|---------------|
