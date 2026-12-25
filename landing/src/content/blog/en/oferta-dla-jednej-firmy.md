@@ -30,17 +30,17 @@ An example: Marta runs training. She agreed $600 with Green Terrace for a worksh
 5. Under **Sales and settlement**, untick **Listed on store page**.
 6. Click **Publish**, then **Copy link** next to the product.
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-1-ustawienie.webp" alt="Product setting with Listed on store page unticked" width="806" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-1-ustawienie.webp" alt="Product setting with Listed on store page unticked" width="931" height="326" loading="lazy" class="phone"></figure>
 
 In your message write: “As agreed, $600 for the team workshop. You can order and pay at this link.” The offer is not in your shop, and the page tells search engines not to list it.
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-2-sklep.webp" alt="Marta’s shop with her regular courses and no company offer" width="806" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-2-sklep.webp" alt="Marta’s shop with her regular courses and no company offer" width="1018" height="926" loading="lazy" class="phone"></figure>
 
 ## What the client sees
 
 An ordinary checkout page with the name of their workshop and the $600 price. They pay by card or another method you have switched on. If you bank in Poland, you can also offer a bank transfer with company details for the invoice: the steps are in [invoice and bank transfer for a company](/en/blog/przelew-i-faktura-dla-firmy/). When the company sends several people and you need their details, see [group registration with attendees](/en/blog/szkola-jezykowa-zapis-grupy/).
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-3-strona.webp" alt="Checkout page behind the link: team workshop for $600" width="806" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/en/krok-3-strona.webp" alt="Checkout page behind the link: team workshop for $600" width="1056" height="1258" loading="lazy" class="phone"></figure>
 
 Three things to keep in mind:
 

@@ -59,8 +59,8 @@ Patreon takes 10% of what you earn ([pricing](https://www.patreon.com/pricing), 
 
 In Sellf you create a product with a monthly price and pay no platform fee. Sellf does not send your newsletter and does not bring you readers, though: add an email tool, taxes and a server. It suits someone who already has a list and sells other things too.
 
-<figure><img src="/assets/blog/substack-czy-patreon/en/krok-1-cena.webp" alt="The monthly price of the weekly market notes in Sellf" width="912" height="845" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/substack-czy-patreon/en/krok-1-cena.webp" alt="The monthly price of the weekly market notes in Sellf" width="912" height="566" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/substack-czy-patreon/en/krok-2-strona.webp" alt="The sign-up page for the notes with a monthly price" width="895" height="1121" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/substack-czy-patreon/en/krok-2-strona.webp" alt="The sign-up page for the notes with a monthly price" width="1056" height="1397" loading="lazy" class="phone"></figure>
 
 Read on: [selling memberships](/en/blog/sprzedaz-abonamentu/), [buyers on your email list](/en/blog/po-zakupie-klient-na-liscie-mailowej/) and [Patreon vs Ko-fi](/en/blog/patreon-czy-ko-fi/). See [how Sellf handles subscriptions](/en/#feature-subscriptions).

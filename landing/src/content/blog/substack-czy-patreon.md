@@ -60,8 +60,8 @@ Patreon bierze 10% od zarobków ([cennik](https://www.patreon.com/pricing), dla 
 
 W Sellfie zakładasz produkt z ceną miesięczną i nie płacisz prowizji. Sellf nie wysyła jednak newslettera i nie przyprowadza czytelników: dochodzi program do maili, VAT i serwer. To droga dla kogoś, kto ma już swoją listę i sprzedaje też inne rzeczy.
 
-<figure><img src="/assets/blog/substack-czy-patreon/pl/krok-1-cena.webp" alt="Cena miesięczna produktu Analizy rynku co tydzień w Sellfie" width="912" height="845" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/substack-czy-patreon/pl/krok-1-cena.webp" alt="Cena miesięczna produktu Analizy rynku co tydzień w Sellfie" width="912" height="566" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/substack-czy-patreon/pl/krok-2-strona.webp" alt="Strona zapisu na analizy z ceną miesięczną" width="895" height="1121" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/substack-czy-patreon/pl/krok-2-strona.webp" alt="Strona zapisu na analizy z ceną miesięczną" width="1056" height="1397" loading="lazy" class="phone"></figure>
 
 Więcej: [sprzedaż subskrypcji](/blog/sprzedaz-abonamentu/), [kupujący na liście mailingowej](/blog/po-zakupie-klient-na-liscie-mailowej/) i porównanie [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/). Zobacz, [jak Sellf obsługuje abonamenty](/#feature-subscriptions).

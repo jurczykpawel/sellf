@@ -98,7 +98,7 @@ export default {
         await email.waitFor();
         await r.look(title);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, email], 14, 440);
+        await r.shot(this.shot.name, [title, email], 60, 440);
       },
     },
   ],

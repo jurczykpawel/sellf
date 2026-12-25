@@ -31,17 +31,17 @@ Przykład: Marta prowadzi szkolenia. Z firmą Zielony Taras ustaliła 2400 zł z
 5. W sekcji **Sprzedaż i rozliczenia** odznacz **Widoczny na stronie sklepu**.
 6. Kliknij **Publikuj**, a potem przy produkcie **Kopiuj link**.
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-1-ustawienie.webp" alt="Ustawienie produktu z odznaczonym polem Widoczny na stronie sklepu" width="806" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-1-ustawienie.webp" alt="Ustawienie produktu z odznaczonym polem Widoczny na stronie sklepu" width="931" height="374" loading="lazy" class="phone"></figure>
 
 W wiadomości napisz: „Tak jak ustaliliśmy, 2400 zł za warsztat dla zespołu. Zamówienie i płatność pod tym linkiem”. W sklepie oferty nie ma, a wyszukiwarkom strona mówi, żeby jej nie pokazywały.
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-2-sklep.webp" alt="Sklep Marty z jej stałymi szkoleniami, bez oferty dla firmy" width="806" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-2-sklep.webp" alt="Sklep Marty z jej stałymi szkoleniami, bez oferty dla firmy" width="1018" height="926" loading="lazy" class="phone"></figure>
 
 ## Co widzi firma
 
 Zwykłą stronę zakupu z nazwą swojego warsztatu i ceną 2400 zł. Płaci kartą lub inną metodą, którą masz włączoną. Ma więc przed sobą dokładnie to, co ustaliliście. Jeśli woli zapłacić przelewem i dostać fakturę na swoje dane, włącz przelew raz w ustawieniach: kroki są we wpisie o [fakturze i przelewie dla firmy](/blog/przelew-i-faktura-dla-firmy/). Gdy firma wysyła kilka osób i potrzebujesz ich danych, pomoże [zapis grupy z uczestnikami](/blog/szkola-jezykowa-zapis-grupy/).
 
-<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-3-strona.webp" alt="Strona zakupu z linku: warsztat dla zespołu za 2400 zł" width="806" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/oferta-dla-jednej-firmy/pl/krok-3-strona.webp" alt="Strona zakupu z linku: warsztat dla zespołu za 2400 zł" width="1056" height="1258" loading="lazy" class="phone"></figure>
 
 Trzy rzeczy, o których warto pamiętać:
 

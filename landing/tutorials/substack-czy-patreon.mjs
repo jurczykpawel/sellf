@@ -50,7 +50,7 @@ export default {
         await r.go(`/${locale}/p/${data.slug}`, title);
         await r.look(title);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, email], 14, 440);
+        await r.shot(this.shot.name, [title, email], 60, 440);
         await r.type(email, data.reader);
         const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name="number"]').fill('4242424242424242');
