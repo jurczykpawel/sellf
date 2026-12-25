@@ -21,4 +21,10 @@ describe.each([['en', en], ['pl', pl]] as const)('messages with tags (%s)', (loc
     expect(broken).toEqual([]);
   });
 
+  it('the about page promises no saved card for the offer after purchase', () => {
+    const demo = messages.landing.conversionStack;
+    for (const text of [demo.otoOfferDesc, demo.demoNote, demo.bumpDesc]) {
+      expect(text).not.toMatch(/saved card|card re-entry|re-typing card|one-click|zapisan\S* kart|wpisuj\S* (jej|karty) ponownie|wpisywania jej|jeden klik — /i);
+    }
+  });
 });
