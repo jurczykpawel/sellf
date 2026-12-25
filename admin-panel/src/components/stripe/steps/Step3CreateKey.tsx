@@ -101,7 +101,7 @@ export function Step3CreateKey() {
               <p className="text-sm text-sf-body mb-3">
                 {t('step2.description', {
                   defaultValue:
-                    'In the Stripe dashboard, click "Create restricted key" button (not "Create secret key")',
+                    'In the Stripe dashboard, click "Create secret key" (or "Create restricted key", if you see that button). On the permissions screen choose custom permissions, not full access. The finished key starts with rk_.',
                 })}
               </p>
             </div>

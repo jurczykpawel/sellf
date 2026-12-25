@@ -4927,7 +4927,7 @@
         },
         "step2": {
           "title": "Utwórz klucz z ograniczonymi uprawnieniami",
-          "description": "W panelu Stripe, kliknij przycisk \"Create restricted key\" (nie \"Create secret key\")"
+          "description": "W panelu Stripe kliknij \"Create secret key\" (albo \"Create restricted key\", jeśli widzisz taki przycisk). Na ekranie uprawnień wybierz własne uprawnienia, a nie pełny dostęp. Gotowy klucz zaczyna się od rk_."
         },
         "step3": {
           "title": "Nazwij swój klucz",
