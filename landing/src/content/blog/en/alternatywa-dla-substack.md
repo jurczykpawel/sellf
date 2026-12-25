@@ -28,6 +28,8 @@ Imagine Ian writes a gardening newsletter for 1,000 readers. A hundred pay $5 ea
 
 **For the newsletter alone, Kit leaves Ian the most.** He keeps an extra $50.50 each month. If Substack’s network consistently brings you paying subscribers, though, stay on Substack.
 
+Think about taxes before you move, too. Since December 1, 2026, Substack [calculates and remits VAT](https://support.substack.com/hc/en-us/articles/53351588701588-How-does-Substack-handle-sales-tax-and-VAT) on subscriptions for you. With Sellf, that job is yours.
+
 Where does the extra 50 cents come from? [Kit charges](https://help.kit.com/en/articles/4199324-sell-digital-products-with-kit-overview-and-faqs) 3.5% and $0.30 per transaction, or $17.50 and $30 across 100 payments. For the other rows, assume US card pricing of 2.9% and $0.30 plus [0.7% for recurring billing](https://stripe.com/billing/pricing). That comes to $18 and $30.
 
 Prices checked December 26, 2026, for web purchases, excluding taxes, currency conversion and payout fees. Ghost(Pro) and beehiiv prices assume annual billing. Both self-hosted options include a [$6 server](https://www.digitalocean.com/pricing/droplets). For self-hosted Ghost, add [$15 for Mailgun Basic](https://www.mailgun.com/pricing/) covering 10,000 emails per month. Four issues sent to Ian’s whole list use 4,000.

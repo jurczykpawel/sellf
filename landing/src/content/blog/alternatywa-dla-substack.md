@@ -29,6 +29,8 @@ Załóżmy, że Igor pisze o ogrodach. Ma 1000 czytelników. Stu płaci po 5 $ m
 
 **Przy samym newsletterze najwięcej zostaje w Kit.** Igor zachowa o 50,50 $ więcej niż na Substacku. Jeśli jednak to sieć Substacka regularnie przyprowadza Ci płacących czytelników, zostań tam.
 
+Przed przenosinami policz też czas na podatki. Od 1 grudnia 2026 Substack [sam nalicza i odprowadza VAT](https://support.substack.com/hc/en-us/articles/53351588701588-How-does-Substack-handle-sales-tax-and-VAT) od subskrypcji. W Sellfie VAT rozliczasz Ty.
+
 Skąd te 50 centów ponad prowizję? [Kit](https://help.kit.com/en/articles/4199324-sell-digital-products-with-kit-overview-and-faqs) pobiera 3,5% i 0,30 $ od wpłaty. Przy stu wpłatach wychodzi 17,50 $ i 30 $. W pozostałych wierszach zakładam 2,9% i 0,30 $ za kartę w USA oraz [0,7% za płatności cykliczne](https://stripe.com/billing/pricing). Razem 18 $ i 30 $.
 
 Ceny z 26.12.2026 przy płatności przez stronę, bez podatków, przewalutowania i kosztów wypłaty. Ghost(Pro) i beehiiv opłacasz z góry za rok. Na własnej stronie liczę [serwer za 6 $](https://www.digitalocean.com/pricing/droplets), a przy Ghost także [Mailgun Basic za 15 $](https://www.mailgun.com/pricing/) do wysyłki 10 000 maili miesięcznie. Cztery wydania dla całej listy Igora to 4000 maili.
