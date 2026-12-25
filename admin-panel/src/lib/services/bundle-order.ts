@@ -46,6 +46,8 @@ export async function issueLicensesForOrder(
   args: {
     productIds: string[];
     freeGrant?: { locale: 'pl' | 'en' };
+    /** The access row one of the products' licenses is bound to; only its own product can be bound. */
+    accessGrant?: { productId: string; id: string };
     email: string;
     userId: string | null;
     orderId: string;
@@ -59,6 +61,7 @@ export async function issueLicensesForOrder(
     const res = await issueLicense(supabase, {
       productId: pid,
       ...args.freeGrant,
+      accessGrantId: pid === args.accessGrant?.productId ? args.accessGrant.id : undefined,
       email: args.email,
       userId: args.userId,
       orderId: args.orderId,

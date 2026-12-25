@@ -128,7 +128,8 @@ buyer's browser). The check runs before payment; a paid order saved before the r
 
 **Free claims.** Removing access with `revoke_license` also revokes `free_<user>_<product>`. A claim made after
 that revocation (the access row is younger than `revoked_at`) gets a new license bound to the new grant
-(`access_<id>`, `license_requested = true`); a license revoked on its own, with the access kept, stays revoked.
+(`access_<id>`, `license_requested = true`; for a bundle only its own license is bound to the grant, component
+licenses have no grant link); a license revoked on its own, with the access kept, stays revoked.
 An ended subscription stays on the list after its product is deleted (`product_id IS NOT DISTINCT FROM`).
 Tests: `tests/unit/license-revocation/`.
 

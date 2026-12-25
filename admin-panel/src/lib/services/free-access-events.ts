@@ -47,7 +47,7 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
       const components = await resolveComponentProductIds(adminClient, product.id).catch(() => []);
       licenses = await issueLicensesForOrder(adminClient, {
         productIds: [product.id, ...components], orderId, email: user.email, userId: user.id,
-        freeGrant: { locale }, ...fields,
+        freeGrant: { locale }, ...fields, accessGrant: accessGrantId ? { productId: product.id, id: accessGrantId } : undefined,
       }).catch(() => { console.error('[free-access] Bundle licenses unavailable'); return []; });
       const parent = licenses.find(item => item.productId === product.id);
       if (parent) license = { token: parent.token, kid: parent.kid, jwksUrl: parent.jwksUrl };
