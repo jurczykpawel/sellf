@@ -22,8 +22,12 @@ export default {
 
   async seed(db, { slug, currency, price, name, shop, fan, about, note, text, file }) {
     member = `${fan[0]}.${Date.now() % 100000}@example.com`;
-    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const items = [
       { id: 'note', type: 'markdown_text', title: note, order: 0, is_active: true, config: { markdown: text } },
       { id: 'file', type: 'download_link', title: file, order: 1, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=january', file_name: 'january.zip' } },

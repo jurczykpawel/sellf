@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-You do not have to give your store the key to your whole account. In Stripe you create a Stripe restricted key, a key with only what the store needs. It can take a payment and issue a refund, but it cannot pay money out of your account.
+You do not have to give your store the key to your whole account. In Stripe you create a restricted key, a key with only what the store needs. It can take a payment and issue a refund, but it cannot pay money out of your account.
 
 <figure class="film">
 <player-stack src="/assets/blog/klucz-stripe-z-ograniczeniami/film-en.mp4" poster="/assets/blog/klucz-stripe-z-ograniczeniami/film-en.webp" title="A restricted Stripe key in Sellf"></player-stack>
@@ -21,7 +21,7 @@ You do not have to give your store the key to your whole account. In Stripe you 
 
 ## Should you give your store a Stripe restricted key or a secret key?
 
-Think of it as a key to the till, not to the whole office. Stripe recommends such keys wherever you can use them, one per service, so your store gets its own.
+Give it the restricted key: think of it as a key to the till, not to the whole office. Stripe recommends such keys wherever you can use them, one per service, so your store gets its own.
 
 | What it can do | Restricted key for Sellf | Key to the whole account |
 |---|---|---|
@@ -37,7 +37,7 @@ Example: Olivia sells ebooks about balcony plants and connects her store to her 
 
 1. In Sellf she opens **Settings → Payments**, clicks **Configure Stripe**, then **Start Configuration**.
 2. She picks **Test Mode** or **Live Mode** and clicks **Continue**. Test mode is enough to start.
-3. In Stripe she clicks **Create secret key** and chooses her own permissions instead of full access.
+3. In Stripe she clicks **Create secret key** and chooses her own permissions instead of full access. The wizard in Sellf still shows the button’s old name, Create restricted key.
 4. She sets the rows from the list in the wizard. There are 13: 11 marked **Required** and 2 marked **Recommended**. They cover payments, refunds, subscriptions, VAT and payment notifications.
 5. She clicks **Create key** and copies the key right away.
 6. In Sellf she clicks **I've Created the Key**, pastes it and, under **Confirm Write access**, ticks the Write permissions she set.

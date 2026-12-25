@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Nie musisz dawać sklepowi klucza do całego konta. W Stripe tworzysz restricted key Stripe, czyli klucz tylko z tym, czego sklep potrzebuje. Taki klucz przyjmie płatność i zrobi zwrot, ale nie wypłaci pieniędzy z konta.
+Nie musisz dawać sklepowi klucza do całego konta. W Stripe tworzysz restricted key, czyli klucz tylko z tym, czego sklep potrzebuje. Taki klucz przyjmie płatność i zrobi zwrot, ale nie wypłaci pieniędzy z konta.
 
 <figure class="film">
 <player-stack src="/assets/blog/klucz-stripe-z-ograniczeniami/film-pl.mp4" poster="/assets/blog/klucz-stripe-z-ograniczeniami/film-pl.webp" title="Klucz Stripe z ograniczeniami w Sellfie"></player-stack>
@@ -22,7 +22,7 @@ Nie musisz dawać sklepowi klucza do całego konta. W Stripe tworzysz restricted
 
 ## Czy sklepowi dać restricted key Stripe, czy secret key?
 
-To klucz tylko do kasy, a nie do całego biura. Stripe zaleca takie klucze wszędzie, gdzie się da, i osobny klucz dla każdej usługi, więc sklep dostaje swój.
+Daj restricted key: jest jak klucz do kasy, a nie do całego biura. Stripe zaleca takie klucze wszędzie, gdzie się da, i osobny klucz dla każdej usługi, więc sklep dostaje swój.
 
 | Co można zrobić | Klucz z ograniczeniami dla Sellfa | Klucz do całego konta |
 |---|---|---|
@@ -38,7 +38,7 @@ Przykład: Ola sprzedaje e-booki o roślinach na balkonie i podłącza sklep do 
 
 1. W Sellfie otwiera **Ustawienia → Płatności** i klika **Skonfiguruj Stripe**, a potem **Rozpocznij konfigurację**.
 2. Wybiera **Tryb testowy** albo **Tryb produkcyjny** i klika **Kontynuuj**. Na start wystarczy testowy.
-3. W Stripe klika **Create secret key** i wybiera własne uprawnienia zamiast pełnego dostępu.
+3. W Stripe klika **Create secret key** i wybiera własne uprawnienia zamiast pełnego dostępu. Kreator w Sellfie podaje jeszcze dawną nazwę przycisku, Create restricted key.
 4. Ustawia pozycje z listy, którą pokazuje kreator. Jest ich 13: 11 oznaczonych **Wymagane** i 2 **Zalecane**. Obsługują płatności, zwroty, abonamenty, VAT i powiadomienia o płatnościach.
 5. Klika **Create key** i od razu kopiuje klucz.
 6. W Sellfie klika **Utworzyłem klucz**, wkleja go i w polu **Potwierdź dostęp Write** zaznacza te uprawnienia zapisu, które ustawiła.

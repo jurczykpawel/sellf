@@ -5,13 +5,17 @@ const exampleKey = ['rk_', 'test_', 'ExampleSellfKey', '000000000000'].join('');
 
 export default {
   data: {
-    pl: { shop: 'Sklep Oli' },
-    en: { shop: 'Olivia’s Shop' },
+    pl: { shop: 'Sklep Oli', currency: 'PLN' },
+    en: { shop: 'Olivia’s Shop', currency: 'USD' },
   },
 
-  async seed(db, { shop }) {
-    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+  async seed(db, { shop, currency }) {
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
   },
 
   steps: [
@@ -40,8 +44,15 @@ export default {
       async run(r, { locale, m }) {
         await r.click(button(r.page, m('stripe.wizard.step1.startButton')), { wide: true });
         await r.click(r.page.getByRole('heading', { name: m('stripe.wizard.step2.test.title') }));
-        await r.click(button(r.page, m('stripe.wizard.step2.nextButton')), { wide: true });
         const row = (id) => r.page.getByTestId(`stripe-permission-${id}`);
+        // The top of this step names Stripe's button by its old name, so the frame starts at the list.
+        const next = button(r.page, m('stripe.wizard.step2.nextButton'));
+        const act = async () => {
+          await next.click();
+          await row('charges').waitFor();
+          await row('charges').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        };
+        await r.click(next, { act, wide: true });
         await r.look(row('charges'));
         await r.look(row('tax_settings'));
         await narrowWizard(r.page, locale, m, row('charges'));
