@@ -25,7 +25,7 @@ Ola prowadzi newsletter o ogrodzie. W miesiącu 40 czytelników daje po 5 $, raz
 | Buy Me a Coffee | 10 $ | 18,80 $ | 0 $ | 171,20 $ |
 | Sellf | 0 $ | 17,80 $ | ok. 6 $ (serwer) | 176,20 $ |
 
-Rachunek nie obejmuje podatków, przewalutowania ani dopłaty 1% za karty spoza USA w Buy Me a Coffee (przy 200 $ to 2 $). Operator płatności w Ko-fi bierze zwykle ok. 3% i 0,30 $, a Buy Me a Coffee 2,9%, 0,30 $ i 0,5% za wypłatę. Przeliczenie po kursie 1 $ = 4,1542 zł (NBP, 23.12.2026) daje ok. 756 zł w pierwszym wierszu. Ceny sprawdzone 24.12.2026.
+Rachunek nie obejmuje podatków, przewalutowania ani dopłaty 1% za karty spoza USA w Buy Me a Coffee (przy 200 $ to 2 $). Operator płatności w Ko-fi bierze zwykle ok. 3% i 0,30 $, a Buy Me a Coffee 2,9%, 0,30 $ i 0,5% za wypłatę (stawki z [pomocy Buy Me a Coffee](https://help.buymeacoffee.com/en/articles/8105744-how-to-calculate-charges-on-your-payment)). Przeliczenie po kursie 1 $ = 4,1542 zł (NBP, 23.12.2026) daje ok. 756 zł w pierwszym wierszu. Ceny sprawdzone 24.12.2026.
 
 Jeśli te same 40 osób płaci co miesiąc, zostaje: Ko-fi 172 $, Buy Me a Coffee 170,20 $, Ko-fi Gold 170 $.
 
@@ -43,7 +43,7 @@ Pieniądze trafiają od razu na Twój PayPal albo Stripe, więc sprzedaż rozlic
 
 Buy Me a Coffee nie ma abonamentu, a wszystkie funkcje, także wysyłanie e-maili do wspierających, są dla każdego ([FAQ](https://buymeacoffee.com/faq)). Są aplikacje na iOS i Androida, comiesięczne wsparcie, członkostwa z progami i eksport listy wspierających. „Kawa” kosztuje 3, 5 albo 10 $ lub do trzech Twoich kwot. Opłatę za kartę może wziąć na siebie wspierający ([ustawienie](https://help.buymeacoffee.com/en/articles/8105320-how-to-eliminate-the-credit-card-fee-from-your-earnings)).
 
-Polska jest na liście wypłat. Strona rusza po podłączeniu konta Stripe, pierwsza wypłata idzie po sprawdzeniu konta, zwykle w 7–14 dni, a próg wypłaty to 10 $. Płatności to karty, Apple Pay, Google Pay i Cash App. BLIK-a w pomocy nie widać.
+Polska jest [na liście wypłat](https://help.buymeacoffee.com/en/articles/6258038-supported-countries-for-payouts-on-buy-me-a-coffee). Strona rusza po podłączeniu konta Stripe, pierwsza wypłata idzie po sprawdzeniu konta, zwykle w [7–14 dni, a próg wypłaty to 10 $](https://help.buymeacoffee.com/en/articles/6364717-when-are-payouts-processed). Płatności to karty, Apple Pay, Google Pay i Cash App. BLIK-a w pomocy nie widać.
 
 ## Dla kogo Ko-fi
 

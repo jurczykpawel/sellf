@@ -24,7 +24,7 @@ export default {
     {
       say: {
         pl: 'Jak czytelnicy mogą postawić Ci kawę? Ola dodaje produkt i wybiera scenariusz Wpłata.',
-        en: 'How can readers buy you a coffee? Olivia adds a product and picks the Tip scenario.',
+        en: 'How can readers buy you a coffee? Olivia adds a product and picks the Donation scenario.',
       },
       async run(r, { locale, m }) {
         await r.page.context().grantPermissions(clipboard);

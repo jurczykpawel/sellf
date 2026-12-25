@@ -1,7 +1,7 @@
 ---
 title: "Tip jar for website: add your own coffee button"
 keyword: "tip jar for website"
-description: "Tip jar for website: create a Tip jar product in Sellf, set suggested amounts, paste a ready button on your page and show recent supporters."
+description: "Tip jar for website: create a Donation product in Sellf, set suggested amounts, paste a ready button on your page and show recent supporters."
 topic: products
 cover:
   product: "Coffee for the author"
@@ -11,24 +11,24 @@ cover:
 draft: true
 ---
 
-A tip jar for your website takes a few minutes: create a **Tip** product in Sellf, suggest $3, $5 and $10, and paste the ready button on your page. Readers pick an amount and pay by card. Next to the payment they see recent supporters, first names only.
+A tip jar for your website takes a few minutes: create a **Donation** product in Sellf, suggest $3, $5 and $10, and paste the ready button on your page. Readers pick an amount and pay by card. Next to the payment they see recent supporters, first names only.
 
 ## How do you add a tip jar for your website?
 
 Olivia writes a gardening newsletter and wants readers to be able to buy her a coffee. In the Sellf panel:
 
-1. In **Products** she clicks **Add Product** and picks the **Tip** scenario.
+1. In **Products** she clicks **Add Product** and picks the **Donation** scenario.
 2. She types a name, for example “Coffee for Olivia”.
 3. She sets **Minimum Price** to $2 and suggestions of $3, $5 and $10 under **Show buttons with predefined amounts**.
 4. In the **Offer** section she picks the **Product Icon** (coffee) and writes a few words about herself in **Detailed Description**. They appear in the **About** block.
-5. She saves the product, opens it again and finds **Embed badge** in **Sales and billing**.
+5. She clicks **Publish**, opens the product again and finds **Embed badge** in **Sales and settlement**.
 6. She picks a style: Classic yellow, Dark, Light or Branded, clicks **Copy code** and pastes it on her page.
 
 The button is a plain link, so it works on any website. It opens the support page in a new tab.
 
 ## Which amounts should you suggest?
 
-Think of a café. $3 is a coffee, $5 a coffee with a cookie, and $10 a present from someone who has read Olivia for a long time. Anyone who wants to give something else types it in, as long as it is above your minimum.
+Think of a café. $3 is a coffee, $5 a coffee with a cookie, and $10 a present from someone who has read Olivia for a long time. Anyone who wants to give something else types it in, as long as it is not below your minimum.
 
 Paste the button where the reader has just finished reading: under an article, in the footer or on your About page.
 

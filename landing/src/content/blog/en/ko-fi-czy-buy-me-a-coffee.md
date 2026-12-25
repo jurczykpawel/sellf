@@ -24,7 +24,7 @@ Olivia writes a gardening newsletter. In one month 40 readers give $5 each, $200
 | Buy Me a Coffee | $10 | $18.80 | $0 | $171.20 |
 | Sellf | $0 | $17.80 | about $6 (server) | $176.20 |
 
-Taxes, currency conversion and Buy Me a Coffee’s extra 1% for cards from outside the US are left out ($2 on $200). On Ko-fi the payment provider usually takes about 3% and 30¢; Buy Me a Coffee takes 2.9%, 30¢ and 0.5% for payouts. Prices checked on 24 December 2026.
+Taxes, currency conversion and Buy Me a Coffee’s extra 1% for cards from outside the US are left out ($2 on $200). On Ko-fi the payment provider usually takes about 3% and 30¢; Buy Me a Coffee takes 2.9%, 30¢ and 0.5% for payouts (rates from [Buy Me a Coffee help](https://help.buymeacoffee.com/en/articles/8105744-how-to-calculate-charges-on-your-payment)). Prices checked on 24 December 2026.
 
 If the same 40 people pay every month, you keep: Ko-fi $172, Buy Me a Coffee $170.20, Ko-fi Gold $170.
 
@@ -42,7 +42,7 @@ Money goes straight to your PayPal or Stripe, so you account for your sales your
 
 Buy Me a Coffee has no subscription, and every feature, including emails to supporters, is open to everyone ([FAQ](https://buymeacoffee.com/faq)). There are iOS and Android apps, monthly support, membership tiers and an export of your supporter list. A “coffee” costs $3, $5 or $10, or up to three amounts of your own. Supporters can cover the card fee for you ([the setting](https://help.buymeacoffee.com/en/articles/8105320-how-to-eliminate-the-credit-card-fee-from-your-earnings)).
 
-Payouts are available in many countries, Poland included. Your page goes live once you connect a Stripe account, the first payout follows an account review, usually 7 to 14 days, and the payout threshold is $10. Payments are by card, Apple Pay, Google Pay and Cash App.
+Payouts are available [in many countries](https://help.buymeacoffee.com/en/articles/6258038-supported-countries-for-payouts-on-buy-me-a-coffee), Poland included. Your page goes live once you connect a Stripe account, the first payout follows an account review, usually [7 to 14 days, and the payout threshold is $10](https://help.buymeacoffee.com/en/articles/6364717-when-are-payouts-processed). Payments are by card, Apple Pay, Google Pay and Cash App.
 
 ## When Ko-fi fits
 

@@ -22,7 +22,7 @@ Ola prowadzi newsletter o ogrodzie i chce, żeby czytelnicy mogli jej postawić 
 2. Wpisuje nazwę, na przykład „Kawa dla Oli”.
 3. Ustawia **Cena minimalna** na 5 zł i propozycje 10, 20 i 50 zł przy **Pokaż przyciski z predefiniowanymi kwotami**.
 4. W sekcji **Oferta** wybiera **Ikonę produktu** (kawa) i pisze kilka słów o sobie w polu **Szczegółowy opis**. To one trafią do bloku **O autorze**.
-5. Zapisuje produkt, otwiera go ponownie i w sekcji **Sprzedaż i rozliczenia** znajduje **Embed badge**.
+5. Klika **Publikuj**, otwiera produkt ponownie i w sekcji **Sprzedaż i rozliczenia** znajduje **Embed badge**.
 6. Wybiera styl: Classic yellow, Dark, Light albo Branded, klika **Skopiuj kod** i wkleja go na swoją stronę.
 
 Przycisk to zwykły link, więc działa na każdej stronie. Po kliknięciu strona wpłat otwiera się w nowej karcie.

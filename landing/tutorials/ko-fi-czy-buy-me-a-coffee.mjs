@@ -10,11 +10,11 @@ const left = (viewport.width - phone.width) / 2;
 export default {
   data: {
     pl: {
-      currency: 'PLN', name: 'Pizza dla Oli', min: 5, presets: [10, 20, 50], chosen: 20, buyer: 'Marek Nowak', message: 'Dzięki za porady o różach!',
+      currency: 'PLN', name: 'Pizza dla Oli', min: 5, presets: [10, 20, 50], chosen: 20, buyer: 'Marek Nowak', email: 'marek@example.com', message: 'Dzięki za porady o różach!',
       about: 'Co tydzień piszę o ogrodzie. Pizza pomaga pisać po nocach.', placeholder: 'Dzięki za porady!', supporters: [['Piotr Wiśniewski', 10], ['Tomek Zieliński', 50], ['Adam Lis', 20]],
     },
     en: {
-      currency: 'USD', name: 'Pizza for Olivia', min: 2, presets: [3, 5, 10], chosen: 5, buyer: 'Mark Newman', message: 'Thanks for the rose tips!',
+      currency: 'USD', name: 'Pizza for Olivia', min: 2, presets: [3, 5, 10], chosen: 5, buyer: 'Mark Newman', email: 'mark@example.com', message: 'Thanks for the rose tips!',
       about: 'Every week I write about the garden. Pizza helps me write at night.', placeholder: 'Thanks for the tips!', supporters: [['Peter Walker', 3], ['Tom Green', 10], ['Adam Fox', 5]],
     },
   },
@@ -75,7 +75,7 @@ export default {
         en: 'He types his email and name, then pays by card, without creating an account. A moment later he sees the confirmation.',
       },
       async run(r, { m, data }) {
-        await r.type(r.page.getByPlaceholder('you@example.com').first(), 'marek@example.com');
+        await r.type(r.page.getByPlaceholder('you@example.com').first(), data.email);
         await r.page.getByPlaceholder(/Kowalski|Doe|Smith/).fill(data.buyer);
         const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
@@ -96,7 +96,7 @@ export default {
       async run(r, { locale, m, data, signIn }) {
         await data.restore();
         await signIn();
-        const row = r.page.locator('tbody tr').filter({ hasText: 'marek@example.com' }).first();
+        const row = r.page.locator('tbody tr').filter({ hasText: data.email }).first();
         await r.go(`/${locale}/dashboard/payments`, row);
         await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details') }), { wide: true });
         const message = r.page.getByRole('dialog').getByText(data.message, { exact: true });
