@@ -14,6 +14,12 @@ draft: true
 
 Żeby czytelnicy mogli postawić Ci kawę, utwórz w Sellfie produkt **Wpłata**, ustaw propozycje 10, 20 i 50 zł i wklej przycisk „postaw kawę” na swoją stronę. Czytelnik wybiera kwotę i płaci kartą albo BLIK-iem. Obok widać, kto ostatnio wsparł, samym imieniem.
 
+<figure class="film">
+<player-stack src="/assets/blog/zbieranie-wplat-od-czytelnikow/film-pl.mp4" poster="/assets/blog/zbieranie-wplat-od-czytelnikow/film-pl.webp" title="Przycisk „postaw kawę” w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/zbieranie-wplat-od-czytelnikow/film-pl.webp" src="/assets/blog/zbieranie-wplat-od-czytelnikow/film-pl.mp4"></video></noscript>
+<figcaption>Od nowego produktu po listę wspierających, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Jak dodać „postaw kawę” na własnej stronie?
 
 Ola prowadzi newsletter o ogrodzie i chce, żeby czytelnicy mogli jej postawić kawę. W panelu Sellfa robi to tak:
@@ -25,7 +31,11 @@ Ola prowadzi newsletter o ogrodzie i chce, żeby czytelnicy mogli jej postawić 
 5. Klika **Publikuj**, otwiera produkt ponownie i w sekcji **Sprzedaż i rozliczenia** znajduje **Embed badge**.
 6. Wybiera styl: Classic yellow, Dark, Light albo Branded, klika **Skopiuj kod** i wkleja go na swoją stronę.
 
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/pl/krok-1-kwoty.webp" alt="Nazwa „Kawa dla Oli”, cena minimalna 5 i propozycje 10, 20, 50 w formularzu produktu" width="912" height="1445" loading="lazy" class="phone"></figure>
+
 Przycisk to zwykły link, więc działa na każdej stronie. Po kliknięciu strona wpłat otwiera się w nowej karcie.
+
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/pl/krok-2-przycisk.webp" alt="Żółty przycisk „Kawa dla Oli” pod tekstem na stronie o ogrodzie" width="936" height="835" loading="lazy" class="phone"></figure>
 
 ## Jakie kwoty zaproponować?
 
@@ -40,6 +50,8 @@ Po lewej jest ikona, nazwa, liczba wpłat, kilka słów o Oli i **Ostatni mecena
 Kto już raz wsparł, może to zrobić ponownie.
 
 Ciekawostka: ikona zmienia zdanie na liście. Przy kawie pojawia się „Marek postawił kawę”, a gdyby Ola wybrała pizzę, „Marek postawił pizzę”.
+
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/pl/krok-3-mecenasi.webp" alt="Lista „Ostatni mecenasi” z imionami i kwotami wpłat" width="907" height="418" loading="lazy" class="phone"></figure>
 
 ## Ile zostaje z wpłat?
 

@@ -13,6 +13,12 @@ draft: true
 
 A tip jar for your website takes a few minutes: create a **Donation** product in Sellf, suggest $3, $5 and $10, and paste the ready button on your page. Readers pick an amount and pay by card. Next to the payment they see recent supporters, first names only.
 
+<figure class="film">
+<player-stack src="/assets/blog/zbieranie-wplat-od-czytelnikow/film-en.mp4" poster="/assets/blog/zbieranie-wplat-od-czytelnikow/film-en.webp" title="A tip button in Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/zbieranie-wplat-od-czytelnikow/film-en.webp" src="/assets/blog/zbieranie-wplat-od-czytelnikow/film-en.mp4"></video></noscript>
+<figcaption>From a new product to the supporter list, with made-up data.</figcaption>
+</figure>
+
 ## How do you add a tip jar for your website?
 
 Olivia writes a gardening newsletter and wants readers to be able to buy her a coffee. In the Sellf panel:
@@ -24,7 +30,11 @@ Olivia writes a gardening newsletter and wants readers to be able to buy her a c
 5. She clicks **Publish**, opens the product again and finds **Embed badge** in **Sales and settlement**.
 6. She picks a style: Classic yellow, Dark, Light or Branded, clicks **Copy code** and pastes it on her page.
 
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/en/krok-1-kwoty.webp" alt="The name “Coffee for Olivia”, a minimum price of 2 and suggestions 3, 5, 10 in the product form" width="912" height="1445" loading="lazy" class="phone"></figure>
+
 The button is a plain link, so it works on any website. It opens the support page in a new tab.
+
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/en/krok-2-przycisk.webp" alt="The yellow “Coffee for Olivia” button under an article on a gardening page" width="936" height="835" loading="lazy" class="phone"></figure>
 
 ## Which amounts should you suggest?
 
@@ -39,6 +49,8 @@ On the left are the icon, the name, the number of payments, a few words about Ol
 Someone who has supported once can do it again.
 
 A nice touch: the icon changes the line in the list. With coffee it reads “Mark bought a coffee”, and if Olivia picked pizza, “Mark bought a pizza”.
+
+<figure><img src="/assets/blog/zbieranie-wplat-od-czytelnikow/en/krok-3-mecenasi.webp" alt="The “Recent supporters” list with first names and amounts" width="907" height="418" loading="lazy" class="phone"></figure>
 
 ## How much do you keep?
 

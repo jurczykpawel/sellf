@@ -13,6 +13,12 @@ draft: true
 
 Ko-fi vs Buy Me a Coffee? For one-off tips, Ko-fi is cheaper once you turn off one switch: 0% platform fee. Buy Me a Coffee takes 5% of every payment, but gives you one simple rate and every feature with no subscription.
 
+<figure class="film">
+<player-stack src="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-en.mp4" poster="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-en.webp" title="A reader tips an author in Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-en.webp" src="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-en.mp4"></video></noscript>
+<figcaption>The third way from the end of this post: a pizza for the author, as a reader sees it on a phone, with made-up data.</figcaption>
+</figure>
+
 ## Ko-fi vs Buy Me a Coffee: what stays from 40 tips?
 
 Olivia writes a gardening newsletter. In one month 40 readers give $5 each, $200 together.
@@ -59,5 +65,11 @@ Payouts are available [in many countries](https://help.buymeacoffee.com/en/artic
 ## A third way: tips on your own page
 
 With Sellf, Olivia has her own support page, with no platform fee, and in Poland with złoty and BLIK. She needs a server for it (about $6 a month) and handles taxes herself. It suits someone who already has a shop or a website. For tips alone, Ko-fi comes out cheaper. A Sellf tip is one-off, and monthly support goes through [a subscription](/en/blog/sprzedaz-abonamentu/).
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/en/krok-1-strona.webp" alt="The support page on a phone: pizza icon, a few words about the author and recent supporters" width="989" height="934" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/en/krok-2-kwota.webp" alt="Three suggested amounts and an own-amount field, one chosen, on a phone" width="898" height="552" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/en/krok-3-wiadomosc.webp" alt="Payment details with the message from the reader" width="893" height="374" loading="lazy" class="phone"></figure>
 
 The steps are in [how to add a tip jar to your website](/en/blog/zbieranie-wplat-od-czytelnikow/). If you are thinking about monthly support, read [Patreon vs Ko-fi](/en/blog/patreon-czy-ko-fi/) too. See [what Sellf gives you for free](/en/#pricing).

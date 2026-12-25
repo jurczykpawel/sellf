@@ -14,6 +14,12 @@ draft: true
 
 Ko-fi czy Buy Me a Coffee? Na jednorazowe napiwki taniej wychodzi Ko-fi z wyłączonym jednym przełącznikiem: 0% prowizji. Buy Me a Coffee bierze 5% od każdej wpłaty, za to ma jedną prostą stawkę i wszystkie funkcje bez abonamentu.
 
+<figure class="film">
+<player-stack src="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-pl.mp4" poster="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-pl.webp" title="Wpłata od czytelnika w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-pl.webp" src="/assets/blog/ko-fi-czy-buy-me-a-coffee/film-pl.mp4"></video></noscript>
+<figcaption>Trzecia droga z końca wpisu: pizza dla autorki oczami czytelnika na telefonie, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Ko-fi czy Buy Me a Coffee: ile zostaje z 40 wpłat?
 
 Ola prowadzi newsletter o ogrodzie. W miesiącu 40 czytelników daje po 5 $, razem 200 $.
@@ -60,5 +66,11 @@ Polska jest [na liście wypłat](https://help.buymeacoffee.com/en/articles/62580
 ## Trzecia droga: wpłaty na własnej stronie
 
 W Sellfie Ola ma swoją stronę wpłat, w złotówkach i z BLIK-iem, bez prowizji. Potrzebuje do tego serwera (ok. 6 $ miesięcznie) i sama rozlicza podatki. Pasuje to komuś, kto ma już sklep albo stronę. Przy samych napiwkach Ko-fi wychodzi taniej. Wpłata w Sellfie jest jednorazowa, a co miesiąc zbiera się [przez abonament](/blog/sprzedaz-abonamentu/).
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/pl/krok-1-strona.webp" alt="Strona wpłat na telefonie: ikona pizzy, opis autorki i lista mecenasów" width="989" height="934" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/pl/krok-2-kwota.webp" alt="Trzy propozycje kwot i pole na własną, z wybraną kwotą, na telefonie" width="898" height="526" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/ko-fi-czy-buy-me-a-coffee/pl/krok-3-wiadomosc.webp" alt="Szczegóły płatności z wiadomością od czytelnika" width="893" height="374" loading="lazy" class="phone"></figure>
 
 Jak to ustawić krok po kroku, pokazuje [przycisk „postaw kawę” na własnej stronie](/blog/zbieranie-wplat-od-czytelnikow/). Jeśli myślisz o stałych wpłatach, przeczytaj też [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/). Zobacz [co Sellf daje za darmo](/#pricing).
