@@ -19,6 +19,8 @@ const FIELD_SECTION: Record<string, FormSectionId> = {
   trial_days: 'basics',
   payment_grace_days: 'basics',
   vat_rate: 'basics',
+  sales_mode: 'basics',
+  stripe_tax_code: 'basics',
   content_url: 'delivery',
   bundleItemIds: 'delivery',
   license_tier: 'delivery',

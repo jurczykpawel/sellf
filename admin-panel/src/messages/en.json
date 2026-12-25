@@ -36,6 +36,44 @@
     "saveError": "Could not save settings. Please try again.",
     "invalidMargin": "Enter 0–10% with up to two decimal places."
   },
+  "paymentMode": {
+    "title": "Payment mode",
+    "intro": "You choose it for each product. Here you set what the form of a new product suggests.",
+    "loading": "Loading…",
+    "loadError": "Could not load the settings.",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveError": "Could not save.",
+    "enable": "Offer Managed Payments in this shop",
+    "enableHelp": "Turn the service on in your Stripe account first.",
+    "howTo": "How to do it",
+    "defaultMode": "Default mode of new products",
+    "onlyNew": "The change applies to new products only. Existing ones keep their mode.",
+    "direct": "Regular sale",
+    "managed": "Managed Payments",
+    "directShopHelp": "Your company sells: you issue the invoice and settle VAT.",
+    "managedShopHelp": "Stripe sells under the Link brand: it issues the document and settles VAT in the countries the service covers. An extra 3.5% of the gross amount.",
+    "directHelp": "Card, BLIK, Przelewy24, bank transfer. You issue the invoice.",
+    "managedHelp": "The document comes from Link, Stripe settles VAT in the countries the service covers.",
+    "whatBuyerGets": "What does the buyer get?",
+    "choose": "Choose…",
+    "categories": {
+      "courseStream": "Video course to watch online",
+      "courseDownload": "Video course with a download",
+      "ebook": "E-book (PDF, EPUB)",
+      "files": "Templates and digital documents",
+      "software": "Downloadable software"
+    },
+    "otherCategory": "Another Stripe category…",
+    "stripeCategory": "Stripe category",
+    "chooseCategory": "Choose what the buyer gets.",
+    "cardOnly": "In this mode a buyer in Poland pays by card only. BLIK and Przelewy24 are not available.",
+    "costTitle": "Cost at {price}",
+    "cardFee": "Card processing, Polish card (1.5% + PLN 1)",
+    "linkFee": "Managed Payments (3.5%)",
+    "totalFees": "Total fees",
+    "priceList": "Stripe price list of 20 December 2026. Your account may have other rates."
+  },
   "managedCheckout": {
     "MANAGED_PAYMENTS_DISABLED": "Payments for this product are temporarily disabled. Please try again later.",
     "MANAGED_TAX_CODE_INVALID": "The product or add-on needs a valid tax category. Please contact the seller.",
@@ -47,6 +85,7 @@
     "MANAGED_QUICK_PAY_UNAVAILABLE": "This product cannot be paid for using a quick payment link. Contact the seller.",
     "MANAGED_NET_PRICE_UNAVAILABLE": "This product or add-on requires a tax-inclusive price. Please contact the seller.",
     "STANDARD_CHECKOUT_REQUIRED": "Open the product page to accept the terms before payment.",
+    "MANAGED_TERMS_REQUIRED": "Accept the terms of service to continue to payment.",
     "MANAGED_SESSION_FAILED": "We could not start the payment. Please try again."
   },
   "affiliateCocreator": {
@@ -320,6 +359,19 @@
       "publishVersion": "Publish this version"
   },
   "checkout": {
+    "managed": {
+      "proceed": "Proceed to payment",
+      "retry": "Try again",
+      "back": "Change the order",
+      "payment": "Payment",
+      "backNote": "Going back closes this payment and opens a new one. What you filled in stays.",
+      "note": "Payment and the sales document are handled by Link (Stripe).",
+      "email": "E-mail (needed for the discount code)",
+      "emailInvalid": "Enter a valid e-mail address.",
+      "fixFields": "Check the highlighted fields.",
+      "failed": "We could not start the payment. Try again.",
+      "backFailed": "We could not close the payment. Try again."
+    },
     "showSupporterName": "Show my first name in the supporters list",
     "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
     "cartChanged": "Your cart has changed. Review it before paying again.",
@@ -1743,6 +1795,7 @@
     "invalidPrice": "Invalid Price"
   },
   "paymentStatus": {
+    "managedSale": "The shop sends your access. The sales document arrives in a separate message from Link. Your card statement shows a name starting with LINK.COM*.",
     "differentAccount": "This purchase belongs to another account",
     "differentAccountDetails": "You are signed in to a different account. Sign out to continue with the account used for this purchase.",
     "signOutAndContinue": "Sign out and continue",
@@ -1960,6 +2013,7 @@
       "goalConvertedNote": "Converted to {currency} (estimate)"
     },
     "products": {
+      "salesModeMismatch": "Products in one cart need the same payment mode. Disconnect the add-ons of the other mode first.",
       "title": "Products",
       "createProduct": "Create Product",
       "editProduct": "Edit Product",
@@ -3355,6 +3409,7 @@
       "affiliateBoundHint": "This coupon is bound to a partner. Deactivate it instead."
     },
     "orderBumps": {
+      "salesModeMismatch": "Products in one cart need the same payment mode.",
       "recordLoadError": "Could not load the order bump. Try again.",
       "title": "Order Bumps",
       "description": "Manage pre-purchase upsell offers",

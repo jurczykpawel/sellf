@@ -107,6 +107,9 @@ export interface ProductFormData {
   checkout_profile: import('@/lib/checkout-modules/profile').CheckoutProfile | null;
   checkout_template: string;
   custom_checkout_fields: import('@/lib/validations/custom-checkout-fields').CustomFieldDefinition[];
+  /** Payment mode; absent reads as direct. */
+  sales_mode?: 'direct' | 'managed';
+  stripe_tax_code?: string | null;
   // UX product type — form-only state surfacing which radio card the seller
   // picked. Not persisted to the DB; on edit we derive it from the loaded
   // product via inferProductTypeFromForm.

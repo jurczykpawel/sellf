@@ -18,7 +18,7 @@ import OrderBumpFormModal from './OrderBumpFormModal';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import Link from 'next/link';
-import { api, isExpectedApiError } from '@/lib/api/client';
+import { api, isExpectedApiError, ApiError } from '@/lib/api/client';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
 import { useStoredRecord } from '@/hooks/useStoredRecord';
 import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
@@ -125,7 +125,8 @@ const OrderBumpsPageContent: React.FC = () => {
       void fetchOrderBumps();
       toast.success(t('createSuccess'));
     } catch (err) {
-      if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('createError'));
+      const mismatch = err instanceof ApiError && err.details?.bump_product_id?.includes('bump_sales_mode_mismatch');
+      if (!isExpectedApiError(err)) toast.error(mismatch ? t('salesModeMismatch') : err instanceof Error ? err.message : t('createError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);
@@ -144,7 +145,8 @@ const OrderBumpsPageContent: React.FC = () => {
       void fetchOrderBumps();
       toast.success(t('updateSuccess'));
     } catch (err) {
-      if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('updateError'));
+      const mismatch = err instanceof ApiError && err.details?.bump_product_id?.includes('bump_sales_mode_mismatch');
+      if (!isExpectedApiError(err)) toast.error(mismatch ? t('salesModeMismatch') : err instanceof Error ? err.message : t('updateError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);

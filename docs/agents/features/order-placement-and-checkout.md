@@ -153,6 +153,19 @@ declines reuse and the route calls `expireBoundCheckoutSession`. An older paid s
 against its own saved lines. Store `presentment_amount` and `presentment_currency` together, with
 `tax_liability` independently nullable (`stripe`, `shop` or `review`).
 
+**Panel and product page (MP5).** `MANAGED_PAYMENTS_UI_ENABLED` in `lib/orders/payment-mode.ts` (`false` until the
+release guide package) hides the shop setting (`ManagedPaymentsSettings`, action `lib/actions/sales-mode.ts`) and the
+product form's choice (`PaymentModeSection`); a hidden choice saves no mode. The form and the server share
+`managedProductProblem`; `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
+editor offers the main product's mode only. The product page follows the data, not the flag: `ProductPurchasePage` marks
+a managed product and `ManagedCheckout` shows e-mail (guest with a code), own profile modules (phone, participants;
+buyer and recipient are Stripe's), custom fields and terms. One `POST /api/create-payment-intent` checks them all
+(required custom fields; terms for a guest, `MANAGED_TERMS_REQUIRED`), saves them with the order, holds a limited code
+or sale unit for the new session and only then returns `clientSecret`. The session is remembered in local storage per
+product, so another tab of the same browser closes it before opening its own; "Change the order" expires it. With
+`tax_mode='stripe_tax'` a net price is refused unless its rate is an explicit 0. A transfer order of a product moved to
+Managed Payments has no online-payment button. The status page reads the mode saved on the order.
+
 ### Managed Payments settlement
 
 For a paid one-time session, `lib/payment/managed-order.ts` reads the order by session ID. The saved

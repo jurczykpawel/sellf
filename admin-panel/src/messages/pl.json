@@ -36,6 +36,44 @@
     "saveError": "Nie udało się zapisać ustawień. Spróbuj ponownie.",
     "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
   },
+  "paymentMode": {
+    "title": "Tryb płatności",
+    "intro": "Wybierasz go osobno dla każdego produktu. Tu ustawiasz, co podpowie formularz nowego produktu.",
+    "loading": "Wczytuję…",
+    "loadError": "Nie udało się wczytać ustawień.",
+    "save": "Zapisz",
+    "saved": "Zapisano.",
+    "saveError": "Nie udało się zapisać.",
+    "enable": "Udostępnij Managed Payments w tym sklepie",
+    "enableHelp": "Najpierw włącz tę usługę na swoim koncie Stripe.",
+    "howTo": "Jak to zrobić",
+    "defaultMode": "Domyślny tryb nowych produktów",
+    "onlyNew": "Zmiana dotyczy tylko nowych produktów. Istniejące zostają w swoim trybie.",
+    "direct": "Zwykła sprzedaż",
+    "managed": "Managed Payments",
+    "directShopHelp": "Sprzedaje Twoja firma: Ty wystawiasz fakturę i rozliczasz VAT.",
+    "managedShopHelp": "Sprzedaje Stripe pod marką Link: wystawia dokument i rozlicza VAT w krajach objętych usługą. Dodatkowe 3,5% od kwoty brutto.",
+    "directHelp": "Karta, BLIK, Przelewy24, przelew tradycyjny. Faktura od Ciebie.",
+    "managedHelp": "Dokument od Link, VAT rozlicza Stripe w krajach objętych usługą.",
+    "whatBuyerGets": "Co kupujący dostaje?",
+    "choose": "Wybierz…",
+    "categories": {
+      "courseStream": "Kurs wideo do oglądania online",
+      "courseDownload": "Kurs wideo z możliwością pobrania",
+      "ebook": "E-book (PDF, EPUB)",
+      "files": "Szablony i dokumenty cyfrowe",
+      "software": "Oprogramowanie do pobrania"
+    },
+    "otherCategory": "Inna kategoria Stripe…",
+    "stripeCategory": "Kategoria Stripe",
+    "chooseCategory": "Wybierz, co kupujący dostaje.",
+    "cardOnly": "W tym trybie kupujący z Polski zapłaci tylko kartą. BLIK i Przelewy24 nie są dostępne.",
+    "costTitle": "Koszt przy cenie {price}",
+    "cardFee": "Obsługa karty z Polski (1,5% + 1 zł)",
+    "linkFee": "Managed Payments (3,5%)",
+    "totalFees": "Razem opłaty",
+    "priceList": "Według cennika Stripe z 20.12.2026. Twoje konto może mieć inne stawki."
+  },
   "managedCheckout": {
     "MANAGED_PAYMENTS_DISABLED": "Płatności za ten produkt są tymczasowo wyłączone. Spróbuj ponownie później.",
     "MANAGED_TAX_CODE_INVALID": "Produkt lub dodatek wymaga prawidłowej kategorii podatkowej. Skontaktuj się ze sprzedawcą.",
@@ -47,6 +85,7 @@
     "MANAGED_QUICK_PAY_UNAVAILABLE": "Za ten produkt nie można zapłacić przez link do szybkiej płatności. Skontaktuj się ze sprzedawcą.",
     "MANAGED_NET_PRICE_UNAVAILABLE": "Produkt lub dodatek wymaga ceny brutto. Skontaktuj się ze sprzedawcą.",
     "STANDARD_CHECKOUT_REQUIRED": "Otwórz stronę produktu i zaakceptuj regulamin przed płatnością.",
+    "MANAGED_TERMS_REQUIRED": "Zaakceptuj regulamin, aby przejść do płatności.",
     "MANAGED_SESSION_FAILED": "Nie udało się rozpocząć płatności. Spróbuj ponownie."
   },
   "affiliateCocreator": {
@@ -320,6 +359,19 @@
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "managed": {
+      "proceed": "Przejdź do płatności",
+      "retry": "Spróbuj ponownie",
+      "back": "Zmień zamówienie",
+      "payment": "Płatność",
+      "backNote": "Powrót do zamówienia zamyka tę płatność i otwiera nową. Wypełnione pola zostają.",
+      "note": "Płatność i dokument sprzedaży obsługuje Link (Stripe).",
+      "email": "E-mail (potrzebny dla kodu rabatowego)",
+      "emailInvalid": "Wpisz poprawny adres e-mail.",
+      "fixFields": "Popraw zaznaczone pola.",
+      "failed": "Nie udało się rozpocząć płatności. Spróbuj ponownie.",
+      "backFailed": "Nie udało się zamknąć płatności. Spróbuj ponownie."
+    },
     "showSupporterName": "Pokaż moje imię na liście wspierających",
     "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
     "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
@@ -1743,6 +1795,7 @@
     "invalidPrice": "Nieprawidłowa cena"
   },
   "paymentStatus": {
+    "managedSale": "Dostęp wysyła sklep. Dokument sprzedaży przyjdzie w osobnej wiadomości od Link. Na wyciągu z karty zobaczysz nazwę zaczynającą się od LINK.COM*.",
     "differentAccount": "Ten zakup należy do innego konta",
     "differentAccountDetails": "Jesteś zalogowany na inne konto. Wyloguj się, aby kontynuować z kontem użytym do tego zakupu.",
     "signOutAndContinue": "Wyloguj się i kontynuuj",
@@ -1960,6 +2013,7 @@
       "goalConvertedNote": "Przeliczone na {currency} (szacunkowo)"
     },
     "products": {
+      "salesModeMismatch": "Produkt i dodatek muszą mieć ten sam tryb płatności. Najpierw odłącz dodatki w innym trybie.",
       "title": "Produkty",
       "createProduct": "Utwórz produkt",
       "editProduct": "Edytuj produkt",
@@ -3355,6 +3409,7 @@
       "affiliateBoundHint": "Ten kupon jest przypisany do partnera — dezaktywuj go zamiast usuwać."
     },
     "orderBumps": {
+      "salesModeMismatch": "Produkt i dodatek muszą mieć ten sam tryb płatności.",
       "recordLoadError": "Nie udało się wczytać order bumpa. Spróbuj ponownie.",
       "title": "Order Bumps",
       "description": "Zarządzaj ofertami dosprzedaży (upsell)",

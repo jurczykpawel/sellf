@@ -6,6 +6,7 @@ import Confetti from 'react-confetti';
 import { useTranslations } from 'next-intl';
 import { usePaymentStatus } from '../hooks';
 import { PaymentStatusViewProps } from '../types';
+import ManagedSaleNote from './ManagedSaleNote';
 import { getStatusInfo } from '../utils/helpers';
 import { useTracking } from '@/hooks/useTracking';
 import { generatePurchaseEventId } from '@/lib/tracking/types';
@@ -24,6 +25,7 @@ export default function PaymentStatusView({
   paymentStatus,
   customerEmail,
   customerEmailMasked = false,
+  managedSale = false,
   sessionId,
   paymentIntentId,
   redirectUrl,
@@ -179,6 +181,7 @@ export default function PaymentStatusView({
             countdown={countdown}
             redirecting={!!redirectUrl}
           />
+          {managedSale && <ManagedSaleNote />}
         </PaymentStatusLayout>
       </>
     );
@@ -232,6 +235,7 @@ export default function PaymentStatusView({
             redirectUrl={redirectUrl}
             countdown={countdown}
           />
+          {managedSale && <ManagedSaleNote />}
         </PaymentStatusLayout>
       </>
     );

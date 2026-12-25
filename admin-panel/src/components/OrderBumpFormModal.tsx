@@ -227,6 +227,8 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
                   <option value="">{t('form.selectProduct')}</option>
                   {products
                     .filter(p => p.id !== mainProductId)
+                    // An add-on is paid in one session with its product, so only the same payment mode is offered.
+                    .filter(p => { const main = products.find(m => m.id === mainProductId); return !main || (p.sales_mode ?? 'direct') === (main.sales_mode ?? 'direct'); })
                     .map((product) => (
                       <option key={product.id} value={product.id}>
                         {product.name} ({formatPrice(product.price, product.currency, locale)})
