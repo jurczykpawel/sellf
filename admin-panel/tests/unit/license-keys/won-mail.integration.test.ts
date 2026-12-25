@@ -213,3 +213,44 @@ it.each(['partial','bundle','bump','ordinary','discard','account','claimed','dem
     await db.auth.admin.deleteUser(seller.id);
   }
 });
+
+it.each([['one', 1], ['all', 2]] as const)('after a win mails only the keys still valid (%s expired)', async (_label, expired) => {
+  const seed = randomUUID(), email = seed+'@example.com', order = 'pi_'+seed.replaceAll('-',''), sessionId = 'cs_test_'+seed.replaceAll('-','');
+  const products = [0, 1].map(() => ({ id: randomUUID(), slug: 'kit-'+randomUUID(), name: 'Kit', issue_license_on_purchase: true, price: 10, currency: 'PLN' }));
+  const seller = (await db.auth.admin.createUser({email:'owner-'+email,email_confirm:true})).data.user!;
+  const event = {id:'dp_'+seed,charge:'ch_'+seed,status:'needs_response',created:Math.floor(Date.now()/1000),amount:2000,currency:'pln',reason:'fraudulent'} as Stripe.Dispute;
+  const stripe = {checkout:{sessions:{listLineItems:async()=>({data:[]}),retrieve:async()=>({currency:'pln',amount_total:2000,total_details:{amount_tax:0}})}},
+    disputes:{list:async()=>({data:[event]})},charges:{retrieve:async()=>({payment_intent:order,amount_refunded:0,created:event.created})}} as unknown as Stripe;
+  const dispatch = vi.spyOn(WebhookDispatcher,'dispatch').mockResolvedValue({ok:true,httpStatus:200,responseBody:null,errorMessage:null,durationMs:1});
+  try {
+    await storeSellerKey(db,{sellerId:seller.id,...generateSellerKeypair(),custody:'managed'});
+    await db.from('products').insert(products.map(p=>({...p,is_active:true,seller_id:seller.id}))).throwOnError();
+    await db.from('order_bumps').insert({main_product_id:products[0].id,bump_product_id:products[1].id,bump_title:'Extra'}).throwOnError();
+    await db.rpc('process_stripe_payment_completion_with_bump',{session_id_param:sessionId,product_id_param:products[0].id,
+      customer_email_param:email,amount_total:2000,currency_param:'PLN',stripe_payment_intent_id:order,bump_product_ids_param:[products[1].id]}).throwOnError();
+    // The dispute arrives during fulfillment, so no license mail goes out yet.
+    await fulfillPaidOrder({supabase:db,stripe,sessionId,paymentIntentId:order,productId:products[0].id,customerEmail:email,amount:2000,currency:'PLN',metadata:{locale:'en'}});
+    const keys = (await db.from('issued_licenses').select('id,product_id,license_key').eq('order_id',order).throwOnError()).data;
+    expect(keys).toHaveLength(2);
+    const ordered = products.map(p => keys.find(k => k.product_id === p.id)!);
+    await db.from('issued_licenses').update({expires_at:new Date(Date.now()-86_400_000).toISOString()})
+      .in('id',ordered.slice(2 - expired).map(k=>k.id)).throwOnError();
+    await db.from('auth_mail_retries').delete().eq('email',email).throwOnError();
+    await db.from('license_mail_receipts').delete().eq('mail_key',licenseMail.licenseMailKey(email,order)).throwOnError();
+    expect(await handleChargeDispute({...event,status:'won'},db,stripe,true)).toMatchObject({processed:true});
+    const mails = await searchMessages(email);
+    expect(mails).toHaveLength(expired === 2 ? 0 : 1);
+    if (expired === 1) {
+      const { HTML } = await waitForEmail(email);
+      expect(HTML).toContain(ordered[0].license_key);
+      expect(HTML).not.toContain(ordered[1].license_key);
+    }
+  } finally {
+    dispatch.mockRestore();
+    await db.from('auth_mail_retries').delete().eq('email',email);
+    await db.from('payment_transactions').delete().eq('session_id',sessionId);
+    await db.from('guest_purchases').delete().eq('session_id',sessionId);
+    await db.from('products').delete().in('id',products.map(p=>p.id));
+    await db.auth.admin.deleteUser(seller.id);
+  }
+});

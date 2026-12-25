@@ -141,14 +141,16 @@ export async function handleChargeDispute(
         if (expected.data.some(p => !keys.some(k => k.product_id === p.id)))
           return { processed: true, message: 'Fulfillment will mail the complete order' };
       }
-      const current = await db.rpc('license_mail_is_current', { p_email: email, p_keys: keys.map(k => k.license_key) });
-      if (current.error) return { processed: false, message: 'License state unavailable' };
-      if (current.data) {
+      // Judged one by one: a key that ended meanwhile does not hold back the others.
+      const checks = await Promise.all(keys.map(k => db.rpc('license_mail_is_current', { p_email: email, p_keys: [k.license_key] })));
+      if (checks.some(check => check.error)) return { processed: false, message: 'License state unavailable' };
+      const current = keys.filter((_, i) => checks[i].data);
+      if (current.length) {
         const locale = transaction.metadata?.locale === 'pl' ? 'pl' : 'en';
         const mailData = await purchaseEventMail(email, transaction.product_id, undefined, undefined, locale,
           { allowPending: true, transactionId: transaction.id });
         const delivery = await mailOrderLicenses(db, { email, userId: transaction.user_id, locale, mailData,
-          licenses: keys.flatMap(k => k.product_id ? [{ productId: k.product_id, token: k.license_key }] : []) });
+          licenses: current.flatMap(k => k.product_id ? [{ productId: k.product_id, token: k.license_key }] : []) });
         if (delivery === 'failed') return { processed: false, message: 'License mail registration unavailable' };
       }
     }
