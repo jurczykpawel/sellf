@@ -28,7 +28,6 @@ interface Props extends Omit<SectionProps, 't'> {
 
 export function PaymentModeSection({ formData, setFormData, shopEnabled, taxMode, price, products, productId, errors }: Props) {
   const t = useTranslations('paymentMode');
-  const refusals = useTranslations('managedCheckout');
   const locale = useLocale();
   const managed = formData.sales_mode === 'managed';
   const popular = Object.values(POPULAR_TAX_CODES) as string[];
@@ -68,7 +67,7 @@ export function PaymentModeSection({ formData, setFormData, shopEnabled, taxMode
           </label>
         );
       })}
-      {problem && <p role="alert" className="border-l-4 border-sf-warning bg-sf-warning-soft p-3">{refusals(problem)}</p>}
+      {problem && <p role="alert" className="border-l-4 border-sf-warning bg-sf-warning-soft p-3">{t(`blocked.${problem}`)}</p>}
       {managed && <>
         <label className="block font-medium text-sf-body">{t('whatBuyerGets')}
           <select value={showOther ? 'other' : formData.stripe_tax_code ?? ''} aria-invalid={!!errors?.stripe_tax_code || undefined}

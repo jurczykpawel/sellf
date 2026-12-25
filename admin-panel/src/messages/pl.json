@@ -37,6 +37,16 @@
     "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
   },
   "paymentMode": {
+    "blocked": {
+      "MANAGED_SUBSCRIPTION_UNAVAILABLE": "Niedostępne dla subskrypcji. Ustaw płatność jednorazową albo wybierz zwykłą sprzedaż.",
+      "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "Niedostępne przy opcji „zapłać, ile chcesz”. Ustaw stałą cenę.",
+      "MANAGED_EVENT_UNAVAILABLE": "Niedostępne dla wydarzeń i pakietów z wydarzeniem. Wybierz zwykłą sprzedaż albo usuń wydarzenie z pakietu.",
+      "MANAGED_NET_PRICE_UNAVAILABLE": "Niedostępne przy cenie netto. Ustaw cenę brutto.",
+      "MANAGED_SESSION_FAILED": "Niedostępne, bo pola danych kupującego są zapisane niepoprawnie. Popraw je i zapisz.",
+      "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Niedostępne przy przelewie tradycyjnym. Wyłącz przelew w danych kupującego.",
+      "BUMP_SALES_MODE_MISMATCH": "Dodatek ma inny tryb płatności. Najpierw go odłącz.",
+      "MANAGED_PAYMENTS_DISABLED": "Managed Payments jest wyłączone w ustawieniach sklepu. Włącz je tam albo wybierz zwykłą sprzedaż."
+    },
     "title": "Tryb płatności",
     "intro": "Wybierasz go osobno dla każdego produktu. Tu ustawiasz, co podpowie formularz nowego produktu.",
     "loading": "Wczytuję…",

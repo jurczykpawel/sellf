@@ -15,6 +15,8 @@ import { managedFormProblem } from '@/components/ProductFormModal/sales-mode';
 import { initialFormData, type ProductFormData } from '@/components/ProductFormModal/types';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
 import type { Product } from '@/types';
+import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
 
 const settings = { default_sales_mode: 'managed', managed_payments_enabled: true };
 const form: ProductFormData = { ...initialFormData, price: 500, vat_rate: 23, sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' };
@@ -65,4 +67,15 @@ describe('product form rules', () => {
 it('keeps the payment mode and tax code on a duplicate', () => {
   const copy = duplicateProductDraft({ id: 'p', slug: 'course', name: 'Course', sales_mode: 'managed', stripe_tax_code: 'txcd_20060258' } as Product, 'Copy ');
   expect(copy).toMatchObject({ sales_mode: 'managed', stripe_tax_code: 'txcd_20060258' });
+});
+
+describe('the panel explains every blocker to the seller', () => {
+  const codes = ['MANAGED_SUBSCRIPTION_UNAVAILABLE', 'MANAGED_CUSTOM_PRICE_UNAVAILABLE', 'MANAGED_EVENT_UNAVAILABLE',
+    'MANAGED_NET_PRICE_UNAVAILABLE', 'MANAGED_SESSION_FAILED', 'MANAGED_BANK_TRANSFER_UNAVAILABLE',
+    'BUMP_SALES_MODE_MISMATCH', 'MANAGED_PAYMENTS_DISABLED'];
+  it.each([['en', en], ['pl', pl]] as const)('has its own %s text for each code, not the buyer message', (_locale, messages) => {
+    const blocked = (messages.paymentMode as { blocked?: Record<string, string> }).blocked ?? {};
+    expect(Object.keys(blocked).sort()).toEqual([...codes].sort());
+    for (const text of Object.values(blocked)) expect(text).not.toMatch(/seller|sprzedawc|try again|spróbuj ponownie/i);
+  });
 });

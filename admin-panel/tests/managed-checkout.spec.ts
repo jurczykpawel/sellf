@@ -17,9 +17,11 @@ const shot = async (page: Page, name: string) => {
 };
 const sessions = async () => (await db.from('payment_transactions').select('status,custom_field_values').eq('product_id', id)).data!;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(200_000);
   previous = (await db.from('shop_config').select('managed_payments_enabled,checkout_collect_terms').single()).data!;
-  await db.from('shop_config').update({ managed_payments_enabled: true, checkout_collect_terms: true }) // also set it before the server starts: the shop config is cached.not('id', 'is', null);
+  const on = await db.from('shop_config').update({ managed_payments_enabled: true, checkout_collect_terms: true }).not('id', 'is', null);
+  if (on.error) throw on.error;
   const make = async (s: string, name: string, price: number, extra: object = {}) => {
     const { data, error } = await db.from('products').insert({ slug: s, name, price, currency: 'PLN', is_active: true,
       price_includes_vat: true, vat_exempt: true, ...extra }).select('id').single();
@@ -33,6 +35,13 @@ test.beforeAll(async () => {
   bumpId = await make(bumpSlug, 'Pakiet szablonów workflow', 100);
   const bump = await db.from('order_bumps').insert({ main_product_id: id, bump_product_id: bumpId, bump_title: 'Pakiet szablonów workflow', bump_price: 100 });
   if (bump.error) throw bump.error;
+  // The storefront caches the shop config for 60 s: wait until the page shows the terms the run has just turned on.
+  const probe = await browser.newPage();
+  await expect.poll(async () => {
+    await probe.goto(`/pl/p/${slug}`);
+    return probe.locator('#terms-checkbox').waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false);
+  }, { timeout: 150_000, intervals: [5000] }).toBe(true);
+  await probe.close();
 });
 
 test.afterAll(async () => {

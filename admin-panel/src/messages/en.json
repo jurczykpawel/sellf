@@ -37,6 +37,16 @@
     "invalidMargin": "Enter 0–10% with up to two decimal places."
   },
   "paymentMode": {
+    "blocked": {
+      "MANAGED_SUBSCRIPTION_UNAVAILABLE": "Not available for subscriptions. Use a one-time payment or choose a regular sale.",
+      "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "Not available with “pay what you want”. Set a fixed price.",
+      "MANAGED_EVENT_UNAVAILABLE": "Not available for events and bundles containing one. Choose a regular sale or remove the event from the bundle.",
+      "MANAGED_NET_PRICE_UNAVAILABLE": "Not available with a net price. Set a gross price.",
+      "MANAGED_SESSION_FAILED": "Not available because the buyer data fields are saved incorrectly. Fix them and save.",
+      "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Not available with bank transfer. Turn the transfer off in the buyer data.",
+      "BUMP_SALES_MODE_MISMATCH": "An add-on has a different payment mode. Disconnect it first.",
+      "MANAGED_PAYMENTS_DISABLED": "Managed Payments is turned off in the shop settings. Turn it on there or choose a regular sale."
+    },
     "title": "Payment mode",
     "intro": "You choose it for each product. Here you set what the form of a new product suggests.",
     "loading": "Loading…",
