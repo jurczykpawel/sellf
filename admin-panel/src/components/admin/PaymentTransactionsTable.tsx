@@ -20,6 +20,7 @@ import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { transferDeadline, formatTransferDeadline } from '@/lib/orders/transfer-format';
 import BaseModal from '@/components/ui/BaseModal';
 import BankTransferSection from '@/components/admin/BankTransferSection';
+import FreeOrderSection from '@/components/admin/FreeOrderSection';
 import PaymentLicenseLink from '@/components/admin/PaymentLicenseLink';
 import PaymentEventSection from '@/components/admin/PaymentEventSection';
 import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
@@ -481,6 +482,7 @@ export default function PaymentTransactionsTable({
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
 <BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />
+<FreeOrderSection transaction={detailsTransaction} onRefresh={async () => { setDetailsTransactionId(null); await onRefreshData?.(); }} />
 <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />
             <OrderDetailsSection
               details={detailsTransaction.order_details}

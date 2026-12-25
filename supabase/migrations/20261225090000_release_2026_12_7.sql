@@ -510,7 +510,7 @@ BEGIN
     OR octet_length(p_order::text) > 65536 OR octet_length(p_lines::text) > 131072 THEN
     RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
   END IF;
-  IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
+  IF provider NOT IN ('stripe','bank_transfer','free') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
     RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
   END IF;
   -- Optional exchange fields: the product keeps its own (base) currency, the buyer is charged in the order currency.
@@ -637,7 +637,7 @@ BEGIN
   END IF;
   deadline := coalesce((p_order->>'expires_at')::timestamptz, now()+interval '30 minutes');
   IF deadline <= now() OR deadline > now()+interval '31 minutes' THEN RAISE EXCEPTION 'Invalid event expiry'; END IF;
-  IF p_order->>'payment_provider'='bank_transfer' THEN deadline:=NULL; END IF;
+  IF p_order->>'payment_provider' IN ('bank_transfer','free') THEN deadline:=NULL; END IF;
   p_order := jsonb_set(p_order,'{expires_at}',coalesce(to_jsonb(deadline),'null'::jsonb));
   result := public._place_order_without_event(p_order,p_lines); txid := (result->>'transaction_id')::uuid;
   UPDATE public.payment_line_items SET session_id=sid, tier_id=(tier->>'id')::uuid,
@@ -1441,7 +1441,8 @@ DECLARE
   provider text := coalesce(p_order->>'payment_provider', 'stripe');
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
-  offline boolean := provider = 'bank_transfer';
+  -- A zero event order ('free') is priced, recorded and completed like an offline one.
+  offline boolean := provider IN ('bank_transfer','free');
   existing_user uuid;
   fx jsonb;
   shop public.shop_config%ROWTYPE;
@@ -3370,3 +3371,173 @@ CREATE OR REPLACE TRIGGER normalize_coupon_redemption_email BEFORE INSERT OR UPD
   FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_redemption_email();
 UPDATE public.coupon_redemptions SET customer_email = lower(btrim(customer_email))
   WHERE customer_email IS DISTINCT FROM lower(btrim(customer_email));
+
+-- ===== F2: registration for a free event date =====
+-- An event order whose total is zero (a 0 price tier or a full-discount code) is a completed order of provider 'free':
+-- no gateway, no refund, no invoice. Every other order keeps an amount above zero.
+INSERT INTO public.payment_providers(id, kind) VALUES ('free', 'external') ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.payment_transactions DROP CONSTRAINT payment_transactions_amount_check;
+ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_amount_check CHECK (
+  amount <= 99999999 AND (
+    (amount > 0 AND payment_provider <> 'free')
+    OR (amount = 0 AND (payment_provider = 'free' OR (subscription_id IS NOT NULL AND stripe_invoice_id IS NOT NULL)))
+  )
+);
+
+-- What the registration asked for (date, quantity, participants, add-ons, code), kept until the address is confirmed.
+ALTER TABLE public.free_grant_contexts ADD COLUMN event_order jsonb
+  CONSTRAINT free_grant_contexts_event_order_check CHECK (event_order IS NULL OR
+    (jsonb_typeof(event_order) = 'object' AND octet_length(event_order::text) <= 65536));
+
+DROP FUNCTION public.prepare_free_grant(text, uuid, jsonb);
+CREATE OR REPLACE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb DEFAULT NULL::jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result uuid;
+BEGIN
+ IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.products WHERE id=p_product_id AND is_active) THEN RAISE EXCEPTION 'Product unavailable'; END IF;
+ -- Requests of one address are written one at a time, so the limit holds under concurrent calls.
+ PERFORM pg_advisory_xact_lock(hashtextextended('free_grant:'||lower(trim(p_email)), 0));
+ DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND expires_at<now();
+ -- At most twenty products wait: beside the one asked for now, the nineteen asked for most recently stay.
+ DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id IN (
+   SELECT product_id FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id<>p_product_id
+   GROUP BY product_id ORDER BY max(created_at) DESC, product_id OFFSET 19);
+ INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values,event_order) VALUES(lower(trim(p_email)),p_product_id,p_values,p_event_order) RETURNING id INTO result;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION public.prepare_free_grant(text, uuid, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_free_grant(text, uuid, jsonb, jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.pending_free_grant_products() RETURNS TABLE(product_id uuid, slug text, request_id uuid, custom_field_values jsonb)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ WITH owner AS (SELECT lower(email) AS email FROM auth.users WHERE id=(select auth.uid()) AND email_confirmed_at IS NOT NULL),
+ intents AS (SELECT l.product_id FROM public.legacy_pending_free_grant_products() l
+  UNION SELECT c.product_id FROM public.free_grant_contexts c,owner u WHERE c.email=u.email AND c.claimed_at IS NULL AND c.expires_at>now())
+ SELECT p.id,p.slug,c.id,c.custom_field_values FROM intents i JOIN public.products p ON p.id=i.product_id CROSS JOIN owner u
+ LEFT JOIN LATERAL(SELECT * FROM public.free_grant_contexts c WHERE c.email=u.email AND c.product_id=p.id AND c.claimed_at IS NULL AND c.expires_at>now() ORDER BY created_at DESC LIMIT 1)c ON true
+ -- A saved event registration waits also for a buyer who already holds another date of the product.
+ WHERE (c.event_order IS NOT NULL AND p.is_active) OR (public.is_free_claimable_product(p.id) AND NOT EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id=(select auth.uid()) AND a.product_id=p.id AND (a.access_expires_at IS NULL OR a.access_expires_at>now())));
+$$;
+
+-- Order, seat and access in one transaction; the saved request is used up once, so a second click returns the same order.
+CREATE OR REPLACE FUNCTION public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE context public.free_grant_contexts%ROWTYPE; buyer text; result jsonb; txid uuid;
+BEGIN
+  SELECT lower(email) INTO buyer FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
+  SELECT * INTO context FROM public.free_grant_contexts
+    WHERE id = p_context_id AND email = buyer AND product_id = (p_order->>'product_id')::uuid AND event_order IS NOT NULL
+    FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  IF context.claimed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('success', true, 'already', true, 'transaction_id', context.event_order->>'transaction_id');
+  END IF;
+  IF context.expires_at <= now() THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  result := public.place_order(p_order || jsonb_build_object('payment_provider', 'free', 'session_id', NULL,
+    'stripe_payment_intent_id', NULL, 'user_id', p_user_id, 'customer_email', buyer), p_lines);
+  txid := (result->>'transaction_id')::uuid;
+  -- The amount check refuses a 'free' order with a price; completion grants access and confirms the seat.
+  result := public.complete_offline_order(txid, 0);
+  IF NOT coalesce((result->>'success')::boolean, false) THEN RAISE EXCEPTION 'Free order not completed'; END IF;
+  UPDATE public.payment_transactions SET paid_at = now() WHERE id = txid;
+  UPDATE public.free_grant_contexts SET claimed_at = now(),
+    event_order = event_order || jsonb_build_object('transaction_id', txid) WHERE id = context.id;
+  RETURN jsonb_build_object('success', true, 'already', false, 'transaction_id', txid);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.place_free_event_order(uuid, uuid, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.place_free_event_order(uuid, uuid, jsonb, jsonb) TO service_role;
+
+-- The seller withdraws a free registration: the status change releases the seat and the access of the order.
+CREATE OR REPLACE FUNCTION public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.payment_transactions SET status = 'cancelled', cancel_reason = 'admin', updated_at = now()
+    WHERE id = p_transaction_id AND payment_provider = 'free' AND status = 'completed';
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values) VALUES ('payment_transactions', 'UPDATE', p_admin_id,
+    jsonb_build_object('action', 'order.free_cancelled', 'transaction_id', p_transaction_id));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.cancel_free_order(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_free_order(uuid, uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.release_transfer_access() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE buyer uuid; product uuid;
+BEGIN
+  IF NOT coalesce(public.payment_provider_kind(NEW.payment_provider) IN ('offline', 'external'), false) THEN RETURN NEW; END IF;
+  IF (NEW.status = 'cancelled' AND OLD.status = 'awaiting_payment')
+    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status)
+    OR (NEW.status = 'cancelled' AND OLD.status = 'completed' AND NEW.payment_provider = 'free') THEN
+    IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms <> '{}'::jsonb
+      OR EXISTS (SELECT 1 FROM public.user_product_access WHERE transfer_transaction_id = NEW.id) THEN
+    FOR buyer IN
+      SELECT NEW.user_id WHERE NEW.user_id IS NOT NULL
+      UNION SELECT claimed_by_user_id FROM public.guest_purchases
+        WHERE transaction_id = NEW.id AND claimed_by_user_id IS NOT NULL
+      ORDER BY 1
+    LOOP
+      FOR product IN SELECT held.id FROM (
+        SELECT NEW.product_id WHERE NEW.product_id IS NOT NULL
+        UNION SELECT product_id FROM public.payment_line_items WHERE transaction_id = NEW.id
+        UNION SELECT public.order_granted_components(NEW.id)
+        UNION SELECT a.product_id FROM public.user_product_access a WHERE a.user_id = buyer
+          AND (a.transfer_transaction_id = NEW.id OR OLD.access_terms ? (buyer::text || ':' || a.product_id::text))
+        ) held(id) LEFT JOIN public.products p ON p.id = held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id
+      LOOP
+        IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms ? (buyer::text || ':' || product::text)
+          OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = buyer
+            AND a.product_id = product AND a.transfer_transaction_id = NEW.id) THEN
+          PERFORM public.revoke_order_product_access(NEW.id, buyer, product);
+        END IF;
+      END LOOP;
+    END LOOP;
+    END IF;
+    DELETE FROM public.guest_purchases WHERE transaction_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.list_participants_reminders_due(p_now timestamp with time zone DEFAULT now(), p_limit integer DEFAULT 50) RETURNS TABLE(id uuid, stage integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY
+  WITH waiting AS (
+    SELECT t.id, t.participants_mail_sent_at AS first_sent, t.participants_reminder2_sent_at AS second_sent,
+      coalesce(t.paid_at, t.created_at) AS bought_at,
+      (SELECT min(s.starts_at) FROM public.payment_line_items l JOIN public.product_sessions s ON s.id = l.session_id
+        WHERE l.transaction_id = t.id) AS event_at
+    FROM public.payment_transactions t JOIN public.products p ON p.id = t.product_id
+    WHERE public.order_awaits_participants(t.order_details, p.checkout_profile, t.status)
+      AND (t.payment_provider = 'free' OR public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external')
+      AND (t.participants_mail_retry_at IS NULL OR t.participants_mail_retry_at <= p_now)
+  )
+  SELECT w.id, CASE
+      WHEN w.event_at IS NOT NULL AND w.second_sent IS NULL AND p_now >= w.event_at - interval '2 days' AND p_now < w.event_at THEN 2
+      WHEN w.first_sent IS NULL AND p_now >= w.bought_at + interval '24 hours' AND (w.event_at IS NULL OR p_now < w.event_at) THEN 1
+    END
+  FROM waiting w
+  WHERE (w.event_at IS NOT NULL AND w.second_sent IS NULL AND p_now >= w.event_at - interval '2 days' AND p_now < w.event_at)
+     OR (w.first_sent IS NULL AND p_now >= w.bought_at + interval '24 hours' AND (w.event_at IS NULL OR p_now < w.event_at))
+  ORDER BY w.bought_at, w.id LIMIT greatest(1, least(p_limit, 500));
+END $$;

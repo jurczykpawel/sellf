@@ -596,6 +596,7 @@
     "enterEmail": "Enter your email address",
     "sendMagicLink": "Send magic link",
     "sendingMagicLink": "Sending magic link...",
+    "checkEmailForEventLink": "Check your email. The seat is yours once you click the link.",
     "checkEmailForMagicLink": "Check your email — we sent a link to activate your access.",
     "orPayWith": "or pay with",
     "optional": "optional",
@@ -3492,6 +3493,7 @@
       "statusError": "Failed to toggle bump status"
     },
     "payments": {
+      "freeOrder": {"cancel": "Cancel registration", "confirm": "The seat is released and the buyer loses the access from this order.", "yes": "Yes, cancel", "no": "Keep it", "failed": "The registration was not cancelled. Try again."},
       "exchange": {
         "title": "Conversion",
         "paidCurrency": "Paid in",
@@ -6943,6 +6945,11 @@
     "payoutsLabel": "Payouts"
   },
   "events": {
+    "register": "Register",
+    "freeSeatAfterClick": "We will email you a link. The seat is yours once you click it.",
+    "freeSoldOut": "This date has filled up in the meantime. Choose another one.",
+    "freePriceChanged": "This date is no longer free. Check the price or choose another one.",
+    "freeLinkUnavailable": "This registration link is no longer valid. Register again.",
     "modeUnavailable": "Event mode works only for a one-time product that is not a bundle and has no pay-what-you-want price. Change the product type or turn off the custom price to use it.",
     "errors": {"starts_at": "Enter the start date and time.", "ends_at": "End must be after the start.", "timezone": "Unknown time zone (e.g. Europe/Warsaw).", "online_url": "Enter a full link starting with https://.", "capacity": "Seat pool must be a whole number above zero.", "sort": "Order: a whole number 0–10000.", "tiers": "Add at least one price tier.", "tiers_max": "A session can have at most 50 price tiers. Remove the extra ones.", "sessions_max": "A product can have at most 50 sessions. Remove the extra ones.", "tier_price": "Price cannot be negative.", "tier_price_whole": "Price must be a whole number in this currency.", "tier_seats": "Tier seats: a whole number above zero.", "tier_seats_capacity": "A tier cannot have more seats than the session pool.", "tier_sort": "Tier order must be unique (0–10000).", "tier_sale_ends_at": "Invalid sale end date.", "invalid": "Invalid value."},
     "csvFilename": "participants",

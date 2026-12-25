@@ -17,6 +17,10 @@ Zapisz produkt, otwórz ponownie ustawienia i wybierz **Co zobaczy kupujący / z
 
 Zamówienie grupowe ma tylu uczestników, za ile miejsc zapłacono. Zamówienie opłacone z pominięciem przycisku płatności w kasie zachowuje miejsca, a w jego szczegółach widać, że zapłacono z pominięciem formularza.
 
+## Darmowe terminy
+
+Próg za 0 zł (albo kupon 100%) zapisuje kupującego bez płatności. Zalogowany ma miejsce od razu. Gość podaje e-mail i dostaje link; miejsce zajmuje się po kliknięciu, więc nikt nie zapełni terminu cudzymi adresami. Jeśli przed kliknięciem skończą się miejsca albo termin przestanie być darmowy, strona to mówi i można wybrać inny. Zapis to zakończone zamówienie na 0 ze zwykłym potwierdzeniem, ilością, uczestnikami, polami dodatkowymi i regulaminem. Nie ma zwrotu ani faktury; **Anuluj zapis** w szczegółach zamówienia zwalnia miejsce i odbiera dostęp.
+
 ## Zwroty i spory
 
 Zwrot całości zwalnia miejsce; uczestnicy zamówienia grupowego tracą to, co dało im zamówienie, także składniki, które od tego czasu usunięto z zestawu. Częściowy zwrot niczego w wydarzeniu nie zmienia.

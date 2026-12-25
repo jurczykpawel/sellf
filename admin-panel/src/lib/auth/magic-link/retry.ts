@@ -87,7 +87,7 @@ export async function deferForAddressLimit(db: SupabaseClient, id: string, attem
   return !error;
 }
 
-function postCheckoutRedirect(productSlug: string, locale: 'pl' | 'en'): string {
+export function postCheckoutRedirect(productSlug: string, locale: 'pl' | 'en'): string {
   return buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug, locale, sessionId: undefined, paymentIntentId: undefined });
 }
 

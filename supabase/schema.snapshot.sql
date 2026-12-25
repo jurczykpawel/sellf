@@ -805,7 +805,8 @@ DECLARE
   provider text := coalesce(p_order->>'payment_provider', 'stripe');
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
-  offline boolean := provider = 'bank_transfer';
+  -- A zero event order ('free') is priced, recorded and completed like an offline one.
+  offline boolean := provider IN ('bank_transfer','free');
   existing_user uuid;
   fx jsonb;
   shop public.shop_config%ROWTYPE;
@@ -927,7 +928,7 @@ BEGIN
     OR octet_length(p_order::text) > 65536 OR octet_length(p_lines::text) > 131072 THEN
     RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
   END IF;
-  IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
+  IF provider NOT IN ('stripe','bank_transfer','free') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
     RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
   END IF;
   -- Optional exchange fields: the product keeps its own (base) currency, the buyer is charged in the order currency.
@@ -4781,6 +4782,30 @@ $$;
 
 
 ALTER FUNCTION public.buyer_mail_locale(p_email text) OWNER TO postgres;
+
+--
+-- Name: cancel_free_order(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.payment_transactions SET status = 'cancelled', cancel_reason = 'admin', updated_at = now()
+    WHERE id = p_transaction_id AND payment_provider = 'free' AND status = 'completed';
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values) VALUES ('payment_transactions', 'UPDATE', p_admin_id,
+    jsonb_build_object('action', 'order.free_cancelled', 'transaction_id', p_transaction_id));
+  RETURN true;
+END;
+$$;
+
+
+ALTER FUNCTION public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) OWNER TO postgres;
 
 --
 -- Name: cancel_unpaid_order(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12322,7 +12347,7 @@ CREATE TABLE public.payment_transactions (
     fulfillment_claimed_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
-    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
+    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND (((amount > (0)::numeric) AND (payment_provider <> 'free'::text)) OR ((amount = (0)::numeric) AND ((payment_provider = 'free'::text) OR ((subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
     CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
@@ -12542,7 +12567,7 @@ BEGIN
         WHERE l.transaction_id = t.id) AS event_at
     FROM public.payment_transactions t JOIN public.products p ON p.id = t.product_id
     WHERE public.order_awaits_participants(t.order_details, p.checkout_profile, t.status)
-      AND public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external'
+      AND (t.payment_provider = 'free' OR public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external')
       AND (t.participants_mail_retry_at IS NULL OR t.participants_mail_retry_at <= p_now)
   )
   SELECT w.id, CASE
@@ -14054,7 +14079,8 @@ CREATE FUNCTION public.pending_free_grant_products() RETURNS TABLE(product_id uu
   UNION SELECT c.product_id FROM public.free_grant_contexts c,owner u WHERE c.email=u.email AND c.claimed_at IS NULL AND c.expires_at>now())
  SELECT p.id,p.slug,c.id,c.custom_field_values FROM intents i JOIN public.products p ON p.id=i.product_id CROSS JOIN owner u
  LEFT JOIN LATERAL(SELECT * FROM public.free_grant_contexts c WHERE c.email=u.email AND c.product_id=p.id AND c.claimed_at IS NULL AND c.expires_at>now() ORDER BY created_at DESC LIMIT 1)c ON true
- WHERE public.is_free_claimable_product(p.id) AND NOT EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id=(select auth.uid()) AND a.product_id=p.id AND (a.access_expires_at IS NULL OR a.access_expires_at>now()));
+ -- A saved event registration waits also for a buyer who already holds another date of the product.
+ WHERE (c.event_order IS NOT NULL AND p.is_active) OR (public.is_free_claimable_product(p.id) AND NOT EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id=(select auth.uid()) AND a.product_id=p.id AND (a.access_expires_at IS NULL OR a.access_expires_at>now())));
 $$;
 
 
@@ -14105,6 +14131,41 @@ COMMENT ON FUNCTION public.pick_due_webhook_deliveries(p_limit integer) IS 'Atom
 
 
 --
+-- Name: place_free_event_order(uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE context public.free_grant_contexts%ROWTYPE; buyer text; result jsonb; txid uuid;
+BEGIN
+  SELECT lower(email) INTO buyer FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
+  SELECT * INTO context FROM public.free_grant_contexts
+    WHERE id = p_context_id AND email = buyer AND product_id = (p_order->>'product_id')::uuid AND event_order IS NOT NULL
+    FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  IF context.claimed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('success', true, 'already', true, 'transaction_id', context.event_order->>'transaction_id');
+  END IF;
+  IF context.expires_at <= now() THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  result := public.place_order(p_order || jsonb_build_object('payment_provider', 'free', 'session_id', NULL,
+    'stripe_payment_intent_id', NULL, 'user_id', p_user_id, 'customer_email', buyer), p_lines);
+  txid := (result->>'transaction_id')::uuid;
+  -- The amount check refuses a 'free' order with a price; completion grants access and confirms the seat.
+  result := public.complete_offline_order(txid, 0);
+  IF NOT coalesce((result->>'success')::boolean, false) THEN RAISE EXCEPTION 'Free order not completed'; END IF;
+  UPDATE public.payment_transactions SET paid_at = now() WHERE id = txid;
+  UPDATE public.free_grant_contexts SET claimed_at = now(),
+    event_order = event_order || jsonb_build_object('transaction_id', txid) WHERE id = context.id;
+  RETURN jsonb_build_object('success', true, 'already', false, 'transaction_id', txid);
+END;
+$$;
+
+
+ALTER FUNCTION public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) OWNER TO postgres;
+
+--
 -- Name: place_order(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14141,7 +14202,7 @@ BEGIN
   END IF;
   deadline := coalesce((p_order->>'expires_at')::timestamptz, now()+interval '30 minutes');
   IF deadline <= now() OR deadline > now()+interval '31 minutes' THEN RAISE EXCEPTION 'Invalid event expiry'; END IF;
-  IF p_order->>'payment_provider'='bank_transfer' THEN deadline:=NULL; END IF;
+  IF p_order->>'payment_provider' IN ('bank_transfer','free') THEN deadline:=NULL; END IF;
   p_order := jsonb_set(p_order,'{expires_at}',coalesce(to_jsonb(deadline),'null'::jsonb));
   result := public._place_order_without_event(p_order,p_lines); txid := (result->>'transaction_id')::uuid;
   UPDATE public.payment_line_items SET session_id=sid, tier_id=(tier->>'id')::uuid,
@@ -14205,10 +14266,10 @@ END $_$;
 ALTER FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) OWNER TO postgres;
 
 --
--- Name: prepare_free_grant(text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: prepare_free_grant(text, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) RETURNS uuid
+CREATE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb DEFAULT NULL::jsonb) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -14223,12 +14284,12 @@ BEGIN
  DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id IN (
    SELECT product_id FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id<>p_product_id
    GROUP BY product_id ORDER BY max(created_at) DESC, product_id OFFSET 19);
- INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values) VALUES(lower(trim(p_email)),p_product_id,p_values) RETURNING id INTO result;
+ INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values,event_order) VALUES(lower(trim(p_email)),p_product_id,p_values,p_event_order) RETURNING id INTO result;
  RETURN result;
 END $$;
 
 
-ALTER FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) OWNER TO postgres;
+ALTER FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) OWNER TO postgres;
 
 --
 -- Name: prevent_delete_user_with_active_subscription(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15413,8 +15474,9 @@ DECLARE buyer uuid; product uuid;
 BEGIN
   IF NOT coalesce(public.payment_provider_kind(NEW.payment_provider) IN ('offline', 'external'), false) THEN RETURN NEW; END IF;
   IF (NEW.status = 'cancelled' AND OLD.status = 'awaiting_payment')
-    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status) THEN
-    IF NEW.status = 'refunded' OR OLD.access_terms <> '{}'::jsonb
+    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status)
+    OR (NEW.status = 'cancelled' AND OLD.status = 'completed' AND NEW.payment_provider = 'free') THEN
+    IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms <> '{}'::jsonb
       OR EXISTS (SELECT 1 FROM public.user_product_access WHERE transfer_transaction_id = NEW.id) THEN
     FOR buyer IN
       SELECT NEW.user_id WHERE NEW.user_id IS NOT NULL
@@ -15430,7 +15492,7 @@ BEGIN
           AND (a.transfer_transaction_id = NEW.id OR OLD.access_terms ? (buyer::text || ':' || a.product_id::text))
         ) held(id) LEFT JOIN public.products p ON p.id = held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id
       LOOP
-        IF NEW.status = 'refunded' OR OLD.access_terms ? (buyer::text || ':' || product::text)
+        IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms ? (buyer::text || ':' || product::text)
           OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = buyer
             AND a.product_id = product AND a.transfer_transaction_id = NEW.id) THEN
           PERFORM public.revoke_order_product_access(NEW.id, buyer, product);
@@ -19161,8 +19223,10 @@ CREATE TABLE public.free_grant_contexts (
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     expires_at timestamp with time zone DEFAULT (now() + '30 days'::interval) NOT NULL,
     claimed_at timestamp with time zone,
+    event_order jsonb,
     CONSTRAINT free_grant_contexts_custom_field_values_check CHECK (((jsonb_typeof(custom_field_values) = 'object'::text) AND (octet_length((custom_field_values)::text) <= 10000))),
-    CONSTRAINT free_grant_contexts_email_check CHECK (((length(email) >= 3) AND (length(email) <= 254)))
+    CONSTRAINT free_grant_contexts_email_check CHECK (((length(email) >= 3) AND (length(email) <= 254))),
+    CONSTRAINT free_grant_contexts_event_order_check CHECK (((event_order IS NULL) OR ((jsonb_typeof(event_order) = 'object'::text) AND (octet_length((event_order)::text) <= 65536))))
 );
 
 
@@ -29121,6 +29185,8 @@ function | public.business_event_partner(p_member uuid) | postgres | EXECUTE | p
 function | public.business_event_partner(p_member uuid) | service_role | EXECUTE | postgres | -
 function | public.buyer_mail_locale(p_email text) | postgres | EXECUTE | postgres | -
 function | public.buyer_mail_locale(p_email text) | service_role | EXECUTE | postgres | -
+function | public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) | postgres | EXECUTE | postgres | -
+function | public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) | service_role | EXECUTE | postgres | -
 function | public.cancel_unpaid_order(p_transaction_id uuid, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.cancel_unpaid_order(p_transaction_id uuid, p_reason text) | service_role | EXECUTE | postgres | -
 function | public.capture_business_event() | postgres | EXECUTE | postgres | -
@@ -29568,12 +29634,14 @@ function | public.pending_free_grant_products() | postgres | EXECUTE | postgres 
 function | public.pending_free_grant_products() | service_role | EXECUTE | postgres | -
 function | public.pick_due_webhook_deliveries(p_limit integer) | postgres | EXECUTE | postgres | -
 function | public.pick_due_webhook_deliveries(p_limit integer) | service_role | EXECUTE | postgres | -
+function | public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
+function | public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) | service_role | EXECUTE | postgres | -
 function | public.place_order(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
 function | public.place_order(p_order jsonb, p_lines jsonb) | service_role | EXECUTE | postgres | -
 function | public.prepare_event_mail(p_email text, p_data jsonb) | postgres | EXECUTE | postgres | -
 function | public.prepare_event_mail(p_email text, p_data jsonb) | service_role | EXECUTE | postgres | -
-function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) | postgres | EXECUTE | postgres | -
-function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) | service_role | EXECUTE | postgres | -
+function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) | postgres | EXECUTE | postgres | -
+function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) | service_role | EXECUTE | postgres | -
 function | public.prevent_delete_user_with_active_subscription() | postgres | EXECUTE | postgres | -
 function | public.prevent_delete_user_with_active_subscription() | service_role | EXECUTE | postgres | -
 function | public.process_refund_request(request_id_param uuid, action_param text, admin_response_param text) | authenticated | EXECUTE | postgres | -
@@ -32185,7 +32253,7 @@ oto_offers | 0
 payment_disputes | 0
 payment_line_items | 0
 payment_method_config | 1
-payment_providers | 3
+payment_providers | 4
 payment_refund_events | 0
 payment_refunds | 0
 payment_transactions | 0
