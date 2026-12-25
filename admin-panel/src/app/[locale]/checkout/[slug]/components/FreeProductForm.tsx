@@ -1,5 +1,6 @@
 'use client';
 
+import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Product } from '@/types';
@@ -437,6 +438,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           )}
         </form>
       </div>
+      {!hasAccess && <OtoDeclineButton />}
     </div>
   );
 
