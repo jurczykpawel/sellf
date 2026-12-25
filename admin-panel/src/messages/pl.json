@@ -370,6 +370,10 @@
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "deliveryConsent": {
+      "appliesTo": "Dotyczy: {products}.",
+      "required": "Zaznacz to pole, żeby zapłacić."
+    },
     "managed": {
       "proceed": "Przejdź do płatności",
       "retry": "Spróbuj ponownie",

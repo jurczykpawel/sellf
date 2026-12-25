@@ -370,6 +370,10 @@
       "publishVersion": "Publish this version"
   },
   "checkout": {
+    "deliveryConsent": {
+      "appliesTo": "Applies to: {products}.",
+      "required": "Tick this box to pay."
+    },
     "managed": {
       "proceed": "Proceed to payment",
       "retry": "Try again",

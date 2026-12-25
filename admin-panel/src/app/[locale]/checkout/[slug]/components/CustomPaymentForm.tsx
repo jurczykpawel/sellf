@@ -1,5 +1,7 @@
 'use client';
 
+import DeliveryConsentFields, { type DeliveryConsentState } from '@/components/checkout/DeliveryConsent';
+import { DELIVERY_CONSENT_CODE } from '@/lib/orders/delivery-consent';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
@@ -95,6 +97,7 @@ interface CustomPaymentFormProps {
   /** Shop setting: offer a different invoice recipient (institutions, always with a NIP). */
   collectInvoiceRecipient?: boolean;
   termsAccepted: boolean;
+  consent?: DeliveryConsentState;
   onTermsAcceptedChange(value: boolean): void;
   isGuest?: boolean;
   customFieldDefs?: CustomFieldDefinition[];
@@ -133,6 +136,7 @@ export default function CustomPaymentForm({
   collectTermsOfService,
   collectInvoiceRecipient = false,
   termsAccepted,
+  consent,
   onTermsAcceptedChange: setTermsAccepted,
   isGuest = true,
   customFieldDefs = [],
@@ -286,6 +290,11 @@ export default function CustomPaymentForm({
       return;
     }
 
+    if (consent && !consent.complete) {
+      consent.flag();
+      return;
+    }
+
     if (!profile && !invoiceSection.validate()) {
       refuse(t('invoiceSection.fixFields'));
       return;
@@ -322,6 +331,7 @@ export default function CustomPaymentForm({
             fullName: invoice.fullName,
             showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
+            deliveryConsent: consent?.accepted,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
             ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
             customFieldValues:
@@ -342,6 +352,11 @@ export default function CustomPaymentForm({
           if (errorBody?.error === 'Invalid custom field values' && errorBody.details) {
             onCustomFieldErrorsChange?.(errorBody.details);
             refuse(t('customFieldsInvalid'));
+            setIsProcessing(false);
+            return;
+          }
+          if (errorBody?.code === DELIVERY_CONSENT_CODE) {
+            consent?.refuse(errorBody.deliveryConsent);
             setIsProcessing(false);
             return;
           }
@@ -588,6 +603,7 @@ export default function CustomPaymentForm({
             </label>
           </div>
         )}
+        {consent && <DeliveryConsentFields consent={consent} />}
       </>}
 
       {/* Payment Element: stays mounted after expiry, so a cart change can still open a new session */}

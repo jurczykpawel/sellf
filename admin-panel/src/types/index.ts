@@ -87,6 +87,9 @@ export interface Product {
   checkout_template: string
   custom_checkout_fields: import('@/lib/validations/custom-checkout-fields').CustomFieldDefinition[]
   // Embed checkout (per-product toggle; complements env-level origin allowlist)
+  delivery_consent_required?: boolean
+  delivery_consent_text_pl?: string | null
+  delivery_consent_text_en?: string | null
   lead_consent_required?: boolean
   lead_consent_version?: string
   lead_consent_text_pl?: string

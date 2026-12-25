@@ -59,7 +59,14 @@ export async function GET(request: NextRequest) {
     // the charge. A counted special price starts at this first showing and ends at the signed deadline.
     const started: { bumpId: string; deadline: number }[] = [];
     const now = Date.now();
-    const offers = ((data ?? []) as OrderBumpWithProduct[]).map(offer => {
+    const rows = (data ?? []) as OrderBumpWithProduct[];
+    // The checkout shows the consent field of an add-on as soon as it is picked.
+    const { data: consents, error: consentError } = rows.length
+      ? await supabase.from('products').select('id, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en').in('id', rows.map(row => row.bump_product_id))
+      : { data: [], error: null };
+    if (consentError) return NextResponse.json({ error: 'Failed to fetch order bumps' }, { status: 500 });
+    const consentOf = new Map((consents ?? []).map(({ id, ...fields }) => [id, fields]));
+    const offers = rows.map(row => ({ ...row, ...consentOf.get(row.bump_product_id) })).map(offer => {
       if (!isTimedOffer(offer)) return { ...offer, urgency_duration_minutes: null };
       let deadline = readBumpOffer(offer.bump_id, request.cookies.get(bumpOfferCookie(offer.bump_id))?.value);
       if (deadline === null) {
