@@ -2593,5 +2593,15 @@
   "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"],
   "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
   "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
-  "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"]
+  "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"],
+  "571c53e3eccbc8778016ea729f4f8a38d840fd75": ["none — corrects the Polish plural form of the sale counter"],
+  "42b8a74d490d1c9126f60b5c18a60231d40438ef": ["custom-checkout.md"],
+  "cbff9fab997180a9035496892939a322b9e53af9": ["custom-checkout.md"],
+  "c80cf8c35d04c927db0032dd46290f91010d8a9f": ["custom-checkout.md"],
+  "3a6d09b8a15d842dcd8749fb73bfbce72cf6ce98": ["custom-checkout.md"],
+  "f03fc319fed85b540c4ebd024f7ec3f66d35e05a": ["buyer-emails.md", "email-setup.md"],
+  "39455c72b56cebdde1d3374e29993651a9dd89d0": ["custom-checkout.md"],
+  "2825c822d96ae05ca6904c83823a369b1d0d28ba": ["custom-checkout.md"],
+  "efe6158c9ebc238260881c9c0ffcaa8abc26de38": ["none — shop events that were lost on a full page load now arrive, with the same consent rules"],
+  "fe77ecdfcf9a1b83c6a4088418bb69a56fc5d413": ["none — restores the zero counter shown when the supporter count cannot be read"]
 }
