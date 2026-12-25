@@ -869,6 +869,7 @@ export async function handleSubscriptionUpdated(
     subscription: current,
     paidPeriodEnd: canceled ? canceled.paidPeriodEnd : await resolvePaidSubscriptionEnd(current, stripe),
     previousAttributes,
+    eventSubscription: sub,
   });
   // Stripe also reports changes outside the contract (latest_invoice, default_payment_method,
   // e.g. right after checkout); with nothing an integrator can read there is no event to send.
