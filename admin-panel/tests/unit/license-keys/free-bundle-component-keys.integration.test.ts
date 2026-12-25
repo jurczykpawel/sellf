@@ -104,6 +104,17 @@ describe('licenses of a free bundle', () => {
     for (const key of await rows(buyer)) expect(mails[0]).toContain(key.license_key);
   });
 
+  it('mails the new keys when an earlier component key has expired', async () => {
+    const { a, b, bundle, buyer } = await parts();
+    await claim(a, buyer);
+    await mailText(buyer.email);
+    await db.from('issued_licenses').update({ expires_at: new Date(Date.now() - 86_400_000).toISOString() }).eq('user_id', buyer.id).throwOnError();
+    await claim(bundle, buyer);
+    const [latest] = await mailText(buyer.email);
+    for (const item of [bundle, b]) expect(latest).toContain(await only(buyer, item));
+    expect(latest).not.toContain(await only(buyer, a));
+  });
+
   it('delivers each key once when a second claim overtakes the first', async () => {
     const { bundle, buyer } = await parts();
     const issue = issuance.issueLicense;

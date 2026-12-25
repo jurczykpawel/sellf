@@ -154,9 +154,11 @@ async function flushBundleMail(db: SupabaseClient, bundle: string, buyer: { user
         .eq('user_id', buyer.userId).in('product_id', existing.map(l => l.productId)).is('revoked_at', null).throwOnError();
       licenses.push(...existing.filter(l => held.some(row => row.license_key === l.token && row.claimed_bundle_id !== bundle)));
     }
-    const current = await db.rpc('license_mail_is_current', { p_email: buyer.email, p_keys: licenses.map(l => l.token) });
-    if (current.error || !current.data) continue;
-    const delivery = await mailOrderLicenses(db, { ...buyer, licenses, bundleBatch: batch });
+    // Judged one by one: a key that ended meanwhile does not hold back the others.
+    const checks = await Promise.all(licenses.map(l => db.rpc('license_mail_is_current', { p_email: buyer.email, p_keys: [l.token] })));
+    if (checks.some(check => check.error)) continue;
+    const current = licenses.filter((_, i) => checks[i].data);
+    const delivery = await mailOrderLicenses(db, { ...buyer, licenses: current, bundleBatch: batch });
     if (delivery && delivery !== 'failed') {
       await db.from('issued_licenses').update({ bundle_mail_batch: null })
         .eq('user_id', buyer.userId).eq('bundle_mail_batch', batch).throwOnError();
