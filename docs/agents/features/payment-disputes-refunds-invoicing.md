@@ -28,7 +28,7 @@ function; the access trigger applies those dates before capturing its business e
 Queue the deduplicated `dispute.closed` notification before mail registration. Demo mode skips the mail.
 When an outcome restores licenses for guests or account holders (including accounts confirmed during the dispute), `handleChargeDispute` reads current keys by PaymentIntent and checks
 `license_mail_is_current` before calling `mailOrderLicenses` with the order locale and receipt. While `fulfillment_pending`, compare issued keys
-with license-enabled products on the order lines and granted components. Leave an incomplete set to fulfillment
+with license-enabled products on the order lines and granted components. Only keys that are current one by one go into the mail. Leave an incomplete set to fulfillment
 only within 3 days of `charge.created` (while Stripe can redeliver the payment); after that send the keys that exist.
 Keys are looked up by every order reference (transaction, session, PaymentIntent, invoice: subscriptions use the invoice).
 A complete set can go out immediately, even after the plain link expired. Fulfillment and dispute replay share the order's
@@ -47,8 +47,10 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 # Refund notifications
 
 Sale units (#174): `_order_grant_and_record` records in `sale_unit_counts` what an order added to each
-`sale_quantity_sold`. The trigger `move_sale_units` on the order status is the only place that returns them (`refunded`)
-and takes them again (`completed`/`partially_refunded` after a failed refund); `reset_sale_quantity_sold` deletes the
+`sale_quantity_sold`, only for lines whose saved price in the product currency equals `sale_price` (an unknown price
+counts). The trigger `adjust_sale_units` (`move_sale_units()`) is the only place that returns them (`refunded`) and takes
+them again after a failed refund (also back to `disputed`). Triggers fire in name order and it must stay before the
+access-releasing ones: a refund locks product then access, as a purchase does. `reset_sale_quantity_sold` deletes the
 rows, and orders from before 2026.12.7 have none. Tests: `tests/unit/holds/sale-counter.integration.test.ts`.
 
 For every full Stripe refund, a failed access revocation (including a bump or bundle component) returns HTTP 500 before notification. Redelivery retries revocation even when the order is already refunded.
