@@ -33,7 +33,7 @@ An example: Beth sells an e-book for $12. In the morning she reads: “I paid an
 
 Copy this and change the shop address and the email:
 
-> Hi! I can see your payment for the e-book, thank you. Go to yourshop.com/login, type kate@example.com and click the link in the email (check spam too). Your e-book is waiting in My Products.
+> Hi! I can see your payment for the e-book, thank you. Go to yourshop.com/login, type anna@example.com and click the link in the email (check spam too). Your e-book is waiting in My Products.
 
 After signing in, the customer sees everything bought with that address. No password is needed. You do not have to attach the file to your reply. The e-book stays in the shop, so they can come back to it next month from a new phone, and you do not have to remember who got what. If they write back that they still see nothing, ask for a screenshot of **My Products** to see which address they signed in with.
 
@@ -48,7 +48,7 @@ After signing in, the customer sees everything bought with that address. No pass
 | No purchase on the list | no payment went through under this address | ask for another email and a bank confirmation |
 | **Awaiting transfer** | the money has not arrived yet | when it does, click **Mark as paid** |
 
-If you see **Abandoned** or **Pending**, that was an attempt with no money. Ask the customer to pay again.
+**Abandoned** is an attempt with no money: ask the customer to pay again. **Pending** may still be confirmed: look again in an hour before you ask for anything.
 
 With a typo there is nothing to refund. The customer signs in once with the right address, and you [grant access from the panel](/en/blog/nadanie-zestawu-recznie/): **Users**, **Manage Access**, **Add New Access**, **Grant Access**.
 

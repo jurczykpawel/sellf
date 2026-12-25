@@ -34,7 +34,7 @@ Przykład: Basia sprzedaje e-book za 49 zł. Rano czyta wiadomość: „Zapłaci
 
 Skopiuj i podmień adres sklepu oraz e-mail:
 
-> Cześć! Widzę Twoją płatność za e-book, dziękuję. Wejdź na twojsklep.pl/login, wpisz adres ola@example.com i kliknij link z maila (zajrzyj też do spamu). E-book czeka na Ciebie w Moich produktach.
+> Cześć! Widzę Twoją płatność za e-book, dziękuję. Wejdź na twojsklep.pl/login, wpisz adres anna@example.com i kliknij link z maila (zajrzyj też do spamu). E-book czeka na Ciebie w Moich produktach.
 
 Po zalogowaniu klientka widzi wszystko, co kupiła na ten adres. Nie potrzebuje hasła. Pliku nie musisz dosyłać mailem. E-book zostaje w sklepie, więc wróci do niego także za miesiąc i z innego telefonu, a Ty nie pamiętasz, komu co poszło. Jeśli odpisze, że nadal nic nie widzi, poproś o zrzut ekranu z **Moich produktów**. Zobaczysz na nim, jakim adresem jest zalogowana.
 
@@ -49,7 +49,7 @@ Po zalogowaniu klientka widzi wszystko, co kupiła na ten adres. Nie potrzebuje 
 | Brak zakupu na liście | płatność nie przeszła pod tym adresem | pytasz o inny e-mail i o potwierdzenie z banku |
 | **Oczekuje na przelew** | pieniądze jeszcze nie dotarły | po wpłacie klikasz **Oznacz jako opłacone** |
 
-Jeśli widzisz **Porzuconą** albo **Oczekującą**, to próba płatności bez pieniędzy. Poproś klientkę, żeby zapłaciła jeszcze raz.
+**Porzucona** to próba bez pieniędzy: poproś klientkę, żeby zapłaciła jeszcze raz. **Oczekująca** może się jeszcze potwierdzić: zajrzyj ponownie za godzinę, zanim o coś poprosisz.
 
 Przy literówce nie trzeba nic zwracać. Klientka loguje się raz poprawnym adresem, a Ty [nadajesz jej dostęp z panelu](/blog/nadanie-zestawu-recznie/): **Użytkownicy**, **Zarządzaj dostępem**, **Dodaj nowy dostęp**, **Przyznaj dostęp**.
 
