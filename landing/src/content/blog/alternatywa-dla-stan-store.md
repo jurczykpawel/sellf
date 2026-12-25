@@ -44,7 +44,7 @@ Wszystkie kwoty są w dolarach za miesiąc. Pomijam podatki, przewalutowanie i k
 | Gumroad | 0 | 120 | 44,10 | 735,90 |
 | Sellf | 6 | 0 | 44,10 | 849,90 |
 
-W Sellfie zostają Ci **24 $ więcej miesięcznie** niż w Beacons Creator Plus. Za tę różnicę bierzesz na siebie obsługę serwera. Jeśli nie chcesz się tym zajmować albo większość klientów trafia do Ciebie z automatycznych wiadomości na Instagramie, wybrałbym Beacons.
+W Sellfie zostają Ci **24 $ więcej miesięcznie** niż w Beacons Creator Plus. Za tę różnicę bierzesz na siebie obsługę serwera. Jeśli nie chcesz się tym zajmować albo większość klientów trafia do Ciebie z automatycznych wiadomości na Instagramie, wybierz Beacons.
 
 ## Dla kogo Beacons?
 

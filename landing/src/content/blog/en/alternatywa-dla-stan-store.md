@@ -43,7 +43,7 @@ All figures are monthly in US dollars. They exclude taxes, currency conversion a
 | Gumroad | 0 | 120 | 44.10 | 735.90 |
 | Sellf | 6 | 0 | 44.10 | 849.90 |
 
-Sellf leaves you **$24 more per month** than Beacons Creator Plus. You take care of the server yourself. If you’d rather have someone else handle that or rely on automated Instagram messages for sales, I’d pick Beacons.
+Sellf leaves you **$24 more per month** than Beacons Creator Plus. You take care of the server yourself. If you’d rather have someone else handle that or rely on automated Instagram messages for sales, pick Beacons.
 
 ## Who should choose Beacons?
 
