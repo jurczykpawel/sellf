@@ -88,7 +88,10 @@ Both answers (new and updated session) carry `currency`, `amount`, `items`, `dis
 converted, `fxRate`, `fxRateAt`, `fxRounding`. The page shows these amounts, not its own, once the order is open.
 After `CURRENCY_UNAVAILABLE`, `PRODUCT_CURRENCY_REQUIRED` or `AMOUNT_BELOW_MINIMUM` it returns to the product currency
 with one sentence and a new session; after `INVALID_CUSTOM_AMOUNT` it reads the rates again and asks for the amount.
-The purchase event of the status page takes amount and currency from a converted order (`lib/payment/converted-purchase.ts`).
+The browser purchase event of the status page reports what the server event reports: the paid amount and currency of
+the stored order as one item of the main product (quantity 1), with the event ID of the order session
+(`lib/payment/paid-purchase.ts`). Before an order is stored (subscriptions) it takes the amount Stripe reported; free
+access reports 0; an amount that cannot be read sends no browser purchase event.
 
 `priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
 coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a

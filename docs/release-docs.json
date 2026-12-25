@@ -2590,5 +2590,8 @@
   "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"],
   "2d634e84465726ec75dd471570d29395ba4347d0": ["buyer-emails.md"],
   "19cd51677fda08f7c5b31ba4dcce9780964f01c8": ["custom-checkout.md"],
-  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"]
+  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"],
+  "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
+  "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
+  "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"]
 }

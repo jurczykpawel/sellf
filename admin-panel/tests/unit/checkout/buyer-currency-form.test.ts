@@ -115,6 +115,21 @@ it('offers the regular price in the product currency once the sale is used up', 
   show(); await pay('Zapłać 22.99 EUR');
   expect(text()).toContain('Zapłać w złotych (119,99 zł)');
 });
+it('counts a fixed discount from the regular price once the sale is used up', async () => {
+  // 110 PLN off the main product only: more than the 99.99 sale price, less than the 119.99 regular price.
+  // No order amounts from the server: the page shows what it computes itself.
+  session = body => body.saleSoldOut ? Response.json({ clientSecret: 'cs_test_x_secret_x', checkoutSessionId: 'cs_test_x', bindingToken: 'x' })
+    : Response.json({ code: 'sale_units_unavailable', left: 0, error: 'x' }, { status: 409 });
+  show();
+  await screen.findByRole('button', { name: /Szablony/ });
+  // Applied together with the add-on: alone the discount would make the sale price free.
+  state.coupon = { code: 'OFF110', discount_type: 'fixed', discount_value: 110, exclude_order_bumps: true } as never;
+  fireEvent.click(screen.getByRole('button', { name: /Szablony/ }));
+  await waitFor(() => expect(calls.at(-1)).toMatchObject({ saleSoldOut: true }));
+  await waitFor(() => expect(text()).toContain('-25,28 €'));
+  // The add-on is what remains, plus the rest of the regular price: 27.99 + 7.00 - 25.28.
+  await pay('Zapłać 9.71 EUR');
+});
 it('sends and renders the same as before without foreign sales', async () => {
   show({}, false); await pay('Zapłać 99.99 PLN');
   expect(offers).toBe(0); expect(calls[0]).not.toHaveProperty('currency'); expect(screen.queryByLabelText('Waluta:')).toBeNull();

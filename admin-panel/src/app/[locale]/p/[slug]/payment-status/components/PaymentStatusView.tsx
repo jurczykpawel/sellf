@@ -29,7 +29,7 @@ export default function PaymentStatusView({
   sessionId,
   paymentIntentId,
   redirectUrl,
-  converted,
+  purchase,
   autoSendMagicLink,
   autoRefresh = false,
 }: PaymentStatusViewProps) {
@@ -77,29 +77,31 @@ export default function PaymentStatusView({
       (paymentStatus === 'completed' && accessGranted) ||
       paymentStatus === 'magic_link_sent';
 
-    if (!isSuccessfulPurchase) return;
+    // An amount that cannot be read is not replaced by the list price; the server event carries it.
+    if (!isSuccessfulPurchase || !purchase) return;
 
     purchaseTracked.current = true;
 
     // Deterministic event ID for Facebook dedup with server-side (Stripe webhook)
     const stripeId = sessionId || paymentIntentId;
     const transactionId = stripeId || `txn_${Date.now()}`;
-    const purchaseEventId = stripeId ? generatePurchaseEventId(stripeId) : undefined;
+    const eventRef = purchase.eventRef ?? stripeId;
+    const purchaseEventId = eventRef ? generatePurchaseEventId(eventRef) : undefined;
 
     track('purchase', {
       transactionId,
-      value: converted?.value ?? product.price,
-      currency: converted?.currency ?? product.currency,
+      value: purchase.value,
+      currency: purchase.currency,
       items: [{
         item_id: product.id,
         item_name: product.name,
-        price: converted?.price ?? product.price,
+        price: purchase.value,
         quantity: 1,
       }],
       // A masked address is for display only; the server-side purchase event carries the real one.
       userEmail: customerEmailMasked ? undefined : customerEmail || undefined,
     }, purchaseEventId);
-  }, [paymentStatus, accessGranted, product, converted, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
+  }, [paymentStatus, accessGranted, product, purchase, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
 
   if (paymentStatus === 'account_mismatch') {
     return <PaymentStatusLayout product={product} statusInfo={statusInfo}>

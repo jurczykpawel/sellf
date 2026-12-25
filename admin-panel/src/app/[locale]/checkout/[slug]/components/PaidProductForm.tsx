@@ -430,6 +430,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   const [saleLeft, setSaleLeft] = useState<number | null>(null);
   const pricedProduct = saleLeft === 0 ? { ...product, sale_price: null } : product;
+  // The same product in its own currency, for what is counted from the price before conversion.
+  const pricedBase = saleLeft === 0 ? { ...baseProduct, sale_price: null } : baseProduct;
 
   // Effective unit price: active sale price (Omnibus) when running, else regular
   // price. Single source shared with the server charge + DB validation so the
@@ -441,7 +443,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const checkoutTaxMode = activeMethod === 'transfer' ? 'local' : taxMode;
   const appliedCoupon = coupon.appliedCoupon && quote
     ? buyerCoupon(coupon.appliedCoupon, quote, product.allow_custom_price ? undefined : {
-        id: product.id, price: getEffectiveUnitPrice(baseProduct), quantity,
+        id: product.id, price: getEffectiveUnitPrice(pricedBase), quantity,
         bumps: baseBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id)).map(bump => ({ id: bump.bump_product_id, price: bump.bump_price })),
       }) : coupon.appliedCoupon;
   const priceCart = (currency: string, unitPrice: number, bumps: typeof baseBumps, applied: typeof appliedCoupon) => calculatePricing({
@@ -957,7 +959,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
               taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
               baseTotal={product.allow_custom_price ? null
-              : priceCart(baseProduct.currency, getEffectiveUnitPrice(saleSoldOut ? { ...baseProduct, sale_price: null } : baseProduct), baseBumps, coupon.appliedCoupon).totalPayable} />
+              : priceCart(baseProduct.currency, getEffectiveUnitPrice(pricedBase), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}
 

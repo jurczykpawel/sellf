@@ -65,6 +65,15 @@ function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string |
 }
 
 /**
+ * Access granted to an account while nobody is signed in: the buyer is asked to sign in and gets the link,
+ * also when the database only repeats that the order was already completed.
+ */
+function signInPrompt(user: User | null | undefined, result: PaymentRpcResult) {
+  const signedOut = !user && !!result.access_granted;
+  return { requires_login: signedOut || !!result.requires_login, send_magic_link: signedOut || !!result.send_magic_link };
+}
+
+/**
  * Helper function to update user profile with customer data from payment
  *
  * Only from the caller's own order (`metadata.user_id`), and only over a profile not changed since the
@@ -760,16 +769,14 @@ export async function verifyPaymentSession(
             }
           }
 
-          const signedOutOwner = !user && !!buyer?.userId;
           return {
             ...baseResponse,
             access_granted: paymentResult?.access_granted || false,
             already_had_access: paymentResult?.already_had_access || false,
-            requires_login: signedOutOwner || !!paymentResult.requires_login,
+            ...signInPrompt(user, paymentResult),
             is_guest_purchase: paymentResult?.is_guest_purchase || false,
             scenario: paymentResult?.scenario,
             access_expires_at: paymentResult?.access_expires_at,
-            send_magic_link: signedOutOwner || !!paymentResult.send_magic_link,
             // Use customer email from DB result, fallback to Stripe session, fallback to what we passed in
             customer_email: paymentResult?.customer_email || baseResponse.customer_email || customerEmail,
             oto_info: otoInfo
@@ -1073,10 +1080,9 @@ export async function verifyPaymentIntent(
           return {
             ...baseResponse,
             access_granted: paymentResult?.access_granted || false,
-            requires_login: paymentResult?.requires_login || false,
+            ...signInPrompt(user, paymentResult),
             is_guest_purchase: paymentResult?.is_guest_purchase || false,
             scenario: paymentResult?.scenario,
-            send_magic_link: paymentResult?.send_magic_link || false,
             // Use customer email from DB result, fallback to Stripe, fallback to what we passed in
             customer_email: paymentResult?.customer_email || baseResponse.customer_email || customerEmail,
             oto_info: otoInfo
