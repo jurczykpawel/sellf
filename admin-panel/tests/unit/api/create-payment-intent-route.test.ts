@@ -38,7 +38,6 @@ const mocks = vi.hoisted(() => ({
   piUpdate: vi.fn(),
   piRetrieve: vi.fn(),
   subscriptionUpdate: vi.fn(),
-  dynamicSubscription: vi.fn(),
   sessionsRetrieve: vi.fn(),
   sessionsExpire: vi.fn(),
   sessionsUpdate: vi.fn(),
@@ -180,7 +179,6 @@ vi.mock('@/lib/services/checkout-line-items', async (importOriginal) => {
 
 vi.mock('@/lib/stripe/product-price', () => ({ getOrCreateStripePriceForProduct: vi.fn().mockResolvedValue('price_sub') }));
 vi.mock('@/lib/stripe/ensure-product', () => ({ ensureStripeProduct: vi.fn().mockResolvedValue('prod_sub') }));
-vi.mock('@/lib/stripe/subscription-dynamic-price', () => ({ createSubscriptionWithDynamicPrice: mocks.dynamicSubscription }));
 
 import { holdCheckout } from '@/lib/checkout/holds';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -462,16 +460,37 @@ it('refuses mismatched line totals before creating a Stripe session', async () =
   expect(mocks.sessionsCreate).not.toHaveBeenCalled();
 });
 
-it('pins the subscription context on a dynamic-price payment intent', async () => {
-  mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
-  mocks.getOrCreateStripeCustomer.mockResolvedValue('cus_sub');
-  mocks.dynamicSubscription.mockResolvedValue({ clientSecret: 'pi_subtest_secret_value', subscriptionId: 'sub_test' });
-  mocks.productOverride = { product_type: 'subscription', allow_custom_price: true, custom_price_min: 1, billing_interval: 'month', billing_interval_count: 1, recurring_price: 10 };
-  expect((await POST(makeRequest({ customAmount: 10 }))).status).toBe(200);
-  expect(mocks.piUpdate).toHaveBeenCalledWith('pi_subtest', {
-    metadata: expect.objectContaining({ product_id: PRODUCT.id, product_type: 'subscription', subscription_id: 'sub_test', user_id: SIGNED_IN.id, sellf_instance: await getStripeInstanceId() }),
+describe('POST /api/create-payment-intent — pay-what-you-want subscription', () => {
+  const pwyw = { product_type: 'subscription', allow_custom_price: true, custom_price_min: 19, billing_interval: 'month', billing_interval_count: 1, recurring_price: 19, trial_days: 7, stripe_product_id: 'prod_sub' };
+  const checkoutSession = { id: 'cs_test_pwyw', client_secret: 'cs_test_pwyw_secret_x', expires_at: 1800000000 };
+  beforeEach(() => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    mocks.productOverride = pwyw;
+    mocks.sessionsCreate.mockResolvedValue(checkoutSession);
   });
-  expect(mocks.dynamicSubscription).toHaveBeenCalledWith(expect.objectContaining({ instanceId: await getStripeInstanceId() }));
+  const automaticMethods = async () => vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ ...(await getCheckoutConfig()), paymentMethodMode: 'automatic' });
+
+  it('gives a guest without an address a Checkout Session for the chosen amount, without a trial', async () => {
+    await automaticMethods();
+    const res = await POST(makeRequest({ customAmount: 30 }));
+    expect(await res.json()).toMatchObject({ clientSecret: 'cs_test_pwyw_secret_x', checkoutSessionId: 'cs_test_pwyw', bindingToken: 'binding', trialDays: null });
+    expect(res.status).toBe(200);
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params).toMatchObject({ mode: 'subscription', ui_mode: 'elements', metadata: { product_id: PRODUCT.id, sellf_instance: await getStripeInstanceId() } });
+    expect(params.line_items).toEqual([{ quantity: 1, price_data: { currency: 'pln', unit_amount: 3000, tax_behavior: 'inclusive', product: 'prod_sub', recurring: { interval: 'month', interval_count: 1 } } }]);
+    expect(params.subscription_data).not.toHaveProperty('trial_period_days');
+    expect(mocks.getOrCreateStripeCustomer).not.toHaveBeenCalled();
+  });
+
+  it('closes the previous session when the amount changes', async () => {
+    await automaticMethods();
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValue({ id: 'cs_test_old', status: 'open', payment_intent: null, metadata: { product_id: PRODUCT.id, sellf_instance: await getStripeInstanceId() } });
+    mocks.sessionsExpire.mockResolvedValue({});
+    const res = await POST(makeRequest({ customAmount: 30, clientSecret: 'cs_test_old_secret_x', bindingToken: 'binding' }));
+    expect(res.status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_old');
+  });
 });
 
 
@@ -645,14 +664,14 @@ it.each(['pl', 'en'])('saves checkout language %s on the session and intent', as
   expect(params.metadata.locale).toBe(locale);
   expect(params.payment_intent_data.metadata.locale).toBe(locale);
 });
-it.each(['pl', 'en'])('saves checkout language %s for dynamic subscriptions and their intent', async locale => {
+it.each(['pl', 'en'])('saves checkout language %s on a chosen-amount subscription', async locale => {
   mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
   mocks.getOrCreateStripeCustomer.mockResolvedValue('cus_sub');
-  mocks.dynamicSubscription.mockResolvedValue({ clientSecret: 'pi_subtest_secret_value', subscriptionId: 'sub_test' });
   mocks.productOverride = { product_type: 'subscription', allow_custom_price: true, custom_price_min: 1, billing_interval: 'month', billing_interval_count: 1, recurring_price: 10 };
+  mocks.sessionsCreate.mockResolvedValue({ id: 'cs_test_1', client_secret: 'cs_test_1_secret_x', expires_at: 1800000000 });
+  vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ ...(await getCheckoutConfig()), paymentMethodMode: 'automatic' });
   expect((await POST(makeRequest({ customAmount: 10, locale }))).status).toBe(200);
-  expect(mocks.subscriptionUpdate).toHaveBeenCalledWith('sub_test', { metadata: { locale } });
-  expect(mocks.piUpdate).toHaveBeenCalledWith('pi_subtest', { metadata: expect.objectContaining({ locale }) });
+  expect(mocks.sessionsCreate.mock.calls[0][0]).toMatchObject({ locale, metadata: { locale, user_id: SIGNED_IN.id }, subscription_data: { metadata: { locale, user_id: SIGNED_IN.id } } });
 });
 
 describe('cart change on an open checkout session (W219)', () => {

@@ -1,16 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { acceptAllCookies } from './helpers/consent';
 
 // PWYW subscriptions: a subscription product with allow_custom_price=true
-// lets the buyer pick the monthly amount. Backend creates a Stripe
-// Subscription with inline price_data via the new
-// createSubscriptionWithDynamicPrice helper, returns a PaymentIntent
-// clientSecret. Front-end mounts the same <PaymentElement> as one-shot.
-//
-// This is the building block for monthly tip-jar (Phase 8+ surfaces a
-// per-buyer toggle inside the tip-jar template); for Phase 3c we ship the
-// global capability, accessible by creating a subscription product with
-// allow_custom_price=true in the admin panel.
+// lets the buyer pick the monthly amount. It opens the same Stripe Checkout
+// Session as a fixed price, with the chosen amount priced inline.
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -20,6 +14,7 @@ test.describe('PWYW subscriptions', () => {
   test.describe.configure({ mode: 'serial' });
 
   let productId: string;
+  let productSlug: string;
 
   test.beforeAll(async () => {
     const slug = `pwyw-sub-${Date.now()}`;
@@ -44,27 +39,28 @@ test.describe('PWYW subscriptions', () => {
       .single();
     if (error || !data) throw error;
     productId = data.id;
+    productSlug = data.slug;
   });
 
   test.afterAll(async () => {
     if (productId) await supabaseAdmin.from('products').delete().eq('id', productId);
   });
 
-  test('create-payment-intent accepts customAmount + product_type=subscription, returns clientSecret @J46', async ({ request }) => {
-    const response = await request.post('/api/create-payment-intent', {
-      data: {
-        productId,
-        email: `pwyw-sub-${Date.now()}@example.com`,
-        customAmount: 7.5,
-      },
-    });
+  test('a guest without an address gets a Checkout Session for the chosen amount @J46', async ({ request }) => {
+    const response = await request.post('/api/create-payment-intent', { data: { productId, customAmount: 7.5 } });
     expect(response.status()).toBe(200);
     const body = await response.json();
-    expect(typeof body.clientSecret).toBe('string');
-    // PaymentIntent client_secret (from subscription.latest_invoice) starts with pi_
-    expect(body.clientSecret).toMatch(/^pi_/);
-    expect(typeof body.subscriptionId).toBe('string');
-    expect(body.subscriptionId.startsWith('sub_')).toBe(true);
+    expect(body.clientSecret).toMatch(/^cs_test_/);
+    expect(body.checkoutSessionId).toMatch(/^cs_test_/);
+    expect(body.trialDays).toBeNull();
+  });
+
+  test('a guest without ?email= sees the e-mail field and the payment methods @J46', async ({ page }) => {
+    await acceptAllCookies(page);
+    await page.goto(`/en/checkout/${productSlug}`);
+    await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('[data-checkout-session-id^="cs_test_"]')).toBeVisible({ timeout: 30000 });
+    await expect(page.frameLocator('iframe[title="Secure payment input frame"]').first().locator('input[name="number"]')).toBeVisible({ timeout: 30000 });
   });
 
   test('rejects PWYW subscription request below custom_price_min', async ({ request }) => {

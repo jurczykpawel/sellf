@@ -349,3 +349,18 @@ it('pins the checkout attribution reference on the subscription so renewals keep
   const without = buildSubscriptionSessionConfig({ product: baseProduct, stripePriceId: 'price_attr', returnUrl: 'https://x.test/r', checkoutConfig: baseConfig });
   expect((without.subscription_data as { metadata: Record<string, unknown> }).metadata).not.toHaveProperty('sf_attr_ref');
 });
+
+describe('a buyer-chosen amount', () => {
+  const chosen = { amount: 30, stripeProductId: 'prod_own' };
+  const line = (product: object, config: object = {}) => (buildSubscriptionSessionConfig({ product: { ...baseProduct, ...product }, customPrice: chosen,
+    returnUrl: 'https://shop.example/return', checkoutConfig: { ...baseConfig, ...config } } as never) as { line_items: unknown[]; automatic_tax: unknown });
+
+  it('is priced inline on the product own Stripe Product, gross or net', () => {
+    const price = { currency: 'pln', unit_amount: 3000, product: 'prod_own', recurring: { interval: 'month', interval_count: 1 } };
+    expect(line({ currency: 'PLN', billing_interval: 'month', billing_interval_count: 1, price_includes_vat: true }).line_items)
+      .toEqual([{ quantity: 1, price_data: { ...price, tax_behavior: 'inclusive' } }]);
+    const net = line({ currency: 'PLN', billing_interval: 'month', billing_interval_count: 1, price_includes_vat: false }, { automatic_tax: { enabled: true } });
+    expect(net.line_items).toEqual([{ quantity: 1, price_data: { ...price, tax_behavior: 'exclusive' } }]);
+    expect(net.automatic_tax).toEqual({ enabled: true });
+  });
+});

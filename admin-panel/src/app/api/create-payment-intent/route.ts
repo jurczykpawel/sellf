@@ -12,7 +12,7 @@ import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { checkRateLimit, getRateLimitIdentifier, RATE_LIMITS } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
@@ -40,9 +40,8 @@ import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { resolveLocalSubscriptionTaxRateId } from '@/lib/stripe/tax-rate-manager';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
-import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dynamic-price';
 import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
-import { getStripeInstanceId, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
+import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { getCanonicalOrigin } from '@/lib/utils/canonical-url';
 import { boundCheckoutSessionId, signCheckoutBinding } from '@/lib/security/checkout-binding';
 import { canRenewExpiredLicenseWithActiveAccess } from '@/lib/license-keys/renewal';
@@ -63,10 +62,6 @@ import { sanitizeMetadataField } from '@/lib/stripe/security';
 import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 
 const OWNED_PRODUCT_FREE_COUPON_ERROR = 'This coupon cannot be used for a product you already have access to';
-
-function extractStripeObjectId(clientSecret: string): string | null {
-  return clientSecret.split('_secret_')[0] || null;
-}
 
 type CheckoutSessionCreateParams = NonNullable<Parameters<Stripe['checkout']['sessions']['create']>[0]>;
 
@@ -390,11 +385,8 @@ export async function POST(request: NextRequest) {
         stripe_price_id: product.stripe_price_id,
       };
 
-      // PWYW subscriptions (subscription product + allow_custom_price=true)
-      // skip the fixed Checkout Session path and use stripe.subscriptions.create
-      // with dynamic price_data, so the buyer can pick their monthly amount
-      // and we don't accumulate one Stripe Price per donation level. Coupons
-      // + bumps + custom amount remain incompatible with the fixed flow.
+      // A "pay what you want" subscription opens the same Checkout Session, priced inline with the
+      // chosen amount. Coupons, bumps and a custom amount stay refused on a fixed price.
       const isPwywSubscription =
         subscriptionProduct.allow_custom_price === true && customAmount !== undefined;
 
@@ -427,18 +419,6 @@ export async function POST(request: NextRequest) {
         if (toMinorUnits(customAmount as number, product.currency) < toMinorUnits(smallest, product.currency)) {
           return NextResponse.json({ error: `Amount must be at least ${smallest} ${product.currency}`, code: 'AMOUNT_BELOW_MINIMUM' }, { status: 400 });
         }
-        if (!finalEmail) {
-          return NextResponse.json(
-            { error: 'Email is required for recurring support' },
-            { status: 400 },
-          );
-        }
-        if (!user) {
-          const { maxRequests, windowMinutes, actionType } = RATE_LIMITS.GUEST_SUBSCRIPTION;
-          if (!await checkRateLimit(actionType, maxRequests, windowMinutes)) {
-            return NextResponse.json({ error: 'Too many payment attempts. Please try again later.' }, { status: 429 });
-          }
-        }
       }
 
       const checkoutConfig = await getCheckoutConfig();
@@ -457,63 +437,23 @@ export async function POST(request: NextRequest) {
         vatExempt: subscriptionProduct.vat_exempt,
       });
 
-      if (isPwywSubscription) {
-        const stripeProductId = await ensureStripeProduct({
-          stripe,
-          dataClient,
-          product: {
-            id: product.id,
-            name: product.name,
-            stripe_product_id: (product as { stripe_product_id?: string | null }).stripe_product_id ?? null,
-          },
-        });
-        const { clientSecret, subscriptionId } = await createSubscriptionWithDynamicPrice({
-          stripe,
-          amount: customAmount as number,
-          currency: subscriptionProduct.currency,
-          customer: customerId!,
-          stripeProductId,
-          productId: subscriptionProduct.id,
-          productSlug: subscriptionProduct.slug,
-          userId: user?.id,
-          interval: (subscriptionProduct.billing_interval ?? 'month') as 'day' | 'week' | 'month' | 'year',
-          intervalCount: subscriptionProduct.billing_interval_count ?? 1,
-          taxRateId,
-          automaticTax: checkoutConfig.automatic_tax,
-          priceIncludesVat: subscriptionProduct.price_includes_vat,
-          instanceId: await getStripeInstanceId(),
-        });
-        await stripe.subscriptions.update(subscriptionId, { metadata: { locale: checkoutLocale } });
-        const stripeObjectId = extractStripeObjectId(clientSecret);
-        await storeCheckoutAttribution(dataClient, [subscriptionId, stripeObjectId], attribution, attributionCtx);
-        if (stripeObjectId?.startsWith('pi_')) {
-          await stripe.paymentIntents.update(stripeObjectId, {
-            metadata: {
-              locale: checkoutLocale, product_id: subscriptionProduct.id, product_type: 'subscription',
-              subscription_id: subscriptionId, ...(user?.id ? { user_id: user.id } : {}),
-              ...orderDeviceMetadata(request),
-              [STRIPE_INSTANCE_METADATA_KEY]: await getStripeInstanceId(),
-            },
-          });
-        }
-        const bindingToken = stripeObjectId
-          ? signCheckoutBinding({
-              stripeObjectId,
-              userId: user?.id ?? null,
-              productId: subscriptionProduct.id,
-            })
-          : null;
-        return NextResponse.json({ clientSecret, subscriptionId, bindingToken });
-      }
-
       const trialDays = await eligibleTrialDays(subscriptionProduct, { userId: user?.id, email: finalEmail, stripeCustomerId: customerId });
       subscriptionProduct.trial_days = trialDays;
-      const stripePriceId = await getOrCreateStripePriceForProduct(stripe, subscriptionProduct);
+      const customPrice = isPwywSubscription ? {
+        amount: customAmount as number,
+        stripeProductId: await ensureStripeProduct({
+          stripe,
+          dataClient,
+          product: { id: product.id, name: product.name, stripe_product_id: product.stripe_product_id },
+        }),
+      } : undefined;
+      const stripePriceId = customPrice ? undefined : await getOrCreateStripePriceForProduct(stripe, subscriptionProduct);
       const returnUrl = buildCheckoutReturnUrl({ origin: getCanonicalOrigin(request), productId: subscriptionProduct.id, productSlug: subscriptionProduct.slug, locale: checkoutLocale, successUrl });
       const subscriptionSessionParams = buildSubscriptionSessionConfig({
         product: subscriptionProduct,
         customerId,
         stripePriceId,
+        customPrice,
         returnUrl,
         locale: checkoutLocale,
         email: finalEmail,
