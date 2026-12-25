@@ -332,10 +332,11 @@ export async function POST(request: NextRequest) {
       }
       const admin = createAdminClient();
       const { data: line, error: lineError } = await admin.from('payment_line_items')
-        .select('quantity, unit_price, payment_transactions!inner(session_id, metadata)')
+        .select('quantity, unit_price, payment_transactions!inner(session_id, metadata, base_currency)')
         .eq('payment_transactions.session_id', stripeObjectId).eq('item_type', 'main_product').maybeSingle();
       // A converted line holds the buyer-currency price; holds count in the product currency.
-      const baseUnitPrice = (line?.payment_transactions.metadata as { base_unit_price?: number } | null | undefined)?.base_unit_price;
+      const order = line?.payment_transactions;
+      const baseUnitPrice = order?.base_currency ? (order.metadata as { base_unit_price?: number } | null)?.base_unit_price : undefined;
       let hold;
       try {
         if (lineError) throw new Error(lineError.message);

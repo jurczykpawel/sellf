@@ -147,10 +147,15 @@ describe('sales_currencies and sales_currency_countries', () => {
     expect((await db.from('sales_currencies').insert({ currency: 'BGN' })).error?.code).toBe('23514');
     expect((await db.from('sales_currency_countries').insert({ country: 'DE', currency: 'USD' })).error?.code).toBe('23505');
   });
-  it('lets anyone read the settings and nobody but the admin RPC write them', async () => {
+  it('keeps margins and currency rows from visitors and buyers, and lets nobody but the admin RPC write them', async () => {
+    const currencies = (client: typeof anon) => client.from('sales_currencies').select('currency').in('currency', seededCurrencies);
+    for (const column of ['fx_margin_bps', 'fx_rounding_enabled']) expect((await anon.from('shop_config').select(column)).error?.code).toBe('42501');
+    expect((await currencies(anon)).error?.code).toBe('42501');
+    expect(await checked(await currencies(buyer.client))).toEqual([]);
+    expect(await checked(await currencies(admin.client))).toHaveLength(seededCurrencies.length);
     for (const client of [anon, buyer.client, admin.client]) {
-      expect((await checked(await client.from('sales_currencies').select('currency').in('currency', seededCurrencies))).length).toBe(seededCurrencies.length);
-      expect((await checked(await client.from('shop_config').select('foreign_sales_mode,fx_margin_bps,fx_rounding_enabled').single())).foreign_sales_mode).toBe('off');
+      expect((await checked(await client.from('shop_config').select('foreign_sales_mode').single())).foreign_sales_mode).toBe('off');
+      expect((await checked(await client.from('sales_currency_countries').select('country').eq('country', 'DE'))).length).toBe(1);
       expect((await client.from('sales_currencies').insert({ currency: 'VND' })).error?.code).toBe('42501');
       expect((await client.from('sales_currency_countries').insert({ country: 'BR', currency: 'BRL' })).error?.code).toBe('42501');
       expect((await client.from('sales_currencies').update({ enabled: false }).eq('currency', 'EUR')).error?.code).toBe('42501');

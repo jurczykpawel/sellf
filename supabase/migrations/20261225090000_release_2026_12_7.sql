@@ -319,7 +319,8 @@ ALTER TABLE public.shop_config DROP CONSTRAINT IF EXISTS shop_config_fx_margin_b
 ALTER TABLE public.shop_config ADD CONSTRAINT shop_config_fx_margin_bps_check CHECK (fx_margin_bps BETWEEN 0 AND 1000);
 COMMENT ON COLUMN public.shop_config.foreign_sales_mode IS 'off = every price is charged in the product currency; convert = the shop converts prices into the buyer currency at its own rate (sales_currencies).';
 COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to the mid-market rate when converting, in basis points (200 = 2%). A currency may override it in sales_currencies.margin_bps.';
-GRANT SELECT (foreign_sales_mode, fx_margin_bps, fx_rounding_enabled) ON public.shop_config TO anon, authenticated;
+GRANT SELECT (foreign_sales_mode) ON public.shop_config TO anon, authenticated;
+GRANT SELECT (fx_margin_bps, fx_rounding_enabled) ON public.shop_config TO authenticated;
 
 CREATE TABLE IF NOT EXISTS public.sales_currencies (
     currency text PRIMARY KEY,
@@ -352,8 +353,8 @@ COMMENT ON TABLE public.sales_currency_countries IS 'The currency a buyer from a
 
 ALTER TABLE public.sales_currencies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_currency_countries ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public read access to sales_currencies" ON public.sales_currencies;
-CREATE POLICY "Public read access to sales_currencies" ON public.sales_currencies FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "Admin read access to sales_currencies" ON public.sales_currencies;
+CREATE POLICY "Admin read access to sales_currencies" ON public.sales_currencies FOR SELECT TO authenticated USING ((select public.is_admin()));
 DROP POLICY IF EXISTS "Service role full access to sales_currencies" ON public.sales_currencies;
 CREATE POLICY "Service role full access to sales_currencies" ON public.sales_currencies TO service_role USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS "Public read access to sales_currency_countries" ON public.sales_currency_countries;
@@ -362,7 +363,7 @@ DROP POLICY IF EXISTS "Service role full access to sales_currency_countries" ON 
 CREATE POLICY "Service role full access to sales_currency_countries" ON public.sales_currency_countries TO service_role USING (true) WITH CHECK (true);
 REVOKE ALL ON public.sales_currencies FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.sales_currency_countries FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON public.sales_currencies TO anon, authenticated;
+GRANT SELECT ON public.sales_currencies TO authenticated;
 GRANT SELECT ON public.sales_currency_countries TO anon, authenticated;
 GRANT ALL ON public.sales_currencies TO service_role;
 GRANT ALL ON public.sales_currency_countries TO service_role;
@@ -1921,7 +1922,7 @@ BEGIN
   IF tx.id IS NOT NULL THEN
     SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
     SELECT * INTO product FROM public.products WHERE id=line.product_id;
-    IF product.sale_price=coalesce((tx.metadata->>'base_unit_price')::numeric, line.unit_price) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+    IF product.sale_price=(CASE WHEN tx.base_currency IS NOT NULL THEN (tx.metadata->>'base_unit_price')::numeric ELSE line.unit_price END) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
       AND tx.held_sale_quantity < line.quantity THEN
       PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
       -- Sold out leaves no active sale price, so sold units are compared here as well.

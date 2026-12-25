@@ -81,11 +81,11 @@ export async function transfer(body: Record<string, unknown>) {
 }
 
 /** The webhook's completion call for a session opened above. */
-export async function complete(sessionId: string, email: string) {
+export async function complete(sessionId: string, email: string, currency = 'PLN') {
   const session = sessions.get(sessionId)!;
   const { data, error } = await db.rpc('process_stripe_payment_completion_with_bump', {
     session_id_param: sessionId, product_id_param: session.metadata.product_id, customer_email_param: email,
-    amount_total: session.amount_subtotal, currency_param: 'PLN', stripe_payment_intent_id: `pi_${sessionId.slice(8)}`,
+    amount_total: session.amount_subtotal, currency_param: currency, stripe_payment_intent_id: `pi_${sessionId.slice(8)}`,
     coupon_id_param: session.metadata.coupon_id || undefined, allow_inactive_product_param: true,
   });
   if (error) throw error;

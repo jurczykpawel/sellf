@@ -14230,7 +14230,7 @@ BEGIN
   IF tx.id IS NOT NULL THEN
     SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
     SELECT * INTO product FROM public.products WHERE id=line.product_id;
-    IF product.sale_price=coalesce((tx.metadata->>'base_unit_price')::numeric, line.unit_price) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+    IF product.sale_price=(CASE WHEN tx.base_currency IS NOT NULL THEN (tx.metadata->>'base_unit_price')::numeric ELSE line.unit_price END) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
       AND tx.held_sale_quantity < line.quantity THEN
       PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
       -- Sold out leaves no active sale price, so sold units are compared here as well.
@@ -26087,6 +26087,13 @@ CREATE POLICY "Admin read" ON public.purchase_attribution FOR SELECT TO authenti
 
 
 --
+-- Name: sales_currencies Admin read access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Admin read access to sales_currencies" ON public.sales_currencies FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
+
+
+--
 -- Name: attribution_settings Admin update; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -26501,13 +26508,6 @@ CREATE POLICY "Public read access for tags" ON public.tags FOR SELECT USING (tru
 --
 
 CREATE POLICY "Public read access for variant_groups" ON public.variant_groups FOR SELECT USING (is_active);
-
-
---
--- Name: sales_currencies Public read access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Public read access to sales_currencies" ON public.sales_currencies FOR SELECT TO authenticated, anon USING (true);
 
 
 --
@@ -28362,9 +28362,7 @@ column | public.shop_config.font_family | anon | SELECT | postgres | -
 column | public.shop_config.font_family | authenticated | SELECT | postgres | -
 column | public.shop_config.foreign_sales_mode | anon | SELECT | postgres | -
 column | public.shop_config.foreign_sales_mode | authenticated | SELECT | postgres | -
-column | public.shop_config.fx_margin_bps | anon | SELECT | postgres | -
 column | public.shop_config.fx_margin_bps | authenticated | SELECT | postgres | -
-column | public.shop_config.fx_rounding_enabled | anon | SELECT | postgres | -
 column | public.shop_config.fx_rounding_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.id | anon | SELECT | postgres | -
 column | public.shop_config.id | authenticated | SELECT | postgres | -
@@ -31191,7 +31189,6 @@ table | public.revenue_goals | service_role | SELECT | postgres | -
 table | public.revenue_goals | service_role | TRIGGER | postgres | -
 table | public.revenue_goals | service_role | TRUNCATE | postgres | -
 table | public.revenue_goals | service_role | UPDATE | postgres | -
-table | public.sales_currencies | anon | SELECT | postgres | -
 table | public.sales_currencies | authenticated | SELECT | postgres | -
 table | public.sales_currencies | postgres | DELETE | postgres | -
 table | public.sales_currencies | postgres | INSERT | postgres | -
