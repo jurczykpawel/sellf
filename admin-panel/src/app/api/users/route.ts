@@ -98,7 +98,9 @@ export async function GET(request: NextRequest) {
         created_at: userStat.user_created_at,
         email_confirmed_at: userStat.email_confirmed_at,
         last_sign_in_at: userStat.last_sign_in_at,
-        raw_user_meta_data: userStat.raw_user_meta_data,
+        // Sign-up data is the visitor's to fill: only the fields the panel shows leave the server.
+        raw_user_meta_data: (({ full_name, avatar_url, name }) => ({ full_name, avatar_url, name }))(
+          (userStat.raw_user_meta_data ?? {}) as Record<string, unknown>),
         product_access: productAccess,
         stats: {
           total_products: userStat.total_products,
