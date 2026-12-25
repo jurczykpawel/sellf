@@ -2611,5 +2611,6 @@
   "39455c72b56cebdde1d3374e29993651a9dd89d0": ["custom-checkout.md"],
   "2825c822d96ae05ca6904c83823a369b1d0d28ba": ["custom-checkout.md"],
   "efe6158c9ebc238260881c9c0ffcaa8abc26de38": ["none — shop events that were lost on a full page load now arrive, with the same consent rules"],
-  "fe77ecdfcf9a1b83c6a4088418bb69a56fc5d413": ["none — restores the zero counter shown when the supporter count cannot be read"]
+  "fe77ecdfcf9a1b83c6a4088418bb69a56fc5d413": ["none — restores the zero counter shown when the supporter count cannot be read"],
+  "4720548644233a49cd8ebaf2c9f1ae031fb428f3": ["configuration.md"]
 }

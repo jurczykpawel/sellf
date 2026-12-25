@@ -49,9 +49,6 @@ let sellerId: string, endpointId: string, server: Server, savedPlatformLicense: 
 beforeAll(async () => {
   expect(new URL(process.env.SUPABASE_URL!).hostname).toBe('127.0.0.1');
   server = createServer(async (request, response) => {
-    if (request.url === '/platform-jwks') {
-      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ keys: [{ kid: platformKey.kid, alg: 'ES256', pem: platformKey.publicKeyPem }] })); return;
-    }
     let raw = ''; for await (const chunk of request) raw += chunk;
     if (!verifyWebhookSignature(secret, raw, String(request.headers['x-sellf-signature']))) { response.writeHead(401).end(); return; }
     messages.push(JSON.parse(raw)); response.writeHead(200).end('ok');
@@ -60,7 +57,9 @@ beforeAll(async () => {
   const address = server.address(); if (!address || typeof address === 'string') throw Error('Receiver port unavailable');
   const origin = `http://127.0.0.1:${address.port}`;
   vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('E2E_MODE', 'false'); vi.stubEnv('DEMO_MODE', 'false');
-  vi.stubEnv('SELLF_PLATFORM_JWKS_URL', `${origin}/platform-jwks`);
+  // A production build trusts only the publisher, so the stand-in answers its address with this key.
+  vi.stubEnv('TEST_LICENSE_ISSUER_JWKS', JSON.stringify({ keys: [{ kid: platformKey.kid, alg: 'ES256', pem: platformKey.publicKeyPem }] }));
+  await import('../../helpers/license-issuer-mock.mjs');
   vi.stubEnv('SELLF_LICENSE_KEY', signLicense({ v: 1, kid: platformKey.kid, product: 'sellf-pro', email: 'seller@example.com', order: 'local-platform-fixture', tier: 'pro', iat: Math.floor(Date.now() / 1000), exp: null, domain: 'license-fixture.example.test' }, platformKey.privateKeyPem));
   const config = await db.from('integrations_config').select('sellf_license').eq('id', 1).single(); expect(config.error).toBeNull(); savedPlatformLicense = config.data!.sellf_license;
   expect((await db.from('integrations_config').update({ sellf_license: null }).eq('id', 1)).error).toBeNull();

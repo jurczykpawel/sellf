@@ -6,7 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 
 import { hasFeature, type Feature, type LicenseTier } from './features';
-import { isPlatformOrderRevoked, platformJwksUrl } from './platform-revocation';
+import { allowedLicenseProducts, isPublicKey, offlinePlatformKeys, platformJwksUrl } from './key-source';
+import { isPlatformOrderRevoked } from './platform-revocation';
 
 const JWKS_TTL_MS = 5 * 60 * 1000;
 const JWKS_FALLBACK_TTL_MS = 60 * 1000;
@@ -35,49 +36,18 @@ export type PlatformLicenseVerification =
       expiry: number | null;
     };
 
-// Official Sellf tier products. A buyer's self-hosted instance must accept the
-// slug carried in their license token's `product` claim; defaulting to all three
-// tier slugs makes registered/pro/business licenses validate out of the box
-// without each self-hoster having to set SELLF_LICENSE_PRODUCTS.
-const DEFAULT_LICENSE_PRODUCTS = 'sellf-registered,sellf-pro,sellf-business';
-
-function allowedProductsFromEnv(): ReadonlySet<string> {
-  const configured = process.env.SELLF_LICENSE_PRODUCTS ?? DEFAULT_LICENSE_PRODUCTS;
-  return new Set(configured.split(',').map((value) => value.trim()).filter(Boolean));
-}
-
 function normalizeTier(value: unknown): Exclude<LicenseTier, 'free'> | null {
   return value === 'registered' || value === 'pro' || value === 'business' ? value : null;
-}
-
-export function parseFallbackKeys(): SellfPublicKey[] {
-  const raw = process.env.SELLF_JWKS_FALLBACK;
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    const values = Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { keys?: unknown }).keys)
-        ? (parsed as { keys: unknown[] }).keys
-        : [];
-    return values.filter((value): value is SellfPublicKey => {
-      if (!value || typeof value !== 'object') return false;
-      const key = value as Record<string, unknown>;
-      return typeof key.kid === 'string' && key.alg === 'ES256' && typeof key.pem === 'string';
-    });
-  } catch {
-    return [];
-  }
 }
 
 async function loadPlatformKeys(): Promise<SellfPublicKey[]> {
   const now = Date.now();
   if (cachedKeys && cachedKeys.expiresAt > now) return cachedKeys.keys;
 
-  const fallback = parseFallbackKeys();
-  const cacheFallback = () => {
-    cachedKeys = { keys: fallback, expiresAt: now + JWKS_FALLBACK_TTL_MS };
-    return fallback;
+  const offline = offlinePlatformKeys();
+  const cacheOffline = () => {
+    cachedKeys = { keys: offline, expiresAt: now + JWKS_FALLBACK_TTL_MS };
+    return offline;
   };
   try {
     const response = await fetch(platformJwksUrl(), {
@@ -85,19 +55,15 @@ async function loadPlatformKeys(): Promise<SellfPublicKey[]> {
       redirect: 'error',
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) return cacheFallback();
+    if (!response.ok) return cacheOffline();
     const body = await response.json() as { keys?: unknown };
-    if (!Array.isArray(body.keys)) return cacheFallback();
-    const keys = body.keys.filter((value): value is SellfPublicKey => {
-      if (!value || typeof value !== 'object') return false;
-      const key = value as Record<string, unknown>;
-      return typeof key.kid === 'string' && key.alg === 'ES256' && typeof key.pem === 'string';
-    });
-    if (keys.length === 0) return cacheFallback();
-    cachedKeys = { keys, expiresAt: now + JWKS_TTL_MS };
-    return keys;
+    if (!Array.isArray(body.keys)) return cacheOffline();
+    const remote = body.keys.filter(isPublicKey);
+    if (remote.length === 0) return cacheOffline();
+    cachedKeys = { keys: [...offline, ...remote], expiresAt: now + JWKS_TTL_MS };
+    return cachedKeys.keys;
   } catch {
-    return cacheFallback();
+    return cacheOffline();
   }
 }
 
@@ -128,7 +94,7 @@ export async function verifyPlatformLicenseToken(
     };
   }
 
-  const allowedProducts = options.allowedProducts ?? allowedProductsFromEnv();
+  const allowedProducts = options.allowedProducts ?? allowedLicenseProducts();
   if (!allowedProducts.has(verified.claims.product)) {
     return { valid: false, reason: 'product', tier: null, domain, expiry };
   }

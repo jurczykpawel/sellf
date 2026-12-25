@@ -44,6 +44,8 @@ let app;
 let browser;
 let appOutput = () => '';
 let cacheFaultInjected = false;
+// The production server trusts only the publisher's keys; this answers that address with the test key.
+const licenseIssuerMock = new URL('../tests/helpers/license-issuer-mock.mjs', import.meta.url).href;
 // Deterministic issuer fixture; all credential/decryption/policy checks remain real.
 const issuerFixture = 'data:text/javascript,' + encodeURIComponent(`
   const original = globalThis.fetch;
@@ -111,7 +113,7 @@ async function startApp(env, failedCache = false) {
     cacheFaultInjected = true;
   }
   const startedAt = Date.now();
-  app = spawn('node', [...(phase2 ? ['--import', issuerFixture] : []), 'server.js'], { cwd: standalone, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  app = spawn('node', ['--import', licenseIssuerMock, ...(phase2 ? ['--import', issuerFixture] : []), 'server.js'], { cwd: standalone, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   appOutput = () => output;
   app.stdout.on('data', chunk => { output += chunk; }); app.stderr.on('data', chunk => { output += chunk; });
@@ -194,8 +196,8 @@ try {
     TRUSTED_PROXY: 'true', DEMO_MODE: 'false', E2E_MODE: 'false', SUPABASE_KEEP_ALIVE: 'false', SELLF_TELEMETRY_DISABLED: 'true',
     CHECKOUT_BINDING_SECRET: randomBytes(32).toString('hex'), APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     STRIPE_SECRET_KEY: local.STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY: local.STRIPE_PUBLISHABLE_KEY, SELLF_LICENSE_KEY: token,
-    SELLF_JWKS_FALLBACK: JSON.stringify([{ kid: 'perf', alg: 'ES256', pem: publicKey.export({ type: 'spki', format: 'pem' }) }]),
-    SELLF_PLATFORM_JWKS_URL: `${status.API_URL}/not-a-jwks`, UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' };
+    TEST_LICENSE_ISSUER_JWKS: JSON.stringify({ keys: [{ kid: 'perf', alg: 'ES256', pem: publicKey.export({ type: 'spki', format: 'pem' }) }] }),
+    UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' };
   if (phase2) {
     const policies = [];
     for (const [index, templateId] of ['storefront-a', 'storefront-b', 'storefront-c'].entries()) {
