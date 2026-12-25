@@ -28,3 +28,12 @@ export async function saveSalesModeSettings(input: unknown) {
     return { success: !error };
   }, { mutating: true });
 }
+
+/** Products sold through Managed Payments: with the shop switch off, nobody can buy them. */
+export async function listManagedProducts() {
+  return withAdminAuth<{ id: string; name: string }[]>(async () => {
+    const { data, error } = await createAdminClient().from('products').select('id,name')
+      .eq('sales_mode', 'managed').is('archived_at', null).order('name');
+    return error ? { success: false } : { success: true, data };
+  });
+}

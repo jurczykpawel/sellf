@@ -58,6 +58,7 @@
     "enableHelp": "Najpierw włącz tę usługę na swoim koncie Stripe.",
     "howTo": "Jak to zrobić",
     "defaultMode": "Domyślny tryb nowych produktów",
+    "unavailable": "Kupujący nie mogą teraz kupić tych produktów, bo Managed Payments jest wyłączone. Włącz je tutaj albo otwórz produkt i wybierz zwykłą sprzedaż:",
     "onlyNew": "Zmiana dotyczy tylko nowych produktów. Istniejące zostają w swoim trybie.",
     "direct": "Zwykła sprzedaż",
     "managed": "Managed Payments",
