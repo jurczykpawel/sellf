@@ -39,7 +39,7 @@ export default {
         name: 'krok-1-metody',
         alt: { pl: 'Tryb Niestandardowy z zaznaczonymi metodami Card i BLIK', en: 'Custom mode with Card and BLIK ticked' },
       },
-      async run(r, { m }) {
+      async run(r, { locale, m }) {
         const custom = r.page.locator('label').filter({ hasText: m('settings.paymentMethods.mode.customDescription') });
         await r.click(custom);
         const method = (name) => r.page.locator('label').filter({ hasText: name }).filter({ has: r.page.locator('input[type=checkbox]') }).first();
@@ -51,7 +51,10 @@ export default {
           await r.page.getByText(m('settings.paymentMethods.messages.saveSuccess')).first().waitFor({ state: 'attached' });
         };
         await r.click(save, { act, wide: true });
-        // After saving: a narrower window reloads the panel and drops an unsaved choice.
+        // A fresh narrow page after saving: resizing the open panel reloads it at a moment of its own.
+        await r.page.setViewportSize({ width: 440, height: 1800 });
+        await r.page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
+        await r.page.locator('input[value="custom"]:checked').waitFor({ timeout: 60_000 });
         await r.shot(this.shot.name, [custom, method('Card'), blik], 6, 440);
       },
     },
