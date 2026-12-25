@@ -42,11 +42,17 @@ async function sellsInBuyerCurrency(product: Product): Promise<boolean> {
   const db = createAdminClient();
   const { data: shop } = await db.from('shop_config').select('foreign_sales_mode').single();
   if (shop?.foreign_sales_mode !== 'convert') return false;
-  const { data } = await db.from('products').select('sales_mode').eq('id', product.id).maybeSingle();
-  return data?.sales_mode !== 'managed';
+  return product.sales_mode !== 'managed';
 }
 
-export default async function ProductPurchasePage({ product }: { product: Product }) {
+/** The payment mode is not publicly readable; the form needs only to know that Stripe's page takes the payment. */
+async function withPaymentMode(product: Product): Promise<Product> {
+  const { data } = await createAdminClient().from('products').select('sales_mode').eq('id', product.id).maybeSingle();
+  return data?.sales_mode === 'managed' ? { ...product, sales_mode: 'managed' } : product;
+}
+
+export default async function ProductPurchasePage({ product: publicProduct }: { product: Product }) {
+  const product = await withPaymentMode(publicProduct);
   const paymentConfig = await getPublicPaymentConfig();
   const paymentMethodOrder = paymentConfig?.config_mode === 'custom'
     ? getEffectivePaymentMethodOrder(paymentConfig, product.currency)

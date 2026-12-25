@@ -108,6 +108,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     setUrlValidation,
     handleIconSelect,
     handleSubmit,
+    managedEnabled,
     generateSlug,
     validateContentItemUrl,
     fieldErrors,
@@ -287,6 +288,9 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   shopDefaultVatRate={shopDefaultVatRate}
                   taxMode={taxMode}
                   isEditing={isEditMode}
+                  products={products}
+                  productId={product?.id || undefined}
+                  managedEnabled={managedEnabled}
                 />
               )}
               {currentSection === 'delivery' && (

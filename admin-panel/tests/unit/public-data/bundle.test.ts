@@ -7,7 +7,7 @@ const components = [
   { id: 'b', name: 'B', icon: '📘', price: 60, sale_price: 55, sale_price_until: '2000-01-01T00:00:00Z', sale_quantity_limit: null, sale_quantity_sold: 0, allow_custom_price: false, custom_price_min: null },
 ];
 vi.mock('@/lib/supabase/server', () => ({ createPublicClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: components.map(c => ({ component_product_id: c.id })), error: null }) }) }) }) }) }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ in: async () => ({ data: components, error: null }), single: async () => ({ data: null, error: null }) }) }) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ in: async () => ({ data: components, error: null }), single: async () => ({ data: null, error: null }), eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }) }));
 vi.mock('@/lib/actions/payment-config', () => ({ getPublicPaymentConfig: async () => null }));
 vi.mock('@/types/payment-config', () => ({ extractExpressCheckoutConfig: () => undefined }));
 vi.mock('@/lib/license/public-snapshot', () => ({ checkPublicFeature: async () => true }));

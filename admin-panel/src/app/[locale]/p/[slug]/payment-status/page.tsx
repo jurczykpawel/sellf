@@ -216,6 +216,11 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     ? await createAdminClient().from('payment_transactions').select('created_at')
       .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
     : { data: null };
+  // The mode saved with the order, not the product's current one, decides what the buyer is told.
+  const { data: paid } = isStripePayment
+    ? await createAdminClient().from('payment_transactions').select('sales_mode')
+      .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
+    : { data: null };
   const orderedAt = order?.created_at ? new Date(order.created_at) : paidAt;
   const binding = orderDeviceBinding(verification?.metadata);
   const isFirstReturn = async () => !!paidAt && !!orderedAt && Date.now() - orderedAt.getTime() <= FIRST_RETURN_MS
@@ -395,6 +400,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       errorMessage={errorMessage}
       customerEmail={maskShownEmail ? maskEmail(customerEmail) : customerEmail}
       customerEmailMasked={maskShownEmail}
+      managedSale={paid?.sales_mode === 'managed'}
       autoSendMagicLink={autoSend}
       sessionId={session_id}
       paymentIntentId={payment_intent}

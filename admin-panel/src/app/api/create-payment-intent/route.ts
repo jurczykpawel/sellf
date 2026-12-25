@@ -12,7 +12,7 @@ import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier, RATE_LIMITS } from '@/lib/rate-limiting';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
@@ -34,6 +34,7 @@ import {
 } from '@/lib/services/product-validation';
 import type { PaymentMethodConfig } from '@/types/payment-config';
 import { paymentModeProblem, salesMode } from '@/lib/orders/payment-mode';
+import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { resolveLocalSubscriptionTaxRateId } from '@/lib/stripe/tax-rate-manager';
@@ -120,6 +121,7 @@ export async function POST(request: NextRequest) {
       saleSoldOut,   // The buyer accepts the regular price after the sale units ran out
       customFieldValues, // Phase 3a: buyer-typed values for product.custom_checkout_fields
       repurchase: rawRepurchase,
+      moduleValues, // Managed only: profile answers Sellf collects before the Stripe frame
       attribution, // Purchase source collected by the checkout page (untrusted labels; normalized server-side)
     } = body;
     // One reference per checkout attempt links the order to its source (@see lib/attribution/store.ts).
@@ -236,7 +238,13 @@ export async function POST(request: NextRequest) {
       p.event_mode || p.product_type === 'subscription' || salesMode(p) === 'managed')) {
       return NextResponse.json(productCurrencyRequired, { status: 400 });
     }
-    const problem = await paymentModeProblem(dataClient, product, { entry: 'page', locale: checkoutLocale, bumps, customAmount });
+    // Managed Payments has no "Pay" step on our side: everything Sellf collects is checked and saved while the session opens.
+    const managed = salesMode(product) === 'managed';
+    const managedConfig = managed ? await getCheckoutConfig() : null;
+    const problem = await paymentModeProblem(dataClient, product, {
+      entry: 'page', locale: checkoutLocale, bumps, customAmount, termsAccepted, signedIn: !!user,
+      collectTerms: managedConfig?.collect_terms_of_service, taxMode: managedConfig?.tax_mode,
+    });
     if (problem) return NextResponse.json({ code: problem.code, error: problem.error }, { status: problem.status });
 
     const profile = product.checkout_profile == null ? null : storedCheckoutProfileSchema.safeParse(product.checkout_profile);
@@ -294,7 +302,7 @@ export async function POST(request: NextRequest) {
     const customFieldValuesResult = validateOrderFieldValues(
       productCustomFieldDefs.value,
       customFieldValues ?? {},
-      { requireAll: false },
+      { requireAll: managed },
     );
     if (!customFieldValuesResult.ok) {
       return NextResponse.json(
@@ -303,6 +311,17 @@ export async function POST(request: NextRequest) {
       );
     }
     const validatedCustomFieldValues = customFieldValuesResult.values;
+
+    // Invoice modules stay with Stripe; the rest of the profile is saved with the managed order.
+    let managedDetails: Record<string, unknown> | null = null;
+    const ownModules = managed && profile?.success
+      ? profile.data.modules.filter(module => module.id !== 'buyer' && module.id !== 'recipient') : [];
+    if (ownModules.length) {
+      const answers = Object.fromEntries(ownModules.map(module => [module.id, module.id === 'quantity' ? quantity : moduleValues?.[module.id]]));
+      const result = validateCheckoutModules({ v: 1, modules: ownModules }, answers, { locale: checkoutLocale, currency: product.currency, termsAccepted });
+      if (!result.success) return NextResponse.json({ errors: result.errors }, { status: result.status });
+      managedDetails = result.details;
+    }
 
     let canRenewLicense = false;
     let canRepurchaseTipJar = false;
@@ -603,7 +622,7 @@ export async function POST(request: NextRequest) {
       // Charge the active sale price (Omnibus) when running; coupon stacks on top.
       unitPrice,
       limited,
-      holdsAtPay: true,
+      holdsAtPay: !managed,
       quantity,
       customAmount,
       bumps,
@@ -631,7 +650,7 @@ export async function POST(request: NextRequest) {
       },
       customFieldValues: validatedCustomFieldValues,
       event: eventCheckout?.success ? { sessionId: eventCheckout.sessionId, ip: eventIp } : undefined,
-      checkoutConfig: await getCheckoutConfig(),
+      checkoutConfig: managedConfig ?? await getCheckoutConfig(),
       paymentConfig,
     };
     let pricing = priceCheckoutOrder(orderInput);
@@ -778,8 +797,24 @@ export async function POST(request: NextRequest) {
 
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
-      sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx));
-    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code }, { status: opened.status });
+      sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx),
+      managed ? async (sessionId, expiresAt) => {
+        if (limited) {
+          const held = await holdCheckout(dataClient, { sessionId, productId, couponId: appliedCoupon?.id ?? null, quantity,
+            unitPrice, currency: product.currency, email: finalEmail, source: await getRateLimitIdentifier(), expiresAt });
+          if (!held.ok) {
+            return held.reason === 'sale'
+              ? { ok: false, status: 409, ...saleUnitsRefusal(held.left ?? 0) }
+              : { ok: false, status: 400, error: COUPON_REJECTED_MESSAGE };
+          }
+        }
+        if (!managedDetails) return null;
+        const { data: saved, error } = await dataClient.rpc('set_payment_order_details', {
+          p_details: managedDetails as never, p_product_id: productId, p_quantity: quantity, p_session_id: sessionId,
+        });
+        return error || saved !== 1 ? { ok: false, status: 500, error: 'Failed to save order details' } : null;
+      } : undefined);
+    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, left: (opened as { left?: number }).left }, { status: opened.status });
 
     return NextResponse.json({
       uiMode: session.params.ui_mode,

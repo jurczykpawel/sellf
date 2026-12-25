@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation'
 import { Store, CreditCard, FileText, Wrench, KeyRound } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import BankTransferSettings from '@/components/settings/BankTransferSettings'
+import ManagedPaymentsSettings from '@/components/settings/ManagedPaymentsSettings'
+import { MANAGED_PAYMENTS_UI_ENABLED } from '@/lib/orders/payment-mode'
 import ForeignSalesSettings from '@/components/settings/ForeignSalesSettings'
 import InvoicingSettings from '@/components/settings/InvoicingSettings'
 import InvoiceRecipientSettings from '@/components/settings/InvoiceRecipientSettings'
@@ -105,6 +107,7 @@ export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicense
             {role === 'platform_admin' && <StripeTaxSettings />}
             {role === 'platform_admin' && <PaymentMethodSettingsWrapper />}
             {FOREIGN_SALES_UI_ENABLED && role === 'platform_admin' && <ForeignSalesSettings />}
+            {MANAGED_PAYMENTS_UI_ENABLED && role === 'platform_admin' && <ManagedPaymentsSettings />}
             <BankTransferSettings />
           </>
         )}

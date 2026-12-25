@@ -39,6 +39,8 @@ export interface PaymentStatusViewProps {
   /** Masked for a visitor who is not signed in (E3-B10); then `customerEmailMasked` is true. */
   customerEmail?: string;
   customerEmailMasked?: boolean;
+  /** The order was sold through Managed Payments. */
+  managedSale?: boolean;
   sessionId?: string;
   paymentIntentId?: string;
   redirectUrl?: string;

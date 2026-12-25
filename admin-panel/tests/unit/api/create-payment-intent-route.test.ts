@@ -182,6 +182,7 @@ vi.mock('@/lib/stripe/product-price', () => ({ getOrCreateStripePriceForProduct:
 vi.mock('@/lib/stripe/ensure-product', () => ({ ensureStripeProduct: vi.fn().mockResolvedValue('prod_sub') }));
 vi.mock('@/lib/stripe/subscription-dynamic-price', () => ({ createSubscriptionWithDynamicPrice: mocks.dynamicSubscription }));
 
+import { holdCheckout } from '@/lib/checkout/holds';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import * as placement from '@/lib/orders/place-order';
 import { CheckoutService } from '@/lib/services/checkout';
@@ -214,6 +215,7 @@ beforeEach(() => {
       if (mocks.pendingInsertThrows) throw new Error('insert threw');
       return { data: { success: true, transaction_id: 'tx-1', order_number: 1001, amount: 10000 }, error: mocks.pendingInsertError };
     }
+    if (name === 'set_payment_order_details') return { data: 1, error: null };
     return { data: { valid: false, error: 'Invalid coupon' }, error: null };
   });
   mocks.sessionsCreate.mockResolvedValue({ id: 'cs_test_1', client_secret: 'cs_test_1_secret_x' });
@@ -1056,4 +1058,113 @@ it.each([
   expect(await result.json()).toMatchObject({ code: 'PRODUCT_CURRENCY_REQUIRED' });
   expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'verify_coupon')).toBe(false);
   expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+});
+
+describe('Managed Payments — product page (MP5)', () => {
+  const product = { sales_mode: 'managed', stripe_tax_code: 'txcd_20060158', price: 500 };
+  const config = async (over: Record<string, unknown>) => ({ ...await getCheckoutConfig(), ...over });
+  const places = () => mocks.adminRpc.mock.calls.filter(([name]) => name === 'place_order');
+  const details = () => mocks.adminRpc.mock.calls.filter(([name]) => name === 'set_payment_order_details');
+  const guest = { email: 'buyer@example.com', termsAccepted: true };
+  beforeEach(() => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    mocks.productOverride = { ...product };
+    mocks.managedEnabled = true;
+    const rpc = mocks.adminRpc.getMockImplementation()!;
+    mocks.adminRpc.mockImplementation(async (name: string, args: unknown) =>
+      name === 'set_payment_order_details' ? { data: 1, error: null } : rpc(name, args));
+    mocks.sessionsCreate.mockImplementation(async params => ({
+      id: 'cs_test_mp', client_secret: 'cs_test_mp_secret_x', expires_at: params.expires_at, livemode: false,
+    }));
+    vi.mocked(holdCheckout).mockResolvedValue({ ok: true, limited: false });
+  });
+
+  it.each([undefined, false, 'true'])('refuses a guest without accepted terms (%s)', async termsAccepted => {
+    vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ collect_terms_of_service: true }));
+    const response = await POST(makeRequest({ email: guest.email, termsAccepted }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'MANAGED_TERMS_REQUIRED' });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ collect_terms_of_service: false }));
+  });
+
+  it.each([['guest who accepted', null, true], ['signed-in buyer', SIGNED_IN, undefined]] as const)(
+    'opens the frame for a %s when terms are required', async (_, user, termsAccepted) => {
+      vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ collect_terms_of_service: true }));
+      mocks.getUser.mockResolvedValue({ data: { user } });
+      const response = await POST(makeRequest({ email: guest.email, termsAccepted }));
+      expect(await response.json()).toMatchObject({ clientSecret: 'cs_test_mp_secret_x', uiMode: 'embedded_page' });
+      vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ collect_terms_of_service: false }));
+    });
+
+  it.each([
+    ['stripe_tax', false, null, 422], ['stripe_tax', false, 23, 422], ['stripe_tax', false, 0, 200],
+    ['stripe_tax', true, null, 200], ['local', false, null, 200],
+  ] as const)('%s: price_includes_vat=%s vat_rate=%s answers %s', async (tax_mode, price_includes_vat, vat_rate, status) => {
+    vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ tax_mode }));
+    mocks.productOverride = { ...product, price_includes_vat, vat_rate };
+    const response = await POST(makeRequest(guest));
+    expect(response.status).toBe(status);
+    if (status === 422) expect(await response.json()).toMatchObject({ code: 'MANAGED_NET_PRICE_UNAVAILABLE' });
+    vi.mocked(getCheckoutConfig).mockResolvedValue(await config({ tax_mode: 'local' }));
+  });
+
+  it('saves required custom fields with the order before the client secret', async () => {
+    mocks.productOverride = { ...product, custom_checkout_fields: [{ id: 'nick', type: 'text', label: 'Nick', required: true, max_length: 50 }] };
+    const refused = await POST(makeRequest(guest));
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).details).toHaveProperty('nick');
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    const response = await POST(makeRequest({ ...guest, customFieldValues: { nick: 'ada' } }));
+    expect(response.status).toBe(200);
+    expect(places()[0][1].p_order.custom_field_values).toEqual({ nick: 'ada' });
+  });
+
+  it('saves profile answers Sellf collects and leaves invoice modules to Stripe', async () => {
+    mocks.productOverride = { ...product, checkout_profile: { v: 1, modules: [
+      { id: 'buyer', types: ['person'] }, { id: 'phone', required: true },
+    ] } };
+    const refused = await POST(makeRequest(guest));
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).errors).toEqual(expect.arrayContaining([expect.objectContaining({ field: expect.stringContaining('phone') })]));
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    const response = await POST(makeRequest({ ...guest, moduleValues: { phone: '+48 600 100 200' } }));
+    expect(await response.json()).toHaveProperty('clientSecret');
+    expect(details()[0][1]).toMatchObject({ p_session_id: 'cs_test_mp', p_details: expect.objectContaining({ phone: expect.anything() }) });
+    expect(details()[0][1].p_details).not.toHaveProperty('buyer');
+  });
+
+  it('gives no client secret when the profile answers cannot be saved', async () => {
+    mocks.productOverride = { ...product, checkout_profile: { v: 1, modules: [{ id: 'phone', required: true }] } };
+    mocks.adminRpc.mockImplementation(async (name: string) => name === 'place_order'
+      ? { data: { success: true, transaction_id: 'tx-1' }, error: null } : { data: null, error: { message: 'down' } });
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT.id } });
+    const response = await POST(makeRequest({ ...guest, moduleValues: { phone: '+48 600 100 200' } }));
+    expect(await response.json()).not.toHaveProperty('clientSecret');
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_mp');
+  });
+
+  it('holds a limited sale when the frame opens, not at a later "Pay"', async () => {
+    mocks.productOverride = { ...product, sale_price: 400, sale_quantity_limit: 1 };
+    vi.mocked(holdCheckout).mockResolvedValue({ ok: true, limited: true });
+    const response = await POST(makeRequest(guest));
+    expect(response.status).toBe(200);
+    expect(vi.mocked(holdCheckout).mock.calls.at(-1)![1]).toMatchObject({ sessionId: 'cs_test_mp', unitPrice: 400 });
+    expect(vi.mocked(holdCheckout).mock.calls.at(-1)![1].store).not.toBe(false);
+    expect(places()[0][1].p_order.metadata).not.toHaveProperty('checkout_holds');
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.expires_at - Math.floor(Date.now() / 1000)).toBeCloseTo(3600, -1);
+  });
+
+  it('expires the frame when the last unit went to another tab', async () => {
+    mocks.productOverride = { ...product, sale_price: 400, sale_quantity_limit: 1 };
+    vi.mocked(holdCheckout).mockResolvedValueOnce({ ok: true, limited: true }).mockResolvedValueOnce({ ok: false, reason: 'sale', left: 0 });
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT.id } });
+    const response = await POST(makeRequest(guest));
+    expect(response.status).toBe(409);
+    expect(await response.json()).not.toHaveProperty('clientSecret');
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_mp');
+  });
 });

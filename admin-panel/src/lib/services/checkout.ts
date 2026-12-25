@@ -168,7 +168,7 @@ export class CheckoutService {
     const checkoutConfig = await getCheckoutConfig();
     const problem = await paymentModeProblem(db, product, {
       entry: 'embed', bumps: options.bumps, customAmount: options.customAmount, locale: options.locale ?? 'auto',
-      collectTerms: checkoutConfig.collect_terms_of_service,
+      collectTerms: checkoutConfig.collect_terms_of_service, taxMode: checkoutConfig.tax_mode,
     });
     if (problem) throw new CheckoutError(problem.status === 422 ? CheckoutErrorType.VALIDATION_ERROR : CheckoutErrorType.STRIPE_ERROR,
       problem.error, problem.status, problem.code);
