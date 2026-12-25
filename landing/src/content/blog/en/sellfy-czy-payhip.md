@@ -55,8 +55,8 @@ By default Payhip [collects and remits VAT on digital products](https://help.pay
 
 Sellf is your own shop with no subscription and no commission. Jake adds a file, sets a price and sends the link. At $600 a month he pays Stripe for cards and about $6 for a [small server](https://www.digitalocean.com/pricing/droplets). The server and VAT are his job, and Sellf has no print-on-demand and no email campaigns. It suits someone who wants the shop on their own ground.
 
-<figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-1-strona.webp" alt="Product page with templates for $15" width="1018" height="1334" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-1-strona.webp" alt="Product page with templates for $15" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-2-platnosc.webp" alt="A $15 template payment under Payments" width="1078" height="250" loading="lazy"></figure>
+<figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-2-platnosc.webp" alt="A $15 template payment under Payments" width="1075" height="252" loading="lazy"></figure>
 
 See also [Gumroad vs Payhip](/en/blog/gumroad-czy-payhip/), [what selling digital products costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) and [selling files on your own site](/en/blog/sprzedaz-plikow-i-ebookow/). Check [what Sellf gives you free and in Pro](/en/#pricing).

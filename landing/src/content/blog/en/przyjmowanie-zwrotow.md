@@ -29,6 +29,8 @@ Example: Ivy sells a watercolor course for $49 and promises a refund within 14 d
 
 Refunds are off by default, so without this step the buyer sees no button. An empty days field means no time limit. A new period applies to new purchases: anyone who bought earlier keeps the period that was in place when they bought.
 
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/en/krok-1-ustawienie.webp" alt="Refunds group with refund requests allowed and a 14 day period" width="931" height="499" loading="lazy" class="phone"></figure>
+
 ## What the buyer sees
 
 Anna bought the course and a week later wants out.
@@ -39,6 +41,8 @@ Anna bought the course and a week later wants out.
 
 The purchase now shows **Refund Pending**.
 
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/en/krok-2-prosba.webp" alt="Refund request window with a reason typed in" width="974" height="1207" loading="lazy" class="phone"></figure>
+
 ## What you do
 
 1. Open **Refund Requests**.
@@ -47,6 +51,8 @@ The purchase now shows **Refund Pending**.
 4. Click **Approve & Refund**.
 
 You always make the decision: nothing is refunded on its own. The money usually reaches the card [within 5 to 10 business days](https://docs.stripe.com/refunds).
+
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/en/krok-3-zatwierdzenie.webp" alt="Refund amount and the Approve & Refund button" width="931" height="686" loading="lazy" class="phone"></figure>
 
 ## Which should you choose?
 

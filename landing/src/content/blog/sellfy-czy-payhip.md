@@ -56,8 +56,8 @@ Payhip domyślnie [pobiera i odprowadza VAT od produktów cyfrowych](https://hel
 
 Sellf to własny sklep bez abonamentu i prowizji. Kuba dodaje plik, wpisuje cenę i wysyła link. Przy 600 $ miesięcznie płaci Stripe za karty i około 6 $ za [mały serwer](https://www.digitalocean.com/pricing/droplets). Serwer i VAT są po jego stronie, a nadruków i wysyłki kampanii mailowych Sellf nie ma. Pasuje temu, kto chce mieć sklep u siebie.
 
-<figure><img src="/assets/blog/sellfy-czy-payhip/pl/krok-1-strona.webp" alt="Strona produktu z szablonami za 15 $" width="1018" height="1334" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sellfy-czy-payhip/pl/krok-1-strona.webp" alt="Strona produktu z szablonami za 15 $" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/sellfy-czy-payhip/pl/krok-2-platnosc.webp" alt="Płatność 15 $ za szablony w Płatnościach" width="1078" height="250" loading="lazy"></figure>
+<figure><img src="/assets/blog/sellfy-czy-payhip/pl/krok-2-platnosc.webp" alt="Płatność 15 $ za szablony w Płatnościach" width="1109" height="252" loading="lazy"></figure>
 
 Zobacz też [porównanie Gumroad i Payhip](/blog/gumroad-czy-payhip/), [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) i [jak sprzedawać pliki na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/). Sprawdź, [co Sellf daje za darmo i w Pro](/#pricing).

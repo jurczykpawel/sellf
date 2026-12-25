@@ -30,6 +30,8 @@ Przykład: Iga sprzedaje kurs akwareli za 99 zł i obiecuje zwrot w 14 dni.
 
 Zwroty są domyślnie wyłączone, więc bez tego klientka nie zobaczy przycisku. Puste pole z dniami oznacza brak limitu czasu. Zmiana terminu dotyczy nowych zakupów: kto kupił wcześniej, ma taki termin, jaki obowiązywał przy zakupie.
 
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/pl/krok-1-ustawienie.webp" alt="Grupa Zwroty z zaznaczoną prośbą o zwrot i okresem 14 dni" width="931" height="499" loading="lazy" class="phone"></figure>
+
 ## Co widzi klientka
 
 Anna kupiła kurs i po tygodniu chce się wycofać.
@@ -40,6 +42,8 @@ Anna kupiła kurs i po tygodniu chce się wycofać.
 
 Zakup ma teraz status **Oczekuje na zwrot**.
 
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/pl/krok-2-prosba.webp" alt="Okno prośby o zwrot z wpisanym powodem" width="974" height="1255" loading="lazy" class="phone"></figure>
+
 ## Co robisz Ty
 
 1. Otwórz **Wnioski o zwrot**.
@@ -48,6 +52,8 @@ Zakup ma teraz status **Oczekuje na zwrot**.
 4. Kliknij **Zatwierdź i zwróć**.
 
 Decyzję zawsze podejmujesz Ty: nic nie zwraca się samo. Pieniądze docierają na kartę [zwykle w 5 do 10 dni roboczych](https://docs.stripe.com/refunds).
+
+<figure><img src="/assets/blog/przyjmowanie-zwrotow/pl/krok-3-zatwierdzenie.webp" alt="Kwota zwrotu i przycisk Zatwierdź i zwróć" width="931" height="638" loading="lazy" class="phone"></figure>
 
 ## Co wybrać?
 
