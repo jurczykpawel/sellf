@@ -2063,8 +2063,10 @@ BEGIN
     WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
       AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
         WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
-        ELSE (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
-          FROM public.order_bumps b WHERE b.id=li.order_bump_id) END, p.sale_price)=p.sale_price
+        -- The price the add-on was sold at (its countdown may have ended); older orders: today's add-on price.
+        ELSE coalesce((tx.metadata->'base_bump_prices'->>(li.product_id::text))::numeric,
+          (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
+            FROM public.order_bumps b WHERE b.id=li.order_bump_id)) END, p.sale_price)=p.sale_price
     ORDER BY li.product_id LOOP
     IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
       INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)

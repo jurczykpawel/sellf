@@ -35,6 +35,10 @@ mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy
 
 ## Darmowe produkty, „zapłać, ile chcesz” i dodatki do zamówienia
 
+### Odliczanie przy dodatku
+
+Dodatek z ceną niższą niż cena produktu może mieć odliczanie. Czas rusza, gdy kupujący pierwszy raz zobaczy dodatek; odświeżenie strony ani powrót go nie cofają. Po zerze licznik znika, a dodatek kosztuje cenę regularną, także przy przelewie. Rozpoczęta płatność zachowuje pokazaną cenę. Bez osobnej ceny dodatku licznika nie ma. Czasu nie wiąże logowanie, więc kupujący, który wyczyści dane przeglądarki (albo użyje innej), może zobaczyć nowe odliczanie.
+
 ### Lista oczekujących poza oknem sprzedaży
 
 Aktywny produkt z włączoną listą oczekujących pokazuje przed datą **Dostępny od** zapowiedź, a po dacie **Dostępny do** informację o wygaśnięciu oferty, w obu przypadkach z formularzem zapisu, na stronie produktu i w kasie. Nie można go wtedy kupić i nie widać go w sklepie, wyszukiwarce, mapie strony ani publicznym API.

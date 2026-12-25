@@ -512,6 +512,7 @@
     "addedToOrder": "Added",
     "bumpToggleLabel": "{action}: {title}",
     "specialOfferEnds": "Special offer ends in:",
+    "bumpOfferEnded": "The special offer has ended. The summary now shows the regular price; place the order again.",
     "couponPlaceholder": "Enter code",
     "applyCoupon": "Apply",
     "verifying": "...",
@@ -3479,7 +3480,8 @@
         "defaultTitle": "Yes, add \"{name}\" for just {price} {currency}!",
         "urgencyTimer": "Urgency Timer",
         "showUrgencyTimer": "Show countdown timer on this bump",
-        "urgencyTimerHelp": "Displays a countdown from page load to create urgency. Purely visual — no backend enforcement.",
+        "urgencyTimerHelp": "The countdown starts when the buyer first sees the add-on. At zero it disappears and the add-on costs its regular price.",
+        "urgencyTimerNoPrice": "Set a bump price below the product price, otherwise the countdown does not show.",
         "urgencyMinutesPlaceholder": "e.g. 30 (minutes)"
       },
       "loadError": "Failed to load order bumps",
@@ -5035,8 +5037,8 @@
     "saleQuantityRemaining": "Only {count} left at this price!"
   },
   "myPurchases": {
-    "refundAnswerRejected": "Refund rejected. Message from the seller: {message}",
     "refundAnswerApproved": "Refund approved. Message from the seller: {message}",
+    "refundAnswerRejected": "Refund rejected. Message from the seller: {message}",
     "statusCancelled": "Cancelled — do not pay this order",
     "statusAwaitingPayment": "Awaiting bank transfer",
     "title": "My Purchases",

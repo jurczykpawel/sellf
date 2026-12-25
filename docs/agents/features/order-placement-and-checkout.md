@@ -360,6 +360,14 @@ Manual license domains follow the product's `_sellf_license_domain` definition; 
 
 Tests: `tests/unit/free-rule.integration.test.ts`, `tests/free-and-minimum.spec.ts`.
 
+**Add-on countdown.** A bump price below the regular one with `urgency_duration_minutes` is a counted offer
+(`lib/orders/bump-offer.ts`). `GET /api/order-bumps` starts it and keeps the deadline in a signed httpOnly cookie per
+add-on (`sf_bump_offer_<id>`). Only that signature, unexpired, gives the special price (`loadCheckoutBumps`, transfer
+route); anything else pays `original_price`. The answer of `create-payment-intent` names `endedBumpOffers` so the page
+shows the new price before "Pay"; a transfer form sends `shownBumpOffers` and gets 409 `BUMP_OFFER_ENDED`. The saved
+order lines keep the charged price; converted orders also save `base_bump_prices` for the sale counter. Tests:
+`tests/unit/orders/bump-offer.test.ts`.
+
 **Waitlist outside the sale window.** RLS hides such a product from visitors. The product page, checkout page and
 waitlist signup read it through `findWaitlistProduct` (service role, public columns, active + waitlist + outside the
 window); nothing else does. Tests: `tests/unit/waitlist-out-of-window.integration.test.ts`, `tests/waitlist.spec.ts`.

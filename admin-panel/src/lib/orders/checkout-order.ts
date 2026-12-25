@@ -9,6 +9,7 @@
  */
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { chargedBumpPrice } from '@/lib/orders/bump-offer';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { COUPON_REJECTED_MESSAGE } from '@/lib/coupons/rejection-limit';
@@ -52,7 +53,11 @@ export interface CheckoutOrderProduct extends PaymentModeProduct {
   vat_exempt?: boolean | null;
   custom_price_min?: number | null;
 }
-export interface CheckoutOrderBump { product: CheckoutOrderProduct; price: number; orderBumpId: string; accessDuration: number | null }
+export interface CheckoutOrderBump {
+  product: CheckoutOrderProduct; price: number; orderBumpId: string; accessDuration: number | null;
+  /** The countdown of its special price is over (or unsigned): the regular price applies. */
+  offerEnded?: boolean;
+}
 export interface CheckoutOrderCoupon {
   id: string; code: string; discount_type: 'percentage' | 'fixed' | 'set_price'; discount_value: number;
   exclude_order_bumps?: boolean; allowed_product_ids?: string[];
@@ -357,6 +362,8 @@ export function pendingCheckoutOrder(
       ...(pricing.fx ? { fx_rounding: pricing.fxRounding, base_unit_price: input.customAmount === undefined ? input.unitPrice : 0 } : {}),
       // A checkout that holds at "Pay": paid without a hold after the limit, it waits for the seller.
       ...(input.holdsAtPay ? { checkout_holds: true } : {}),
+      // Sale units of a converted order's add-ons: what each was sold at, in the product currency.
+      ...(pricing.fx ? { base_bump_prices: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.price])) } : {}),
       // Full bump list (not subject to Stripe's 500-char metadata limit)
       bump_product_ids_full: input.bumps.map(bump => bump.product.id),
     },
@@ -431,9 +438,13 @@ export async function createCheckoutOrder(
   return openCheckoutOrder(stripe, dataClient, input, pricing, await buildCheckoutSessionParams(input, pricing), undefined, hold);
 }
 
-/** Order bumps offered with the product, priced from `order_bumps`; unknown or other-currency ids are ignored. */
+/**
+ * Order bumps offered with the product, priced from `order_bumps`; unknown or other-currency ids are ignored.
+ * `offerDeadline` reads the buyer's signed countdown (@see bump-offer.ts); without it a counted price is not given.
+ */
 export async function loadCheckoutBumps(
   dataClient: DataClient, product: { id: string; currency: string }, requestedIds: string[],
+  offerDeadline: (bumpId: string) => string | undefined = () => undefined,
 ): Promise<CheckoutOrderBump[]> {
   if (requestedIds.length === 0) return [];
   const { data: offered } = await dataClient.rpc('get_product_order_bumps', { product_id_param: product.id });
@@ -445,7 +456,8 @@ export async function loadCheckoutBumps(
   return (products ?? []).map(bump => {
     const offer = valid.get(bump.id)!;
     // SECURITY: the bump price comes from order_bumps, not the product's regular price.
-    return { product: bump, price: offer.bump_price, orderBumpId: offer.bump_id, accessDuration: offer.bump_access_duration };
+    return { product: bump, ...chargedBumpPrice(offer, offerDeadline(offer.bump_id), offer.bump_id),
+      orderBumpId: offer.bump_id, accessDuration: offer.bump_access_duration };
   });
 }
 
