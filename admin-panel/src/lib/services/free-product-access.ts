@@ -144,7 +144,9 @@ export async function grantFreeProductAccess(
   // source of its own while a bundle granted by hand gives it. What it does changes nothing the buyer sees, so its
   // answer is not read; during maintenance nothing is claimed (the database refuses every non-saved claim then).
   if (alreadyHadAccess && !(await isMaintenanceActive())) {
-    const { error: repeatError } = await userClient.rpc('grant_free_product_access', { product_slug_param: product.slug, coupon_code_param: couponCode ?? null });
+    const { error: repeatError } = await adminClient.rpc('grant_free_for_user', {
+      p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: null,
+    });
     if (repeatError && repeatError.code !== MAINTENANCE_SQLSTATE) console.error('[grantFreeProductAccess] repeat claim RPC error:', repeatError);
   }
 
