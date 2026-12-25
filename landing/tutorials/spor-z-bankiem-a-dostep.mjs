@@ -18,6 +18,10 @@ export default {
   async seed(db, { slug, currency, price, shop, name, text }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const content_config = { content_items: [{ id: 'lesson', type: 'markdown_text', title: name, config: { markdown: text }, order: 0, is_active: true }] };
     const { error } = await db.from('products').insert({ name, slug, price, currency, description: text, is_active: true, ...(currency === 'PLN' && { vat_rate: 23 }), content_delivery_type: 'content', content_config });
     if (error) throw error;
@@ -79,8 +83,8 @@ export default {
     },
     {
       say: {
-        pl: 'Bank przyznaje rację Iwonie. Zamówienie znów ma stan Opłacone.',
-        en: 'The bank sides with Grace. The order says Paid again.',
+        pl: 'Po dwóch, trzech miesiącach bank przyznaje rację Iwonie. Zamówienie znów ma stan Opłacone.',
+        en: 'Two or three months later the bank sides with Grace. The order says Paid again.',
       },
       async run(r, { locale, data, m }) {
         const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);

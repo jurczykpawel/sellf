@@ -19,6 +19,10 @@ export default {
   async seed(db, { slug, currency, price, name, shop, title, venue, zone }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const product = await db.from('products').insert({ name, slug, price, currency, description: `${shop}. ${title}.`, is_active: true, event_mode: true, allow_repeat_purchase: true, ...(currency === 'PLN' && { vat_rate: 23 }) }).select('id').single();
     if (product.error) throw product.error;
     const session = await db.from('product_sessions').insert({ product_id: product.data.id, title, venue, timezone: zone, starts_at: `${day}T15:00:00Z`, ends_at: `${day}T18:00:00Z`, capacity: 30 }).select('id').single();
@@ -62,8 +66,8 @@ export default {
     },
     {
       say: {
-        pl: 'Kasia w panelu klika przy terminie Co zobaczy kupujący / zamówienia. Ma listę Zamówienia i uczestnicy. Przy wejściu sprawdza na niej nazwiska.',
-        en: 'In the panel Claire clicks What buyers will see / orders next to the session. She has Orders and participants, and checks names on it at the door.',
+        pl: 'Kasia otwiera w panelu zamówienia przy tym terminie i ma listę Zamówienia i uczestnicy. Przy wejściu sprawdza na niej nazwiska.',
+        en: 'In the panel Claire opens the orders for this session and gets Orders and participants. She checks names on it at the door.',
       },
       shot: { name: 'krok-2-lista', alt: { pl: 'Lista zamówień i uczestników przy terminie warsztatu', en: 'Orders and participants list for the workshop session' } },
       async run(r, { locale, data, m, signIn }) {
