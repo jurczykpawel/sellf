@@ -4317,6 +4317,45 @@ export type Database = {
           },
         ]
       }
+      sale_unit_counts: {
+        Row: {
+          id: number
+          product_id: string
+          returned_at: string | null
+          transaction_id: string
+          units: number
+        }
+        Insert: {
+          id?: never
+          product_id: string
+          returned_at?: string | null
+          transaction_id: string
+          units: number
+        }
+        Update: {
+          id?: never
+          product_id?: string
+          returned_at?: string | null
+          transaction_id?: string
+          units?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_unit_counts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_unit_counts_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "payment_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_currencies: {
         Row: {
           currency: string

@@ -46,6 +46,11 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 
 # Refund notifications
 
+Sale units (#174): `_order_grant_and_record` records in `sale_unit_counts` what an order added to each
+`sale_quantity_sold`. The trigger `move_sale_units` on the order status is the only place that returns them (`refunded`)
+and takes them again (`completed`/`partially_refunded` after a failed refund); `reset_sale_quantity_sold` deletes the
+rows, and orders from before 2026.12.7 have none. Tests: `tests/unit/holds/sale-counter.integration.test.ts`.
+
 For every full Stripe refund, a failed access revocation (including a bump or bundle component) returns HTTP 500 before notification. Redelivery retries revocation even when the order is already refunded.
 On replay of the same full refund, refund.issued derives payment.statusBefore from the refunded total
 minus that refund, for both direct and managed orders.

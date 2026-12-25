@@ -1988,3 +1988,138 @@ BEGIN
     UPDATE public.auth_mail_retries SET next_attempt_at=now(),attempts=greatest(attempts-1,0) WHERE id=p_retry_id;
   END;
 END $$;
+
+-- ===== #174: a full refund returns the sale units to the limit =====
+-- One row per order and product with the units the order added to products.sale_quantity_sold. The status
+-- trigger is the single place that returns them (Stripe webhook, panel, API, refund request, transfer) and takes
+-- them again when a failed refund restores the order. Orders paid before this release have no row.
+-- A key of its own: (transaction_id, product_id) as the primary key would make PostgREST read this table as a
+-- second relationship between orders and products and refuse their embeds.
+CREATE TABLE IF NOT EXISTS public.sale_unit_counts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  transaction_id uuid NOT NULL REFERENCES public.payment_transactions(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  units integer NOT NULL CHECK (units > 0),
+  returned_at timestamptz,
+  UNIQUE (transaction_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS sale_unit_counts_product_idx ON public.sale_unit_counts(product_id);
+ALTER TABLE public.sale_unit_counts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Service role full access to sale_unit_counts" ON public.sale_unit_counts;
+CREATE POLICY "Service role full access to sale_unit_counts" ON public.sale_unit_counts TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON TABLE public.sale_unit_counts FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.sale_unit_counts_id_seq FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sale_unit_counts TO service_role;
+
+CREATE OR REPLACE FUNCTION public.move_sale_units() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE item record; refunded boolean := NEW.status = 'refunded';
+BEGIN
+  FOR item IN SELECT product_id FROM public.sale_unit_counts WHERE transaction_id = NEW.id ORDER BY product_id LOOP
+    -- The product first, as reset_sale_quantity_sold locks it.
+    PERFORM 1 FROM public.products WHERE id = item.product_id FOR NO KEY UPDATE;
+    WITH moved AS (
+      UPDATE public.sale_unit_counts SET returned_at = CASE WHEN refunded THEN now() END
+        WHERE transaction_id = NEW.id AND product_id = item.product_id AND (returned_at IS NULL) = refunded
+        RETURNING units
+    )
+    UPDATE public.products p SET sale_quantity_sold =
+        greatest(0, coalesce(p.sale_quantity_sold, 0) + CASE WHEN refunded THEN -moved.units ELSE moved.units END)
+      FROM moved WHERE p.id = item.product_id;
+  END LOOP;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.move_sale_units() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS move_sale_units ON public.payment_transactions;
+CREATE TRIGGER move_sale_units AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW
+    WHEN (NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN ('refunded', 'completed', 'partially_refunded'))
+    EXECUTE FUNCTION public.move_sale_units();
+
+CREATE OR REPLACE FUNCTION public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions%ROWTYPE; line record; bumps integer;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_transaction_id;
+  PERFORM public.confirm_event_order(tx.id);
+  SELECT count(*) INTO bumps FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump';
+  IF p_coupon_mode IS NULL OR p_coupon_mode NOT IN ('consume_reservation','already_redeemed','none')
+    OR (p_coupon_mode='none' AND p_coupon_id IS NOT NULL) THEN RAISE EXCEPTION 'Invalid coupon mode'; END IF;
+  IF p_coupon_mode='consume_reservation' THEN
+    PERFORM public._redeem_coupon_for_order(p_coupon_id,p_user_id,p_existing_user_id,tx.customer_email,tx.id);
+  ELSIF p_coupon_mode='already_redeemed' AND p_coupon_id IS NOT NULL AND NOT EXISTS(
+    SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id AND coupon_id=p_coupon_id
+  ) THEN RAISE EXCEPTION 'Order coupon has not been redeemed'; END IF;
+  -- What the order really adds to each sale counter is recorded, so a full refund returns exactly that.
+  IF tx.pricing_snapshot_version IS NULL THEN
+    IF public.increment_sale_quantity_sold(tx.product_id) THEN
+      INSERT INTO public.sale_unit_counts(transaction_id,product_id,units) VALUES(tx.id,tx.product_id,1);
+    END IF;
+  ELSE
+    FOR line IN SELECT product_id,quantity FROM public.payment_line_items WHERE transaction_id=tx.id ORDER BY product_id LOOP
+      IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
+        INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
+          ON CONFLICT (transaction_id,product_id) DO UPDATE SET units=s.units+excluded.units;
+      END IF;
+    END LOOP;
+  END IF;
+  IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
+    PERFORM public.settle_transfer_product_access(tx.id); RETURN jsonb_build_object('success',true,'access_granted',true); END IF;
+  IF jsonb_typeof(tx.order_details->'participants'->'people')='array' THEN
+    INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,session_id,transaction_id)
+    SELECT DISTINCT lower(btrim(person->>'email')),li.product_id,0,NULL,tx.id
+    FROM jsonb_array_elements(tx.order_details->'participants'->'people') person CROSS JOIN public.payment_line_items li
+    WHERE li.transaction_id=tx.id AND li.item_type='order_bump' AND public.validate_email_format(lower(btrim(person->>'email')))
+      AND lower(btrim(person->>'email'))<>lower(tx.customer_email) ON CONFLICT DO NOTHING;
+    PERFORM public.claim_guest_purchases_for_user(u.id) FROM auth.users u WHERE u.email_confirmed_at IS NOT NULL AND EXISTS(
+      SELECT 1 FROM public.guest_purchases gp WHERE gp.transaction_id=tx.id AND gp.customer_email=u.email AND gp.claimed_by_user_id IS NULL);
+  END IF;
+  IF p_user_id IS NOT NULL THEN
+    PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,NULL,tx.id);
+    PERFORM set_config('sellf.paid_order',tx.id::text,true);
+    FOR line IN SELECT product_id,access_duration_override FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump' LOOP
+      PERFORM public.grant_product_and_bundle_components(p_user_id,line.product_id,line.access_duration_override,tx.id);
+    END LOOP;
+    IF p_requested_user_id IS NULL AND p_existing_user_id IS NOT NULL THEN
+      RETURN jsonb_build_object('success',true,'scenario','guest_purchase_user_exists_with_bump','access_granted',true,'is_guest_purchase',false,
+        'send_magic_link',true,'requires_login',true,'bump_access_granted',bumps>0,'bump_count',bumps,'customer_email',tx.customer_email);
+    END IF;
+    RETURN jsonb_build_object('success',true,'scenario','logged_in_user_with_bump','access_granted',true,
+      'bump_access_granted',bumps>0,'bump_count',bumps,'customer_email',tx.customer_email);
+  END IF;
+  INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,session_id,transaction_id)
+    VALUES(tx.customer_email,tx.product_id,tx.amount,tx.session_id,tx.id);
+  RETURN jsonb_build_object('success',true,'scenario','guest_purchase_new_user_with_bump','access_granted',false,
+    'is_guest_purchase',true,'send_magic_link',true,'customer_email',tx.customer_email);
+END $$;
+
+CREATE OR REPLACE FUNCTION public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_previous integer;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_product_id IS NULL OR p_performed_by IS NULL THEN
+    RAISE EXCEPTION 'Invalid counter reset' USING ERRCODE = '22023';
+  END IF;
+  SELECT sale_quantity_sold INTO v_previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+  END IF;
+  UPDATE public.products SET sale_quantity_sold = 0 WHERE id = p_product_id;
+  -- Units sold before the reset never return to the new pool.
+  DELETE FROM public.sale_unit_counts WHERE product_id = p_product_id;
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', p_performed_by, p_performed_by,
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', coalesce(v_previous, 0)),
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', 0));
+  RETURN coalesce(v_previous, 0);
+END $$;

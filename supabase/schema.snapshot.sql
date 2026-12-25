@@ -739,10 +739,17 @@ BEGIN
   ELSIF p_coupon_mode='already_redeemed' AND p_coupon_id IS NOT NULL AND NOT EXISTS(
     SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id AND coupon_id=p_coupon_id
   ) THEN RAISE EXCEPTION 'Order coupon has not been redeemed'; END IF;
-  IF tx.pricing_snapshot_version IS NULL THEN PERFORM public.increment_sale_quantity_sold(tx.product_id);
+  -- What the order really adds to each sale counter is recorded, so a full refund returns exactly that.
+  IF tx.pricing_snapshot_version IS NULL THEN
+    IF public.increment_sale_quantity_sold(tx.product_id) THEN
+      INSERT INTO public.sale_unit_counts(transaction_id,product_id,units) VALUES(tx.id,tx.product_id,1);
+    END IF;
   ELSE
     FOR line IN SELECT product_id,quantity FROM public.payment_line_items WHERE transaction_id=tx.id ORDER BY product_id LOOP
-      PERFORM public.increment_sale_quantity_sold(line.product_id,line.quantity);
+      IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
+        INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
+          ON CONFLICT (transaction_id,product_id) DO UPDATE SET units=s.units+excluded.units;
+      END IF;
     END LOOP;
   END IF;
   IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
@@ -13186,6 +13193,34 @@ COMMENT ON FUNCTION public.migrate_guest_purchases(p_user_id uuid, p_email text)
 
 
 --
+-- Name: move_sale_units(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.move_sale_units() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE item record; refunded boolean := NEW.status = 'refunded';
+BEGIN
+  FOR item IN SELECT product_id FROM public.sale_unit_counts WHERE transaction_id = NEW.id ORDER BY product_id LOOP
+    -- The product first, as reset_sale_quantity_sold locks it.
+    PERFORM 1 FROM public.products WHERE id = item.product_id FOR NO KEY UPDATE;
+    WITH moved AS (
+      UPDATE public.sale_unit_counts SET returned_at = CASE WHEN refunded THEN now() END
+        WHERE transaction_id = NEW.id AND product_id = item.product_id AND (returned_at IS NULL) = refunded
+        RETURNING units
+    )
+    UPDATE public.products p SET sale_quantity_sold =
+        greatest(0, coalesce(p.sale_quantity_sold, 0) + CASE WHEN refunded THEN -moved.units ELSE moved.units END)
+      FROM moved WHERE p.id = item.product_id;
+  END LOOP;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION public.move_sale_units() OWNER TO postgres;
+
+--
 -- Name: mutate_access(text, uuid, uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15632,6 +15667,8 @@ BEGIN
     RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
   END IF;
   UPDATE public.products SET sale_quantity_sold = 0 WHERE id = p_product_id;
+  -- Units sold before the reset never return to the new pool.
+  DELETE FROM public.sale_unit_counts WHERE product_id = p_product_id;
   INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
   VALUES ('products', 'UPDATE', p_performed_by, p_performed_by,
     jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', coalesce(v_previous, 0)),
@@ -20311,6 +20348,36 @@ CREATE TABLE public.revenue_goals (
 ALTER TABLE public.revenue_goals OWNER TO postgres;
 
 --
+-- Name: sale_unit_counts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sale_unit_counts (
+    id bigint NOT NULL,
+    transaction_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    units integer NOT NULL,
+    returned_at timestamp with time zone,
+    CONSTRAINT sale_unit_counts_units_check CHECK ((units > 0))
+);
+
+
+ALTER TABLE public.sale_unit_counts OWNER TO postgres;
+
+--
+-- Name: sale_unit_counts_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sale_unit_counts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.sale_unit_counts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: sales_currencies; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -21914,6 +21981,22 @@ ALTER TABLE ONLY public.refund_requests
 
 ALTER TABLE ONLY public.revenue_goals
     ADD CONSTRAINT revenue_goals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sale_unit_counts sale_unit_counts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sale_unit_counts sale_unit_counts_transaction_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_transaction_id_product_id_key UNIQUE (transaction_id, product_id);
 
 
 --
@@ -23809,6 +23892,13 @@ CREATE UNIQUE INDEX revenue_goals_product_idx ON public.revenue_goals USING btre
 
 
 --
+-- Name: sale_unit_counts_product_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX sale_unit_counts_product_idx ON public.sale_unit_counts USING btree (product_id);
+
+
+--
 -- Name: seat_reservations_expiry_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -24445,6 +24535,13 @@ CREATE TRIGGER keep_refunded_subscription_ended BEFORE INSERT OR UPDATE ON publi
 --
 
 CREATE TRIGGER logs_monitoring_trigger AFTER INSERT ON public.admin_actions FOR EACH ROW EXECUTE FUNCTION public.logs_monitoring_trigger();
+
+
+--
+-- Name: payment_transactions move_sale_units; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER move_sale_units AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN (((new.status IS DISTINCT FROM old.status) AND (new.status = ANY (ARRAY['refunded'::text, 'completed'::text, 'partially_refunded'::text])))) EXECUTE FUNCTION public.move_sale_units();
 
 
 --
@@ -25794,6 +25891,22 @@ ALTER TABLE ONLY public.revenue_goals
 
 
 --
+-- Name: sale_unit_counts sale_unit_counts_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sale_unit_counts sale_unit_counts_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES public.payment_transactions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: seat_reservations seat_reservations_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -26832,6 +26945,13 @@ CREATE POLICY "Service role full access to payment method config" ON public.paym
 
 
 --
+-- Name: sale_unit_counts Service role full access to sale_unit_counts; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sale_unit_counts" ON public.sale_unit_counts TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: sales_currencies Service role full access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -27709,6 +27829,12 @@ ALTER TABLE public.refund_requests ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.revenue_goals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sale_unit_counts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sale_unit_counts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: sales_currencies; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -29288,6 +29414,8 @@ function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | postgr
 function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.migrate_guest_purchases(p_user_id uuid, p_email text) | postgres | EXECUTE | postgres | -
 function | public.migrate_guest_purchases(p_user_id uuid, p_email text) | service_role | EXECUTE | postgres | -
+function | public.move_sale_units() | postgres | EXECUTE | postgres | -
+function | public.move_sale_units() | service_role | EXECUTE | postgres | -
 function | public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb) | postgres | EXECUTE | postgres | -
 function | public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.mutate_access_audited(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb, p_audit jsonb) | postgres | EXECUTE | postgres | -
@@ -29678,6 +29806,11 @@ sequence | public.payment_order_number_seq | postgres | USAGE | postgres | -
 sequence | public.payment_order_number_seq | service_role | SELECT | postgres | -
 sequence | public.payment_order_number_seq | service_role | UPDATE | postgres | -
 sequence | public.payment_order_number_seq | service_role | USAGE | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | SELECT | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | UPDATE | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | USAGE | postgres | -
+sequence | public.sale_unit_counts_id_seq | service_role | UPDATE | postgres | -
+sequence | public.sale_unit_counts_id_seq | service_role | USAGE | postgres | -
 table | auth.audit_log_entries | dashboard_user | DELETE | supabase_auth_admin | -
 table | auth.audit_log_entries | dashboard_user | INSERT | supabase_auth_admin | -
 table | auth.audit_log_entries | dashboard_user | REFERENCES | supabase_auth_admin | -
@@ -31202,6 +31335,20 @@ table | public.revenue_goals | service_role | SELECT | postgres | -
 table | public.revenue_goals | service_role | TRIGGER | postgres | -
 table | public.revenue_goals | service_role | TRUNCATE | postgres | -
 table | public.revenue_goals | service_role | UPDATE | postgres | -
+table | public.sale_unit_counts | postgres | DELETE | postgres | -
+table | public.sale_unit_counts | postgres | INSERT | postgres | -
+table | public.sale_unit_counts | postgres | REFERENCES | postgres | -
+table | public.sale_unit_counts | postgres | SELECT | postgres | -
+table | public.sale_unit_counts | postgres | TRIGGER | postgres | -
+table | public.sale_unit_counts | postgres | TRUNCATE | postgres | -
+table | public.sale_unit_counts | postgres | UPDATE | postgres | -
+table | public.sale_unit_counts | service_role | DELETE | postgres | -
+table | public.sale_unit_counts | service_role | INSERT | postgres | -
+table | public.sale_unit_counts | service_role | REFERENCES | postgres | -
+table | public.sale_unit_counts | service_role | SELECT | postgres | -
+table | public.sale_unit_counts | service_role | TRIGGER | postgres | -
+table | public.sale_unit_counts | service_role | TRUNCATE | postgres | -
+table | public.sale_unit_counts | service_role | UPDATE | postgres | -
 table | public.sales_currencies | authenticated | SELECT | postgres | -
 table | public.sales_currencies | postgres | DELETE | postgres | -
 table | public.sales_currencies | postgres | INSERT | postgres | -
@@ -31956,6 +32103,7 @@ purchase_attribution | 0
 rate_limits | 0
 refund_requests | 0
 revenue_goals | 0
+sale_unit_counts | 0
 sales_currencies | 28
 sales_currency_countries | 53
 seat_reservations | 0
