@@ -2977,6 +2977,8 @@ export type Database = {
           currency: string
           custom_field_values: Json
           customer_email: string
+          delivery_consent: Json | null
+          delivery_consent_mailed_at: string | null
           expires_at: string | null
           fulfillment_claimed_at: string | null
           fulfillment_pending: boolean
@@ -3071,6 +3073,8 @@ export type Database = {
           currency: string
           custom_field_values?: Json
           customer_email: string
+          delivery_consent?: Json | null
+          delivery_consent_mailed_at?: string | null
           expires_at?: string | null
           fulfillment_claimed_at?: string | null
           fulfillment_pending?: boolean
@@ -3165,6 +3169,8 @@ export type Database = {
           currency?: string
           custom_field_values?: Json
           customer_email?: string
+          delivery_consent?: Json | null
+          delivery_consent_mailed_at?: string | null
           expires_at?: string | null
           fulfillment_claimed_at?: string | null
           fulfillment_pending?: boolean
@@ -3721,6 +3727,9 @@ export type Database = {
           custom_checkout_fields: Json
           custom_price_min: number | null
           custom_price_presets: Json | null
+          delivery_consent_required: boolean
+          delivery_consent_text_en: string | null
+          delivery_consent_text_pl: string | null
           description: string | null
           embed_enabled: boolean
           enable_waitlist: boolean
@@ -3793,6 +3802,9 @@ export type Database = {
           custom_checkout_fields?: Json
           custom_price_min?: number | null
           custom_price_presets?: Json | null
+          delivery_consent_required?: boolean
+          delivery_consent_text_en?: string | null
+          delivery_consent_text_pl?: string | null
           description?: string | null
           embed_enabled?: boolean
           enable_waitlist?: boolean
@@ -3865,6 +3877,9 @@ export type Database = {
           custom_checkout_fields?: Json
           custom_price_min?: number | null
           custom_price_presets?: Json | null
+          delivery_consent_required?: boolean
+          delivery_consent_text_en?: string | null
+          delivery_consent_text_pl?: string | null
           description?: string | null
           embed_enabled?: boolean
           enable_waitlist?: boolean
@@ -4935,6 +4950,7 @@ export type Database = {
         Row: {
           created_at: string
           custom_field_values: Json
+          delivery_consent: Json | null
           product_id: string
           reference: string
           stripe_object_id: string
@@ -4943,6 +4959,7 @@ export type Database = {
         Insert: {
           created_at?: string
           custom_field_values: Json
+          delivery_consent?: Json | null
           product_id: string
           reference: string
           stripe_object_id: string
@@ -4951,6 +4968,7 @@ export type Database = {
         Update: {
           created_at?: string
           custom_field_values?: Json
+          delivery_consent?: Json | null
           product_id?: string
           reference?: string
           stripe_object_id?: string
@@ -7467,6 +7485,9 @@ export type Database = {
           custom_checkout_fields: Json
           custom_price_min: number | null
           custom_price_presets: Json | null
+          delivery_consent_required: boolean
+          delivery_consent_text_en: string | null
+          delivery_consent_text_pl: string | null
           description: string | null
           embed_enabled: boolean
           enable_waitlist: boolean
@@ -7859,6 +7880,9 @@ export type Database = {
           custom_checkout_fields: Json
           custom_price_min: number | null
           custom_price_presets: Json | null
+          delivery_consent_required: boolean
+          delivery_consent_text_en: string | null
+          delivery_consent_text_pl: string | null
           description: string | null
           embed_enabled: boolean
           enable_waitlist: boolean
@@ -7946,6 +7970,9 @@ export type Database = {
           custom_checkout_fields: Json
           custom_price_min: number | null
           custom_price_presets: Json | null
+          delivery_consent_required: boolean
+          delivery_consent_text_en: string | null
+          delivery_consent_text_pl: string | null
           description: string | null
           embed_enabled: boolean
           enable_waitlist: boolean
@@ -8045,6 +8072,9 @@ export type Database = {
           custom_checkout_fields: Json
           custom_price_min: number | null
           custom_price_presets: Json | null
+          delivery_consent_required: boolean
+          delivery_consent_text_en: string | null
+          delivery_consent_text_pl: string | null
           description: string | null
           embed_enabled: boolean
           enable_waitlist: boolean
@@ -8630,6 +8660,8 @@ export type Database = {
           currency: string
           custom_field_values: Json
           customer_email: string
+          delivery_consent: Json | null
+          delivery_consent_mailed_at: string | null
           expires_at: string | null
           fulfillment_claimed_at: string | null
           fulfillment_pending: boolean

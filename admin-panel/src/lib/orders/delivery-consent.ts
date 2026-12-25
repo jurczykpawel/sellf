@@ -51,3 +51,21 @@ export function hasConsent(groups: ConsentGroup[], accepted: unknown): boolean {
   const ticked = new Set(parsed.data.map(consentKey));
   return groups.every(group => ticked.has(consentKey(group)));
 }
+
+const consentText = z.string().trim().max(DELIVERY_CONSENT_MAX_LENGTH).nullable().optional();
+/** The product setting, shared by the form, API v1 and MCP. */
+export const deliveryConsentFieldsSchema = z.object({
+  delivery_consent_required: z.boolean().optional(),
+  delivery_consent_text_pl: consentText,
+  delivery_consent_text_en: consentText,
+});
+
+export function validateDeliveryConsentFields(input: unknown): string[] {
+  const parsed = deliveryConsentFieldsSchema.safeParse(input);
+  if (!parsed.success) return parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
+  const { delivery_consent_required: required, delivery_consent_text_pl: pl, delivery_consent_text_en: en } = parsed.data;
+  // A change that sends no text keeps the saved ones; the database requires both once switched on.
+  if (!required || (pl === undefined && en === undefined)) return [];
+  return Object.entries({ delivery_consent_text_pl: pl, delivery_consent_text_en: en })
+    .filter(([, text]) => !text).map(([field]) => `${field}: required when the consent is switched on`);
+}

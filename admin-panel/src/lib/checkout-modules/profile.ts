@@ -42,13 +42,16 @@ export function isFreeProduct(product: { event_mode?: boolean | null; price: num
 }
 
 /** Embedded checkout does not collect profile module values. */
-interface CheckoutProductKind { price?: unknown; event_mode?: unknown; product_type?: unknown; allow_custom_price?: unknown; checkout_template?: unknown; is_bundle?: unknown; issue_license_on_purchase?: unknown }
+interface CheckoutProductKind { price?: unknown; event_mode?: unknown; product_type?: unknown; allow_custom_price?: unknown; checkout_template?: unknown; is_bundle?: unknown; issue_license_on_purchase?: unknown; delivery_consent_required?: unknown; sales_mode?: unknown }
 export function usesFreeProductForm(product: CheckoutProductKind): boolean {
   return !product.event_mode && product.product_type !== 'subscription' && product.price === 0 && !product.allow_custom_price;
 }
 export function requiresStandardCheckout(value: unknown, product: CheckoutProductKind = {}): boolean {
   // An embedded order cannot reserve seats because it has no selected event session.
   if (product.event_mode === true && typeof product.price === 'number' && product.price > 0) return true;
+  // The embedded checkout has no place for the consent field. Nothing is asked of a free or a Managed Payments sale.
+  if (product.delivery_consent_required === true && product.sales_mode !== 'managed'
+    && (product.product_type === 'subscription' || !!product.allow_custom_price || Number(product.price) > 0)) return true;
   return profileRequiresStandardCheckout(value, product);
 }
 

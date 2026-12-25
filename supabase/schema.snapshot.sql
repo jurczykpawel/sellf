@@ -240,7 +240,7 @@ CREATE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent']
 $$;
 
 
@@ -11219,6 +11219,9 @@ CREATE TABLE public.products (
     payment_grace_days integer DEFAULT 14 NOT NULL,
     sales_mode text DEFAULT 'direct'::text NOT NULL,
     stripe_tax_code text,
+    delivery_consent_required boolean DEFAULT false NOT NULL,
+    delivery_consent_text_pl text,
+    delivery_consent_text_en text,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -11230,6 +11233,7 @@ CREATE TABLE public.products (
     CONSTRAINT products_content_delivery_type_check CHECK ((content_delivery_type = ANY (ARRAY['redirect'::text, 'content'::text]))),
     CONSTRAINT products_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
     CONSTRAINT products_custom_price_min_check CHECK ((custom_price_min >= (0)::numeric)),
+    CONSTRAINT products_delivery_consent_check CHECK (((COALESCE(length(delivery_consent_text_pl), 0) <= 1000) AND (COALESCE(length(delivery_consent_text_en), 0) <= 1000) AND ((NOT delivery_consent_required) OR ((COALESCE(btrim(delivery_consent_text_pl), ''::text) <> ''::text) AND (COALESCE(btrim(delivery_consent_text_en), ''::text) <> ''::text))))),
     CONSTRAINT products_description_check CHECK ((length(description) <= 2000)),
     CONSTRAINT products_event_mode_check CHECK (((NOT event_mode) OR ((product_type = 'one_time'::text) AND (NOT is_bundle) AND (NOT allow_custom_price)))),
     CONSTRAINT products_icon_check CHECK ((length(icon) <= 500)),
@@ -12345,6 +12349,8 @@ CREATE TABLE public.payment_transactions (
     presentment_currency text,
     tax_liability text,
     fulfillment_claimed_at timestamp with time zone,
+    delivery_consent jsonb,
+    delivery_consent_mailed_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND (((amount > (0)::numeric) AND (payment_provider <> 'free'::text)) OR ((amount = (0)::numeric) AND ((payment_provider = 'free'::text) OR ((subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))))),
@@ -12491,6 +12497,13 @@ COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in
 --
 
 COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
+
+
+--
+-- Name: COLUMN payment_transactions.delivery_consent; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.delivery_consent IS 'What the buyer accepted at Pay: {required:false} or {required:true, acceptedAt, locale, items:[{text, version, productIds, productNames}]}. NULL: no record.';
 
 
 --
@@ -14252,6 +14265,8 @@ BEGIN
       OR octet_length((p_data->'transfer')::text)>2000
       OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
+    OR (p_data ? 'delivery_consent' AND (jsonb_typeof(p_data->'delivery_consent') <> 'object'
+      OR octet_length((p_data->'delivery_consent')::text) > 65536))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
   DELETE FROM private.event_mail_context WHERE created_at < now() - interval '10 minutes';
   INSERT INTO private.event_mail_context(email, data) VALUES (lower(p_email), (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}')
@@ -17880,6 +17895,25 @@ END $$;
 ALTER FUNCTION public.take_guest_details_screen() OWNER TO postgres;
 
 --
+-- Name: take_order_delivery_consent(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.take_order_delivery_consent() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.metadata ? 'delivery_consent' THEN
+    NEW.delivery_consent := NEW.metadata->'delivery_consent';
+    NEW.metadata := NEW.metadata - 'delivery_consent';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.take_order_delivery_consent() OWNER TO postgres;
+
+--
 -- Name: telemetry_claim_send(bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20934,6 +20968,7 @@ CREATE TABLE public.subscription_checkout_fields (
     user_id uuid,
     custom_field_values jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    delivery_consent jsonb,
     CONSTRAINT subscription_checkout_fields_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
     CONSTRAINT subscription_checkout_fields_reference_check CHECK (((length(reference) >= 1) AND (length(reference) <= 255))),
     CONSTRAINT subscription_checkout_fields_stripe_object_id_check CHECK (((length(stripe_object_id) >= 1) AND (length(stripe_object_id) <= 255)))
@@ -25023,6 +25058,13 @@ CREATE TRIGGER stamp_webhook_url BEFORE INSERT OR UPDATE ON public.webhook_endpo
 
 
 --
+-- Name: payment_transactions take_order_delivery_consent; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER take_order_delivery_consent BEFORE INSERT ON public.payment_transactions FOR EACH ROW EXECUTE FUNCTION public.take_order_delivery_consent();
+
+
+--
 -- Name: user_product_access transfer_access_source; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -28433,6 +28475,12 @@ column | public.products.custom_price_presets | anon | SELECT | postgres | -
 column | public.products.custom_price_presets | authenticated | INSERT | postgres | -
 column | public.products.custom_price_presets | authenticated | SELECT | postgres | -
 column | public.products.custom_price_presets | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_required | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_required | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_text_en | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_text_en | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_text_pl | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_text_pl | authenticated | UPDATE | postgres | -
 column | public.products.description | anon | SELECT | postgres | -
 column | public.products.description | authenticated | INSERT | postgres | -
 column | public.products.description | authenticated | SELECT | postgres | -
@@ -29862,6 +29910,8 @@ function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uui
 function | public.take_guest_details_screen() | authenticated | EXECUTE | postgres | -
 function | public.take_guest_details_screen() | postgres | EXECUTE | postgres | -
 function | public.take_guest_details_screen() | service_role | EXECUTE | postgres | -
+function | public.take_order_delivery_consent() | postgres | EXECUTE | postgres | -
+function | public.take_order_delivery_consent() | service_role | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | postgres | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | service_role | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -

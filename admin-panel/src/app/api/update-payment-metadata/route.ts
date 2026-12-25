@@ -27,6 +27,7 @@ import {
 } from '@/lib/validations/custom-checkout-fields';
 import type { CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import type { Json } from '@/types/database';
 import { consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/delivery-consent';
 import { consentRecord, DELIVERY_CONSENT_PRODUCT_COLUMNS, localizedConsentProducts, orderConsentProducts } from '@/lib/orders/delivery-consent-server';
 import { buildBuyerDetails, BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
@@ -292,11 +293,12 @@ export async function POST(request: NextRequest) {
         if (!record.required) return true;
         const { error } = await admin.from('subscription_checkout_fields').upsert({
           reference: stripeMetadata.sf_attr_ref ?? stripeMetadata.subscription_id ?? stripeObjectId,
-          stripe_object_id: stripeObjectId, product_id: productId, user_id: sessionUserId, delivery_consent: record,
+          stripe_object_id: stripeObjectId, product_id: productId, user_id: sessionUserId, delivery_consent: record as unknown as Json,
+          custom_field_values: customFieldsToSave ?? {},
         }, { onConflict: 'reference' });
         return !error;
       }
-      const update = admin.from('payment_transactions').update({ delivery_consent: record })
+      const update = admin.from('payment_transactions').update({ delivery_consent: record as unknown as Json })
         .match({ [isCheckoutSession ? 'session_id' : 'stripe_payment_intent_id']: stripeObjectId, status: 'pending' });
       if (!record.required) return !(await update).error;
       const { data, error } = await update.select('id');
