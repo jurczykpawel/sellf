@@ -78,7 +78,7 @@ Circle jest lepszy, gdy:
 
 ## Trzecia droga: grupa gdzie indziej, płatności u Ciebie
 
-Jeśli Iza ma już grupę, na przykład na Discordzie, i brakuje jej tylko płatności, może sprzedawać dostęp w Sellfie. Ma stronę pod własną domeną, cenę miesięczną (w złotówkach też, na filmie 149 zł) i treść, którą widzi tylko płacący, na przykład link z zaproszeniem. Sellf nie bierze prowizji. Rozmów, kursów na żywo ani aplikacji w nim nie ma. Po zakończeniu subskrypcji zamyka dostęp w sklepie, ale z grupy usuwasz sama. Serwer i podatki też są po Twojej stronie. Skool i Circle mają tu przewagę: grupa, rozmowy i dostęp są w jednym miejscu.
+Jeśli Iza ma już grupę, na przykład na Discordzie, i brakuje jej tylko płatności, może sprzedawać dostęp w Sellfie. Ma stronę pod własną domeną, cenę miesięczną (także w złotych, na filmie 149 zł) i treść, którą widzi tylko płacący, na przykład link z zaproszeniem. Sellf nie bierze prowizji. Rozmów, kursów na żywo ani aplikacji w nim nie ma. Po zakończeniu subskrypcji zamyka dostęp w sklepie, ale z grupy Iza usuwa takie osoby sama. Serwer i podatki też są po Twojej stronie. Skool i Circle mają tu przewagę: grupa, rozmowy i dostęp są w jednym miejscu.
 
 <figure><img src="/assets/blog/skool-czy-circle/pl/krok-1-strona.webp" alt="Strona abonamentu klubu ogrodniczego z ceną 149 złotych miesięcznie" width="775" height="1325" loading="lazy" class="phone"></figure>
 

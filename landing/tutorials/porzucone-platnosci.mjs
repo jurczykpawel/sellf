@@ -1,4 +1,6 @@
 /** Film and pictures of the post: a returning buyer leaves the payment page, the seller reads the funnel and finds their address. */
+import { showPayment } from './skad-przychodza-kupujacy.mjs';
+
 const password = 'example-password-3';
 
 export default {
@@ -97,14 +99,14 @@ export default {
     },
     {
       say: {
-        pl: 'W Płatnościach wybiera status Porzucona. Przy klientce, która była zalogowana, widzi adres i kwotę. Przy pozostałych adresu nie ma.',
-        en: 'In Payments she sets the status to Abandoned. For the customer who was signed in, she sees the email and the amount. The others have no address.',
+        pl: 'W Płatnościach Ola szuka tej klientki i wybiera status Porzucona. Widzi jej adres i kwotę, bo klientka była zalogowana.',
+        en: 'In Payments Olivia searches for that customer and sets the status to Abandoned. She sees her email and the amount, because the customer was signed in.',
       },
       shot: { name: 'krok-2-porzucona', alt: { pl: 'Porzucona płatność z adresem klientki i kwotą 149 złotych', en: 'An abandoned payment with the customer’s email and the amount of 39 dollars' } },
       async run(r, { locale, data, m }) {
-        const status = r.page.locator('select').filter({ has: r.page.locator('option[value="abandoned"]') });
-        await r.go(`/${locale}/dashboard/payments`, status);
-        await r.select(status, 'abandoned');
+        // Searched first, so that the guests' rows with a placeholder address are never in the frame.
+        await showPayment(r, locale, data.buyer);
+        await r.select(r.page.locator('select').filter({ has: r.page.locator('option[value="abandoned"]') }), 'abandoned');
         const row = r.page.locator('tbody tr').filter({ hasText: data.buyer }).first();
         await row.getByText(m('admin.payments.transactions.statuses.abandoned'), { exact: true }).waitFor({ timeout: 60_000 });
         await r.look(row);
