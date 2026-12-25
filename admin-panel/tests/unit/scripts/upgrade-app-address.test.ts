@@ -25,11 +25,15 @@ case "$1" in
     echo "$HOSTNAME" >> "$DIR/binds"
     "$NODE_BIN" -e 'setTimeout(()=>require("http").createServer((q,s)=>s.end("ok")).listen(+process.env.PORT, process.env.HOSTNAME), +process.env.START_DELAY_MS||0)' >/dev/null 2>&1 &
     echo $! > "$DIR/pid"
+    at="$HOSTNAME"; [ "$at" != :: ] || at="[::1]"
     if [ "\${START_DELAY_MS:-0}" != 0 ]; then sleep 1; else
       # Ready means answering, however long a busy machine takes to start the server.
-      for _ in $(seq 100); do curl -s -o /dev/null "http://localhost:$PORT" && break; sleep 0.1; done
+      for _ in $(seq 100); do curl -s -o /dev/null "http://$at:$PORT" && break; sleep 0.1; done
     fi ;;
-  delete) [ -f "$DIR/pid" ] && kill "$(cat "$DIR/pid")" 2>/dev/null; rm -f "$DIR/pid"; sleep 0.3 ;;
+  delete) [ -f "$DIR/pid" ] && kill "$(cat "$DIR/pid")" 2>/dev/null
+    # Gone, so it cannot answer in place of the next server.
+    for _ in $(seq 100); do [ -f "$DIR/pid" ] && kill -0 "$(cat "$DIR/pid")" 2>/dev/null || break; sleep 0.1; done
+    rm -f "$DIR/pid" ;;
 esac
 exit 0
 `;
