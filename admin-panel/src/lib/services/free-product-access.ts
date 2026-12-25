@@ -1,5 +1,5 @@
 import { prepareFreeGrantRequest, validateFreeGrantFields } from '@/lib/services/free-grant-context';
-import { emitFreeAccessLead } from '@/lib/services/free-access-events';
+import { emitFreeAccessLead, sendAddedBundleLicenses } from '@/lib/services/free-access-events';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -148,6 +148,7 @@ export async function grantFreeProductAccess(
       p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: null,
     });
     if (repeatError && repeatError.code !== MAINTENANCE_SQLSTATE) console.error('[grantFreeProductAccess] repeat claim RPC error:', repeatError);
+    else await sendAddedBundleLicenses(adminClient, { product, user, locale });
   }
 
   if (!alreadyHadAccess && !deferLeadEvent) await emitFreeAccessLead(adminClient, { product, user, customFieldValues, locale });

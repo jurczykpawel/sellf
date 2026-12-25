@@ -55,7 +55,10 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
     } else {
       const issued = await issueLicense(adminClient, { productId: product.id, orderId, accessGrantId, ...buyer, ...fields })
         .catch(() => { console.error('[free-access] License issuance failed'); return null; });
-      if (issued) {
+      // A key revoked while the access stayed never goes out again; an unreadable state counts as revoked.
+      const active = issued?.reused
+        ? await adminClient.from('issued_licenses').select('id').eq('id', issued.id!).is('revoked_at', null).maybeSingle() : null;
+      if (issued && (!active || active.data)) {
         license = { token: issued.token, kid: issued.kid, jwksUrl: `${getCanonicalOriginOrNull() ?? ''}/api/licenses/jwks?seller=${issued.sellerId}` };
         if (sendMail) await sendLicenseMail(adminClient, { ...buyer, productSlug: details.slug, productName: details.name, token: issued.token });
       }
@@ -72,5 +75,36 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
   } catch {
     console.error('[free-access] Lead delivery failed');
     return false;
+  }
+}
+
+/**
+ * A free bundle claimed again: issue and mail the licenses of components that have none under this claim
+ * (added to the bundle since). Licenses that exist, also revoked ones, are left alone. Never throws.
+ */
+export async function sendAddedBundleLicenses(adminClient: SupabaseClient, { product, user, locale }: Pick<FreeProductInput, 'product' | 'user' | 'locale'>): Promise<void> {
+  try {
+    const components = await resolveComponentProductIds(adminClient, product.id);
+    if (!components.length) return;
+    const { data: access } = await adminClient.from('user_product_access').select('id,grant_source,custom_field_values')
+      .eq('user_id', user.id).eq('product_id', product.id).single().throwOnError();
+    if (access.grant_source !== 'free') return;
+    const orders = [`access_${access.id}`, freeClaimOrderId(user.id, product.id)];
+    const { data: issued } = await adminClient.from('issued_licenses').select('order_id,product_id').in('order_id', orders).throwOnError();
+    const orderId = issued.some(license => license.order_id === orders[0]) ? orders[0] : orders[1];
+    const { data: held } = await adminClient.from('user_product_access').select('product_id')
+      .eq('user_id', user.id).in('product_id', components).throwOnError();
+    const missing = components.filter(id => held.some(row => row.product_id === id)
+      && !issued.some(license => license.order_id === orderId && license.product_id === id));
+    if (!missing.length) return;
+    if (!locale) {
+      const account = await adminClient.auth.admin.getUserById(user.id);
+      locale = await resolveCustomerLocale(adminClient, account.data.user?.user_metadata?.locale);
+    }
+    const licenses = await issueLicensesForOrder(adminClient, { productIds: missing, orderId, email: user.email, userId: user.id,
+      freeGrant: { locale }, ...(access.custom_field_values ? { customFieldValues: access.custom_field_values as Record<string, string> } : {}) });
+    await mailOrderLicenses(adminClient, { email: user.email, userId: user.id, locale, licenses, added: true });
+  } catch {
+    console.error('[free-access] Added bundle licenses unavailable');
   }
 }

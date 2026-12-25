@@ -20,7 +20,9 @@ log and skip individual issuance failures. Paid orders still propagate errors fo
 `lead.captured.licenses[]` lists successful keys in purchase format, while `license` refers only
 to the claimed product. Single products keep their original payload. `mailOrderLicenses` sends
 one mail unless suppressed by the caller or buyer email policy. A repeat claim with active
-access skips lead emission and does not backfill missing licenses.
+access skips lead emission; for a bundle held by a free claim `sendAddedBundleLicenses` issues and mails only the
+licenses of components that have none under the claim's order (mail identity: order + products). A key revoked
+while the access stayed is never sent or put on `lead.captured` again.
 
 **Planned key change:** generating or uploading a new key retires the previous one
 (`is_active = false`) instead of hiding it. `storeSellerKey` encrypts the private key first, then

@@ -73,6 +73,8 @@ licencji. Każdy klucz zachowuje okres ważności swojego produktu. Jeśli wysy�
 przez Supabase, Sellf wysyła wszystkie wydane klucze z nazwami produktów w jednym mailu.
 Dotyczy to także pakietów za 0 zł i odbioru z kuponem 100%.
 
+Gdy dodasz składnik do darmowego pakietu, kupujący, który odbierze pakiet ponownie, dostanie mail tylko z brakującymi kluczami. Klucz cofnięty przy zachowanym dostępie nie jest wysyłany ponownie.
+
 ## Weryfikacja klucza w aplikacji
 
 Aplikacja potrzebuje od sprzedawcy trzech wartości, zapisanych w konfiguracji:
