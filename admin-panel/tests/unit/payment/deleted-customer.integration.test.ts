@@ -156,7 +156,8 @@ it.each(['deleted', 'unpaid', 'canceled', 'ordinary', 'no-email'])('applies subs
       }
     }
     const logs = await db.from('webhook_logs').select('payload').eq('endpoint_id', id).throwOnError();
-    expect(logs.data).toHaveLength(2);
+    // The replay carries the same Stripe event id, so the seller is notified once.
+    expect(logs.data).toHaveLength(1);
     for (const log of logs.data) expect(JSON.stringify(log.payload)).toContain(email);
   } finally {
     await db.from('webhook_endpoints').delete().eq('id', id).throwOnError();
