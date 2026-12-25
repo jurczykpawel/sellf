@@ -2621,5 +2621,13 @@
   "e48919f507009140d34c97be25f5ad7ba68636e5": ["custom-checkout.md"],
   "50941760771be96c0a9010739a1d12af0c6d8d52": ["custom-checkout.md"],
   "556abf6a6cf54975e4e20e7f86656380f5b531aa": ["buyer-emails.md", "api.md"],
-  "4cca44874fb0604fc242ff141b22e01692a6df9f": ["custom-checkout.md"]
+  "4cca44874fb0604fc242ff141b22e01692a6df9f": ["custom-checkout.md"],
+  "075b0088e1b433c14fb4be3e5d70dedd1c420fa4": ["webhooks.md"],
+  "4e8abbb3dc6ad1c9bb312bd7d1953145db468cf4": ["api.md"],
+  "09cbd61c61fb68474d9a98b47b7444fa949ae90d": ["none — a redelivered Stripe event no longer repeats a notification; the documented events and fields are unchanged"],
+  "a5439d3eb6ea10ecdfb65dfccf74cb3aa98d1cbc": ["none — the only page about it, pm2-vps.md, is updated in the commit and has no Polish version"],
+  "fbdd85a4f4f0cda1edd358fc7cb231acf09a5f46": ["none — error handling of sign-out; the sign-in page explains itself"],
+  "979f2b57a103c26c9482b074ea30113319bc6614": ["none — internal panel endpoint, not part of the documented API"],
+  "da95b3a7f6951f8e004417c7e587995240b3b6f0": ["none — an address with a wildcard host is not a working analytics address"],
+  "92316e272df704e48b2c8d1d1a84b6284fb6990d": ["none — a technical limit on sign-in links, shown with the existing message"]
 }
