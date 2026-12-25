@@ -2594,5 +2594,11 @@
   "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
   "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
   "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"],
-  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"]
+  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"],
+  "43cf4d4234cfaf5d8ecbdbbec7afddf0c44e7680": ["cookie-consent.md"],
+  "b468d6f8f1e6a83f3658276c1477b72a2c37e483": ["none — the sign-in link goes to the order address, as the documentation already states"],
+  "6e52429be4bd06b312c4d00bcdee9f77bf7078f7": ["license-integration.md"],
+  "dd59551e0ed6c9c862bfc5d7854fea5290e6085c": ["none — a won dispute mails the keys still valid; the documented behaviour of the mail is unchanged"],
+  "736254ca62f1f7fd3345f74f7e3c0a7d2ce55748": ["cookie-consent.md"],
+  "e48919f507009140d34c97be25f5ad7ba68636e5": ["custom-checkout.md"]
 }
