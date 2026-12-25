@@ -99,7 +99,9 @@ describe('grantFreeProductAccess — TS orchestration', () => {
       expect(result.accessGranted).toBe(true);
       expect(result.alreadyHadAccess).toBe(true);
       // A repeat claim takes the database path of a direct API claim (missing bundle components, own source).
-      expect(userClient.rpc.mock.calls).toEqual([['grant_free_product_access', { product_slug_param: PRODUCT.slug, coupon_code_param: null }]]);
+      expect(userClient.rpc.mock.calls).toEqual([]);
+      expect(adminClient.rpc).toHaveBeenCalledWith('grant_free_for_user',
+        expect.objectContaining({ product_slug_param: PRODUCT.slug, coupon_code_param: null }));
       // But OTO is still generated (idempotent upsell hook).
       expect(adminClient.rpc).toHaveBeenCalledWith('generate_oto_coupon', expect.any(Object));
     });
