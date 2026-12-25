@@ -47,9 +47,12 @@ export default {
         await mailbox().then((box) => box.deleteAllMessages());
         await r.page.context().clearCookies({ name: /^sb-/ });
         const field = r.page.locator('#email');
-        await r.go(`/${locale}/login`, field);
+        await r.page.goto(`/${locale}/login`, { timeout: 180_000 });
+        await field.waitFor({ timeout: 120_000 });
         await waitForHydration(field);
+        // Before the first frame of this page is taken.
         await shopSignInForm(r.page, m);
+        await r.arrive(field);
         await r.type(field, email);
         const terms = r.page.locator('#terms-checkbox');
         if (await terms.count()) await r.click(terms.locator('xpath=..'));
