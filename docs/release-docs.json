@@ -2643,5 +2643,7 @@
   "62dd89f9b5a701de9cdc12eea7fa5c6eaa6964b5": ["custom-checkout.md", "webhooks.md"],
   "3eb7183c2db50c12190a4810f3b1777359afb4d2": ["none — field position and quotation marks only"],
   "1c09d9687d5406b85c30ea0175e58424be07f9fa": ["none — completes the free event registration of this release, already documented"],
-  "9c7c31bbc2116dc7d5865b3ab1c1223b65e0edc6": ["none — completes the delivery consent of this release, already documented"]
+  "9c7c31bbc2116dc7d5865b3ab1c1223b65e0edc6": ["none — completes the delivery consent of this release, already documented"],
+  "a936757d1570e0ad55b0dd833041549a7c2f70e0": ["api.md"],
+  "6e5eb39f8c118ddca7ebaea9b7e32ecc0ef341f1": ["none — the section was meant for paid orders; a free registration has no invoice"]
 }
