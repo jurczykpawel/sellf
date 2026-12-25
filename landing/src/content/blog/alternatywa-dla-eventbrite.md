@@ -60,7 +60,7 @@ Przy Essentials różnica to 17 zł na 30 biletach, więc sama opłata nie jest 
 
 <figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-1-strona.webp" alt="Strona warsztatu ceramicznego z terminem i liczbą wolnych miejsc" width="823" height="1063" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-2-lista.webp" alt="Lista zamówień i uczestników przy terminie warsztatu" width="1109" height="295" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-2-lista.webp" alt="Lista zamówień i uczestników przy terminie warsztatu" width="1404" height="367" loading="lazy"></figure>
 
 Listę widać w panelu za darmo. Plik CSV do arkusza pobierzesz po dodaniu darmowej licencji Registered. Sellfa instalujesz u siebie, więc dolicz na to czas albo osobę, która to zrobi.
 

@@ -69,20 +69,16 @@ export default {
         pl: 'Kasia otwiera w panelu zamówienia przy tym terminie i ma listę Zamówienia i uczestnicy. Przy wejściu sprawdza na niej nazwiska.',
         en: 'In the panel Claire opens the orders for this session and gets Orders and participants. She checks names on it at the door.',
       },
-      shot: { name: 'krok-2-lista', alt: { pl: 'Lista zamówień i uczestników przy terminie warsztatu', en: 'Orders and participants list for the workshop session' } },
       async run(r, { locale, data, m, signIn }) {
         await signIn();
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
-        await r.page.addStyleTag({ content: '@media (min-width: 700px) { .sf-modal-overlay > div > div { zoom: .55; max-height: 163vh !important } }' });
+        await r.page.addStyleTag({ content: '@media (min-width: 700px) { .sf-modal-overlay > div > div { zoom: .7; height: 128vh !important; max-height: none !important } }' });
         await r.click(edit, { wide: true });
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.schedule.title') }).first(), { wide: true });
         const preview = r.page.getByRole('button', { name: m('events.preview'), exact: true });
         await r.click(preview, { wide: true });
-        const heading = r.page.getByRole('heading', { name: m('events.orders'), exact: true });
-        const table = heading.locator('xpath=following-sibling::div[1]');
-        await r.look(table);
-        await r.shot(this.shot.name, [heading, table], 8, 1100);
+        await r.look(r.page.getByRole('heading', { name: m('events.orders'), exact: true }).locator('xpath=following-sibling::div[1]'));
       },
     },
     {
@@ -90,8 +86,13 @@ export default {
         pl: 'Eventbrite przyprowadza ludzi ze swojego katalogu. Własny sklep opłaca się, gdy zapisują się Twoi odbiorcy.',
         en: 'Eventbrite brings people from its directory. Your own store pays off when your own audience signs up.',
       },
+      shot: { name: 'krok-2-lista', alt: { pl: 'Lista zamówień i uczestników przy terminie warsztatu', en: 'Orders and participants list for the workshop session' } },
       async run(r, { m }) {
-        await r.look(r.page.getByRole('heading', { name: m('events.orders'), exact: true }));
+        const heading = r.page.getByRole('heading', { name: m('events.orders'), exact: true });
+        const table = heading.locator('xpath=following-sibling::div[1]');
+        await r.look(table);
+        // Last, because the taller screen of a picture loses the scroll position of the dialog.
+        await r.shot(this.shot.name, [heading, table], 8, 1100);
       },
     },
   ],
