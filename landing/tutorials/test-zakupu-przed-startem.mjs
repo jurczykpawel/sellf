@@ -1,6 +1,13 @@
 /** Film and pictures of the post: the seller previews the funnel, buys her own planner with the Stripe test card, then refunds it. */
+import sharp from 'sharp';
+import { scale, viewport } from '../scripts/tutorial/record.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { showPayment } from './skad-przychodza-kupujacy.mjs';
+
+export const phone = { width: 390, height: viewport.height };
+const left = (viewport.width - phone.width) / 2;
+
+let wide;
 
 export default {
   data: {
@@ -11,6 +18,10 @@ export default {
   async seed(db, { slug, currency, price, name, shop, about, file }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const items = [{ id: 'file', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=planner', file_name: 'planner.pdf' } }];
     const { error } = await db.from('products').insert({
       name, slug, price, currency, description: about, is_active: true, ...(currency === 'PLN' && { vat_rate: 23 }),
@@ -59,6 +70,7 @@ export default {
       },
       shot: { name: 'krok-2-karta', alt: { pl: 'Kasa na telefonie z wpisaną kartą testową 4242 4242 4242 4242', en: 'Checkout on a phone with the test card 4242 4242 4242 4242 filled in' } },
       async run(r, { locale, data, m }) {
+        wide = await asPhone(r);
         await r.page.context().clearCookies({ name: /^sb-/ });
         const [email, fullName] = data.buyer;
         const field = r.page.getByPlaceholder('you@example.com').first();
@@ -74,7 +86,7 @@ export default {
         await card.locator('input[name="cvc"]').fill('123');
         const pay = r.page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) });
         await r.look(pay);
-        await r.shot(this.shot.name, [field, r.page.locator('iframe[src*="elements-inner-payment"]'), pay], 16, 390);
+        await r.shot(this.shot.name, [field, r.page.locator('iframe[src*="elements-inner-payment"]'), pay], 16, phone.width);
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.click(pay, { act: async () => { await pay.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
       },
@@ -97,6 +109,7 @@ export default {
         en: 'The purchase shows in Payments. Emma clicks Refund, picks a reason and Full refund, and the test payment leaves the sales total.',
       },
       async run(r, { locale, data, m, signIn }) {
+        await wide();
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
         const row = await showPayment(r, locale, data.buyer[0]);
@@ -112,6 +125,29 @@ export default {
     },
   ],
 };
+
+/** The film is 16:9: a phone-wide window stands in the middle of it; the returned function goes back to the wide screen. */
+export async function asPhone(r) {
+  const { screenshot } = r.page;
+  const { take, shot } = r;
+  await r.page.setViewportSize(phone);
+  r.page.screenshot = async (options) => {
+    if (options?.clip || options?.fullPage) return screenshot.call(r.page, options);
+    const input = await screenshot.call(r.page, options);
+    const size = { width: viewport.width * scale, height: viewport.height * scale };
+    return sharp({ create: { ...size, channels: 3, background: '#0f172a' } }).composite([{ input, left: left * scale, top: 0 }]).png().toBuffer();
+  };
+  r.take = () => take.call(r).map((event) => (event.box ? { ...event, box: { ...event.box, x: event.box.x + left } } : event));
+  r.shot = async (...args) => {
+    await shot.apply(r, args);
+    await r.page.setViewportSize(phone);
+  };
+  return async () => {
+    Object.assign(r.page, { screenshot });
+    Object.assign(r, { take, shot });
+    await r.page.setViewportSize(viewport);
+  };
+}
 
 /** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {

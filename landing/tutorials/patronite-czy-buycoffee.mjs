@@ -2,11 +2,13 @@
 import { createRequire } from 'node:module';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { showPayment } from './skad-przychodza-kupujacy.mjs';
+import { asPhone, phone } from './test-zakupu-przed-startem.mjs';
 
 const Stripe = createRequire(new URL('../../admin-panel/package.json', import.meta.url))('stripe');
 // The panel starts with this secret when .env.local has none; the film signs Stripe's own events with it.
 process.env.STRIPE_WEBHOOK_SECRET ||= 'whsec_film_recording';
 let listener;
+let wide;
 const made = [];
 
 export default {
@@ -20,6 +22,10 @@ export default {
     // The listeners are in Poland, so both languages sell in złoty.
     const named = await db.from('shop_config').update({ shop_name: shop, default_currency: 'PLN' }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: 'PLN', shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const items = [{ id: 'file', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=episode', file_name: 'episode.mp3' } }];
     const { error } = await db.from('products').insert({
       name, slug, price: 40, currency: 'PLN', description: about, is_active: true,
@@ -43,6 +49,7 @@ export default {
       shot: { name: 'krok-1-strona', alt: { pl: 'Strona „Odcinki dodatkowe” na telefonie z ceną 40 zł miesięcznie', en: 'The bonus episodes page on a phone with a monthly price of 40 zł' } },
       async run(r, { locale, data }) {
         await hideEmptyFrame(r.page);
+        wide = await asPhone(r);
         await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.page.goto(`/${locale}/p/${data.slug}`, { timeout: 180_000 });
@@ -53,7 +60,7 @@ export default {
         await r.look(title);
         await r.look(r.page.locator('iframe[src*="elements-inner-payment"]'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, r.page.getByPlaceholder('you@example.com').first()], 60, 390);
+        await r.shot(this.shot.name, [title, r.page.getByPlaceholder('you@example.com').first()], 60, phone.width);
       },
     },
     {
@@ -71,7 +78,7 @@ export default {
         const block = file.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
         await r.look(block);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [block], 16, 390);
+        await r.shot(this.shot.name, [block], 16, phone.width);
       },
     },
     {
@@ -81,6 +88,7 @@ export default {
       },
       shot: { name: 'krok-3-platnosci', alt: { pl: 'Płatności sprzedawcy: subskrypcja słuchacza na 40 zł', en: 'The seller’s Payments page: a listener’s subscription for 40 zł' } },
       async run(r, { locale, signIn }) {
+        await wide();
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
         const row = await showPayment(r, locale, listener);
@@ -102,8 +110,13 @@ export default {
         en: 'With small payments a platform costs less. With bigger ones his own page keeps more.',
       },
       async run(r, { locale, data }) {
+        wide = await asPhone(r);
+        await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
-        await r.go(`/${locale}/p/${data.slug}`, title);
+        await r.page.goto(`/${locale}/p/${data.slug}`, { timeout: 180_000 });
+        await r.page.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor({ timeout: 120_000 });
+        await mask(r.page, data.shop);
+        await r.arrive(title);
         await r.look(title);
       },
     },
