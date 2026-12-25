@@ -2419,5 +2419,6 @@
   "64f43bdf90bc58afe77945ca586b779b8e1276e1": ["none — the message beside the field was already meant to stay until the buyer edits it"],
   "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"],
   "4485e5a114de914a3cbb1b948185ad09dce042dd": ["api.md"],
-  "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"]
+  "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"],
+  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"]
 }
