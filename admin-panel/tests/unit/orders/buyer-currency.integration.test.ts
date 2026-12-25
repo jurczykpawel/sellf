@@ -14,7 +14,8 @@ vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({ checkout
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ tax_mode: 'local', automatic_tax: { enabled: false } }) }));
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: async () => 'txr_local' }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true }));
+vi.mock('@/lib/rate-limiting', async original => ({ ...await original<typeof import('@/lib/rate-limiting')>(), checkRateLimit: async () => true,
+  getRateLimitIdentifier: async () => 'test', checkRateLimitForIdentifier: async () => true }));
 vi.mock('@/lib/integrations/internal-secrets', () => ({ getDecryptedCurrencyConfigInternal: async () => ({ provider: 'ecb' }) }));
 vi.mock('@/lib/attribution/store', () => ({ ATTRIBUTION_REF_KEY: 'sf_attr_ref', attributionRequestContext: vi.fn(), storeCheckoutAttribution: vi.fn() }));
 

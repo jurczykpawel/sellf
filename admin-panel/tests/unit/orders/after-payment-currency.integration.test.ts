@@ -1,7 +1,7 @@
 /**
  * A converted order after payment (C5): the base value of the amount really paid, the purchase, refund and dispute
  * events, and dashboard totals that do not move with today's rate.
- * @see supabase/migrations/20261222083000_release_2026_12_6.sql ("C5: after payment")
+ * @see supabase/migrations/20261225090000_release_2026_12_7.sql ("C5: after payment")
  */
 import { createClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

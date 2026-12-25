@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async original => ({
   authenticate: async () => ({ supabase: db, admin: { userId: stub.admin }, method: 'api_key', apiKey: { id: stub.admin } }),
 }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: (run: (ctx: unknown) => unknown) => run({ dataClient: db, user: { id: stub.admin } }) }));
-vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 'signature' }) }));
+vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 't=1,v1=signature' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/rate-limiting', async original => ({
   ...await original<typeof import('@/lib/rate-limiting')>(), checkRateLimit: async () => true, takeRateLimitSlot: stub.slot,

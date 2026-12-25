@@ -22,6 +22,7 @@ const fakeStripe = {
 
 const guest = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => guest) }));
+vi.mock('@/lib/rate-limiting', async original => ({ ...await original<typeof import('@/lib/rate-limiting')>(), getRateLimitIdentifier: async () => 'q-test', checkRateLimitForIdentifier: async () => true }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn(async () => fakeStripe) }));
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: vi.fn(async () => 'txr_q'), resolveLocalSubscriptionTaxRateId: vi.fn() }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: vi.fn(async () => ({
@@ -179,7 +180,7 @@ describe('embedded checkout order (Q)', () => {
     expect((await db.from('coupon_reservations').select('customer_email').eq('coupon_id', couponId)).data).toEqual([{ customer_email: first }]);
 
     // The only use is held: a second buyer is refused while the first session is open.
-    await expect(openEmbedded(email(), code)).rejects.toMatchObject({ message: 'Code usage limit reached' });
+    await expect(openEmbedded(email(), code)).rejects.toMatchObject({ code: 'COUPON_REJECTED' });
 
     // Session expired (webhook) and the 15-minute reservation run out: the coupon is free again.
     expect(await abandonPendingCheckoutSession(db as never, session.sessionId)).toEqual({ success: true });

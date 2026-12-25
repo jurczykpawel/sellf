@@ -160,6 +160,10 @@ export class CheckoutService {
   async createStripeSession(options: CheckoutSessionOptions, couponCode?: string): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
     const { product } = options;
+    const charged = options.customAmount || (product.product_type === 'subscription'
+      ? product.recurring_price ?? product.price : getEffectiveUnitPrice(product));
+    const lowPrice = belowSellerMinimum(charged, product);
+    if (lowPrice) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, lowPrice, HTTP_STATUS.BAD_REQUEST);
     const db = createAdminClient();
     const checkoutConfig = await getCheckoutConfig();
     const problem = await paymentModeProblem(db, product, {
@@ -171,10 +175,6 @@ export class CheckoutService {
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
-    const charged = options.customAmount || (product.product_type === 'subscription'
-      ? product.recurring_price ?? product.price : getEffectiveUnitPrice(product));
-    const lowPrice = belowSellerMinimum(charged, product);
-    if (lowPrice) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, lowPrice, HTTP_STATUS.BAD_REQUEST);
     try {
       this.stripe ??= await getStripeServer();
       // Service client: anonymous visitors (embed) must not share the database's single anonymous

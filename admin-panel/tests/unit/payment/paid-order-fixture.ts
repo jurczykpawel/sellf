@@ -21,7 +21,7 @@ const sinks = vi.hoisted(() => {
     purchase: vi.fn(async () => {}), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })),
   };
 });
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: JSON.parse,

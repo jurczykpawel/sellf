@@ -13,7 +13,7 @@ const stripe = vi.hoisted(() => ({
   invoices: { list: vi.fn() },
 }));
 vi.mock('@/lib/stripe/server', () => ({ verifyWebhookSignature: JSON.parse, getStripeServer: async () => stripe }));
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
