@@ -22,6 +22,15 @@ export function toMailSubjectText(value: string): string {
   });
 }
 
+async function shopName(client: ReturnType<typeof createAdminClient>): Promise<string | undefined> {
+  try {
+    const { data } = await client.from('shop_config').select('shop_name').single();
+    return data?.shop_name?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface DeliverMagicLinkInput {
   transactionalOnly?: boolean;
   email: string;
@@ -45,7 +54,11 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
     const data: NonNullable<DeliverMagicLinkInput['data']> = { ...(enabled ? input.data : {}),
       // The consent the link confirms reaches the mail with buyer mails off too.
       ...(input.data?.lead_consent ? { lead_consent: input.data.lead_consent } : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
-    if (typeof data.purchase_product === 'string') data.purchase_product_subject = toMailSubjectText(data.purchase_product);
+    if (typeof data.purchase_product === 'string') {
+      // A purchase or claim names the shop, so a new buyer recognises the mail. Order, license and transfer mails name it already or keep their subject.
+      const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : await shopName(client);
+      data.purchase_product_subject = toMailSubjectText(shop ? `${data.purchase_product} (${shop})` : data.purchase_product);
+    }
     const prepared = await client.rpc('prepare_event_mail', { p_email: input.email, p_data: data });
     if (prepared.error) return { ok: false, code: 'send_failed' };
     clearContent = async () => {
