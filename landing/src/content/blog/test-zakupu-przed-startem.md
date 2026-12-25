@@ -26,7 +26,7 @@ Przykład: Lena jutro otwiera sprzedaż tygodniowego planera za 29 zł i boi si�
 
 **Szybka próba, kilka sekund.** W **Produktach** otwiera menu produktu i klika **Testuj lejek**. Widzi kasę z paskiem **TEST LEJKA** i przycisk **Zapłać (symulacja)**. Jeśli produkt ma ofertę po zakupie, zobaczy też ją. Nie ma tu płatności ani dostępu, a podgląd działa tylko dla Ciebie jako administratora.
 
-<figure><img src="/assets/blog/test-zakupu-przed-startem/pl/krok-1-lejek.webp" alt="Kasa planera z paskiem TEST LEJKA i przyciskiem Zapłać (symulacja)" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/test-zakupu-przed-startem/pl/krok-1-lejek.webp" alt="Kasa planera z paskiem TEST LEJKA i przyciskiem Zapłać (symulacja)" width="854" height="631" loading="lazy" class="phone"></figure>
 
 **Pełna próba.** Tu przechodzisz całą drogę klienta:
 
@@ -37,7 +37,7 @@ Przykład: Lena jutro otwiera sprzedaż tygodniowego planera za 29 zł i boi si�
 5. W panelu otwórz **Płatności**: zakup ma status **Zakończona**.
 6. Kliknij **Zwrot**, wybierz powód i **Pełny zwrot**.
 
-<figure><img src="/assets/blog/test-zakupu-przed-startem/pl/krok-2-karta.webp" alt="Kasa na telefonie z wpisaną kartą testową 4242 4242 4242 4242" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/test-zakupu-przed-startem/pl/krok-2-karta.webp" alt="Kasa na telefonie z wpisaną kartą testową 4242 4242 4242 4242" width="888" height="670" loading="lazy" class="phone"></figure>
 
 ## Cztery karty testowe, które warto mieć pod ręką
 

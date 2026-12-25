@@ -25,7 +25,7 @@ Example: Emma opens sales of her $9 weekly planner tomorrow and fears the first 
 
 **The quick one, a few seconds.** In **Products** she opens the product menu and clicks **Test Funnel**. She sees the checkout with a **FUNNEL TEST** bar and a **Pay (simulation)** button. If the product has an offer after purchase, she sees that too. Nothing is paid and no access is granted, and only you as the administrator can open this preview.
 
-<figure><img src="/assets/blog/test-zakupu-przed-startem/en/krok-1-lejek.webp" alt="Planner checkout with the FUNNEL TEST bar and the Pay (simulation) button" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/test-zakupu-przed-startem/en/krok-1-lejek.webp" alt="Planner checkout with the FUNNEL TEST bar and the Pay (simulation) button" width="854" height="631" loading="lazy" class="phone"></figure>
 
 **The full one.** Here you walk the whole customer path:
 
@@ -36,7 +36,7 @@ Example: Emma opens sales of her $9 weekly planner tomorrow and fears the first 
 5. In the panel open **Payments**: the purchase shows **Completed**.
 6. Click **Refund**, pick a reason and **Full refund**.
 
-<figure><img src="/assets/blog/test-zakupu-przed-startem/en/krok-2-karta.webp" alt="Checkout on a phone with the test card 4242 4242 4242 4242 filled in" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/test-zakupu-przed-startem/en/krok-2-karta.webp" alt="Checkout on a phone with the test card 4242 4242 4242 4242 filled in" width="888" height="482" loading="lazy" class="phone"></figure>
 
 ## Four Stripe test cards worth keeping at hand
 

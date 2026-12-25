@@ -67,10 +67,10 @@ Zbiórka na Patronite daje wpłacającemu tylko podziękowanie, a BLIK co miesi�
 
 W Sellfie Marek sprzedaje subskrypcję na odcinki dodatkowe i płaci tylko Stripe: 1,5% i 1 zł od karty, 0,7% za płatności cykliczne oraz serwer ok. 6 $, czyli 24,93 zł ([cennik Stripe](https://stripe.com/en-pl/pricing), [Stripe Billing](https://stripe.com/en-pl/billing/pricing)). Przy 40 wpłatach po 20 zł opłaty to 82,53 zł miesięcznie, więc to najdroższa z trzech dróg. Przy zbiórce wychodzi 76,93 zł. Przy 40 osobach wychodzi taniej niż Patronite, gdy każda wpłaca więcej niż ok. 25 zł, a taniej niż buycoffee.to powyżej ok. 58 zł. Opłaca się też wtedy, gdy oprócz wpłat sprzedajesz nagrania albo kurs. Podatki rozliczasz sam i nikt nie przyprowadzi Ci słuchaczy.
 
-<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-1-strona.webp" alt="Strona „Odcinki dodatkowe” na telefonie z ceną 40 zł miesięcznie" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-1-strona.webp" alt="Strona „Odcinki dodatkowe” na telefonie z ceną 40 zł miesięcznie" width="936" height="1409" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-2-nagranie.webp" alt="Nagranie odcinka dodatkowego po zapłacie, na telefonie" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-2-nagranie.webp" alt="Nagranie odcinka dodatkowego po zapłacie, na telefonie" width="936" height="264" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-3-platnosci.webp" alt="Płatności sprzedawcy: subskrypcja słuchacza na 40 zł" width="900" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patronite-czy-buycoffee/pl/krok-3-platnosci.webp" alt="Płatności sprzedawcy: subskrypcja słuchacza na 40 zł" width="950" height="242" loading="lazy" class="phone"></figure>
 
 Jak ustawić wpłaty co miesiąc, pokazuje [sprzedaż subskrypcji](/blog/sprzedaz-abonamentu/), a jednorazowe [przycisk „postaw kawę”](/blog/zbieranie-wplat-od-czytelnikow/). Jeśli Twoi odbiorcy są spoza Polski, porównaj [Ko-fi i Buy Me a Coffee](/blog/ko-fi-czy-buy-me-a-coffee/). Sprawdź też, [co Sellf daje za darmo](/#pricing).
