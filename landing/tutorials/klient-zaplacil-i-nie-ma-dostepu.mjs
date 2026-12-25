@@ -46,14 +46,10 @@ export default {
       async run(r, { locale, m }) {
         await mailbox().then((box) => box.deleteAllMessages());
         await r.page.context().clearCookies({ name: /^sb-/ });
-        // The film's stack allows password sign-in for tests; a real shop shows only the link button.
-        await r.page.route(`**/${locale}/login`, async (route) => {
-          const response = await route.fetch();
-          await route.fulfill({ response, body: (await response.text()).replace(/(passwordLoginEnabled\\?":)true/g, '$1false') });
-        });
         const field = r.page.locator('#email');
         await r.go(`/${locale}/login`, field);
         await waitForHydration(field);
+        await shopSignInForm(r.page, m);
         await r.type(field, email);
         const terms = r.page.locator('#terms-checkbox');
         if (await terms.count()) await r.click(terms.locator('xpath=..'));
@@ -110,6 +106,21 @@ export default {
 };
 
 const payButton = (m) => new RegExp(`^${m('checkout.payButton').split(' ')[0]}`);
+
+/** The film's stack also allows password sign-in, for tests. Show the form as a real shop does: the link button alone, with its own wording. */
+async function shopSignInForm(page, m) {
+  await page.addStyleTag({ content: 'div:has(> #password), form button[type="submit"] { display: none !important }' });
+  await page.evaluate(([hint, ownHint, link, ownLink]) => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node; (node = texts.nextNode()); ) {
+      if (node.nodeValue === hint) node.nodeValue = ownHint;
+      if (node.nodeValue === link) {
+        node.nodeValue = ownLink;
+        node.parentElement.className = node.parentElement.closest('form').querySelector('button[type="submit"]').className;
+      }
+    }
+  }, [m('auth.buyerPasswordLoginHint'), m('auth.magicLinkLoginHint'), m('auth.emailSignInLink'), m('auth.sendMagicLink')]);
+}
 
 /** The stack of the film has its own mailbox; the helper reads the address when it is imported. */
 async function mailbox() {
