@@ -824,7 +824,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       {buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree && eventReady && (
         <CouponField
           priceIncludesVat={product.price_includes_vat ?? true}
-          vatDisplay={getVatDisplay({ taxMode: checkoutTaxMode, vatRate: product.vat_rate, vatExempt: product.vat_exempt, priceIncludesVat: product.price_includes_vat })}
+          vatDisplay={managed ? undefined : getVatDisplay({ taxMode: checkoutTaxMode, vatRate: product.vat_rate, vatExempt: product.vat_exempt, priceIncludesVat: product.price_includes_vat })}
           couponCode={coupon.couponCode}
           appliedCoupon={appliedCoupon}
           noPriceReduction={coupon.appliedCoupon?.discount_type === 'set_price' && pricing.discountAmount === 0}
@@ -941,7 +941,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               totalGross={pricing.totalPayable}
               totalNet={pricing.totalNet}
               vatRate={managed ? null : pricing.vatRate}
-              vatExempt={product.vat_exempt}
+              vatExempt={!managed && product.vat_exempt}
               vatExemptNote={product.vat_exempt_note}
               taxMode={checkoutTaxMode}
               quantityInvalid={quantityInvalid}
@@ -1111,7 +1111,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase trialDays={trialDays} product={managed ? { ...pricedProduct, vat_rate: null } : pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+          <ProductShowcase trialDays={trialDays} product={managed ? { ...pricedProduct, vat_rate: null, vat_exempt: false } : pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
             baseProduct={baseProduct} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
