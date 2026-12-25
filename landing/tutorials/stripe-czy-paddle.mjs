@@ -8,6 +8,8 @@ export default {
   },
 
   async seed(db, { slug, currency, price, name, file, note }) {
+    const named = await db.from('shop_config').update({ shop_name: note.split('.')[0] }).not('id', 'is', null);
+    if (named.error) throw named.error;
     const item = { id: 'file', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=invoicing-app', file_name: 'app.zip' } };
     const { error } = await db.from('products').insert({ name, slug, price, currency, description: note, is_active: true, vat_rate: 23,
       content_delivery_type: 'content', content_config: { content_items: [item] } });
@@ -28,7 +30,7 @@ export default {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await hideEmptyFrame(r.page);
         const field = r.page.getByPlaceholder('you@example.com').first();
-        await r.go(`/${locale}/p/${data.slug}`, field);
+        await r.go(`/${locale}/p/${data.slug}`, r.page.getByRole('heading', { name: data.name }).first());
         await r.look(field);
       },
     },
@@ -73,7 +75,7 @@ export default {
         en: 'Stripe takes the card fee, and Mark files the sales tax on this sale himself. If you want someone else to handle tax, pick Paddle and pay a higher fee for it.',
       },
       async run(r, { m }) {
-        await r.look(r.page.getByText(m('admin.payments.stats.totalTransactions'), { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"shadow")][1]'));
+        await r.look(r.page.getByText(m('admin.payments.stats.totalRevenue'), { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"shadow")][1]'));
       },
     },
   ],

@@ -26,6 +26,7 @@ export default {
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
+        await r.page.locator('label').filter({ hasText: m('settings.paymentMethods.mode.customDescription') }).waitFor({ timeout: 60_000 });
         await r.look(r.page.getByRole('heading', { name: m('settings.paymentMethods.title') }));
       },
     },
