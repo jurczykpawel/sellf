@@ -27,6 +27,8 @@ Ola płaci za rok z góry. W [Shoperze](https://www.shoper.pl/cennik-sklepu-shop
 | Shopify Basic | 948 zł | 895,32 zł | 1843,32 zł |
 | Sellf na własnym serwerze | 299,16 zł | 930,24 zł | 1229,40 zł |
 
+Ceny sprawdzone 26.12.2026.
+
 **Za dwa lata** Ola zapłaci 4995,02 zł w Shoperze, 3686,64 zł w Shopify albo 2458,80 zł za własny sklep z płatnościami. Liczymy przy tych samych cenach i sprzedaży w obu latach. Pomijamy koszt nagrania i przechowywania filmu. Opłaty liczymy od rocznej sprzedaży, więc na zaokrągleniach przy pojedynczych wpłatach może wyjść kilka złotych różnicy.
 
 Skąd taka zmiana po roku? Ola płaci w Shoperze o 2910 zł więcej za samo odnowienie. Nawet jeśli w drugim roku zrobi sobie przerwę od sprzedaży na wakacje, roczny abonament zostaje taki sam.

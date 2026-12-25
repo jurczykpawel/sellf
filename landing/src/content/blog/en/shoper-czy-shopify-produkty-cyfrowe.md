@@ -26,6 +26,8 @@ Olivia pays annually. She uses [Shoper’s prices](https://www.shoper.pl/cennik-
 | Shopify Basic | 948 | 895.32 | 1,843.32 |
 | Self-hosted Sellf | 299.16 | 930.24 | 1,229.40 |
 
+Prices checked on December 26, 2026.
+
 **Two years** cost 4,995.02 PLN ($1,202) on Shoper, 3,686.64 PLN ($887) on Shopify and 2,458.80 PLN ($592) with your own store. These estimates assume steady prices and sales and exclude production and video hosting. Rounding each payment separately may change the annual fees by a few złoty.
 
 The big difference comes at renewal. Shoper’s annual plan goes up by 2,910 PLN. Even if Olivia takes the summer off and closes enrolment, she still pays the full annual fee.
