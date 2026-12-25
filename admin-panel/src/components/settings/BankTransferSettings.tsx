@@ -32,7 +32,7 @@ export default function BankTransferSettings() {
   return <section aria-label={t('title')} className="rounded-xl border border-sf-border p-6 space-y-4">
     <h2 className="text-xl font-semibold">{t('title')}</h2>
     <TutorialTrigger id="bank-transfer-setup" />
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={save}><fieldset disabled={!ready} className="space-y-4 min-w-0">
       {(['bank_transfer_enabled', 'bank_transfer_grant_access_on_placement', 'reservation_enabled'] as const).map(key => <label key={key} data-tour={FIELD_TOUR[key]} className="flex gap-2"><input type="checkbox" checked={form[key]} onChange={e => setForm({ ...form, [key]: e.target.checked })} />{t(key)}{FIELD_HELP[key] && <span className="text-sm text-sf-muted">{t(FIELD_HELP[key])}</span>}</label>)}
       {(['bank_account_holder', 'bank_account_number', 'bank_name', 'bank_transfer_title_template', 'bank_transfer_due_days', 'bank_transfer_max_unpaid_per_email', 'reservation_reminder_hours', 'reservation_release_hours', 'declared_hold_hours'] as const).map(key => {
         const numeric = typeof form[key] === 'number';
@@ -45,6 +45,6 @@ export default function BankTransferSettings() {
       <p className="text-sm text-sf-muted">{t('profileHelp')}</p>
       <button data-tour="transfer-save" className="rounded-lg bg-sf-accent-bg text-sf-inverse px-4 py-2 disabled:opacity-50" disabled={!ready || busy}>{t('save')}</button>
       <p role="status">{Object.keys(errors).length ? t('invalidFields') : message}</p>
-    </form>
+    </fieldset></form>
   </section>;
 }
