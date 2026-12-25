@@ -66,10 +66,10 @@ A goal on Patronite gives the supporter only a thank-you, and monthly BLIK works
 
 With Sellf Mark sells a subscription to bonus episodes and pays only Stripe: 1.5% plus 1 zł per card, 0.7% for recurring payments, and a server for about $6, or 24.93 zł ([Stripe pricing](https://stripe.com/en-pl/pricing), [Stripe Billing](https://stripe.com/en-pl/billing/pricing)). For 40 payments of 20 zł the fees are 82.53 zł ($19.87) a month, so this is the most expensive of the three. For a goal they are 76.93 zł ($18.52). With 40 people your own page gets cheaper than Patronite from about 25 zł a person, and cheaper than buycoffee.to from about 58 zł. It also pays off when you sell recordings or a course on top of support. You handle taxes yourself and nobody brings you listeners.
 
-<figure><img src="/assets/blog/patronite-czy-buycoffee/en/krok-1-strona.webp" alt="The bonus episodes page on a phone with a monthly price of 40 zł" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patronite-czy-buycoffee/en/krok-1-strona.webp" alt="The bonus episodes page on a phone with a monthly price of PLN 40" width="900" height="900" loading="lazy" class="phone"></figure>
 
 <figure><img src="/assets/blog/patronite-czy-buycoffee/en/krok-2-nagranie.webp" alt="The bonus episode recording after payment, on a phone" width="900" height="900" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/patronite-czy-buycoffee/en/krok-3-platnosci.webp" alt="The seller’s Payments page: a listener’s subscription for 40 zł" width="900" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patronite-czy-buycoffee/en/krok-3-platnosci.webp" alt="The seller’s Payments page: a listener’s subscription for PLN 40" width="900" height="400" loading="lazy" class="phone"></figure>
 
 For monthly payments see [selling subscriptions](/en/blog/sprzedaz-abonamentu/), for one-off ones [the buy me a coffee button](/en/blog/zbieranie-wplat-od-czytelnikow/). If your audience is outside Poland, compare [Ko-fi and Buy Me a Coffee](/en/blog/ko-fi-czy-buy-me-a-coffee/). See also [what Sellf gives you for free](/en/#pricing).

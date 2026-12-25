@@ -82,11 +82,13 @@ export default {
         const number = card.locator('input[name="number"]');
         await number.waitFor({ timeout: 120_000 });
         await r.type(number, '4242424242424242');
+        const cvc = card.locator('input[name="cvc"]');
         await card.locator('input[name="expiry"]').fill('12/34');
-        await card.locator('input[name="cvc"]').fill('123');
+        await cvc.fill('123');
+        await r.look(number);
         const pay = r.page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) });
         await r.look(pay);
-        await r.shot(this.shot.name, [field, r.page.locator('iframe[src*="elements-inner-payment"]'), pay], 16, phone.width);
+        await r.shot(this.shot.name, [number, cvc], 40, phone.width);
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.click(pay, { act: async () => { await pay.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
       },

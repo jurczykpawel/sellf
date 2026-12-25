@@ -13,8 +13,8 @@ const made = [];
 
 export default {
   data: {
-    pl: { slug: 'odcinki-dodatkowe', name: 'Odcinki dodatkowe', shop: 'Podcast Marka', fan: ['kuba', 'Kuba Wiśniewski'], about: 'Podcast Marka. Co miesiąc dodatkowy odcinek tylko dla słuchaczy, którzy wspierają.', file: 'Odcinek dodatkowy: styczeń' },
-    en: { slug: 'bonus-episodes', name: 'Bonus episodes', shop: 'Mark’s Podcast', fan: ['jake', 'Jake Miller'], about: 'Mark’s Podcast. A bonus episode every month for listeners who support it.', file: 'Bonus episode: January' },
+    pl: { slug: 'odcinki-dodatkowe', name: 'Odcinki dodatkowe', shop: 'Podcast Marka', fan: ['kuba', 'Kuba Wiśniewski'], about: 'Podcast Marka. Co miesiąc dodatkowy odcinek tylko dla słuchaczy, którzy wspierają.', file: 'Odcinek: styczeń' },
+    en: { slug: 'bonus-episodes', name: 'Bonus episodes', shop: 'Mark’s Podcast', fan: ['jake', 'Jake Miller'], about: 'Mark’s Podcast. A bonus episode every month for listeners who support it.', file: 'January episode' },
   },
 
   async seed(db, { slug, name, shop, fan, about, file }) {
@@ -46,7 +46,7 @@ export default {
         pl: '„Czy Patronite to jedyne wyjście dla podcastu?” Nie. Marek ma u siebie stronę Odcinki dodatkowe. Słuchacz czyta, co dostanie, i płaci czterdzieści złotych miesięcznie. Płaci kartą, bez aplikacji.',
         en: '“Is Patronite the only option for a podcast?” No. Mark has his own Bonus episodes page. A listener reads what they get and pays forty złoty a month, by card, with no app.',
       },
-      shot: { name: 'krok-1-strona', alt: { pl: 'Strona „Odcinki dodatkowe” na telefonie z ceną 40 zł miesięcznie', en: 'The bonus episodes page on a phone with a monthly price of 40 zł' } },
+      shot: { name: 'krok-1-strona', alt: { pl: 'Strona „Odcinki dodatkowe” na telefonie z ceną 40 zł miesięcznie', en: 'The bonus episodes page on a phone with a monthly price of PLN 40' } },
       async run(r, { locale, data }) {
         await hideEmptyFrame(r.page);
         wide = await asPhone(r);
@@ -86,7 +86,7 @@ export default {
         pl: 'U siebie w Płatnościach Marek widzi, kto kupił i ile zapłacił. Nie dopytuje nikogo o przelew.',
         en: 'In Payments Mark sees who bought and how much they paid, without asking anyone.',
       },
-      shot: { name: 'krok-3-platnosci', alt: { pl: 'Płatności sprzedawcy: subskrypcja słuchacza na 40 zł', en: 'The seller’s Payments page: a listener’s subscription for 40 zł' } },
+      shot: { name: 'krok-3-platnosci', alt: { pl: 'Płatności sprzedawcy: subskrypcja słuchacza na 40 zł', en: 'The seller’s Payments page: a listener’s subscription for PLN 40' } },
       async run(r, { locale, signIn }) {
         await wide();
         await r.page.context().clearCookies({ name: /^sb-/ });
