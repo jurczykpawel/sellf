@@ -109,7 +109,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: 0,
         quantity: 1,
       }],
@@ -159,7 +159,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           currency: product.currency,
           items: [{
             item_id: product.id,
-            item_name: product.name,
+            item_name: product.canonical_name ?? product.name,
             price: 0,
             quantity: 1,
           }],
@@ -252,7 +252,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         currency: product.currency,
         items: [{
           item_id: product.id,
-          item_name: product.name,
+          item_name: product.canonical_name ?? product.name,
           price: 0,
           quantity: 1,
         }],

@@ -25,6 +25,7 @@ import {
 import { paymentModeError, salesMode } from '@/lib/orders/payment-mode';
 import type { PaymentModeProduct } from '@/lib/orders/payment-mode';
 import { placeOrder } from '@/lib/orders/place-order';
+import { readProductLocalizations } from '@/lib/products/localized-read';
 import { ATTRIBUTION_REF_KEY } from '@/lib/attribution/store';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -269,7 +270,9 @@ function applyProductPagePaymentMethods(checkoutSessionParams: SessionParams, pa
 export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pricing: CheckoutOrderPricing) {
   const instanceMetadata = await stripeInstanceMetadata();
   const metadata: Record<string, string> = { ...sessionMetadata(input, pricing), ...instanceMetadata };
-  const lineItems = await buildStripeLineItems(pricing.specs, { resolveTaxRate: getOrCreateStripeTaxRate });
+  // The main product only: add-on cards on the page have no translation either.
+  const texts = input.locale === 'auto' ? {} : await readProductLocalizations([input.product.id], input.locale);
+  const lineItems = await buildStripeLineItems(pricing.specs, { resolveTaxRate: getOrCreateStripeTaxRate, texts });
   const config = input.checkoutConfig;
   const now = () => Math.floor(Date.now() / 1000);
   const lifetime = input.limited ? LIMITED_SESSION_SECONDS : config.expires_hours * 3600;

@@ -399,7 +399,7 @@ export default function CustomPaymentForm({
       // Track add_payment_info
       const items = [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: basePrice,
         quantity: 1,
       }];

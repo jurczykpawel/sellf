@@ -1,6 +1,7 @@
 /** Purchase receipt and entitlement-gated event details. @see @/lib/events/presentation */
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatPrice } from '@/lib/constants';
+import { localizedFromConfig } from '@/lib/products/localized-metadata';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { eventMailData } from '@/lib/events/presentation';
 import { licenseMailContext } from '@/lib/auth/magic-link/license-link';
@@ -18,10 +19,10 @@ async function readPurchaseEventMail(email: string, productId: string, sessionId
   // A failed read means the purchase is not known yet, not that there is none (W336r P3-2).
   const { data: tx, error } = await q.maybeSingle(); if (error) return { purchase_mail_pending: 'true' }; if (!tx) return {};
   if (tx.fulfillment_pending === true && !options.allowPending) return { purchase_mail_pending: 'true' };
-  const { data: product, error: productError } = await db.from('products').select('name,billing_interval,billing_interval_count').eq('id', productId).maybeSingle();
+  const { data: product, error: productError } = await db.from('products').select('name,billing_interval,billing_interval_count,content_config').eq('id', productId).maybeSingle();
   // An unreadable product is not a missing purchase: the retry worker would drop the parked link (W351r).
   if (productError) return { purchase_mail_pending: 'true' };
-  const receipt: Record<string, string> = product ? { purchase_product: product.name, purchase_amount: formatPrice(fromMinorUnits(tx.amount, tx.currency), tx.currency, locale) } : {};
+  const receipt: Record<string, string> = product ? { purchase_product: localizedFromConfig(product.content_config, locale).name ?? product.name, purchase_amount: formatPrice(fromMinorUnits(tx.amount, tx.currency), tx.currency, locale) } : {};
   // The amount covers the order bumps, so the mail names them next to the main product.
   const bumps = await db.from('payment_line_items').select('product_name').eq('transaction_id', tx.id).eq('item_type', 'order_bump').order('created_at');
   if (bumps.error) return { purchase_mail_pending: 'true' };

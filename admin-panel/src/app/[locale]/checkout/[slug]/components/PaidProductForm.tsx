@@ -538,7 +538,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     await pwyw.handlePwywFreeAccess();
   }, [customFieldDefs, customFieldValues, pwyw]);
 
-  const cartItems = [{ item_id: product.id, item_name: product.name, price: effectiveUnitPrice, quantity },
+  const cartItems = [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: effectiveUnitPrice, quantity },
     ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id)).map(bump => ({
       item_id: bump.bump_product_id, item_name: bump.bump_product_name, price: bump.bump_price, quantity: 1,
     }))];
@@ -555,7 +555,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: effectiveUnitPrice,
         quantity: 1,
       }],
@@ -569,7 +569,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     if (!(purchaseStarted || managedPaying) || checkoutTrackingFired.current) return;
     checkoutTrackingFired.current = true;
     track('begin_checkout', { value: effectiveUnitPrice, currency: product.currency,
-      items: [{ item_id: product.id, item_name: product.name, price: effectiveUnitPrice, quantity: 1 }] });
+      items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: effectiveUnitPrice, quantity: 1 }] });
   }, [purchaseStarted, managedPaying, checkoutVisit, track, effectiveUnitPrice, product]);
 
   const { setOrder, refuse, refresh } = buyer;

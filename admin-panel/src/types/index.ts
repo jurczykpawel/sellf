@@ -4,6 +4,9 @@ import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
   sales_mode?: 'direct' | 'managed';
+  /** Set when `name` shows a translation: the base name, for records and analytics. */
+  canonical_name?: string;
+  imageAlt?: string;
   stripe_tax_code?: string | null;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;

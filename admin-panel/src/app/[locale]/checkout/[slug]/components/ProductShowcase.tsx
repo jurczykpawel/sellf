@@ -105,7 +105,7 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
         <div className="relative w-full aspect-video mb-6 rounded-2xl overflow-hidden bg-sf-raised">
           <Image
             src={product.image_url}
-            alt={product.name}
+            alt={product.imageAlt ?? product.name}
             fill
             className="object-cover"
             priority

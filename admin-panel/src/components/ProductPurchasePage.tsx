@@ -5,6 +5,7 @@ import { getEffectivePaymentMethodOrder } from '@/lib/utils/payment-method-helpe
 import { extractExpressCheckoutConfig } from '@/types/payment-config';
 import { getPublicPaymentConfig } from '@/lib/actions/payment-config';
 import { checkPublicFeature } from '@/lib/license/public-snapshot';
+import { localizeProduct } from '@/lib/products/localized-read';
 import { getShopConfig } from '@/lib/actions/shop-config';
 import { getTemplate } from '@/lib/checkout-templates/registry';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -51,8 +52,8 @@ async function withPaymentMode(product: Product): Promise<Product> {
   return data?.sales_mode === 'managed' ? { ...product, sales_mode: 'managed' } : product;
 }
 
-export default async function ProductPurchasePage({ product: publicProduct }: { product: Product }) {
-  const product = await withPaymentMode(publicProduct);
+export default async function ProductPurchasePage({ product: publicProduct, locale }: { product: Product; locale: string }) {
+  const product = await localizeProduct(await withPaymentMode(publicProduct), locale);
   const paymentConfig = await getPublicPaymentConfig();
   const paymentMethodOrder = paymentConfig?.config_mode === 'custom'
     ? getEffectivePaymentMethodOrder(paymentConfig, product.currency)

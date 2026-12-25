@@ -1,3 +1,4 @@
+import { localizeProduct } from '@/lib/products/localized-read';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { checkoutUrl } from '@/lib/utils/product-urls';
@@ -75,9 +76,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
+  const shown = await localizeProduct(product, locale);
   return {
-    title: product.name,
-    description: product.description,
+    title: shown.name,
+    description: shown.description,
     alternates: getProductAlternates(slug, locale),
     robots: { index: isIndexableProduct(product), follow: true },
   };
@@ -192,8 +194,8 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     !['email', 'coupon', 'oto'].some((key) => resolvedSearch[key])) {
     return (
       <>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: getProductJsonLd(product, locale) }} />
-        <ProductPurchasePage product={product} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: getProductJsonLd(await localizeProduct(product, locale), locale) }} />
+        <ProductPurchasePage product={product} locale={locale} />
       </>
     );
   }
