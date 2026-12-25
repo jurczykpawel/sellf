@@ -2,6 +2,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 
 export interface BundleComponentPrice {
   price: number;
+  currency: string;
   sale_price?: number | null;
   sale_price_until?: string | null;
   sale_quantity_limit?: number | null;
@@ -26,8 +27,11 @@ function componentWeight(c: BundleComponentPrice): number {
 export function computeBundleAnchor(
   bundleEffectivePrice: number,
   components: BundleComponentPrice[],
+  currency: string,
 ): BundleAnchor {
-  const componentsSum = components.reduce((s, c) => s + componentWeight(c), 0);
+  // Amounts in another currency cannot be added up, so such a component does not count.
+  const componentsSum = components.filter(c => c.currency.toUpperCase() === currency.toUpperCase())
+    .reduce((s, c) => s + componentWeight(c), 0);
   const isSavings = bundleEffectivePrice < componentsSum;
   const savings = isSavings ? componentsSum - bundleEffectivePrice : 0;
   const savingsPct = isSavings && componentsSum > 0 ? Math.round((savings / componentsSum) * 100) : 0;

@@ -24,7 +24,7 @@ const getBundleComponents = cache(async (bundleProductId: string) => {
   if (!items?.length) return [];
   // Public mappings authorize the offer metadata, including previously archived components.
   const { data: components, error: componentError } = await createAdminClient().from('products')
-    .select('id,name,icon,price,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,allow_custom_price,custom_price_min')
+    .select('id,name,icon,price,currency,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,allow_custom_price,custom_price_min')
     .in('id', items.map(item => item.component_product_id));
   if (componentError) { console.error('[ProductPurchasePage] Bundle components unavailable'); return []; }
   if (items.some(item => !components?.some(row => row.id === item.component_product_id))) {
@@ -78,7 +78,7 @@ export default async function ProductPurchasePage({ product: publicProduct }: { 
   const components = product.is_bundle ? await getBundleComponents(product.id) : [];
   const bundleContents: BundleContents | undefined = components.length ? {
     components: components.map(({ id, name, icon }) => ({ id, name, icon })),
-    anchor: computeBundleAnchor(getEffectiveUnitPrice(product), components),
+    anchor: computeBundleAnchor(getEffectiveUnitPrice(product), components, product.currency),
   } : undefined;
 
   // Dispatch to the registered template (default / tip-jar / future). Unknown
