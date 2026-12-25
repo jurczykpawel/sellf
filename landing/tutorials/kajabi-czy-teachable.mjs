@@ -3,22 +3,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
-import { buy } from './skad-przychodza-kupujacy.mjs';
+import { buy, showPayment } from './skad-przychodza-kupujacy.mjs';
 
 // Shown on screen as a Bunny Stream file; the film's browser answers it with a test card drawn here.
 const cdn = 'https://ola-lekcje.b-cdn.net';
 
 export default {
   data: {
-    pl: { slug: 'ceramika', shop: 'Pracownia Oli', name: 'Ceramika od zera', buyer: 'anna@example.com', buyerName: 'Anna Nowak', lessons: ['Lekcja 1: glina i narzędzia', 'Lekcja 2: pierwsza miska'], card: 'Lekcja 1' },
-    en: { slug: 'pottery', shop: 'Olivia’s Studio', name: 'Pottery from scratch', buyer: 'mia@example.com', buyerName: 'Mia Smith', lessons: ['Lesson 1: clay and tools', 'Lesson 2: your first bowl'], card: 'Lesson 1' },
+    pl: { slug: 'ceramika', shop: 'Pracownia Oli', note: 'Pracownia Oli. Kurs w dwóch lekcjach.', name: 'Ceramika od zera', buyer: 'anna@example.com', buyerName: 'Anna Nowak', lessons: ['Lekcja 1: glina i narzędzia', 'Lekcja 2: pierwsza miska'], card: 'Lekcja 1' },
+    en: { slug: 'pottery', shop: 'Olivia’s Studio', note: 'Olivia’s Studio. A course in two lessons.', name: 'Pottery from scratch', buyer: 'mia@example.com', buyerName: 'Mia Smith', lessons: ['Lesson 1: clay and tools', 'Lesson 2: your first bowl'], card: 'Lesson 1' },
   },
 
-  async seed(db, { slug, shop, name, lessons }) {
+  async seed(db, { slug, shop, name, note, lessons }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
     if (named.error) throw named.error;
     const { error } = await db.from('products').insert({
-      name, slug, price: 99, currency: 'USD', description: name, is_active: true, vat_rate: 23, content_delivery_type: 'content',
+      name, slug, price: 99, currency: 'USD', description: note, is_active: true, vat_rate: 23, content_delivery_type: 'content',
       content_config: { content_items: lessons.map((title, i) => ({ id: `lesson-${i + 1}`, type: 'video_embed', title, order: i, is_active: true, config: { embed_url: `${cdn}/lekcja-${i + 1}.webm` } })) },
     });
     if (error) throw error;
@@ -87,8 +87,7 @@ export default {
       async run(r, { locale, data, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
-        const row = r.page.locator('tbody tr').filter({ hasText: data.buyer }).first();
-        await r.go(`/${locale}/dashboard/payments`, row);
+        const row = await showPayment(r, locale, data.buyer);
         await row.getByText(m('admin.payments.transactions.statuses.completed'), { exact: true }).waitFor({ timeout: 60_000 });
         await r.look(row);
       },

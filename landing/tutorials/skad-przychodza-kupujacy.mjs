@@ -4,19 +4,19 @@ import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 export default {
   data: {
     pl: {
-      slug: 'planer', currency: 'PLN', price: 49, name: 'Planer do druku', shop: 'Sklep Leny', host: 'twojsklep.pl', campaign: 'premiera',
+      slug: 'planer', currency: 'PLN', price: 49, name: 'Planer do druku', shop: 'Sklep Leny', note: 'Sklep Leny. Tygodniowy planer do wydrukowania.', host: 'twojsklep.pl', campaign: 'premiera',
       buyer: ['anna@example.com', 'Anna Nowak'], others: [['kasia@example.com', 'Katarzyna Kowalska'], ['ewa@example.com', 'Ewa Kowalska']],
     },
     en: {
-      slug: 'planner', currency: 'USD', price: 19, name: 'Printable planner', shop: 'Emma’s Shop', host: 'yourshop.com', campaign: 'launch',
+      slug: 'planner', currency: 'USD', price: 19, name: 'Printable planner', shop: 'Emma’s Shop', note: 'Emma’s Shop. A weekly planner to print.', host: 'yourshop.com', campaign: 'launch',
       buyer: ['kate@example.com', 'Kate Smith'], others: [['olivia@example.com', 'Olivia Smith'], ['mia@example.com', 'Mia Doe']],
     },
   },
 
-  async seed(db, { slug, currency, price, name, shop }) {
+  async seed(db, { slug, currency, price, name, shop, note }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
     if (named.error) throw named.error;
-    const { error } = await db.from('products').insert({ name, slug, price, currency, description: name, is_active: true, vat_rate: 23 });
+    const { error } = await db.from('products').insert({ name, slug, price, currency, description: note, is_active: true, vat_rate: 23 });
     if (error) throw error;
   },
 
@@ -28,6 +28,9 @@ export default {
       },
       async run(r, { locale, data, m }) {
         await hideEmptyFrame(r.page);
+        // The recording browser calls itself headless, and the order would show its device as "Bot".
+        const agent = await r.page.evaluate(() => navigator.userAgent);
+        await r.page.setExtraHTTPHeaders({ 'user-agent': agent.replace('HeadlessChrome', 'Chrome') });
         await showAddress(r.page, data.host);
         // The shop owner signs out first: a signed-in buyer gets an extra confirmation at checkout.
         await r.page.context().clearCookies({ name: /^sb-/ });
@@ -74,8 +77,7 @@ export default {
       },
       shot: { name: 'krok-2-skad', alt: { pl: 'Pole Skąd przyszedł kupujący ze źródłem instagram i kampanią premiera', en: 'The Where the buyer came from box with source instagram and campaign launch' } },
       async run(r, { locale, data, m }) {
-        const row = r.page.locator('tbody tr').filter({ hasText: data.buyer[0] }).first();
-        await r.go(`/${locale}/dashboard/payments`, row);
+        const row = await showPayment(r, locale, data.buyer[0]);
         const details = row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true });
         await r.click(details, { wide: true });
         const box = r.page.getByRole('region', { name: m('admin.payments.attribution.title') });
@@ -99,6 +101,19 @@ export default {
     },
   ],
 };
+
+/** Payments narrowed by its own search to one buyer, which also leaves out the unfinished checkout attempts. */
+export async function showPayment(r, locale, email) {
+  await r.page.goto(`/${locale}/dashboard/payments`, { timeout: 180_000 });
+  const search = r.page.locator('#payment-search-filter');
+  await waitForHydration(search);
+  await search.fill(email);
+  const rows = r.page.locator('tbody tr');
+  await rows.filter({ hasText: 'pending@' }).first().waitFor({ state: 'detached', timeout: 60_000 });
+  const row = rows.filter({ hasText: email }).first();
+  await r.arrive(row);
+  return row;
+}
 
 const link = (locale, { slug, campaign }, source, medium) => `/${locale}/p/${slug}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
 
