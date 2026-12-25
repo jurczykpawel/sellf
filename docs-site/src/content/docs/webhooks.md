@@ -442,7 +442,11 @@ the money stays with you and everything below that applies to `won` applies to i
 `prevented` counts as a closed dispute you lost, and `appeal_needs_response` / `appeal_under_review` as an open one.
 A subscription with a disputed or fully refunded payment opens no new access, also when the buyer confirms their
 e-mail; a won dispute opens it. A restored license of a cancelled subscription ends with its paid period.
-An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided. After `won` or `warning_closed`, the payment returns to its
+An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided, also when the
+inquiry had already closed as `warning_closed`: the chargeback suspends the access and licenses again and sends
+`dispute.created` or `dispute.closed` with its status (`dispute.reopenedAt` is set).
+A lost dispute of an order bump bought on top of a cancelled subscription's paid time removes only that order's period.
+After `won` or `warning_closed`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.

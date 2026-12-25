@@ -13,7 +13,11 @@ pre-dispute ends only cap subscription-owned access and a bundle access no order
 access rows (as in `revoke_order_product_access`).
 `public.dispute_kept_by_seller(status)` is the only place that decides whether a dispute ended with the money at the
 seller: `won`, or `warning_closed` (a bank inquiry Stripe closed without a chargeback). Sellf treats both as
-final: a later event of the same dispute is ignored, a new dispute of the order suspends access again. Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
+final: a later event of the same dispute is ignored, a new dispute of the order suspends access again. One exception:
+after `warning_closed` the same dispute ID with a status without `warning_` is a chargeback: the row is reopened in
+place and suspends like a new dispute (`dispute.reopenedAt`, part of the guest `access.updated` delivery keys); once a
+dispute is a chargeback, `warning_*` events are skipped. An order that added its own period to an access a
+subscription holds is part of the snapshot too. Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
 temporal-access.md "won" means both. TypeScript reads the recorded payload (`accessRevoked`, `restoredAccess`), not the status;
 `reason` stays `dispute_won` for both and `dispute.status` tells them apart.
 `prevented` is a closed dispute lost by the seller; `appeal_needs_response` and `appeal_under_review` are open
@@ -46,7 +50,8 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 
 # Refund notifications
 
-The seller's answer: `decide_refund_request` copies it into `refund_requests.buyer_message` (cleared on reopening).
+The seller's answer: `decide_refund_request` and `process_refund_request` copy it into `refund_requests.buyer_message`;
+every reopening (`decide_refund_request`, `create_refund_request`, `restore_order_after_failed_refund`) clears it.
 "My Purchases" shows it for an approved or rejected request. `authenticated` cannot read `admin_response` (notes
 taken before 2026.12.7 may be private). Test: `tests/unit/refund-buyer-message.integration.test.ts`.
 

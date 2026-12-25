@@ -443,7 +443,7 @@ CREATE FUNCTION public._claim_guest_purchases_before_disputes(p_user_id uuid) RE
     SET search_path TO ''
     SET statement_timeout TO '30s'
     AS $$
-DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0;
+DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0; done integer;
 BEGIN
   IF NOT public.check_rate_limit('claim_guest_purchases_for_user',10,3600) THEN
     RETURN json_build_object('success',false,'error','Rate limit exceeded. Please wait before trying again.'); END IF;
@@ -463,16 +463,18 @@ BEGIN
         (SELECT l.access_duration_override FROM public.payment_line_items l WHERE l.transaction_id=claim.transaction_id
           AND l.product_id=claim.product_id AND l.item_type='order_bump' AND claim.product_id<>claim.main_product_id LIMIT 1),claim.transaction_id);
       IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
-      claimed:=claimed+1;
+      done:=1;
       UPDATE public.payment_transactions SET user_id=p_user_id,updated_at=now()
         WHERE id=claim.transaction_id AND user_id IS NULL AND lower(customer_email)=lower(email);
       IF claim.product_id=claim.main_product_id THEN
         FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
           WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
-          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
-          claimed:=claimed+1;
+          result:=public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
+          IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
+          done:=done+1;
         END LOOP;
       END IF;
+      claimed:=claimed+done;
     EXCEPTION WHEN OTHERS THEN
       PERFORM public.log_admin_action('guest_claim_grant_failure','guest_purchases',claim.id::text,
         jsonb_build_object('user_id',p_user_id,'product_id',claim.product_id,'transaction_id',claim.transaction_id));
@@ -1168,7 +1170,10 @@ BEGIN
           SELECT 1 FROM public.guest_purchases
           WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL
         ) THEN
-          PERFORM public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id);
+          -- A failed grant undoes the others and leaves the purchase for the next claim.
+          BEGIN
+          IF (public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id)->>'success')::boolean
+            IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed' USING ERRCODE = 'SF001'; END IF;
             PERFORM set_config('sellf.paid_order',existing_transaction_id::text,true);
 
           FOR bump_rec IN
@@ -1177,9 +1182,9 @@ BEGIN
             WHERE pli.transaction_id = existing_transaction_id
               AND pli.item_type = 'order_bump'
           LOOP
-            PERFORM public.grant_product_and_bundle_components(
+            IF (public.grant_product_and_bundle_components(
               current_user_id, bump_rec.product_id, bump_rec.access_duration_override, existing_transaction_id
-            );
+            )->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed' USING ERRCODE = 'SF001'; END IF;
           END LOOP;
 
           UPDATE public.guest_purchases
@@ -1201,6 +1206,8 @@ BEGIN
             'requires_login', false,
             'customer_email', customer_email_param
           );
+          EXCEPTION WHEN SQLSTATE 'SF001' THEN NULL;
+          END;
         END IF;
       END IF;
     END IF;
@@ -1800,6 +1807,7 @@ DECLARE a public.user_product_access; term_key text := p_user_id::text || ':' ||
   indep jsonb; is_set boolean; set_version integer; chain_end timestamptz; link record;
   cap_open boolean; cap timestamptz;
   sub_any boolean; sub_open boolean; sub_end timestamptz; bundle_open boolean; bundle_end timestamptz; result timestamptz;
+  paid_base timestamptz;
 BEGIN
   SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
   IF NOT FOUND THEN RETURN QUERY SELECT false, NULL::timestamptz, false; RETURN; END IF;
@@ -1818,31 +1826,8 @@ BEGIN
     SELECT (i->>'access_expires_at')::timestamptz FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
     WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
   ) c;
-  FOR link IN
-    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k,
-      NULL::timestamptz AS capped
-    FROM public.payment_transactions o
-    WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
-      AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
-      AND o.access_terms->term_key->>'accessId' = a.id::text
-      AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
-    UNION ALL
-    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, '', NULL
-    WHERE indep->>'kind' = 'add' AND indep->>'grantedAt' IS NOT NULL
-    UNION ALL
-    -- A bundle granted by hand: the component's own period, never beyond the bundle access as it is now.
-    SELECT m.granted_at, m.granted_at + make_interval(days => m.duration_days), m.bundle_access_id::text, b.access_expires_at
-    FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
-    WHERE m.component_access_id = a.id AND (NOT is_set OR m.grant_version > set_version)
-    ORDER BY 1 NULLS FIRST, 3
-  LOOP
-    IF link.ends IS NULL AND link.capped IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
-    IF link.ends IS NULL THEN chain_end := greatest(chain_end, link.capped);
-    ELSIF link.ends > link.starts THEN
-      chain_end := greatest(chain_end, least(greatest(chain_end, link.starts) + (link.ends - link.starts), link.capped));
-    END IF;
-  END LOOP;
-  SELECT count(*) > 0, bool_or(s.ends IS NULL), max(s.ends) INTO sub_any, sub_open, sub_end FROM (
+  SELECT count(*) > 0, bool_or(s.ends IS NULL), max(s.ends), max(s.ends) FILTER (WHERE s.ended)
+  INTO sub_any, sub_open, sub_end, paid_base FROM (
     -- An active subscription keeps the access it owns (or that no subscription owns yet) as it is: open, or
     -- its current end, or the end it had before a dispute that paused it. It never extends it: the
     -- subscription handlers set that end (e.g. only after the e-mail is confirmed).
@@ -1854,7 +1839,8 @@ BEGIN
           ELSE max((i->>'access_expires_at')::timestamptz) END
         FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
         WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
-          AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends FROM public.subscriptions s
+          AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends, s.status = 'canceled' AS ended
+    FROM public.subscriptions s
     WHERE s.user_id = p_user_id AND s.product_id = p_product_id
       AND ((s.status IN ('active', 'trialing', 'past_due') AND s.unpaid_access_expires_at IS NULL AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
           AND (s.current_period_end IS NULL OR s.current_period_end > now()))
@@ -1865,6 +1851,32 @@ BEGIN
         AND (x.status IN ('refunded', 'disputed') OR coalesce(x.refunded_amount, 0) > 0
           OR EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = x.id AND NOT public.dispute_kept_by_seller(d.status))))
   ) s;
+  FOR link IN
+    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k,
+      NULL::timestamptz AS capped, (o.access_terms->term_key->>'grantExpiresAt')::timestamptz AS granted_end
+    FROM public.payment_transactions o
+    WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
+      AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
+      AND o.access_terms->term_key->>'accessId' = a.id::text
+      AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
+    UNION ALL
+    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, '', NULL, NULL
+    WHERE indep->>'kind' = 'add' AND indep->>'grantedAt' IS NOT NULL
+    UNION ALL
+    -- A bundle granted by hand: the component's own period, never beyond the bundle access as it is now.
+    SELECT m.granted_at, m.granted_at + make_interval(days => m.duration_days), m.bundle_access_id::text, b.access_expires_at, NULL
+    FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
+    WHERE m.component_access_id = a.id AND (NOT is_set OR m.grant_version > set_version)
+    ORDER BY 1 NULLS FIRST, 3
+  LOOP
+    IF link.ends IS NULL AND link.capped IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
+    IF link.ends IS NULL THEN chain_end := greatest(chain_end, link.capped);
+    ELSIF link.ends > link.starts THEN
+      -- A period bought on top of the paid time of an ended subscription still follows that time.
+      IF link.granted_end >= paid_base + (link.ends - link.starts) THEN chain_end := greatest(chain_end, paid_base); END IF;
+      chain_end := greatest(chain_end, least(greatest(chain_end, link.starts) + (link.ends - link.starts), link.capped));
+    END IF;
+  END LOOP;
   IF sub_open THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
   IF NOT is_set THEN
     SELECT bool_or(x.ends IS NULL), max(x.ends) INTO bundle_open, bundle_end FROM (
@@ -4066,6 +4078,7 @@ DECLARE
   restored_access jsonb := '[]'; term record; r record; access_suspended boolean;
   restored boolean := false; changed integer; entitled boolean; can_restore boolean;
   next_status text; stripe_subscription text;
+  reopen boolean := false; reopened jsonb; saved_access jsonb; saved_guests jsonb;
   license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; can_restore_license boolean;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
@@ -4078,9 +4091,14 @@ BEGIN
   SELECT * INTO d FROM public.payment_disputes WHERE stripe_dispute_id=p_dispute_id FOR UPDATE;
   IF FOUND THEN
     IF d.transaction_id<>t.id THEN RAISE EXCEPTION 'Dispute binding differs'; END IF;
-    IF d.closed AND (NOT p_closed OR d.status<>p_status) THEN RETURN NULL; END IF;
+    -- A bank inquiry that came back as a chargeback suspends like a new dispute; a late inquiry event is skipped.
+    IF p_status LIKE 'warning\_%' AND d.status NOT LIKE 'warning\_%' THEN RETURN NULL; END IF;
+    reopen := d.status='warning_closed' AND p_status NOT LIKE 'warning\_%';
+    IF d.closed AND (NOT p_closed OR d.status<>p_status) AND NOT reopen THEN RETURN NULL; END IF;
     IF d.status=p_status AND d.closed=p_closed THEN RETURN d.payload; END IF;
-  ELSE
+    reopened := CASE WHEN reopen THEN to_jsonb(stamp) ELSE d.payload#>'{dispute,reopenedAt}' END;
+  END IF;
+  IF d.stripe_dispute_id IS NULL OR reopen THEN
     SELECT array_agg(DISTINCT id) INTO product_ids FROM (
       SELECT t.product_id id UNION SELECT product_id FROM public.payment_line_items WHERE transaction_id=t.id
       UNION SELECT public.order_granted_components(t.id)
@@ -4092,10 +4110,17 @@ BEGIN
         WHERE session_id=t.session_id OR transaction_id=t.id
     ) buyers WHERE id IS NOT NULL;
     entitled := t.status NOT IN ('refunded','cancelled') AND coalesce(t.refunded_amount,0)<t.amount;
-    INSERT INTO public.payment_disputes(stripe_dispute_id,transaction_id,status,previous_payment_status,suspended_at)
-      VALUES(p_dispute_id,t.id,p_status,CASE WHEN t.status='disputed' THEN
-        CASE WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded' ELSE 'completed' END ELSE t.status END,stamp)
-      RETURNING * INTO d;
+    IF reopen THEN
+      saved_access := d.account_access; saved_guests := d.guest_access;
+      UPDATE public.payment_disputes SET closed=false, suspended_at=stamp, account_access='[]',
+          previous_payment_status=CASE WHEN t.status='disputed' THEN d.previous_payment_status ELSE t.status END
+        WHERE stripe_dispute_id=p_dispute_id RETURNING * INTO d;
+    ELSE
+      INSERT INTO public.payment_disputes(stripe_dispute_id,transaction_id,status,previous_payment_status,suspended_at)
+        VALUES(p_dispute_id,t.id,p_status,CASE WHEN t.status='disputed' THEN
+          CASE WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded' ELSE 'completed' END ELSE t.status END,stamp)
+        RETURNING * INTO d;
+    END IF;
     IF entitled AND NOT public.dispute_kept_by_seller(p_status) THEN
       FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.order_id=ANY(public.license_order_references(t)) AND l.revoked_at IS NULL ORDER BY l.id FOR UPDATE
       LOOP
@@ -4113,11 +4138,16 @@ BEGIN
       FOR original IN SELECT to_jsonb(a) FROM public.user_product_access a
         WHERE a.user_id=ANY(buyer_ids) AND a.product_id=ANY(product_ids)
         AND (a.access_expires_at IS NULL OR a.access_expires_at>stamp)
-        AND (a.subscription_id IS NULL OR a.subscription_id=t.subscription_id)
+        -- Also an access a subscription holds, when this order added its own period to it.
+        AND (a.subscription_id IS NULL OR a.subscription_id=t.subscription_id
+          OR t.access_terms ? (a.user_id::text||':'||a.product_id::text))
         AND (a.transfer_transaction_id IS NULL OR a.transfer_transaction_id=t.id) ORDER BY a.id FOR UPDATE
       LOOP
         d.account_access := d.account_access||jsonb_build_array(original);
       END LOOP;
+      -- What the closed inquiry had saved and could not give back stays with the dispute.
+      SELECT d.account_access||coalesce(jsonb_agg(o),'[]') INTO d.account_access FROM jsonb_array_elements(saved_access) o
+        WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) n WHERE n->>'id'=o->>'id');
       UPDATE public.payment_disputes SET account_access=d.account_access WHERE stripe_dispute_id=p_dispute_id;
       WITH removed AS (
         DELETE FROM public.guest_purchases WHERE (session_id=t.session_id OR transaction_id=t.id)
@@ -4131,6 +4161,9 @@ BEGIN
               WHERE l.transaction_id=t.id AND l.product_id=p.id LIMIT 1),p.auto_grant_duration_days)) END))
           FROM public.products p WHERE p.id=ANY(product_ids)
         ))))),'[]') INTO d.guest_access FROM removed;
+      SELECT d.guest_access||coalesce(jsonb_agg(o),'[]') INTO d.guest_access FROM jsonb_array_elements(saved_guests) o
+        WHERE NOT EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.id=(o->>'id')::uuid)
+          AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) n WHERE n->>'id'=o->>'id');
       UPDATE public.payment_disputes SET account_access=d.account_access,guest_access=d.guest_access WHERE stripe_dispute_id=p_dispute_id;
     END IF;
   END IF;
@@ -4234,7 +4267,8 @@ BEGIN
       'statusBefore',t.status,'statusAfter',next_status),
     'dispute',jsonb_build_object('stripeDisputeId',p_dispute_id,'status',p_status,'reason',p_reason,'amount',p_amount,
       'currency',upper(p_currency),'createdAt',p_created,'accessRevoked',access_suspended,'accessRestored',restored,
-      'licenseRestored',jsonb_array_length(restored_licenses)>0,'restoredLicenses',restored_licenses,'restoredAccess',restored_access));
+      'licenseRestored',jsonb_array_length(restored_licenses)>0,'restoredLicenses',restored_licenses,'restoredAccess',restored_access)
+      ||jsonb_strip_nulls(jsonb_build_object('reopenedAt',reopened)));
   IF t.subscription_id IS NOT NULL THEN result:=result||jsonb_build_object('subscription',jsonb_build_object(
     'id',t.subscription_id,'stripeSubscriptionId',stripe_subscription)); END IF;
   UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
@@ -6802,7 +6836,7 @@ BEGIN
         status = 'pending', reason = reason_param,
         requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
         currency = transaction_record.currency,
-        admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        admin_id = NULL, admin_response = NULL, buyer_message = NULL, processed_at = NULL,
         created_at = NOW(), updated_at = NOW()
     WHERE transaction_id = transaction_id_param AND status = 'cancelled'
     RETURNING id INTO new_request_id;
@@ -10318,13 +10352,18 @@ CREATE FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, p
 DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
   granted integer;
+  main jsonb;
 BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(transaction_id_param::text, ''), true);
-  PERFORM public.grant_product_access_service_role(
+  main := public.grant_product_access_service_role(
     user_id_param, product_id_param, override_duration_days_param => override_duration_days_param
   );
   granted := 1 + public.grant_bundle_components(user_id_param, product_id_param, transaction_id_param);
   PERFORM set_config('sellf.paid_order', coalesce(previous_paid_order, ''), true);
+  -- A disabled product keeps answering success; any other failed main grant is reported, so a claim is retried.
+  IF NOT (main->>'success')::boolean AND main->>'error' IS DISTINCT FROM 'Product not found or inactive' THEN
+    RETURN jsonb_build_object('success', false, 'error', main->>'error');
+  END IF;
   RETURN jsonb_build_object('success', true, 'granted', granted);
 END $$;
 
@@ -13736,6 +13775,22 @@ END $$;
 ALTER FUNCTION public.my_event_sessions(p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: normalize_coupon_redemption_email(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.normalize_coupon_redemption_email() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.customer_email := lower(btrim(NEW.customer_email));
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.normalize_coupon_redemption_email() OWNER TO postgres;
+
+--
 -- Name: normalize_purchase_contact(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14247,6 +14302,7 @@ BEGIN
         status = CASE WHEN action_param = 'approve' THEN 'approved' ELSE 'rejected' END,
         admin_id = current_admin_id,
         admin_response = admin_response_param,
+        buyer_message = nullif(btrim(admin_response_param), ''),
         processed_at = NOW(),
         updated_at = NOW()
     WHERE id = request_id_param;
@@ -15756,7 +15812,8 @@ BEGIN
     SELECT * INTO failed_refund FROM public.payment_refunds
       WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
     IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
-      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, buyer_message = NULL,
+        processed_at = NULL,
         updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
       GET DIAGNOSTICS reopened = ROW_COUNT;
       UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
@@ -24566,6 +24623,13 @@ CREATE TRIGGER logs_monitoring_trigger AFTER INSERT ON public.admin_actions FOR 
 
 
 --
+-- Name: coupon_redemptions normalize_coupon_redemption_email; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER normalize_coupon_redemption_email BEFORE INSERT OR UPDATE OF customer_email ON public.coupon_redemptions FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_redemption_email();
+
+
+--
 -- Name: guest_purchases normalize_purchase_contact; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -29470,6 +29534,8 @@ function | public.mutate_storefront_config(expected_revision bigint, operation t
 function | public.my_event_sessions(p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.normalize_coupon_redemption_email() | postgres | EXECUTE | postgres | -
+function | public.normalize_coupon_redemption_email() | service_role | EXECUTE | postgres | -
 function | public.normalize_purchase_contact() | postgres | EXECUTE | postgres | -
 function | public.observe_payment_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text) | postgres | EXECUTE | postgres | -
 function | public.observe_payment_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text) | service_role | EXECUTE | postgres | -

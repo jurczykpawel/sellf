@@ -445,3 +445,10 @@ taken units (`sale_units_left`), checked at placement by the `check_transfer_sal
 `payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. A coupon is checked at "Pay" for the address
 the session was opened with when there is one (Stripe keeps it); a session opened without an address takes the one the
 buyer types, and completion counts the per-person limit for the address that paid (over it: held for the seller). Tests: `tests/unit/holds/`.
+
+## A grant that fails
+
+`grant_product_and_bundle_components` answers `success: false` when the main product gets no access (a disabled
+product keeps answering success). A paid order is still recorded; a guest purchase (also its add-ons) stays
+unclaimed, with the other grants of that claim undone, so the next claim finishes it.
+Test: `tests/unit/rare-order-outcomes.integration.test.ts`.

@@ -329,7 +329,10 @@ ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystk
 dostępu, także po potwierdzeniu adresu e-mail; wygrany spór go otwiera. Przywrócona licencja anulowanej subskrypcji
 kończy się razem z opłaconym okresem.
 Zapytanie, które przeszło w chargeback, zostawia dostęp
-zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
+zawieszony do rozstrzygnięcia chargebacku, także gdy zapytanie zamknęło się już jako `warning_closed`: chargeback
+ponownie zawiesza dostęp i licencje i wysyła `dispute.created` albo `dispute.closed` ze swoim stanem
+(z polem `dispute.reopenedAt`). Przegrany spór o dodatek do zamówienia kupiony przy opłaconym czasie anulowanej
+subskrypcji odbiera tylko okres z tego zamówienia. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
