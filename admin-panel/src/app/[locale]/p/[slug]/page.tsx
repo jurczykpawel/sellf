@@ -1,4 +1,5 @@
 import { localizeProduct } from '@/lib/products/localized-read';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { checkoutUrl } from '@/lib/utils/product-urls';
@@ -62,7 +63,9 @@ const getVisibleProduct = async (slug: string) => {
   const result = await getProduct(slug);
   if (result.product) return result;
   const owned = await getBuyerProduct(slug);
-  return owned ? { product: owned, error: null } : result;
+  if (owned) return { product: owned, error: null };
+  const waitlisted = await findWaitlistProduct({ slug });
+  return waitlisted ? { product: waitlisted, error: null } : result;
 };
 
 // Generate metadata for the page based on the product data

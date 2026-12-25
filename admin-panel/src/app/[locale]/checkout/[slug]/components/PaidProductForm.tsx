@@ -74,6 +74,8 @@ import { CurrencyHint, CurrencySelect, CurrencySummary, TransferNotice } from '.
 
 interface CheckoutSessionResponse extends CheckoutSessionIdentity, Partial<CheckoutAmounts> {
   freeAccess?: boolean;
+  /** Add-ons the server priced without their ended special price. */
+  endedBumpOffers?: string[];
   expiresInSeconds?: number;
   receivedAt?: number;
   /** Subscriptions: the trial this buyer gets, null when the first payment is due today. */
@@ -367,7 +369,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     (product.custom_price_min ?? minimumChargeAmount(product.currency)) === 0;
 
   // Order bumps
-  const { orderBumps } = useOrderBumps(product.id);
+  // A hidden add-on is not shown, so its countdown does not start.
+  const { orderBumps, endOffers } = useOrderBumps(product.id, !isSubscription && searchParams.get('hide_bump') !== 'true');
   const [selectedBumpIds, setSelectedBumpIds] = useState<Set<string>>(new Set());
 
   // Custom checkout fields — admin defines, buyer fills. Values flow into the
@@ -497,6 +500,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     productId: product.id,
     email: email || null,
     bumpProductIds: Array.from(selectedBumpIds).sort(),
+    // An ended special price asks for a session with the regular one.
+    bumpPrices: baseBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_price),
     couponCode: coupon.appliedCoupon?.code ?? null,
     successUrl: searchParams.get('success_url') || null,
     customAmount: product.allow_custom_price ? customAmount : null,
@@ -664,6 +669,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         return updated;
       },
       apply: data => {
+        if (data.endedBumpOffers?.length) endOffers(data.endedBumpOffers);
         setSessionTrialDays(data.trialDays);
         setEventNotice(null);
         setCustomFieldErrors({});
@@ -726,7 +732,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
     saleSoldOut, saleTooMany, buyerCurrency, buyer.currency, quote, setOrder, refuse, refresh,
     checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
-    user?.id,
+    user?.id, endOffers,
   ]);
 
   const handleSignOutAndCheckout = async () => {
@@ -879,7 +885,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
               {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}

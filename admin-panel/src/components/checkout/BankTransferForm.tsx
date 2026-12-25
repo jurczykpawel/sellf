@@ -1,6 +1,7 @@
 'use client';
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
+import { BUMP_OFFER_ENDED } from '@/lib/checkout/bump-offer-code';
 import { emailFormatProblem } from '@/lib/validations/email-format';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -14,14 +15,14 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
+export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
   onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
   termsAccepted: boolean; onTermsAcceptedChange(value: boolean): void; onProcessingChange?(value: boolean): void;
   moduleErrors?: FieldError[];
   disabled: boolean; onModuleErrors(errors: FieldError[]): void;
   product: Product; email: string; lockedEmail?: boolean; onEmailChange(value: string): void; moduleValues: Record<string, unknown>; sessionId: string | null;
-  bumpIds: string[]; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
+  bumpIds: string[]; shownBumpOffers?: string[]; onBumpOffersEnded?(bumpProductIds: string[]): void; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
 }) {
   const t = useTranslations('bankTransfer'), ct = useTranslations('checkout'), locale = useLocale(), captcha = useCaptcha();
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
@@ -44,13 +45,15 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
       const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         saleSoldOut: saleSoldOut || undefined,
-        productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, couponCode,
+        productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, shownBumpOffers, couponCode,
         customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution,
       }) });
       const result = await response.json();
       // Server module errors (422) land in the fields, the same way as in the online payment.
       if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
+      // The summary shows the regular price now; the buyer places the order again.
+      if (result.code === BUMP_OFFER_ENDED) { onBumpOffersEnded?.(result.endedBumpOffers); setError(ct('bumpOfferEnded')); captcha.reset(); setBusy(false); return; }
       if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.

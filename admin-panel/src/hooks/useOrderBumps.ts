@@ -5,12 +5,17 @@
  * Returns an array of all active bumps (supports multi-bump).
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isLeavingPage } from '@/lib/page-lifecycle';
 import type { OrderBumpWithProduct } from '@/types/order-bump';
 
-export function useOrderBumps(productId: string) {
-  const [orderBumps, setOrderBumps] = useState<OrderBumpWithProduct[]>([]);
+/** An add-on as shown: `offerEndsAt` while its special price is counting down. */
+export type ShownOrderBump = OrderBumpWithProduct & { offerEndsAt?: number };
+type FetchedOrderBump = OrderBumpWithProduct & { offer_seconds_left?: number };
+
+/** `enabled` false keeps add-ons unshown, so their countdown does not start. */
+export function useOrderBumps(productId: string, enabled = true) {
+  const [orderBumps, setOrderBumps] = useState<ShownOrderBump[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,7 +23,7 @@ export function useOrderBumps(productId: string) {
     const controller = new AbortController();
 
     async function fetchOrderBumps() {
-      if (!productId) {
+      if (!productId || !enabled) {
         setLoading(false);
         return;
       }
@@ -43,7 +48,9 @@ export function useOrderBumps(productId: string) {
         if (controller.signal.aborted) return;
 
         if (data && data.length > 0) {
-          setOrderBumps(data);
+          const receivedAt = Date.now();
+          setOrderBumps((data as FetchedOrderBump[]).map(({ offer_seconds_left: left, ...bump }) =>
+            left === undefined ? bump : { ...bump, offerEndsAt: receivedAt + left * 1000 }));
         } else {
           setOrderBumps([]);
         }
@@ -62,7 +69,23 @@ export function useOrderBumps(productId: string) {
     fetchOrderBumps();
 
     return () => controller.abort();
-  }, [productId]);
+  }, [productId, enabled]);
 
-  return { orderBumps, loading, error };
+  // The special price of these add-ons (bump product ids) is over: show and count the regular one.
+  const endOffers = useCallback((bumpProductIds: string[]) => setOrderBumps(current => {
+    const ends = (bump: ShownOrderBump) => bump.offerEndsAt !== undefined && bumpProductIds.includes(bump.bump_product_id);
+    return current.some(ends) ? current.map(bump => ends(bump)
+      ? { ...bump, bump_price: bump.original_price, urgency_duration_minutes: null, offerEndsAt: undefined } : bump) : current;
+  }), []);
+
+  useEffect(() => {
+    const counting = orderBumps.filter(bump => bump.offerEndsAt !== undefined);
+    if (!counting.length) return;
+    const next = Math.min(...counting.map(bump => bump.offerEndsAt!));
+    const timer = setTimeout(() => endOffers(counting.filter(bump => bump.offerEndsAt! <= Date.now()).map(bump => bump.bump_product_id)),
+      Math.max(0, next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [orderBumps, endOffers]);
+
+  return { orderBumps, loading, error, endOffers };
 }

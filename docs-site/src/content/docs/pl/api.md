@@ -267,7 +267,7 @@ później się nie powiedzie albo zostanie cofnięty, a zamówienie ma spór, kt
 spornym zamówieniu zostawia status `disputed` do rozstrzygnięcia sporu w Stripe; zwrot całej kwoty daje `refunded`.
 Zwrot całości kończy dostęp tego, kto ma w tej chwili zamówienie, także gościa, który właśnie loguje się pierwszy raz.
 Prośba o zwrot dostaje jedną decyzję: drugie zatwierdzenie albo odrzucenie wysłane w tym samym czasie dostaje `409`
-`request_not_open`. Prośba zachowuje całe `admin_response` (do 2000 znaków), zamówienie jego pierwsze 1000.
+`request_not_open`. Prośba zachowuje całe `admin_response` (do 2000 znaków), które kupujący czyta w **Moich zakupach**; zamówienie jego pierwsze 1000.
 
 **Płatności czekające na Twoją decyzję.** Zwrot płatności bez zamówienia jest dopisywany do jej wpisu i widoczny jako
 zwrócona kwota. Po każdym zwrocie taka płatność nie jest już kończona automatycznie: zwrot całości usuwa ją z listy,

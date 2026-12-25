@@ -736,8 +736,8 @@ canceled while the order has a dispute you have not won (open or lost), the orde
 disputed order keeps the status `disputed` until Stripe decides the dispute; a refund of the whole amount makes it
 `refunded`. A full refund ends the access of whoever holds the order at that moment, also a guest who is signing in
 for the first time. A refund request gets one decision: a second approval or rejection sent at the same time answers
-`409` `request_not_open`. A refund request keeps your whole `admin_response` (up to 2000 characters); the order keeps
-its first 1000.
+`409` `request_not_open`. A refund request keeps your whole `admin_response` (up to 2000 characters), which the buyer reads in **My purchases**;
+the order keeps its first 1000.
 
 **Payments waiting for your decision.** A refund of a payment that has no order is written to its entry, shown as the
 returned amount. After any refund such a payment is never completed automatically: a full refund removes it from the

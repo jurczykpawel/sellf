@@ -18,6 +18,7 @@ import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
 import { getStripeServer } from '@/lib/stripe/server';
+import { bumpOfferCookie } from '@/lib/orders/bump-offer';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
@@ -229,7 +230,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds);
+    const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds,
+      bumpId => request.cookies.get(bumpOfferCookie(bumpId))?.value);
+    // Told to the page, so it shows the regular price before the buyer pays.
+    const endedBumpOffers = bumps.filter(bump => bump.offerEnded).map(bump => bump.product.id);
     const choice = checkoutCurrency.safeParse(body.currency);
     if (!choice.success) return NextResponse.json(currencyUnavailable, { status: 400 });
     const currency = choice.data ?? product.currency;
@@ -759,6 +763,7 @@ export async function POST(request: NextRequest) {
           expiresInSeconds: Math.max(0, reusable.expires_at - Math.floor(Date.now() / 1000)),
           paymentIntentId: null,
           bindingToken: previousBindingToken,
+          endedBumpOffers,
           ...checkoutAmounts(pricing),
         });
       }
@@ -823,6 +828,7 @@ export async function POST(request: NextRequest) {
       expiresInSeconds: Math.max(0, opened.expiresAt - Math.floor(Date.now() / 1000)),
       paymentIntentId: null,
       bindingToken: opened.bindingToken,
+      endedBumpOffers,
       ...checkoutAmounts(pricing),
     });
   } catch (error) {

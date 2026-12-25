@@ -512,6 +512,7 @@
     "addedToOrder": "Dodano",
     "bumpToggleLabel": "{action}: {title}",
     "specialOfferEnds": "Oferta specjalna kończy się za:",
+    "bumpOfferEnded": "Oferta specjalna się skończyła. Podsumowanie pokazuje już cenę regularną, złóż zamówienie jeszcze raz.",
     "couponPlaceholder": "Wpisz kod",
     "applyCoupon": "Zastosuj",
     "verifying": "...",
@@ -3479,7 +3480,8 @@
         "defaultTitle": "Tak, dodaj \"{name}\" za jedyne {price} {currency}!",
         "urgencyTimer": "Timer pilności",
         "showUrgencyTimer": "Pokaż odliczanie na tym bumpie",
-        "urgencyTimerHelp": "Wyświetla odliczanie od momentu wejścia na stronę. Element wizualny — bez wymuszania po stronie serwera.",
+        "urgencyTimerHelp": "Czas rusza, gdy kupujący pierwszy raz zobaczy dodatek. Po zerze licznik znika, a dodatek kosztuje cenę regularną.",
+        "urgencyTimerNoPrice": "Ustaw cenę dodatku niższą od ceny produktu, inaczej licznik się nie pokaże.",
         "urgencyMinutesPlaceholder": "np. 30 (minuty)"
       },
       "loadError": "Nie udało się załadować order bumpów",
@@ -5035,6 +5037,8 @@
     "saleQuantityRemaining": "Tylko {count} szt. w tej cenie!"
   },
   "myPurchases": {
+    "refundAnswerApproved": "Zwrot zatwierdzony. Wiadomość od sprzedawcy: {message}",
+    "refundAnswerRejected": "Zwrot odrzucony. Wiadomość od sprzedawcy: {message}",
     "statusCancelled": "Anulowane — nie opłacaj tego zamówienia",
     "statusAwaitingPayment": "Oczekuje na przelew",
     "title": "Moje Zakupy",
@@ -5150,6 +5154,7 @@
     "customerReason": "Powód klienta",
     "approveNote": "Notatka (opcjonalnie)",
     "rejectReason": "Powód odrzucenia",
+    "noteShownToCustomer": "Klient zobaczy ten tekst w „Moich zakupach”.",
     "approveNotePlaceholder": "Dodaj notatkę dla klienta...",
     "rejectReasonPlaceholder": "Wyjaśnij, dlaczego zwrot został odrzucony...",
     "approveStripeAmountWarning": "Kupujący dostanie przez Stripe zwrot {amount}. Pełny zwrot odbiera też dostęp do produktu.",

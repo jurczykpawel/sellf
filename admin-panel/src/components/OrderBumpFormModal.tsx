@@ -407,6 +407,9 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
                   <p className="text-xs text-sf-muted mt-1">
                     {t('form.urgencyTimerHelp')}
                   </p>
+                  {useUrgencyTimer && bumpPrice.trim() === '' && (
+                    <p role="note" className="text-xs text-sf-warning mt-1">{t('form.urgencyTimerNoPrice')}</p>
+                  )}
 
                   {useUrgencyTimer && (
                     <div className="mt-3">

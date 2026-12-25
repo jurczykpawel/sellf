@@ -4195,6 +4195,7 @@ export type Database = {
         Row: {
           admin_id: string | null
           admin_response: string | null
+          buyer_message: string | null
           created_at: string
           currency: string
           customer_email: string
@@ -4211,6 +4212,7 @@ export type Database = {
         Insert: {
           admin_id?: string | null
           admin_response?: string | null
+          buyer_message?: string | null
           created_at?: string
           currency: string
           customer_email: string
@@ -4227,6 +4229,7 @@ export type Database = {
         Update: {
           admin_id?: string | null
           admin_response?: string | null
+          buyer_message?: string | null
           created_at?: string
           currency?: string
           customer_email?: string
@@ -6865,6 +6868,7 @@ export type Database = {
         Returns: {
           admin_id: string | null
           admin_response: string | null
+          buyer_message: string | null
           created_at: string
           currency: string
           customer_email: string

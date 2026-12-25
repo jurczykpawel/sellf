@@ -46,6 +46,10 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 
 # Refund notifications
 
+The seller's answer: `decide_refund_request` copies it into `refund_requests.buyer_message` (cleared on reopening).
+"My Purchases" shows it for an approved or rejected request. `authenticated` cannot read `admin_response` (notes
+taken before 2026.12.7 may be private). Test: `tests/unit/refund-buyer-message.integration.test.ts`.
+
 Sale units (#174): `_order_grant_and_record` records in `sale_unit_counts` what an order added to each
 `sale_quantity_sold`, only for lines whose saved price in the product currency equals `sale_price` (an unknown price
 counts). The trigger `adjust_sale_units` (`move_sale_units()`) is the only place that returns them (`refunded`) and takes

@@ -188,6 +188,18 @@ describe('sale counter counts units sold at the sale price', () => {
       expect(await sold(extra.id)).toBe(counted * 2);
     });
 
+  it('judges a converted add-on by the price it was sold at, after its countdown ended', async () => {
+    const course = await onSale(5), extra = await onSale(5);
+    const bump = (await db.from('order_bumps').insert({ main_product_id: course.id, bump_product_id: extra.id, bump_title: 'Extra', bump_price: 60 })
+      .select('id').single().throwOnError()).data.id;
+    // The add-on price is the sale price, but this buyer paid the regular 100.
+    const extras = converted(60, 160);
+    await placedOrder([{ product_id: course.id, unit_price: 15, base_discounted_total: 60 },
+      { product_id: extra.id, unit_price: 25, base_discounted_total: 100, order_bump_id: bump }],
+    { ...extras, metadata: { ...extras.metadata, base_bump_prices: { [extra.id]: 100 } } });
+    expect(await sold(extra.id)).toBe(0);
+  });
+
   it('counts a payment without a stored order by the price it paid', async () => {
     const course = await onSale(1);
     const pay = async (amount: number) => {

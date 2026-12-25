@@ -745,8 +745,10 @@ BEGIN
     WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
       AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
         WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
-        ELSE (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
-          FROM public.order_bumps b WHERE b.id=li.order_bump_id) END, p.sale_price)=p.sale_price
+        -- The price the add-on was sold at (its countdown may have ended); older orders: today's add-on price.
+        ELSE coalesce((tx.metadata->'base_bump_prices'->>(li.product_id::text))::numeric,
+          (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
+            FROM public.order_bumps b WHERE b.id=li.order_bump_id)) END, p.sale_price)=p.sale_price
     ORDER BY li.product_id LOOP
     IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
       INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
@@ -6972,7 +6974,9 @@ CREATE TABLE public.refund_requests (
     processed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    buyer_message text,
     CONSTRAINT refund_requests_admin_response_check CHECK (((admin_response IS NULL) OR (length(admin_response) <= 2000))),
+    CONSTRAINT refund_requests_buyer_message_check CHECK (((buyer_message IS NULL) OR (length(buyer_message) <= 2000))),
     CONSTRAINT refund_requests_currency_check CHECK ((length(currency) = 3)),
     CONSTRAINT refund_requests_customer_email_check CHECK (public.validate_email_format(customer_email)),
     CONSTRAINT refund_requests_reason_check CHECK (((reason IS NULL) OR (length(reason) <= 2000))),
@@ -7004,6 +7008,7 @@ BEGIN
   RETURN QUERY UPDATE public.refund_requests SET status=p_status,
     admin_id=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_id END,
     admin_response=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_response END,
+    buyer_message=CASE WHEN p_status='pending' THEN NULL ELSE nullif(btrim(p_admin_response), '') END,
     processed_at=CASE WHEN p_status='pending' THEN NULL ELSE now() END, updated_at=now()
     WHERE id=p_request_id AND status=p_expected_status
       -- Only the approval that was made is undone.
@@ -28497,6 +28502,20 @@ column | public.profiles.tax_id | authenticated | UPDATE | postgres | -
 column | public.profiles.timezone | authenticated | UPDATE | postgres | -
 column | public.profiles.updated_at | authenticated | UPDATE | postgres | -
 column | public.profiles.zip_code | authenticated | UPDATE | postgres | -
+column | public.refund_requests.admin_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.buyer_message | authenticated | SELECT | postgres | -
+column | public.refund_requests.created_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.currency | authenticated | SELECT | postgres | -
+column | public.refund_requests.customer_email | authenticated | SELECT | postgres | -
+column | public.refund_requests.id | authenticated | SELECT | postgres | -
+column | public.refund_requests.processed_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.product_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.reason | authenticated | SELECT | postgres | -
+column | public.refund_requests.requested_amount | authenticated | SELECT | postgres | -
+column | public.refund_requests.status | authenticated | SELECT | postgres | -
+column | public.refund_requests.transaction_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.updated_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.user_id | authenticated | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | anon | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.checkout_billing_address | anon | SELECT | postgres | -
@@ -31322,7 +31341,6 @@ table | public.rate_limits | service_role | SELECT | postgres | -
 table | public.rate_limits | service_role | TRIGGER | postgres | -
 table | public.rate_limits | service_role | TRUNCATE | postgres | -
 table | public.rate_limits | service_role | UPDATE | postgres | -
-table | public.refund_requests | authenticated | SELECT | postgres | -
 table | public.refund_requests | postgres | DELETE | postgres | -
 table | public.refund_requests | postgres | INSERT | postgres | -
 table | public.refund_requests | postgres | REFERENCES | postgres | -

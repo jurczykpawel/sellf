@@ -2618,5 +2618,8 @@
   "6e52429be4bd06b312c4d00bcdee9f77bf7078f7": ["license-integration.md"],
   "dd59551e0ed6c9c862bfc5d7854fea5290e6085c": ["none — a won dispute mails the keys still valid; the documented behaviour of the mail is unchanged"],
   "736254ca62f1f7fd3345f74f7e3c0a7d2ce55748": ["cookie-consent.md"],
-  "e48919f507009140d34c97be25f5ad7ba68636e5": ["custom-checkout.md"]
+  "e48919f507009140d34c97be25f5ad7ba68636e5": ["custom-checkout.md"],
+  "50941760771be96c0a9010739a1d12af0c6d8d52": ["custom-checkout.md"],
+  "556abf6a6cf54975e4e20e7f86656380f5b531aa": ["buyer-emails.md", "api.md"],
+  "4cca44874fb0604fc242ff141b22e01692a6df9f": ["custom-checkout.md"]
 }
