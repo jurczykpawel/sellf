@@ -1,8 +1,8 @@
 /** Film and pictures of the post: paid weekly notes on your own page, from the monthly price to the sign-up. */
 export default {
   data: {
-    pl: { name: 'Analizy rynku co tydzień', slug: 'analizy-rynku', price: 33, currency: 'PLN', about: 'Co tydzień analiza jednego rynku, dla czytelników płacących co miesiąc.' },
-    en: { name: 'Weekly market notes', slug: 'market-notes', price: 8, currency: 'USD', about: 'One market analysed every week, for readers who pay monthly.' },
+    pl: { name: 'Analizy rynku co tydzień', slug: 'analizy-rynku', price: 33, currency: 'PLN', reader: 'ola@example.com', about: 'Co tydzień analiza jednego rynku, dla czytelników płacących co miesiąc.' },
+    en: { name: 'Weekly market notes', slug: 'market-notes', price: 8, currency: 'USD', reader: 'emma@example.com', about: 'One market analysed every week, for readers who pay monthly.' },
   },
 
   async seed(db, { name, slug, price, currency, about }) {
@@ -51,7 +51,7 @@ export default {
         await r.look(title);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, email], 14, 440);
-        await r.type(email, 'ola@example.com');
+        await r.type(email, data.reader);
         const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name="number"]').fill('4242424242424242');
         await card.locator('input[name="expiry"]').fill('12/34');
