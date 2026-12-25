@@ -2649,5 +2649,6 @@
   "828f6e007f5a5cc2ab8b01b4f0e17be456a3fcea": ["none — spacing of the existing countdown only"],
   "1bcde9d27c45f7b065e1eea26320d7abdadd8847": ["none — line breaking of the existing price only"],
   "508aa8cf69b376430c5d2c9ab00b049ae0db3fb0": ["ui-upgrades.md"],
-  "a7c68368cafcb85e53f1feb736fd6c32381410e6": ["none — the refund itself already worked as documented; its answer no longer turns into an error"]
+  "a7c68368cafcb85e53f1feb736fd6c32381410e6": ["none — the refund itself already worked as documented; its answer no longer turns into an error"],
+  "df91eaab610e53260ab537819c83b99623e03987": ["none — a browser console error only; the form and its messages are unchanged"]
 }

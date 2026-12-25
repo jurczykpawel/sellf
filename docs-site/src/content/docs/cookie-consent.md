@@ -67,7 +67,7 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 ### Setting up the banner from your site
 
 1. Select **Banner from your site** and your consent system (or **Detect automatically**).
-2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. Because of `async`, inline code can run before the library is loaded: if your system gives you a library and a separate start script (for example vanilla-cookieconsent from a CDN, `CookieConsent.run(…)`), make that script wait until `window.CookieConsent` exists; otherwise the banner does not appear. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
    - Saving checks the block with TrackStack's own rules and names the field TrackStack would refuse.
    - `cookie.domain` must be the shop's domain or a parent of it (shop `sklep.example.com`: `example.com` or `sklep.example.com`); otherwise the browser drops the cookie and the banner comes back on every page.
    - Server-side GTM is used only from your `sgtmOrigins`. Sellf has no default server: without `sgtmOrigins` GA4 goes straight to Google.

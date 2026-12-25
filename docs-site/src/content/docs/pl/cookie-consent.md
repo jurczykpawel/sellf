@@ -31,7 +31,7 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 ## Konfiguracja banera z Twojej strony
 
 1. Wybierz **Baner z Twojej strony** i swój system zgód (albo **Wykryj sam**).
-2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane, a kod w treści nie może zawierać `</script>`. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
+2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane, a kod w treści nie może zawierać `</script>`. Przez `async` kod w treści może ruszyć, zanim wczyta się biblioteka: jeśli Twój system daje bibliotekę i osobny skrypt startowy (np. vanilla-cookieconsent z CDN, `CookieConsent.run(…)`), poczekaj w nim, aż pojawi się `window.CookieConsent`; inaczej baner się nie pokaże. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
    - Zapis sprawdza blok regułami samego TrackStacka i podaje pole, którego TrackStack by nie przyjął.
    - `cookie.domain` musi być domeną sklepu albo domeną nadrzędną (sklep `sklep.example.com`: `example.com` albo `sklep.example.com`). Inaczej przeglądarka odrzuci ciasteczko, a baner wróci na każdej stronie.
    - Serwer GTM (sGTM) Sellf bierze tylko z Twojego `sgtmOrigins`. Sellf nie ma serwera domyślnego: bez `sgtmOrigins` GA4 wysyła dane prosto do Google.
