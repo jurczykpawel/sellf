@@ -51,7 +51,7 @@ Once a month, note two numbers for the last 30 days: attempts and paid ones. In 
 
 In **Payments**, set the status to **Abandoned**. You see the address of buyers who were signed in. For the others you get the product, amount and date, with the placeholder pending@sellf.app instead of an address.
 
-<figure><img src="/assets/blog/porzucone-platnosci/en/krok-2-porzucona.webp" alt="An abandoned payment for the sewing course with the buyer’s email" width="1440" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/en/krok-2-porzucona.webp" alt="An abandoned payment with the customer’s email and the amount of 39 dollars" width="1440" height="300" loading="lazy"></figure>
 
 Sellf does not send reminders. Write a short email from your own mailbox, for example:
 

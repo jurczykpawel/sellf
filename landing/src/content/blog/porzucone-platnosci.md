@@ -52,7 +52,7 @@ Zapisz sobie raz w miesiącu dwie liczby dla ostatnich 30 dni: ile prób i ile o
 
 W **Płatnościach** ustaw status **Porzucona**. Adres widzisz u klientów, którzy byli zalogowani. Przy pozostałych masz produkt, kwotę i datę, a zamiast adresu zastępczy wpis pending@sellf.app.
 
-<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-2-porzucona.webp" alt="Porzucona płatność za kurs szycia z adresem klientki" width="1440" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-2-porzucona.webp" alt="Porzucona płatność z adresem klientki i kwotą 149 złotych" width="1440" height="300" loading="lazy"></figure>
 
 Sellf sam nie wysyła przypomnień. Napisz krótko ze swojej poczty, na przykład tak:
 
