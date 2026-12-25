@@ -44,7 +44,7 @@ Patronite bierze od stałego wsparcia 6,5% i VAT, czyli 7,995%, a zbiórki ma be
 
 | | Patronite | buycoffee.to |
 |---|---|---|
-| Konto wpłacającego | potrzebne przy zbiórce | bez konta przy jednorazowej, z kontem przy wpłacie co miesiąc |
+| Konto wpłacającego | zawsze potrzebne | bez konta przy jednorazowej, z kontem przy wpłacie co miesiąc |
 | Nagrody i posty | progi, posty, pliki, Discord, Spotify, aplikacja audio | podziękowanie mailem z tekstem, nagraniem i plikami, dodatkowe materiały dla stałych wspierających |
 | Start | sprawdzenie profilu, zwykle 1–2 dni robocze | konto w kilka minut, także bez firmy |
 | Wypłaty | bez opłaty, same po przekroczeniu 200 zł albo ręcznie | pierwsza w miesiącu za darmo, kolejna 6,90 zł ([zasady](https://buycoffee.to/rules/pl/platnosci.pdf)) |

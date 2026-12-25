@@ -43,7 +43,7 @@ Patronite takes 6.5% plus VAT, or 7.995%, from monthly support and nothing from 
 
 | | Patronite | buycoffee.to |
 |---|---|---|
-| Supporter account | needed for a goal | none for a one-off, needed for monthly |
+| Supporter account | always needed | none for a one-off, needed for monthly |
 | Rewards and posts | tiers, posts, files, Discord, Spotify, an audio app | a thank-you email with text, recording and files, extra content for monthly supporters |
 | Getting started | profile review, usually 1–2 business days | an account in minutes, even without a company |
 | Payouts | free, automatic above 200 zł ($48.14) or on request | the first each month is free, then 6.90 zł ($1.66) ([rules](https://buycoffee.to/rules/pl/platnosci.pdf)) |
