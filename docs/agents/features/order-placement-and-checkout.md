@@ -148,6 +148,13 @@ buyer, so the paid order can be `completed` with `order_details.details_missing`
 in both directions and after a bundle. Tests: `tests/unit/orders/managed-embed.integration.test.ts`,
 `tests/managed-embed.spec.ts` (Stripe page cases need `MANAGED_SANDBOX=1`).
 
+**Panel and switch.** `MANAGED_PAYMENTS_UI_ENABLED` (on since 2026.12.7) shows the shop switch and the product
+choice; a shop starts with `managed_payments_enabled = false` and `default_sales_mode = direct`. Turning the switch
+off refuses new sessions only: a session opened or paid before it still settles by webhook or status page, and refunds
+and disputes are applied as before (`tests/unit/orders/managed-switch-off.integration.test.ts`,
+`managed-events.integration.test.ts`, `tests/managed-switch-off.spec.ts`). While off, the settings section lists the
+non-archived managed products (`listManagedProducts`). Seller guide: docs-site `payment-mode.md`.
+
 **Session contract.** `lib/orders/checkout-order.ts` builds managed sessions separately in
 `buildCheckoutSessionParams`. Both entries send `managed_payments.enabled=true`, `mode=payment`,
 `ui_mode=embedded_page`, `redirect_on_completion=always`, `return_url`, `locale`, `customer_email`,

@@ -28,7 +28,7 @@ Example at 1 PLN = €0.2298 including the margin: PLN 99.99 becomes €22.99, a
 
 ## What stays in the product currency
 
-- Events, subscriptions, free products and products sold through Managed Payments (there Stripe handles the buyer currency).
+- Events, subscriptions, free products and products sold through [Managed Payments](/payment-mode/) (there Stripe handles the buyer currency).
 - Bank transfer. A buyer who sees euros gets a link back to the product currency.
 - Prices on the shop home page, in the catalog and on variant pages (`/v/…`).
 - The [embedded checkout](/custom-checkout/) on your own site.
