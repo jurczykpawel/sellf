@@ -1,6 +1,7 @@
 /** Anna buys a product with an add-on; the box covers both, and nothing is paid without it. */
 import { expect, test } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { acceptAllCookies } from './helpers/consent';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const run = Date.now();
@@ -25,6 +26,7 @@ for (const [locale, shown, applies] of [['pl', text.delivery_consent_text_pl, 'D
   for (const [width, height] of [[390, 844], [1280, 900]]) {
     test(`one empty box for both products, emptied by a cart change (${locale}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await acceptAllCookies(page);
       await page.goto(`/${locale}/checkout/consent-main-${run}`);
       const field = page.getByTestId('delivery-consent');
       await expect(field).toHaveCount(1);
@@ -33,7 +35,7 @@ for (const [locale, shown, applies] of [['pl', text.delivery_consent_text_pl, 'D
       const box = field.getByRole('checkbox');
       await expect(box).not.toBeChecked();
       await box.check();
-      await page.getByRole('checkbox', { name: /Template pack/ }).first().check();
+      await page.getByRole('button', { name: /Template pack/ }).click();
       await expect(field).toContainText('Template pack');
       await expect(box).not.toBeChecked();
       await page.screenshot({ path: `test-results/delivery-consent-${locale}-${width}.png`, fullPage: true });
