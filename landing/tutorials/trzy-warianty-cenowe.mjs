@@ -49,8 +49,8 @@ export default {
     },
     {
       say: {
-        pl: 'Wpisuje nazwę grupy i wybiera trzy produkty. Każdemu daje krótką etykietę, a środkowy wyróżnia gwiazdką, bo ten kupuje najwięcej osób.',
-        en: 'He types a name for the group and picks the three products. Each gets a short label, and he stars the middle one, because most people buy it.',
+        pl: 'Wpisuje nazwę grupy i wybiera trzy produkty. Każdemu daje krótką etykietę, a środkowy wyróżnia gwiazdką.',
+        en: 'He types a name for the group and picks the three products. Each gets a short label, and he marks the middle one with a star.',
       },
       shot: {
         name: 'krok-1-grupa',
