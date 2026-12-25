@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setExternalConsentMode } from '@/lib/consent/browser';
 import { startExternalConsent } from '@/lib/consent/external';
 import { trackEvent } from '@/lib/tracking/client';
+import { markTrackingStarted } from '@/lib/tracking/consent-ready';
 import type { TrackingConfig } from '@/lib/tracking/types';
 
 const w = window as unknown as Record<string, unknown>;
@@ -18,6 +19,7 @@ beforeEach(() => {
   setExternalConsentMode(true);
   w.Cookiebot = { hasResponse: false, consent: { statistics: false, marketing: false } };
   stop = startExternalConsent({ adapter: 'cookiebot', snippet: [] }, window);
+  markTrackingStarted(); // what TrackingProvider does right after starting the adapter
 });
 afterEach(() => { stop?.(); setExternalConsentMode(false); vi.useRealTimers(); delete w.Cookiebot; delete w.dataLayer; delete w.fbq; });
 

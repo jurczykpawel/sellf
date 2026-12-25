@@ -56,7 +56,7 @@ for (const locale of ['pl', 'en']) test(`first queued subscription email confirm
     expect(process.env.CRON_SECRET).toBeTruthy();
     const retried = await page.request.get('/api/cron?job=auth-mail-retry', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } }); expect(retried.status(), await retried.text()).toBe(200);
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Queued subscription');
+    expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Queued subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? 'Produkt: Queued subscription' : 'Product: Queued subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
     expect(await searchMessages(email)).toHaveLength(1);
@@ -90,7 +90,7 @@ test('first new-buyer email from payment status contains the paid product and am
     await page.goto(`/pl/p/${product!.slug}/payment-status?session_id=${session}`);
     await expect(page.getByRole('heading', { name: 'Magiczny link wysłany!' })).toBeVisible();
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe('Dziękujemy za zakup: First email workshop');
+    expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe('Dziękujemy za zakup: First email workshop');
     expect(mail.HTML).toContain('First email workshop');
     expect(mail.HTML).toContain('11,00\u00a0zł');
     expect(mail.HTML).toContain('type=signup');

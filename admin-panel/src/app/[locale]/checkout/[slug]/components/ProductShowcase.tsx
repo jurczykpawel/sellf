@@ -35,9 +35,11 @@ interface ProductShowcaseProps {
   bundleContents?: BundleContents;
   /** The buyer's trial as the checkout answered; the product's setting when not given. */
   trialDays?: number | null;
+  /** A coupon covers the whole cart: the price is struck and zero stands next to it. */
+  freeWithCoupon?: boolean;
 }
 
-export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, freeWithCoupon }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
   const tCurrency = useTranslations('buyerCurrency');
@@ -103,7 +105,7 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
         <div className="relative w-full aspect-video mb-6 rounded-2xl overflow-hidden bg-sf-raised">
           <Image
             src={product.image_url}
-            alt={product.name}
+            alt={product.imageAlt ?? product.name}
             fill
             className="object-cover"
             priority
@@ -146,7 +148,10 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
 
           <div className="flex flex-wrap items-center justify-between gap-3">
           <div data-testid="product-price-display" aria-busy={!ready} className="text-5xl font-bold text-sf-heading mb-2 tracking-tight">
-            {!ready ? '\u00a0' : trialDays ? `${t('trial.today')}: ${formatPrice(0, product.currency, locale)}` : recurringPriceDisplay ?? (grossPrice === 0 ? tView('free') : formatPrice(grossPrice, product.currency, locale))}
+            {!ready ? '\u00a0' : freeWithCoupon && !isSubscription && grossPrice > 0 ? <>
+              <s className="mr-3 text-2xl font-medium text-sf-muted">{formatPrice(grossPrice, product.currency, locale)}</s>
+              {formatPrice(0, product.currency, locale)}
+            </> : trialDays ? `${t('trial.today')}: ${formatPrice(0, product.currency, locale)}` : recurringPriceDisplay ?? (grossPrice === 0 ? tView('free') : formatPrice(grossPrice, product.currency, locale))}
           </div>
           {buyer && <CurrencySelect buyer={buyer} disabled={disabled} />}
           </div>
@@ -281,7 +286,7 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
             currency={product.currency}
             components={bundleContents.components}
             anchor={computeBundleAnchor(getEffectiveUnitPrice(product), [{
-              price: quote ? buyerPrice(bundleContents.anchor.componentsSum, quote) : bundleContents.anchor.componentsSum }])}
+              price: quote ? buyerPrice(bundleContents.anchor.componentsSum, quote) : bundleContents.anchor.componentsSum, currency: product.currency }], product.currency)}
           />
         </div>
       )}

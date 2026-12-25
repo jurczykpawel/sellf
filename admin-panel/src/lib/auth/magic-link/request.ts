@@ -13,6 +13,7 @@ import {
 } from '@/lib/auth/magic-link-redirect';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { localizedProductName } from '@/lib/products/localized-read';
 import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 
 import { allowMailToAddress, allowOrderMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
@@ -129,7 +130,7 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
     if (!prepared.ok) return { ok: false, code: prepared.code, ...(prepared.fieldErrors ? { fieldErrors: prepared.fieldErrors } : {}) };
     grantRequestId = prepared.requestId;
     redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId });
-    data = { ...data, purchase_product: prepared.productName };
+    data = { ...data, purchase_product: await localizedProductName(createAdminClient(), input.freeGrant.productSlug, input.freeGrant.locale ?? 'en', prepared.productName) };
   }
   const result = await deliverMagicLink({
     email: normalizedEmail,

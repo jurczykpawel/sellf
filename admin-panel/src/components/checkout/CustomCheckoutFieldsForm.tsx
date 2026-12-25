@@ -7,6 +7,7 @@ import type {
   CustomFieldLabel,
   CustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
+import { localizedPlaceholder } from '@/lib/checkout-templates/tip-jar-placeholder';
 
 interface CustomCheckoutFieldsFormProps {
   fields: CustomFieldDefinition[];
@@ -97,7 +98,7 @@ export default function CustomCheckoutFieldsForm({
                 maxLength={field.max_length}
                 aria-required={field.required}
                 disabled={disabled}
-                placeholder={field.placeholder}
+                placeholder={localizedPlaceholder(field.placeholder, locale)}
                 aria-invalid={!!error}
                 aria-describedby={helpId}
                 className="w-full p-3 min-h-[88px] border border-sf-border rounded-lg bg-sf-input text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent disabled:opacity-60"
@@ -112,7 +113,7 @@ export default function CustomCheckoutFieldsForm({
                 maxLength={field.max_length}
                 aria-required={field.required}
                 disabled={disabled}
-                placeholder={field.placeholder}
+                placeholder={localizedPlaceholder(field.placeholder, locale)}
                 aria-invalid={!!error}
                 aria-describedby={helpId}
                 className="w-full p-3 border border-sf-border rounded-lg bg-sf-input text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent disabled:opacity-60"

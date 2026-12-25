@@ -19,6 +19,7 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
+  canonical_name?: string;
   icon: string;
   price: number;
   currency: string;

@@ -8,7 +8,7 @@ import { isUntrackedPath } from '@/lib/tracking/should-track'
 import { trackedUrl } from '@/lib/tracking/tracked-url'
 import { gtmLoaderBaseUrl } from '@/lib/tracking/gtm'
 import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
-import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
+import { markCookieConsentReady, markTrackingStarted } from '@/lib/tracking/consent-ready'
 import { externalSettings } from '@/lib/consent/external/settings'
 import { startExternalTracking } from '@/lib/consent/external/runtime'
 import { CONSENT_CHECK_ATTRIBUTE } from '@/lib/consent/external/live-check'
@@ -213,6 +213,8 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
         service: cookie_consent_enabled ? 'pixel' : undefined,
       })
     }
+    // With the banner, tracking starts once the saved consent is read (below).
+    if (!cookie_consent_enabled) markTrackingStarted()
 
     return () => {
       // Plain DOM nodes — safe to remove ourselves (React never owned them).
@@ -237,6 +239,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
       loadPixel: facebook_pixel_id ? () => injectInlineScript('fb-pixel', fbPixelBootstrap, { nonce }) : undefined,
     })
     markCookieConsentReady()
+    markTrackingStarted()
     return () => {
       stop()
       for (const id of ['gtm-script', 'fb-pixel']) document.getElementById(id)?.remove()
@@ -467,6 +470,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
         },
       })
       markCookieConsentReady()
+      markTrackingStarted()
     })().catch((err) => console.warn('[TrackingProvider] consent init failed:', err))
 
     return () => {

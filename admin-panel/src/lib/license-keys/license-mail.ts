@@ -8,6 +8,8 @@ import { separateLicenseLink } from '@/lib/auth/magic-link/license-link';
 import { ADDRESS_LIMIT_CODE, deferForAddressLimit } from '@/lib/auth/magic-link/retry';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
+import { localizedFromConfig } from '@/lib/products/localized-metadata';
+import { localizedProductName } from '@/lib/products/localized-read';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -57,7 +59,8 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
     const locale: 'pl' | 'en' = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}), ...(input.replaced ? { license_replaced: 'true' } : {}) };
+    const productName = input.keys ? input.productName : await localizedProductName(db, input.productSlug, locale, input.productName);
+    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}), ...(input.replaced ? { license_replaced: 'true' } : {}) };
     delete data.purchase_mail_pending;
     // A key re-signed under the same order with a new end is mailed once per end, not once per order.
     const claims = parseLicenseClaims(input.token);
@@ -120,9 +123,11 @@ export async function pendingLicenseMail(db: SupabaseClient, email: string, toke
 export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string>; added?: boolean; order?: string }): Promise<LicenseMailDelivery | undefined> {
   if (!input.licenses.length) return;
   try {
-    const { data: products, error } = await db.from('products').select('id,slug,name').in('id', [...new Set(input.licenses.map(l => l.productId))]);
-    if (error || !products?.length) throw new Error('Order products unavailable');
-    const byId = new Map(products.map((p: { id: string; slug: string; name: string }) => [p.id, p]));
+    const { data: rows, error } = await db.from('products').select('id,slug,name,content_config').in('id', [...new Set(input.licenses.map(l => l.productId))]);
+    if (error || !rows?.length) throw new Error('Order products unavailable');
+    const products = rows.map((p: { id: string; slug: string; name: string; content_config?: unknown }) => ({ ...p,
+      name: (input.locale && localizedFromConfig(p.content_config, input.locale).name) || p.name }));
+    const byId = new Map(products.map(p => [p.id, p]));
     const keys: Record<string, string> = {};
     for (const license of input.licenses) {
       const product = byId.get(license.productId);

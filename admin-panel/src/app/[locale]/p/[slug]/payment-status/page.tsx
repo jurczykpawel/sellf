@@ -1,3 +1,4 @@
+import { localizeProduct } from '@/lib/products/localized-read';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -396,7 +397,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
 
   return (
     <PaymentStatusView
-      product={{ ...product, description: product.description ?? '', icon: product.icon ?? '' }}
+      product={await localizeProduct({ ...product, description: product.description ?? '', icon: product.icon ?? '' }, resolvedParams.locale)}
       accessGranted={accessGranted}
       paymentStatus={paymentStatus}
       errorMessage={errorMessage}

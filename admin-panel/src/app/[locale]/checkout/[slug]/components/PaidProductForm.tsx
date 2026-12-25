@@ -35,6 +35,7 @@ import { useTheme } from '@/components/providers/theme-provider';
 import { useOrderBumps } from '@/hooks/useOrderBumps';
 import { useTracking } from '@/hooks/useTracking';
 import { useCoupon } from '@/hooks/useCoupon';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import { useOto } from '@/hooks/useOto';
 import { useFreeAccess } from '@/hooks/useFreeAccess';
@@ -168,6 +169,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const departed = useRef(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  useReloadAfterSignOut(() => paymentProcessing || managedPaying);
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
   const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -538,7 +540,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     await pwyw.handlePwywFreeAccess();
   }, [customFieldDefs, customFieldValues, pwyw]);
 
-  const cartItems = [{ item_id: product.id, item_name: product.name, price: effectiveUnitPrice, quantity },
+  const cartItems = [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: effectiveUnitPrice, quantity },
     ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id)).map(bump => ({
       item_id: bump.bump_product_id, item_name: bump.bump_product_name, price: bump.bump_price, quantity: 1,
     }))];
@@ -555,7 +557,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: effectiveUnitPrice,
         quantity: 1,
       }],
@@ -569,7 +571,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     if (!(purchaseStarted || managedPaying) || checkoutTrackingFired.current) return;
     checkoutTrackingFired.current = true;
     track('begin_checkout', { value: effectiveUnitPrice, currency: product.currency,
-      items: [{ item_id: product.id, item_name: product.name, price: effectiveUnitPrice, quantity: 1 }] });
+      items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: effectiveUnitPrice, quantity: 1 }] });
   }, [purchaseStarted, managedPaying, checkoutVisit, track, effectiveUnitPrice, product]);
 
   const { setOrder, refuse, refresh } = buyer;
@@ -1114,7 +1116,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase trialDays={trialDays} product={managed ? { ...pricedProduct, vat_rate: null, vat_exempt: false } : pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+          <ProductShowcase freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...pricedProduct, vat_rate: null, vat_exempt: false } : pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
             baseProduct={baseProduct} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>

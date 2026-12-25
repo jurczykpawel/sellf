@@ -29,6 +29,7 @@ import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import ProductShowcase from './ProductShowcase';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { BundleContents } from './BundleContentsPreview';
 import FunnelTestBanner from './FunnelTestBanner';
@@ -54,6 +55,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
   const tCompliance = useTranslations('compliance');
   const locale = useLocale();
   const { user, isAdmin } = useAuth();
+  useReloadAfterSignOut();
   const { oauthProviders, siteUrl } = useConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -110,7 +112,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: 0,
         quantity: 1,
       }],
@@ -160,7 +162,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           currency: product.currency,
           items: [{
             item_id: product.id,
-            item_name: product.name,
+            item_name: product.canonical_name ?? product.name,
             price: 0,
             quantity: 1,
           }],
@@ -253,7 +255,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         currency: product.currency,
         items: [{
           item_id: product.id,
-          item_name: product.name,
+          item_name: product.canonical_name ?? product.name,
           price: 0,
           quantity: 1,
         }],

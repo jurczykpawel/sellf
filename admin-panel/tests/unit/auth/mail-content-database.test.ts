@@ -37,7 +37,7 @@ it.each(['pl', 'en'])('renders confirmation and magic link purchase details in %
         redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data });
       expect(result).toEqual({ ok: true });
       const mail = await waitForEmail(email);
-      expect(mail.Subject).toBe(locale === 'en' ? 'Thank you for your purchase: Mail workshop' : 'Dziękujemy za zakup: Mail workshop');
+      expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe(locale === 'en' ? 'Thank you for your purchase: Mail workshop' : 'Dziękujemy za zakup: Mail workshop');
       const html = mail.HTML!;
       for (const value of [data.event_date, data.event_online_url, data.purchase_product, data.purchase_amount]) expect(html).toContain(value);
       expect(visibleRows(html)).toEqual(expect.arrayContaining(locale === 'pl'
@@ -74,7 +74,7 @@ it.each(['pl', 'en'])('shows a product name with special characters in the %s su
       expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data })).toEqual({ ok: true });
       const mail = await waitForEmail(email);
       const title = purchase ? (locale === 'en' ? 'Thank you for your purchase' : 'Dziękujemy za zakup') : (locale === 'en' ? 'Your sign-in link' : 'Twój link do logowania');
-      expect(mail.Subject).toBe(`${title}: ${shown}`);
+      expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe(`${title}: ${shown}`);
       expect(mail.HTML).toContain('Pakiet A&amp;B&#43;C &#39;Żółć&#39; &#34;Łódź&#34; &lt;1&gt;');
     } finally {
       if (!id) id = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(user => user.email === email)?.id;
@@ -160,7 +160,7 @@ it('renders the first purchase email while transaction and guest access arrive a
     const data = await dataPromise;
     expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data: { ...data, locale: 'pl' } })).toEqual({ ok: true });
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe('Dziękujemy za zakup: First purchase workshop');
+    expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe('Dziękujemy za zakup: First purchase workshop');
     expect(mail.HTML).toContain('First purchase workshop');
     expect(mail.HTML).toContain('11,00\u00a0zł');
     expect(recordedPurchase.checkout.livemode).toBe(false);

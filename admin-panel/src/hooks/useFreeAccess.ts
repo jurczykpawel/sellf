@@ -103,7 +103,7 @@ export function useFreeAccess({
       void track('generate_lead', {
         value: 0,
         currency: product.currency,
-        items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
+        items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: 0, quantity: 1 }],
         userEmail: user.email || undefined,
       }).catch(() => {});
       onAccessGranted();
@@ -170,7 +170,7 @@ export function useFreeAccess({
       await track('generate_lead', {
         value: 0,
         currency: product.currency,
-        items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
+        items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: 0, quantity: 1 }],
         userEmail: pwywFreeEmail,
       });
       setPwywFreeMessage({ type: 'success', text: t('checkEmailForMagicLink') });

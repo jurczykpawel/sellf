@@ -95,7 +95,7 @@ it.each((['magic-link', 'signed-in', 'pending'] as const).flatMap(flow => [false
     expect(request.status).toBe(200);
     const mail = await waitForEmail(email), link = new URL(extractMagicLink(mail.HTML!)!);
     expect(mail.HTML?.includes('buyer-license.example.org')).toBe(false);
-    expect(mail.Subject).toBe('Potwierdź swój email: Registered access');
+    expect(mail.Subject).toMatch(/^Twoje zamówienie: Registered access( \(.+\))?$/);
     expect(mail.HTML).toContain('Registered access');
     productReturn = new URL(link.searchParams.get('redirect_to')!, process.env.SITE_URL).href;
     const verified = await state.client.auth.verifyOtp({ token_hash: link.searchParams.get('token_hash')!, type: 'signup' }); expect(verified.error).toBeNull(); users.push(verified.data.user!.id);

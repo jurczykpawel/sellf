@@ -76,7 +76,7 @@ it.each(['pl', 'en'].flatMap(locale => [false, true].flatMap(confirmed => [false
   }
   const mail = await waitForEmail(email);
   expect(mail.HTML).toContain('Subscription workshop'); expect(mail.HTML).toContain(locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
-  expect(mail.Subject).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Subscription workshop');
+  expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Subscription workshop');
   expect(mail.HTML).toContain(locale === 'pl' ? 'Produkt: ' : 'Product: ');
   expect(mail.HTML).toContain(locale === 'pl' ? 'Kwota: ' : 'Amount: '); expect(await searchMessages(email)).toHaveLength(1);
   await runAuthMailRetries(db);

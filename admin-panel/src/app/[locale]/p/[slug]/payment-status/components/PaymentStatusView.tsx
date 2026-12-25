@@ -94,7 +94,7 @@ export default function PaymentStatusView({
       currency: purchase.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: purchase.value,
         quantity: 1,
       }],

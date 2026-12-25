@@ -64,6 +64,8 @@ A `post_checkout` request without `paymentRef` reads no purchase, is not queued 
 
 When a resend is queued until the inbox limit resets after a successful send, the payment status page keeps the original confirmation and shows the next delivery time there. A failed initial send still uses the delivery warning.
 
+**A new guest's first mail** (`confirmation.html`): after a payment it thanks for the purchase, a claimed free or fully discounted product reads as an order, a plain sign-up is unchanged. `deliverMagicLink` appends the shop name to `purchase_product_subject` (no new mail key, so no database change); the template header shows it. All of it needs `supabase_buyer_emails`. Test: `tests/unit/auth/guest-first-mail.integration.test.ts`.
+
 ### Buyer email channel
 
 `shop_config.supabase_buyer_emails` is false on new shops, true for existing installations on upgrade. Settings → Shop exposes the validated admin-only toggle. `deliverMagicLink` strips transactional context when off and skips notification-only messages; authentication and guest access links remain. Retry workers apply the current policy. `order.participants_needed` carries the personal link for each reminder stage, `license.issued` adds `licenseKey` at signed delivery time, and `purchase.completed` includes entitled event details under `buyerMail`. See docs-site buyer-emails pages for Mailstack setup.
