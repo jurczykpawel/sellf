@@ -1188,7 +1188,7 @@ product's `payment_grace_days`.
 
 `subscription.created` means the subscription works: it is sent once, when it first is `active` or `trialing` (at once for a trial, after the first payment otherwise). A later recovery from `past_due` sends `subscription.updated` only.
 
-A guest who opens a subscription checkout and never pays gets no account in your shop, and you get no subscription events for it. A guest can open 30 unpaid "pay what you want" subscriptions per hour from one network; the next one is refused with `429`.
+A guest who opens a subscription checkout and never pays gets no account in your shop, and you get no subscription events for it.
 
 ## Address changes, limits and product scope
 

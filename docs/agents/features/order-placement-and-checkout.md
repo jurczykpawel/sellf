@@ -32,8 +32,11 @@ get `55P03` and `fulfillPaidOrder` rereads the order every 250 ms for up to 8 s 
 Stripe Checkout holds the buyer's redirect for up to 10 s until `checkout.session.completed` is answered;
 8 s leaves time for the steps before the wait. Any other claim error fails at once.
 Subscription checkout keeps buyer metadata on Stripe when no pending payment row
-exists; one-time checkout still requires its pending row. Dynamic subscription
-intents carry server-written product, user and subscription metadata. Invoice
+exists; one-time checkout still requires its pending row. Every subscription, also "pay what you
+want", opens a `mode: subscription` Checkout Session (`lib/stripe/subscription-checkout.ts`): a fixed price uses the
+stored Stripe Price, a chosen amount an inline `price_data` on the product's one Stripe Product
+(`ensureStripeProduct`), which the webhook binds by. A guest needs no address to open it. "Pay what you want" has no
+trial, and coupons, add-ons and currency choice stay off for subscriptions. Invoice
 completion fills missing order buyer details from the subscription's Checkout
 Session or PaymentIntent. A failed Stripe lookup or metadata mirror remains optional.
 A transient failure of `set_payment_order_buyer` leaves fulfillment pending for redelivery,

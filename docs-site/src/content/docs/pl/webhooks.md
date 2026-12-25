@@ -972,7 +972,7 @@ według ustawienia produktu `payment_grace_days`.
 
 `subscription.created` oznacza, że subskrypcja działa: wychodzi raz, gdy po raz pierwszy ma status `active` albo `trialing` (przy okresie próbnym od razu, bez niego po pierwszej płatności). Późniejszy powrót z `past_due` wysyła tylko `subscription.updated`.
 
-Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji. Gość może otworzyć z jednej sieci 30 nieopłaconych subskrypcji „zapłać, ile chcesz” na godzinę; następna dostaje `429`.
+Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji.
 
 ## Zmiana adresu, limity i zakres produktów
 

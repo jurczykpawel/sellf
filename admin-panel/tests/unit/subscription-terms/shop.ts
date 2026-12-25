@@ -13,10 +13,6 @@ type Price = Stripe.Price & { id: string };
 export const fake = {
   prices: new Map<string, Price>(),
   sessions: [] as Array<Record<string, any>>,
-  created: [] as Array<Record<string, any>>,
-  cancelled: [] as string[],
-  subscriptionUpdates: [] as Array<Record<string, any>>,
-  noClientSecret: false,
   retrieveError: null as Error | null,
 };
 // The hold tests' mocks already hand this object to the routes; it gains the subscription calls here.
@@ -54,15 +50,6 @@ export const stripe = Object.assign(shared, {
     update: async () => ({}),
     expire: async () => ({}),
   } },
-  subscriptions: {
-    create: async (params: Record<string, any>) => {
-      const id = `sub_${randomUUID().slice(0, 12)}`;
-      fake.created.push(params);
-      return { id, latest_invoice: { id: 'in_1', confirmation_secret: fake.noClientSecret ? null : { client_secret: `pi_${id.slice(4)}_secret_x` } } };
-    },
-    update: async (id: string, params: Record<string, unknown>) => { fake.subscriptionUpdates.push({ id, ...params }); return { id }; },
-    cancel: async (id: string) => { fake.cancelled.push(id); return { id }; },
-  },
   paymentIntents: { update: async () => ({}), retrieve: async () => ({ metadata: {} }) },
 }) as unknown as Stripe;
 

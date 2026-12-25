@@ -23,7 +23,6 @@ vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn() }));
 vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { getStripeInstanceId, isForeignStripeMarker, isOwnStripeMarker, readStripeInstanceMarker, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
-import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dynamic-price';
 import { createQuickPaySession } from '@/lib/orders/quick-pay';
 import { CheckoutService } from '@/lib/services/checkout';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -120,15 +119,6 @@ describe('creation paths carry the marker', () => {
     };
     expect(config.metadata[STRIPE_INSTANCE_METADATA_KEY]).toBe(EXPECTED);
     expect(config.subscription_data.metadata[STRIPE_INSTANCE_METADATA_KEY]).toBe(EXPECTED);
-  });
-
-  it('pay-what-you-want subscription (subscriptions.create)', async () => {
-    const create = vi.fn(async () => ({ id: 'sub_1', latest_invoice: { id: 'in_1', confirmation_secret: { client_secret: 'pi_1_secret' } } }));
-    await createSubscriptionWithDynamicPrice({
-      stripe: { subscriptions: { create } } as unknown as Stripe, amount: 10, currency: 'PLN', customer: 'cus_1', stripeProductId: 'prod_1',
-      productId: PRODUCT.id, productSlug: 'course', interval: 'month', intervalCount: 1, priceIncludesVat: true, instanceId: EXPECTED,
-    });
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ [STRIPE_INSTANCE_METADATA_KEY]: EXPECTED }) }));
   });
 
   it('online payment of a transfer order: session and its PaymentIntent', async () => {

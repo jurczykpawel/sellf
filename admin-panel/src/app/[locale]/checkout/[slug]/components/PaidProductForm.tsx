@@ -204,7 +204,6 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const [lastCheckoutSessionSignature, setLastCheckoutSessionSignature] = useState<string | null>(null);
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
-    // Dynamic recurring support uses a PaymentIntent rather than a Checkout Session.
     if (!identity.clientSecret?.startsWith('cs_')) return;
     closeRememberedCheckoutSession(product.slug);
     try {
@@ -766,11 +765,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         />
       )}
 
-      {/* PWYW Section — shown for one-shot products with PWYW enabled, AND
-          for subscription products with allow_custom_price (Phase 3c, monthly
-          PWYW amount picker). Subscription + PWYW takes the raw subscription
-          path on submit; non-PWYW subscriptions keep the existing fixed-price
-          Checkout Session flow. */}
+      {/* PWYW Section — one-time products and subscriptions with a buyer-chosen amount. */}
       {/* Custom checkout fields on the free-access path (PWYW=0 or 100% coupon).
           The paid path renders these inside the Stripe checkout card, which is
           hidden when isFreeAccess — so render them here too, with the same state,
