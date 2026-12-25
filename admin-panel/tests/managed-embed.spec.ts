@@ -36,7 +36,7 @@ async function make(name: string, price: number, managed: boolean, extra: object
   }
   return { id: data.id, slug };
 }
-const orders = async (id: string) => (await db.from('payment_transactions').select('sales_mode,status,amount').eq('product_id', id)).data!;
+const orders = async (id: string) => (await db.from('payment_transactions').select('sales_mode,status,amount').eq('product_id', id).order('created_at')).data!;
 const shopSwitch = async (on: boolean) => {
   const { error } = await db.from('shop_config').update({ managed_payments_enabled: on, checkout_collect_terms: false }).not('id', 'is', null);
   if (error) throw error;
