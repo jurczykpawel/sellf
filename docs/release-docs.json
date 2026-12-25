@@ -2585,7 +2585,7 @@
   "812c4dd8e3e53f2cd165d6308d7930d2cfe43e60": ["payment-mode.md"],
   "d2d2e8eb8426e31cbe43cb35122400ca495e7467": ["payment-mode.md"],
   "62b62ec52a2430e42a2a7e103b79255e65b3545f": ["payment-mode.md"],
-  "9201609af9423ce14f81df696a6c8f3275614df7": ["custom-checkout.md"],
+  "9201609af9423ce14f81df696a6c8f3275614df7": ["none — layout only: the checkout window message keeps clear of the close cross"],
   "4a9f4b9e5e0f8d6e68714b9aa325373e3a97928c": ["payment-mode.md"],
   "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"]
 }
