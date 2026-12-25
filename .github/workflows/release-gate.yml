@@ -24,7 +24,7 @@ on:
         options: [dev, production]
         default: dev
       only_spec:
-        description: "Diagnostic repeat instead of the gate: up to 5 comma separated tests/<file>.spec.ts[:line] (needs stripe=false; never a gate result)"
+        description: "Diagnostic repeat instead of the gate: up to 5 comma separated tests/<file>.spec.ts[:line] (stripe=true repeats them with the sandbox keys; never a gate result)"
         required: false
         type: string
         default: ''
@@ -118,6 +118,7 @@ jobs:
 
   checks:
     needs: [preflight, inventory]
+    if: inputs.only_spec == '' || !inputs.stripe
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: release-gate
@@ -195,7 +196,7 @@ jobs:
 
   stripe:
     needs: [preflight, inventory]
-    if: inputs.stripe && inputs.only_spec == ''
+    if: inputs.stripe
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: release-gate
@@ -220,6 +221,8 @@ jobs:
           STRIPE_SANDBOX_ACCOUNT_ID: ${{ secrets.STRIPE_SANDBOX_ACCOUNT_ID }}
           RELEASE_GATE_TUNNELS: ${{ matrix.lane == 'stripe-live' && secrets.RELEASE_GATE_TUNNELS || '' }}
           RC_GATE_SERVER: ${{ inputs.server }}
+          RC_GATE_ONLY_SPEC: ${{ inputs.only_spec }}
+          RC_GATE_REPEAT_EACH: ${{ inputs.repeat_each }}
         run: python3 -B gate/scripts/release-gate/all.py "$RC_GATE_LANE"
       - *validate-receipt
       - *lane-failure

@@ -456,10 +456,10 @@ class GateContractTests(unittest.TestCase):
         ]
         self.assertEqual(unlisted, [], 'Add these specs to STRIPE_SPECS in browser.py')
 
-    def test_only_spec_selects_one_diagnostic_lane_without_stripe(self):
+    def test_only_spec_selects_one_diagnostic_lane_per_job(self):
         with patch.dict('os.environ', {'RC_GATE_ONLY_SPEC': 'tests/a.spec.ts:43'}):
             self.assertEqual(gate.matrix(False), {'lane': ['repeat']})
-            self.assertEqual(gate.matrix(True), {'lane': []})
+            self.assertEqual(gate.matrix(True), {'lane': ['stripe-repeat']})
 
     def test_repeat_arguments_accept_only_spec_files_and_bounded_counts(self):
         self.assertEqual(

@@ -315,7 +315,7 @@ def repeat_arguments(specs, repeat):
     return files, repeat
 
 
-def run_repeat(specs, repeat):
+def run_repeat(specs, repeat, lane='repeat'):
     """Isolated repeat of chosen specs (the owner's rule for a single red test: 10-20 runs alone). Never a gate
     result: it is a diagnostic lane, and a failing test fails the lane."""
     from support import clean
@@ -327,7 +327,7 @@ def run_repeat(specs, repeat):
         'PW_TEST_REPORTER': 'json',
         'PLAYWRIGHT_JSON_OUTPUT_FILE': str(path),
         'RC_GATE_EVIDENCE': str(OUT),
-        'RATE_LIMIT_TEST_MODE': 'true',
+        **({} if lane == 'stripe-repeat' else {'RATE_LIMIT_TEST_MODE': 'true'}),  # as in the lane the spec comes from
         **SERVER_ENV,
     }
     suite = main_suite('repeat', 'chromium', 'chromium-heavy', options=(*files,))

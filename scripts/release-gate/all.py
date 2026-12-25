@@ -44,9 +44,10 @@ AUXILIARY = ('unit', 'database', 'api', 'historical-upgrade', 'second')
 
 
 def matrix(protected):
-    # only_spec: one diagnostic lane that repeats the named specs (never a gate result, no Stripe lanes).
+    # only_spec: one diagnostic lane that repeats the named specs (never a gate result), in the Stripe job
+    # with the sandbox keys or in the plain one; the workflow runs only the job that `stripe` selects.
     if os.environ.get('RC_GATE_ONLY_SPEC'):
-        return {'lane': [] if protected else ['repeat']}
+        return {'lane': ['stripe-repeat' if protected else 'repeat']}
     return {'lane': [n for n in (*AUXILIARY, *LANES) if n.startswith('stripe-') == protected]}
 
 
@@ -203,7 +204,7 @@ def execute(lane):
         result = inventory()
         output('inventory', json.dumps(result, separators=(',', ':')))
         return
-    if lane in LANES or lane in ('second', 'unit', 'repeat'):  # unit: affiliate browser tests launch Chromium
+    if lane in LANES or lane in ('second', 'unit', 'repeat', 'stripe-repeat'):  # unit: affiliate browser tests launch Chromium
         stage_browser_tools()
         chromium = ['bun', 'x', 'playwright', 'install', '--with-deps', 'chromium']
         # apt/CDN failures on the runner (GHA 45808900772: stripe-live died here after 12 s): retry once.
@@ -238,10 +239,11 @@ def execute(lane):
             install('cloudflared')  # signed-delivery specs (J71, J560) reach their receivers through a public tunnel
         elif lane == 'sections':
             prepare_sections()
-        elif lane == 'repeat':
-            install('cloudflared')
+        if lane in ('repeat', 'stripe-repeat'):
+            if lane == 'repeat':
+                install('cloudflared')
             build_production()
-            run_repeat(os.environ['RC_GATE_ONLY_SPEC'], os.environ['RC_GATE_REPEAT_EACH'])
+            run_repeat(os.environ['RC_GATE_ONLY_SPEC'], os.environ['RC_GATE_REPEAT_EACH'], lane)
             return
         if lane != 'sections':  # sections builds in prepare_sections
             build_production()
@@ -254,7 +256,7 @@ def execute(lane):
 
 
 def run_lane(lane):
-    assert lane in (*AUXILIARY, *LANES, 'inventory', 'repeat'), 'Unknown gate lane'
+    assert lane in (*AUXILIARY, *LANES, 'inventory', 'repeat', 'stripe-repeat'), 'Unknown gate lane'
     assert os.environ.get('RUNNER_OS') == 'Linux' and os.environ.get('GITHUB_ACTIONS') == 'true', (
         'GitHub Linux runner required'
     )
