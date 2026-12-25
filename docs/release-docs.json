@@ -2580,5 +2580,8 @@
   ],
   "23d7276e313f2e8d139552d228b8e1b2e8928478": [
     "none — keeps the repeat claim of a free bundle working with the server-only grant in the unreleased release"
-  ]
+  ],
+  "0e27c9dfa32afe43139fd6787af1582665dd78e1": ["none — corrects the unreleased currency migration; documented behaviour is unchanged"],
+  "5bb90e3541f472e92e076d484cb8a93a40f57f77": ["none — restores the documented license binding for a free bundle claimed again"],
+  "fd37446095a9621242c13d32ac3018b03f5bb7cd": ["none — corrects a button label of the unreleased buyer currency page"]
 }
