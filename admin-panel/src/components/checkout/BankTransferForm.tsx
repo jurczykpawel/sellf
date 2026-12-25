@@ -74,9 +74,9 @@ export default function BankTransferForm({ consent, onSaleUnits, saleSoldOut, co
       setFieldErrors(result.ok ? {} : result.errors);
     }} errors={fieldErrors} disabled={busy} />
     {showTos && <label className="flex gap-2"><input type="checkbox" required checked={accepted} onChange={e => setAccepted(e.target.checked)} /><span>{ct('iAgree')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/terms`} target="_blank" rel="noreferrer">{ct('termsOfService')}</a> {ct('and')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/privacy`} target="_blank" rel="noreferrer">{ct('privacyPolicy')}</a></span></label>}
+    {consent && <DeliveryConsentFields consent={consent} />}
     <CaptchaWidget onVerify={captcha.onVerify} onError={captcha.onError} onTimeout={captcha.onTimeout} resetTrigger={captcha.resetTrigger} />
     {error && !!showSummary && <p role="alert" className="text-sf-danger">{error}</p>}
-    {consent && <DeliveryConsentFields consent={consent} />}
     <button disabled={disabled || busy || !captcha.token || (showTos && !accepted)} className="w-full rounded-xl bg-sf-accent-bg text-sf-inverse p-4 font-semibold disabled:opacity-50">{busy ? ct('processing') : t('placeOrder')}</button>
   </form>;
 }

@@ -464,7 +464,7 @@ it.each(['pl', 'en'])('shows the consent to immediate delivery in both mail temp
       expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`,
         data: { locale, purchase_product: 'TakeOS, Pakiet', delivery_consent } })).toEqual({ ok: true });
       const html = (await waitForEmail(email)).HTML!;
-      for (const value of ['Chcę dostać produkt od razu', 'TakeOS, Pakiet', '25 grudnia 2026, 11:42', 'https://shop.test/pl/terms', 'https://shop.test/pl/privacy',
+      for (const value of [locale === 'pl' ? '„Chcę dostać produkt od razu”' : '“Chcę dostać produkt od razu”', 'TakeOS, Pakiet', '25 grudnia 2026, 11:42', 'https://shop.test/pl/terms', 'https://shop.test/pl/privacy',
         locale === 'pl' ? 'Regulamin' : 'Terms of service']) expect(html).toContain(value);
       expect(html).not.toContain('{{');
     } finally {

@@ -85,7 +85,7 @@
               {{ if .Data.lead_consent }}<p style="margin: 0 0 8px 0; color: #94a3b8; font-size: 14px;">{{ if eq .Data.locale "en" }}By clicking the link you also confirm this consent:{{ else }}Klikając link, potwierdzasz też zgodę:{{ end }}</p>
               <p style="margin: 0 0 24px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">{{ .Data.lead_consent }}</p>{{ end }}
               {{ if .Data.delivery_consent }}<p style="margin: 0 0 8px 0; color: #94a3b8; font-size: 14px;">{{ if eq .Data.locale "en" }}Your consent, given on{{ else }}Twoja zgoda z{{ end }} {{ .Data.delivery_consent.at }}:</p>
-              {{ range .Data.delivery_consent.items }}<p style="margin: 0 0 4px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">„{{ .text }}”</p><p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 13px;">{{ if eq $.Data.locale "en" }}Applies to{{ else }}Dotyczy{{ end }}: {{ .products }}</p>
+              {{ range .Data.delivery_consent.items }}<p style="margin: 0 0 4px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">{{ if eq $.Data.locale "en" }}“{{ .text }}”{{ else }}„{{ .text }}”{{ end }}</p><p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 13px;">{{ if eq $.Data.locale "en" }}Applies to{{ else }}Dotyczy{{ end }}: {{ .products }}</p>
               {{ end }}<p style="margin: 0 0 24px 0; font-size: 14px;"><a style="color: #2090D0;" href="{{ .Data.delivery_consent.terms_url }}">{{ if eq .Data.locale "en" }}Terms of service{{ else }}Regulamin{{ end }}</a> · <a style="color: #2090D0;" href="{{ .Data.delivery_consent.privacy_url }}">{{ if eq .Data.locale "en" }}Privacy policy{{ else }}Polityka prywatności{{ end }}</a></p>{{ end }}
               {{ if not (eq .Data.mail_kind "order_cancelled") }}
               <!-- Button -->
