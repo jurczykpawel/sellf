@@ -149,8 +149,8 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
           <div className="flex flex-wrap items-center justify-between gap-3">
           <div data-testid="product-price-display" aria-busy={!ready} className="text-5xl font-bold text-sf-heading mb-2 tracking-tight">
             {!ready ? '\u00a0' : freeWithCoupon && !isSubscription && grossPrice > 0 ? <>
-              <s className="mr-3 text-2xl font-medium text-sf-muted">{formatPrice(grossPrice, product.currency, locale)}</s>
-              {formatPrice(0, product.currency, locale)}
+              <s className="mr-3 inline-block whitespace-nowrap text-2xl font-medium text-sf-muted">{formatPrice(grossPrice, product.currency, locale)}</s>
+              <span className="inline-block whitespace-nowrap">{formatPrice(0, product.currency, locale)}</span>
             </> : trialDays ? `${t('trial.today')}: ${formatPrice(0, product.currency, locale)}` : recurringPriceDisplay ?? (grossPrice === 0 ? tView('free') : formatPrice(grossPrice, product.currency, locale))}
           </div>
           {buyer && <CurrencySelect buyer={buyer} disabled={disabled} />}
