@@ -46,6 +46,8 @@ W przykładzie Oli przez 30 dni było 40 prób: 10 opłaconych, 3 oczekujące i 
 
 Porównuj swój wynik z własnym poprzednim miesiącem. Instytut Baymard podaje, że średnio 70,22% koszyków w sklepach zostaje porzuconych (50 badań), a w ankiecie w USA najczęstszym powodem, po odrzuceniu „tylko oglądałem”, są za wysokie dodatkowe koszty: 40% ([Baymard, otwarte 25.12.2026](https://baymard.com/blog/cart-abandonment-rate)). To głównie sklepy z towarem i liczone koszyki, a Sellf liczy otwarte strony zakupu, więc tych liczb nie zestawisz wprost.
 
+Zapisz sobie raz w miesiącu dwie liczby dla ostatnich 30 dni: ile prób i ile opłaconych. W przykładzie Oli to 40 i 10. Jeśli po poprawieniu opisu kursu udział opłaconych wzrośnie z 25%, widzisz, że zmiana pomogła. Jedna zmiana naraz, bo inaczej nie wiesz, co zadziałało.
+
 ## Do kogo napisać
 
 W **Płatnościach** ustaw status **Porzucona**. Adres widzisz u klientów, którzy byli zalogowani. Przy pozostałych masz produkt, kwotę i datę, a zamiast adresu zastępczy wpis pending@sellf.app.

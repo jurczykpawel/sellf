@@ -45,6 +45,8 @@ In Olivia’s example there were 40 attempts in 30 days: 10 paid, 3 pending and 
 
 Compare your result with your own previous month. The Baymard Institute reports an average of 70.22% abandoned shopping carts (50 studies), and in its US survey the most common reason, after “just browsing”, is extra costs that are too high: 40% ([Baymard, opened 25 December 2026](https://baymard.com/blog/cart-abandonment-rate)). It mostly covers shops selling goods and counts carts, while Sellf counts opened payment pages, so the two figures do not compare directly.
 
+Once a month, note two numbers for the last 30 days: attempts and paid ones. In Olivia’s example that is 40 and 10. If the paid share rises from 25% after you improve the course description, you know the change helped. Change one thing at a time, or you will not know what worked.
+
 ## Who to write to
 
 In **Payments**, set the status to **Abandoned**. You see the address of buyers who were signed in. For the others you get the product, amount and date, with the placeholder pending@sellf.app instead of an address.
