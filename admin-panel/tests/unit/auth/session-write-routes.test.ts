@@ -63,3 +63,18 @@ describe('logout ends the session on the server first', () => {
     expect(response.headers.get('set-cookie')).toContain('sb-test-auth-token=;');
   });
 });
+
+describe('logout while the sign-in server fails', () => {
+  const send = () => logout(post('/api/auth/logout', JSON.stringify({ returnUrl: '/login' }), { origin: SHOP, 'content-type': 'application/json' }));
+  it('ends the session on a second try', async () => {
+    signOut.mockResolvedValueOnce({ error: { message: 'down' } });
+    expect(await (await send()).json()).toEqual({ success: true, redirectUrl: '/login' });
+    expect(signOut).toHaveBeenCalledTimes(2);
+  });
+  it('clears this device and sends it to the sign-in page that says so', async () => {
+    signOut.mockResolvedValue({ error: { message: 'down' } });
+    const response = await send();
+    expect(await response.json()).toMatchObject({ success: false, redirectUrl: '/login?error=server_signout_failed' });
+    expect(response.headers.get('set-cookie')).toContain('sb-test-auth-token=;');
+  });
+});

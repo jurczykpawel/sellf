@@ -1213,6 +1213,7 @@
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",
     "magicLinkExpired": "Ten link został już użyty lub wygasł. Zaloguj się, aby uzyskać dostęp.",
     "sessionLostTitle": "Sesja przeglądarki przerwana",
+    "serverSignOutFailed": "Wylogowaliśmy Cię na tym urządzeniu. Nie udało się zakończyć sesji na serwerze, zaloguj się i wyloguj ponownie.",
     "sessionLost": "Wygląda na to, że kliknąłeś w link w innej przeglądarce lub incognito niż ta, z której wysłałeś zapytanie. Ze względów bezpieczeństwa musisz kliknąć link w tej samej przeglądarce. Wpisz email poniżej i spróbuj ponownie.",
     "disposableEmailBlocked": "Rejestracja zablokowana: Tymczasowe adresy email nie są dozwolone. Użyj stałego adresu email.",
     "emailValidationFailed": "Weryfikacja email nie powiodła się. Spróbuj ponownie.",

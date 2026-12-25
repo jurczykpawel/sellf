@@ -1213,6 +1213,7 @@
     "magicLinkExpiredTitle": "Link expired or already used",
     "magicLinkExpired": "This link has already been used or has expired. Sign in to access your products.",
     "sessionLostTitle": "Browser session interrupted",
+    "serverSignOutFailed": "You are signed out on this device. We could not end the session on the server: sign in and sign out again.",
     "sessionLost": "Looks like you clicked the link in a different browser or incognito window than the one you requested it from. For security reasons you must click the link in the same browser. Enter your email below to try again.",
     "disposableEmailBlocked": "Registration blocked: Disposable email addresses are not allowed. Please use a permanent email address.",
     "emailValidationFailed": "Email validation failed. Please try again.",
