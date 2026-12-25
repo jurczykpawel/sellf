@@ -2646,5 +2646,6 @@
   "9c7c31bbc2116dc7d5865b3ab1c1223b65e0edc6": ["none — completes the delivery consent of this release, already documented"],
   "a936757d1570e0ad55b0dd833041549a7c2f70e0": ["api.md"],
   "6e5eb39f8c118ddca7ebaea9b7e32ecc0ef341f1": ["none — the section was meant for paid orders; a free registration has no invoice"],
-  "828f6e007f5a5cc2ab8b01b4f0e17be456a3fcea": ["none — spacing of the existing countdown only"]
+  "828f6e007f5a5cc2ab8b01b4f0e17be456a3fcea": ["none — spacing of the existing countdown only"],
+  "1bcde9d27c45f7b065e1eea26320d7abdadd8847": ["none — line breaking of the existing price only"]
 }
