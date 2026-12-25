@@ -3,9 +3,9 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 
 const lang = Astro.locals.starlightRoute.lang === 'pl' ? 'pl' : 'en';
 const author = {
-  pl: { line: 'Strona: Paweł Jurczyk, TechSkills Academy', order: 'Chcę taką stronę', learn: 'Chcę się nauczyć',
+  pl: { line: 'Strona: Paweł Jurczyk, TechSkills Academy', order: 'Chcę taką stronę', learn: 'Chcę się nauczyć', privacy: 'Polityka prywatności',
     orderUrl: 'https://techskills.academy/realizacje/#chce-strone', learnUrl: 'https://sellf.techskills.academy/pl/p/kurs-strona-z-ai' },
-  en: { line: 'Website: Paweł Jurczyk, TechSkills Academy', order: 'I want a site like this', learn: 'I want to learn how',
+  en: { line: 'Website: Paweł Jurczyk, TechSkills Academy', order: 'I want a site like this', learn: 'I want to learn how', privacy: 'Privacy policy',
     orderUrl: 'https://techskills.academy/en/realizacje/#chce-strone', learnUrl: 'https://sellf.techskills.academy/en/p/course-website-with-ai' },
 }[lang];
 ---
@@ -14,7 +14,8 @@ const author = {
   <p class="footer-author">
     <span>{author.line} ·</span>
     <span><a href={author.orderUrl}>{author.order}</a> ·</span>
-    <a href={`${author.learnUrl}?utm_source=docs.sellf.app&utm_medium=stopka`}>{author.learn}</a>
+    <span><a href={`${author.learnUrl}?utm_source=docs.sellf.app&utm_medium=stopka`}>{author.learn}</a> ·</span>
+    <a href="https://techskills.academy/polityka-prywatnosci">{author.privacy}</a>
   </p>
 </footer>
 
