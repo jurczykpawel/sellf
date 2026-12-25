@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { BUMP_OFFER_COOKIE_MAX_AGE, bumpOfferCookie, isTimedOffer, readBumpOffer, signBumpOffer } from '@/lib/orders/bump-offer';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type { OrderBumpWithProduct } from '@/types/order-bump';
 import { checkRateLimit } from '@/lib/rate-limiting';
@@ -60,9 +61,10 @@ export async function GET(request: NextRequest) {
     const started: { bumpId: string; deadline: number }[] = [];
     const now = Date.now();
     const rows = (data ?? []) as OrderBumpWithProduct[];
-    // The checkout shows the consent field of an add-on as soon as it is picked.
+    // The checkout shows the consent field of an add-on as soon as it is picked. Visitors have no right to these
+    // columns; only the add-ons the RPC has just shown are read.
     const { data: consents, error: consentError } = rows.length
-      ? await supabase.from('products').select('id, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en').in('id', rows.map(row => row.bump_product_id))
+      ? await createAdminClient().from('products').select('id, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en').in('id', rows.map(row => row.bump_product_id))
       : { data: [], error: null };
     if (consentError) return NextResponse.json({ error: 'Failed to fetch order bumps' }, { status: 500 });
     const consentOf = new Map((consents ?? []).map(({ id, ...fields }) => [id, fields]));

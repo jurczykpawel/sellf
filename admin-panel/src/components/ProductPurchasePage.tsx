@@ -46,14 +46,18 @@ async function sellsInBuyerCurrency(product: Product): Promise<boolean> {
   return product.sales_mode !== 'managed';
 }
 
-/** The payment mode is not publicly readable; the form needs only to know that Stripe's page takes the payment. */
-async function withPaymentMode(product: Product): Promise<Product> {
-  const { data } = await createAdminClient().from('products').select('sales_mode').eq('id', product.id).maybeSingle();
-  return data?.sales_mode === 'managed' ? { ...product, sales_mode: 'managed' } : product;
+/** Not publicly readable: that Stripe's page takes the payment, and the consent to immediate delivery the form shows. */
+async function withCheckoutSettings(product: Product): Promise<Product> {
+  const { data } = await createAdminClient().from('products')
+    .select('sales_mode, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en').eq('id', product.id).maybeSingle();
+  if (data?.sales_mode === 'managed') return { ...product, sales_mode: 'managed' };
+  if (!data?.delivery_consent_required) return product;
+  const { delivery_consent_text_pl, delivery_consent_text_en } = data;
+  return { ...product, delivery_consent_required: true, delivery_consent_text_pl, delivery_consent_text_en };
 }
 
 export default async function ProductPurchasePage({ product: publicProduct, locale }: { product: Product; locale: string }) {
-  const product = await localizeProduct(await withPaymentMode(publicProduct), locale);
+  const product = await localizeProduct(await withCheckoutSettings(publicProduct), locale);
   const paymentConfig = await getPublicPaymentConfig();
   const paymentMethodOrder = paymentConfig?.config_mode === 'custom'
     ? getEffectivePaymentMethodOrder(paymentConfig, product.currency)

@@ -7,7 +7,8 @@ import { NextRequest } from 'next/server';
 
 const offers = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: async () => ({ data: offers.rows, error: null }), from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }) }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: async () => ({ data: offers.rows, error: null }) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }) }) }));
 
 import { GET } from '@/app/api/order-bumps/route';
 import { loadCheckoutBumps } from '@/lib/orders/checkout-order';
