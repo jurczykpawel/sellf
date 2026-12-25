@@ -60,6 +60,6 @@ Sellf is a shop on your own Stripe account. You get a product page, file deliver
 
 To be fair: the server and the sales tax are on your side, and Sellf supports neither Paddle nor Managed Payments. If you want to hand off the tax, our advice is to take Paddle. This is Mark’s sale in the Sellf panel:
 
-<figure><img src="/assets/blog/stripe-czy-paddle/en/krok-1-platnosci.webp" alt="Payments in the panel with one purchase and the full $25" width="797" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stripe-czy-paddle/en/krok-1-platnosci.webp" alt="Payments in the panel with one purchase and the full $25" width="907" height="787" loading="lazy" class="phone"></figure>
 
 Choosing between platforms that file the tax for you? See [the Lemon Squeezy alternative](/en/blog/alternatywa-dla-lemon-squeezy/). Comparing fees on downloads? Look at [the cost to sell digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) and [Gumroad vs Payhip](/en/blog/gumroad-czy-payhip/). Also see [what Sellf gives you free and in Pro](/en/#pricing).

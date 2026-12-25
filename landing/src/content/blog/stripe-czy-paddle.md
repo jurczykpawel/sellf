@@ -61,6 +61,6 @@ Sellf to sklep na Twoim własnym Stripe. Daje stronę produktu, dostawę pliku p
 
 Uczciwie: serwer i VAT są po Twojej stronie, a Paddle ani Managed Payments Sellf nie obsługuje. Kto chce oddać VAT, dostaje od nas radę: weź Paddle. Tak wygląda sprzedaż Marka w panelu Sellfa:
 
-<figure><img src="/assets/blog/stripe-czy-paddle/pl/krok-1-platnosci.webp" alt="Płatności w panelu z jednym zakupem i pełną kwotą 100 zł" width="797" height="500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stripe-czy-paddle/pl/krok-1-platnosci.webp" alt="Płatności w panelu z jednym zakupem i pełną kwotą 100 zł" width="907" height="787" loading="lazy" class="phone"></figure>
 
 Wybierasz między platformami, które rozliczają podatek? Zobacz [alternatywę dla Lemon Squeezy](/blog/alternatywa-dla-lemon-squeezy/). Liczysz prowizje od plików? Pomogą [koszt sprzedaży produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) i [Gumroad czy Payhip](/blog/gumroad-czy-payhip/). Zobacz też, [co Sellf daje za darmo i w Pro](/#pricing).
