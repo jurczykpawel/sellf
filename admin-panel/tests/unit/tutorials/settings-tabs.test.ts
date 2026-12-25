@@ -9,6 +9,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => state.params }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ demoMode: false }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ role: 'platform_admin' }) }));
+vi.mock('@/components/settings/ManagedPaymentsSettings', () => ({ default: () => React.createElement('div', null, 'ManagedPaymentsSettings') }));
 vi.mock('@/components/settings/BankTransferSettings', () => ({ default: () => React.createElement('div', null, 'BankTransferSettings') }));
 vi.mock('@/components/settings/InvoicingSettings', () => ({ default: () => React.createElement('div', null, 'InvoicingSettings') }));
 vi.mock('@/components/settings/InvoiceRecipientSettings', () => ({ default: () => React.createElement('div', null, 'InvoiceRecipientSettings') }));
