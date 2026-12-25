@@ -17,22 +17,25 @@ import * as delivery from '@/lib/auth/magic-link/deliver';
 
 useSupabaseBuyerEmails();
 const db = createAdminClient();
-it.each(['partial','bundle','bump','ordinary','discard','account','claimed','demo','race','retry','early','late','lost','already sent','managed'])('order license delivery (%s)', async scenario => {
+it.each(['partial','bundle','bump','ordinary','discard','account','claimed','demo','race','retry','early','late','lost','already sent','managed','stuck','stuck fresh','queue race'])('order license delivery (%s)', async scenario => {
   let id = '';
   const seed = randomUUID(), email = seed+'@example.com', order = 'pi_'+seed.replaceAll('-','');
   const sessionId = 'cs_test_'+seed.replaceAll('-','');
-  const bundle = ['partial','bundle','ordinary','managed','race'].includes(scenario);
+  const bundle = ['partial','bundle','ordinary','managed','race','stuck','stuck fresh'].includes(scenario);
+  const stuck = scenario.startsWith('stuck');
   const bump = scenario==='bump';
   const products = Array.from({length: bundle || bump ? 2 : 1}, () => ({
     id: randomUUID(), slug: 'kit-'+randomUUID(), name: 'Kit', issue_license_on_purchase: true, price: 10, currency: 'PLN',
   }));
   const seller = (await db.auth.admin.createUser({email:'owner-'+email,email_confirm:true})).data.user!;
   const pair = generateSellerKeypair(), created = Math.floor(Date.now()/1000);
-  let open = !['ordinary','discard','already sent'].includes(scenario);
+  let open = !['ordinary','discard','already sent','queue race'].includes(scenario);
+  // Stripe retries a failed payment delivery for about 3 days from the charge.
+  const chargeCreated = scenario==='stuck' ? created - 4*86400 : created;
   const event = {id:'dp_'+seed,charge:'ch_'+seed,status:'needs_response',created,amount:bump?2000:1000,currency:'pln',reason:'fraudulent'} as Stripe.Dispute;
   const stripe = {checkout:{sessions:{listLineItems:async()=>({data:[]}),
     retrieve:async()=>({currency:'pln',amount_total:event.amount,total_details:{amount_tax:0}})}},disputes:{list:async()=>({data:open?[event]:[]})},
-    charges:{retrieve:async()=>({payment_intent:order,amount_refunded:0,created})}} as unknown as Stripe;
+    charges:{retrieve:async()=>({payment_intent:order,amount_refunded:0,created:chargeCreated})}} as unknown as Stripe;
   const fulfill = () => fulfillPaidOrder({supabase:db, stripe,sessionId,paymentIntentId:order,
     productId:products[0].id,customerEmail:email,amount:event.amount,currency:'PLN',metadata:{locale:'pl'}});
   async function apply(status:Stripe.Dispute.Status, processed=true) {
@@ -56,7 +59,7 @@ it.each(['partial','bundle','bump','ordinary','discard','account','claimed','dem
   try {
     await storeSellerKey(db,{sellerId:seller.id,...pair,custody:'managed'});
     if (scenario==='account') await account();
-    await db.from('products').insert(products.map((p,i)=>({...p,is_active:true,is_bundle:bundle && i===0,seller_id:seller.id}))).throwOnError();
+    await db.from('products').insert(products.map((p,i)=>({...p,issue_license_on_purchase:!(stuck && i===1),is_active:true,is_bundle:bundle && i===0,seller_id:seller.id}))).throwOnError();
     if (bundle) await db.from('bundle_items').insert({bundle_product_id:products[0].id,component_product_id:products[1].id,display_order:0}).throwOnError();
     if (bump) await db.from('order_bumps').insert({main_product_id:products[0].id,bump_product_id:products[1].id,bump_title:'Extra'}).throwOnError();
     const paid = await db.rpc('process_stripe_payment_completion_with_bump',{session_id_param:sessionId,
@@ -69,7 +72,7 @@ it.each(['partial','bundle','bump','ordinary','discard','account','claimed','dem
     if (scenario!=='account') expect((await db.from('guest_purchases').select('product_id').eq('transaction_id',id)).data).toEqual([{product_id:products[0].id}]);
     if (bundle) expect((await db.rpc('order_granted_components',{p_transaction_id:id})).data).toContain(products[1].id);
     if (bump) expect((await db.from('payment_line_items').select('product_id').eq('transaction_id',id).eq('item_type','order_bump')).data).toEqual([{product_id:products[1].id}]);
-    const refusal = ['ordinary','discard'].includes(scenario) ?
+    const refusal = ['ordinary','discard','queue race'].includes(scenario) ?
       vi.spyOn(delivery,'deliverMagicLink').mockResolvedValueOnce({ok:false,code:'send_failed'}) : null;
     if (scenario==='managed') await db.from('payment_transactions').update({sales_mode:'managed'}).eq('id',id).throwOnError();
     const issue = issuance.issueLicense;
@@ -83,9 +86,46 @@ it.each(['partial','bundle','bump','ordinary','discard','account','claimed','dem
     }) : null;
     try { await fulfill(); } finally { refusal?.mockRestore(); intercept?.mockRestore(); }
     const licenses = (await db.from('issued_licenses').select('token:license_key,revoked_at').eq('order_id',order).throwOnError()).data;
-    expect(licenses).toHaveLength(products.length);
+    expect(licenses).toHaveLength(stuck ? 1 : products.length);
     expect(licenses.every(l=>Boolean(l.revoked_at)===open)).toBe(true);
     open=false;
+    if (stuck) {
+      // Fulfillment stopped for good, then the seller turned licenses on for the component.
+      await db.from('payment_transactions').update({fulfillment_pending:true}).eq('id',id).throwOnError();
+      await db.from('products').update({issue_license_on_purchase:true}).eq('id',products[1].id).throwOnError();
+      await apply('won');
+      await apply('won');
+      await tick();
+      const mails = await searchMessages(email);
+      expect(mails).toHaveLength(scenario==='stuck' ? 1 : 0);
+      if (scenario==='stuck') expect((await waitForEmail(email)).HTML).toContain(licenses[0].token);
+      return;
+    }
+    if (scenario==='queue race') {
+      await apply('needs_response');
+      await db.from('auth_mail_retries').update({next_attempt_at:new Date(0).toISOString()}).eq('email',email).throwOnError();
+      let won = false;
+      // The dispute is won between the worker's validity check and its removal of the queued mail.
+      const rpc = db.rpc.bind(db);
+      const worker = new Proxy(db,{get(target,key){
+        if (key==='rpc') return async (name:string,args:object) => {
+          const result = await rpc(name as never,args as never);
+          if (name==='license_mail_is_current' && !won) { won = true; expect(result.data).toBe(false); await apply('won'); }
+          return result;
+        };
+        const value = Reflect.get(target,key); return typeof value==='function' ? value.bind(target) : value;
+      }});
+      await runAuthMailRetries(worker);
+      expect(won).toBe(true);
+      // One delivery of the won event is enough; a second one adds no mail.
+      await tick();
+      expect(await searchMessages(email)).toHaveLength(1);
+      expect((await waitForEmail(email)).HTML).toContain(licenses[0].token);
+      await apply('won');
+      await tick();
+      expect(await searchMessages(email)).toHaveLength(1);
+      return;
+    }
     if (scenario==='ordinary' || scenario==='discard') {
       expect(await searchMessages(email)).toHaveLength(0);
       expect((await db.from('auth_mail_retries').select('id').eq('email',email).eq('kind','license')).data).toHaveLength(1);

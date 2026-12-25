@@ -7643,13 +7643,26 @@ CREATE FUNCTION public.finish_license_mail(p_retry_id uuid, p_completed boolean,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+DECLARE item public.auth_mail_retries;
 BEGIN
-  IF p_completed THEN
-    WITH removed AS (DELETE FROM public.auth_mail_retries WHERE id=p_retry_id RETURNING license_mail_key)
-    DELETE FROM public.license_mail_receipts WHERE p_error='stale' AND mail_key IN (SELECT license_mail_key FROM removed);
-  ELSE
+  IF NOT p_completed THEN
     UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40) WHERE id=p_retry_id;
+    RETURN;
   END IF;
+  BEGIN
+    DELETE FROM public.auth_mail_retries WHERE id=p_retry_id RETURNING * INTO item;
+    IF p_error='stale' THEN
+      DELETE FROM public.license_mail_receipts WHERE mail_key=item.license_mail_key;
+      IF public.license_mail_is_current(item.email, CASE WHEN jsonb_typeof(item.data->'license_keys')='object'
+          THEN (SELECT jsonb_agg(k.value) FROM jsonb_each(item.data->'license_keys') k)
+          ELSE jsonb_build_array(item.data->>'license_key') END) THEN
+        RAISE EXCEPTION 'license mail is current' USING ERRCODE='P0453';
+      END IF;
+    END IF;
+  EXCEPTION WHEN SQLSTATE 'P0453' THEN
+    -- Due again at once, and the refused pass costs no attempt.
+    UPDATE public.auth_mail_retries SET next_attempt_at=now(),attempts=greatest(attempts-1,0) WHERE id=p_retry_id;
+  END;
 END $$;
 
 
