@@ -3,13 +3,13 @@ import { buy } from './skad-przychodza-kupujacy.mjs';
 
 export default {
   data: {
-    pl: { slug: 'faktury', currency: 'PLN', price: 100, name: 'Program do faktur', file: 'Program (plik ZIP)', buyer: ['zofia@example.com', 'Zofia Nowak'] },
-    en: { slug: 'invoicing', currency: 'USD', price: 25, name: 'Invoicing app', file: 'The app (ZIP file)', buyer: ['kate@example.com', 'Kate Smith'] },
+    pl: { slug: 'faktury', currency: 'PLN', price: 100, name: 'Program do faktur', file: 'Program (plik ZIP)', note: 'Sklep Marka. Faktury w dwie minuty.', buyer: ['zofia@example.com', 'Zofia Nowak'] },
+    en: { slug: 'invoicing', currency: 'USD', price: 25, name: 'Invoicing app', file: 'The app (ZIP file)', note: 'Mark’s Shop. Invoices in two minutes.', buyer: ['kate@example.com', 'Kate Smith'] },
   },
 
-  async seed(db, { slug, currency, price, name, file }) {
+  async seed(db, { slug, currency, price, name, file, note }) {
     const item = { id: 'file', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=invoicing-app', file_name: 'app.zip' } };
-    const { error } = await db.from('products').insert({ name, slug, price, currency, description: name, is_active: true, vat_rate: 23,
+    const { error } = await db.from('products').insert({ name, slug, price, currency, description: note, is_active: true, vat_rate: 23,
       content_delivery_type: 'content', content_config: { content_items: [item] } });
     if (error) throw error;
     // Revenue as sold, not converted to dollars.
