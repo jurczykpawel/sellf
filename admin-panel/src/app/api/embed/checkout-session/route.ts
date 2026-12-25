@@ -14,6 +14,7 @@ import {
 } from '@/lib/embed/checkout-embed';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { belowSellerMinimum } from '@/lib/payment/custom-amount';
+import { managedNeedsProductPage } from '@/lib/orders/payment-mode';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { takeOverHolds } from '@/lib/checkout/holds';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -27,7 +28,7 @@ import { attributionRequestContext, storeCheckoutAttribution } from '@/lib/attri
 import { isBelowMinimumCharge, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase' as const;
+  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, sales_mode, custom_checkout_fields' as const;
 
 type EmbedProduct = {
   id: string;
@@ -46,6 +47,8 @@ type EmbedProduct = {
   checkout_template?: string;
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
+  sales_mode?: string;
+  custom_checkout_fields?: unknown;
   allow_custom_price?: boolean;
   custom_price_min?: number | null;
 };
@@ -131,7 +134,7 @@ export async function POST(request: Request) {
   };
   // The embed sells neither a seat at an event nor a price under the seller's minimum.
   if (requiresStandardCheckout(product.checkout_profile, product) || product.event_mode
-    || belowSellerMinimum(product.price, product)) return standardCheckoutRequired();
+    || belowSellerMinimum(product.price, product) || managedNeedsProductPage(product)) return standardCheckoutRequired();
 
   // W146 B6: legacy products priced under Stripe's minimum exist in seller databases;
   // answer with a code the loader translates instead of a Stripe 500.
