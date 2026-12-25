@@ -60,4 +60,10 @@ Your own page has no chat, posts or app. You handle tax yourself, and nobody bri
 
 The fan pays by card, gets a sign-in link by email and opens the content of the month. Under **My Purchases** they see the renewal date and can cancel on their own. Sellf takes no commission on the payments.
 
+<figure><img src="/assets/blog/alternatywa-dla-patreon/en/krok-1-strona.webp" alt="Nina’s membership page on a phone with the monthly price" width="823" height="1236" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-patreon/en/krok-2-material.webp" alt="The month’s material: Nina’s note and a file to download" width="917" height="638" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-patreon/en/krok-3-data.webp" alt="The fan’s purchases: the membership with its renewal date" width="830" height="326" loading="lazy" class="phone"></figure>
+
 Still choosing between two platforms? See [Patreon vs Ko-fi](/en/blog/patreon-czy-ko-fi/). Also check [what Sellf gives you free and in Pro](/en/#pricing).

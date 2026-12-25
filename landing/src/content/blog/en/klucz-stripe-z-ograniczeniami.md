@@ -43,6 +43,10 @@ Example: Olivia sells ebooks about balcony plants and connects her store to her 
 6. In Sellf she clicks **I've Created the Key**, pastes it and, under **Confirm Write access**, ticks the Write permissions she set.
 7. She clicks **Validate API Key**, then **Save & Complete**.
 
+<figure><img src="/assets/blog/klucz-stripe-z-ograniczeniami/en/krok-1-uprawnienia.webp" alt="Key wizard in Sellf: the list of permissions marked Required and Recommended" width="806" height="2633" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/klucz-stripe-z-ograniczeniami/en/krok-2-klucz.webp" alt="The key step: the key hidden behind dots and the Write permissions ticked" width="926" height="1255" loading="lazy" class="phone"></figure>
+
 Sellf checks Read access itself and names whatever is missing. It cannot check Write access by itself, so it asks you to tick it. The key is encrypted before it goes into the store database. The full list of permissions is in the [Sellf documentation](https://docs.sellf.app/configuration/#stripe-restricted-key-permissions).
 
 ## What to keep in mind

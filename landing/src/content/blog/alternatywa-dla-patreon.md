@@ -61,4 +61,10 @@ Własna strona nie ma czatu, postów ani aplikacji. Podatki rozliczasz sam, a fa
 
 Płaci kartą, dostaje link logowania na e-mail i otwiera materiał miesiąca. W **Moich zakupach** widzi datę odnowienia i sam może zrezygnować. Sellf nie bierze prowizji od wpłat.
 
+<figure><img src="/assets/blog/alternatywa-dla-patreon/pl/krok-1-strona.webp" alt="Strona członkostwa Niny na telefonie z ceną miesięczną" width="823" height="1428" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-patreon/pl/krok-2-material.webp" alt="Materiał miesiąca: notka Niny i plik do pobrania" width="917" height="638" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-patreon/pl/krok-3-data.webp" alt="Moje zakupy fanki: członkostwo z datą odnowienia" width="830" height="326" loading="lazy" class="phone"></figure>
+
 Wahasz się jeszcze między dwiema platformami? Zobacz [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/). Sprawdź też, [co Sellf daje za darmo i w Pro](/#pricing).

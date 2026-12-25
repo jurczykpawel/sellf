@@ -44,6 +44,10 @@ Przykład: Ola sprzedaje e-booki o roślinach na balkonie i podłącza sklep do 
 6. W Sellfie klika **Utworzyłem klucz**, wkleja go i w polu **Potwierdź dostęp Write** zaznacza te uprawnienia zapisu, które ustawiła.
 7. Klika **Waliduj klucz API**, a potem **Zapisz i zakończ**.
 
+<figure><img src="/assets/blog/klucz-stripe-z-ograniczeniami/pl/krok-1-uprawnienia.webp" alt="Kreator klucza w Sellfie: lista uprawnień z oznaczeniami Wymagane i Zalecane" width="859" height="2849" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/klucz-stripe-z-ograniczeniami/pl/krok-2-klucz.webp" alt="Krok z kluczem: klucz ukryty kropkami i zaznaczone uprawnienia Write" width="926" height="1291" loading="lazy" class="phone"></figure>
+
 Sellf sam sprawdzi, czy klucz ma dostęp do odczytu, i nazwie to, czego brakuje. Zapisu sam nie sprawdzi, dlatego prosi o zaznaczenie. Klucz jest szyfrowany, zanim trafi do bazy sklepu. Pełną listę uprawnień znajdziesz w [dokumentacji Sellfa](https://docs.sellf.app/pl/configuration/#uprawnienia-ograniczonego-klucza-stripe).
 
 ## O czym pamiętać
