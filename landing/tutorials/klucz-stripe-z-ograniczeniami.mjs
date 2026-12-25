@@ -96,15 +96,14 @@ const configure = (page, m) => button(page, m('settings.stripe.configureButton')
 async function narrowWizard(page, locale, m, ready) {
   await page.setViewportSize({ width: 440, height: 1800 });
   await reopen(page, locale, m, ready);
-  // Thirteen rows of the list have to fit one screen.
-  await page.addStyleTag({ content: '.max-h-\\[90vh\\] { zoom: .75 }' });
+  // The wizard scrolls inside a dialog, so for a picture the dialog grows to show the whole step,
+  // and shrinks a little to fit thirteen rows on one screen.
+  await page.addStyleTag({ content: '.max-h-\\[90vh\\] { max-height: none !important; zoom: .75 }' });
 }
 async function reopen(page, locale, m, ready) {
   await page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
   await configure(page, m).click({ timeout: 120_000 });
   await ready.waitFor({ timeout: 60_000 });
-  // The wizard scrolls inside a dialog, so the dialog grows to show the whole step in one picture.
-  await page.addStyleTag({ content: '.max-h-\\[90vh\\] { max-height: none !important }' });
 }
 
 /** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
