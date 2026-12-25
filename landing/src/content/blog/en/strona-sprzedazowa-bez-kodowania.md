@@ -48,7 +48,11 @@ Start with [a product in your shop](/en/blog/pierwszy-produkt-z-podpowiedziami/)
 5. Check **Enable offer page** and click **Save draft**. Your customers still see the previous page.
 6. Select **Preview saved draft** and read it through. Open **History & publish** and click **Publish this version**.
 
+<figure><img src="/assets/blog/strona-sprzedazowa-bez-kodowania/en/tekst.webp" alt="Heading, body and steps in the offer editor" width="936" height="1524" loading="lazy" class="phone"></figure>
+
 Click **Open the published offer page**. On your phone, can you tell what you get for $12? The price and buy button appear again at the bottom so a reader can go straight to checkout after the last answer.
+
+<figure><img src="/assets/blog/strona-sprzedazowa-bez-kodowania/en/oferta.webp" alt="Ebook offer with price and checkout button" width="998" height="1154" loading="lazy" class="phone"></figure>
 
 The shop listing now leads to the offer. An old product link in a newsletter you’ve already sent still works.
 

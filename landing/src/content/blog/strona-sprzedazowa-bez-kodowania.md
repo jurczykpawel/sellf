@@ -49,7 +49,11 @@ Masz już [produkt w sklepie](/blog/pierwszy-produkt-z-podpowiedziami/)? Sprawd�
 5. Zaznacz **Włącz stronę ofertową** i kliknij **Zapisz szkic**. Klienci jeszcze nie widzą zmian.
 6. Obejrzyj **Podgląd zapisanego szkicu**. Otwórz **Historia i publikacja** i kliknij **Opublikuj tę wersję**.
 
+<figure><img src="/assets/blog/strona-sprzedazowa-bez-kodowania/pl/tekst.webp" alt="Nagłówek, opis i kroki w edytorze oferty" width="936" height="1524" loading="lazy" class="phone"></figure>
+
 Teraz kliknij **Otwórz opublikowaną stronę oferty**. Na telefonie sprawdź, czy od razu widać, co dostajesz za 49 zł. Cena i przycisk wracają na dole, więc po przeczytaniu odpowiedzi możesz od razu przejść do zakupu.
+
+<figure><img src="/assets/blog/strona-sprzedazowa-bez-kodowania/pl/oferta.webp" alt="Oferta e-booka z ceną i przyciskiem zakupu" width="998" height="1246" loading="lazy" class="phone"></figure>
 
 Z listy produktów trafisz teraz na stronę oferty. Stary link do produktu w wysłanym już newsletterze nadal działa.
 

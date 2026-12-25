@@ -5,7 +5,7 @@ const slug = 'balkon';
 export default {
   data: {
     pl: { name: 'Ogródek na balkonie', shop: 'Ogródek Igi', currency: 'PLN', price: 49,
-      heading: 'Posadź zioła w jednej skrzynce', body: 'Masz słońce tylko rano? Wybierz jeden z trzech planów nasadzeń.',
+      heading: 'Posadź zioła na balkonie', body: 'Masz słońce tylko rano? Wybierz jeden z trzech planów nasadzeń.',
       steps: 'Sprawdź nasłonecznienie\nKup sadzonki\nPosadź zioła', question: 'Ile miejsca potrzebuję?', answer: 'Wystarczy skrzynka o długości 60 cm.', end: 'Zabierz listę zakupów do sklepu' },
     en: { name: 'Balcony herbs', shop: 'Ivy’s garden', currency: 'USD', price: 12,
       heading: 'Grow herbs in one window box', body: 'Only get morning sun? Choose from three planting plans.',
@@ -52,6 +52,7 @@ export default {
         await r.type(heading, data.heading);
         await fields.locator('textarea').first().fill(data.body);
         await fields.locator('textarea').last().fill(data.steps);
+        await r.look(heading);
         await r.look(fields.locator('textarea').first());
         await r.shot(this.shot.name, [fields.locator('label').first(), fields.locator('label').last()], 12, 440);
         const sections = p.locator('[data-tour="offer-sections"] button');
@@ -59,9 +60,10 @@ export default {
         await r.click(p.getByRole('button', { name: m('storefrontEditor.addQuestion'), exact: true }));
         await fields.locator('input').last().fill(data.question);
         await fields.locator('textarea').last().fill(data.answer);
+        await r.look(fields.locator('input').last());
         await r.look(fields.locator('textarea').last());
         await sections.last().click();
-        await heading.fill(data.end);
+        await fields.locator('input').first().fill(data.end);
       },
     },
     {
@@ -79,7 +81,7 @@ export default {
         const publish = p.getByRole('button', { name: /Opublikuj tę wersję|Publish this version/i }).first();
         await r.arrive(publish);
         await r.click(publish);
-        await publish.waitFor({ state: 'hidden' });
+        await p.locator('strong').filter({ hasText: /Opublikowana teraz|Published now/ }).first().waitFor();
       },
     },
     {
@@ -97,7 +99,26 @@ export default {
         await r.look(buy);
         await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, buy, p.locator('figure img').first()], 16, 420);
+        await showPhone(r, 'strona-sprzedazowa-bez-kodowania/' + locale + '/oferta');
       },
     },
   ],
 };
+
+// The recorder works in landscape. Frame the actual phone capture at the end of the scene.
+export async function showPhone(r, file) {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../public/assets/blog/' + file + '.webp', import.meta.url)).toString('base64');
+  await r.page.evaluate(async base64 => {
+    const backdrop = document.createElement('div');
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#e6eceb';
+    const img = document.createElement('img');
+    img.src = 'data:image/webp;base64,' + base64;
+    img.style.cssText = 'max-height:420px;max-width:420px;border:6px solid #14242b;border-radius:20px;box-shadow:0 6px 16px #14242b30';
+    img.id = 'phone-capture';
+    backdrop.append(img);
+    document.body.append(backdrop);
+    await img.decode();
+  }, src);
+  await r.look(r.page.locator('#phone-capture'));
+}

@@ -1,10 +1,11 @@
 // Reuse the test checkout, account masking, webhook delivery and cleanup.
+import { showPhone } from './strona-sprzedazowa-bez-kodowania.mjs';
 import membership from './alternatywa-dla-patreon.mjs';
 
 const scenes = [
   {
-    pl: 'Patreon czy Patronite, jeśli nagrywasz filmy o rowerach? Dla widzów z Polski wybrałbym Patronite. Mogą płacić blikiem. A jeśli oglądają Cię w wielu krajach, Patreon pokaże im ceny w ich walutach.',
-    en: 'Patronite or Patreon for a cycling channel? For viewers in Poland I’d pick Patronite. They can pay with BLIK. If people watch from several countries, Patreon shows them prices in their own currencies.',
+    pl: 'Patreon czy Patronite, jeśli nagrywasz filmy o rowerach? Dla widzów z Polski wybierz Patronite. Mogą płacić blikiem. A jeśli oglądają Cię w wielu krajach, Patreon pokaże im ceny w ich walutach.',
+    en: 'Patronite or Patreon for a cycling channel? For viewers in Poland, pick Patronite. They can pay with BLIK. If people watch from several countries, Patreon shows them prices in their own currencies.',
     alt: { pl: 'Klub rowerowy Filipa z miesięczną ceną na telefonie', en: 'Philip’s cycling club and its monthly price on a phone' },
   },
   {
@@ -34,6 +35,36 @@ export default {
     },
   },
   steps: membership.steps.map((step, i) => ({
-    ...step, say: { pl: scenes[i].pl, en: scenes[i].en }, shot: { ...step.shot, alt: scenes[i].alt },
+    ...step,
+    async run(r, context) {
+      if (i !== 0) return step.run.call(this, r, context);
+      const { locale, data } = context;
+      const p = r.page;
+      p.setDefaultTimeout(120000);
+      await p.context().clearCookies({ name: /^sb-/ });
+      await p.addInitScript(shop => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync('div.aspect-video.bg-sf-accent-soft {display:none!important}');
+        document.adoptedStyleSheets = [sheet];
+        if (!location.hostname.includes('stripe')) return;
+        new MutationObserver(() => {
+          const walk = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+          for (let n; (n = walk.nextNode()); ) {
+            const masked = n.data.replace(/(autoryzujesz firmę |you authori[sz]e ).+? sandbox/i, '$1' + shop);
+            if (masked !== n.data) n.data = masked;
+          }
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+      }, data.shop);
+      const title = p.getByRole('heading', { name: data.name }).first();
+      await r.go('/' + locale + '/p/' + data.slug, title);
+      const email = p.getByPlaceholder('you@example.com').first();
+      await email.waitFor({ timeout: 120000 });
+      await p.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor();
+      await r.look(p.getByText(data.about, { exact: true }).first());
+      await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await r.shot(this.shot.name, [title, email], 60, 440);
+      await showPhone(r, 'patreon-czy-patronite/' + locale + '/' + this.shot.name);
+    },
+    say: { pl: scenes[i].pl, en: scenes[i].en }, shot: { ...step.shot, alt: scenes[i].alt },
   })),
 };

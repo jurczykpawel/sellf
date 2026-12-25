@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Patreon czy Patronite? Jeśli widzowie płacą w złotówkach z Polski, wybierz Patronite, bo z 2000 zł miesięcznie zostaje Ci 1824,10 zł przy wpłatach BLIK-iem, a na Patreonie 1592 zł. Przy widzach z wielu krajów wybrałbym Patreon, bo pokazuje ceny w lokalnych walutach.
+Patreon czy Patronite? Jeśli widzowie płacą w złotówkach z Polski, wybierz Patronite, bo z 2000 zł miesięcznie zostaje Ci 1824,10 zł przy wpłatach BLIK-iem, a na Patreonie 1592 zł. Przy widzach z wielu krajów wybierz Patreon, bo pokazuje ceny w lokalnych walutach.
 
 <figure class="film">
 <player-stack src="/assets/blog/patreon-czy-patronite/film-pl.mp4" poster="/assets/blog/patreon-czy-patronite/film-pl.webp" title="Klub rowerowy Filipa w Sellfie"></player-stack>
@@ -66,6 +66,8 @@ Patreon rozlicza podatki od sprzedaży tam, gdzie ma taki obowiązek. Zapytaj ks
 W [Sellfie](/#pricing) nie płacisz prowizji platformie. Za standardową [kartę z EOG][s] płacisz 1,5% plus 1 zł, a za [płatności cykliczne][r] kolejne 0,7%. To 1,55 zł od osoby. Serwer za około 6 $ kosztuje 24,93 zł przy kursie 4,1542 zł za dolara (NBP, 23.12.2026).
 
 Zostaje Ci o **26,97 zł miesięcznie** więcej niż na Patronite. Serwer zwraca się przy 39 osobach po 25 zł. Przy 38 lub mniej tańszy jest Patronite.
+
+<figure><img src="/assets/blog/patreon-czy-patronite/pl/krok-1-strona.webp" alt="Klub rowerowy Filipa za 25 zł miesięcznie i pole na adres e-mail" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
 Widz dostaje materiały i widzi datę odnowienia. Nie masz postów, aplikacji ani katalogu twórców. Jeśli wystarczą Ci pliki i nagrania, sprawdź, [jak ustawić abonament](/blog/sprzedaz-abonamentu/) i [jak przenieść grupę z Patreona](/blog/alternatywa-dla-patreon/).
 
