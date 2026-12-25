@@ -29,6 +29,8 @@ export default {
       async run(r, { locale, data, m }) {
         await hideEmptyFrame(r.page);
         await showAddress(r.page, data.host);
+        // The shop owner signs out first: a signed-in buyer gets an extra confirmation at checkout.
+        await r.page.context().clearCookies({ name: /^sb-/ });
         // The newsletter buyers come first and off camera. Each one is forgotten before the next, like a different browser.
         for (const [email, name] of data.others) {
           await buy(r.page, link(locale, data, 'newsletter', 'email'), m, email, name);
