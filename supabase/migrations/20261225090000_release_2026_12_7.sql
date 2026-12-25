@@ -2134,6 +2134,7 @@ END $$;
 -- ===== Licenses of free bundle claims =====
 -- The bundle whose free claim issued a component license, under the component's own claim number.
 ALTER TABLE public.issued_licenses ADD COLUMN IF NOT EXISTS claimed_bundle_id uuid;
+ALTER TABLE public.issued_licenses ADD COLUMN IF NOT EXISTS bundle_mail_batch text;
 
 -- Removing a free bundle with its license also takes the component licenses its claims issued.
 CREATE OR REPLACE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid DEFAULT NULL::uuid, p_access_id uuid DEFAULT NULL::uuid, p_values jsonb DEFAULT '{}'::jsonb, p_actor jsonb DEFAULT '{}'::jsonb) RETURNS SETOF public.user_product_access

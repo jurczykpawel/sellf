@@ -21,7 +21,7 @@ log and skip individual issuance failures. Paid orders still propagate errors fo
 to the claimed product. Single products keep their original payload. `mailOrderLicenses` sends
 one mail unless suppressed by the caller or buyer email policy. A repeat claim with active
 access skips lead emission; for a bundle held by a free claim `sendAddedBundleLicenses` issues and mails only the
-licenses of components that have none and whose access runs, and only when the database accepts the repeat claim (mail identity: bundle order + `product@order`). A key revoked
+licenses of components that have none and whose access runs, and only when the database accepts the repeat claim. New keys awaiting mail carry the bundle ID in `issued_licenses.bundle_mail_batch`. A single update freezes them under a shared unique batch ID. An accepted repeat claim resumes unfinished batches with that same mail receipt until the channel accepts them, then clears the marker. A key revoked
 while the access stayed is never sent or put on `lead.captured` again.
 
 **Revoking a free bundle:** `mutate_access` with `revoke_license` on a component takes its own key only. On the

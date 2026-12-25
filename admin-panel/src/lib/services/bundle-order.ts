@@ -45,7 +45,7 @@ export async function issueLicensesForOrder(
   supabase: AnySupabaseClient,
   args: {
     productIds: string[];
-    freeGrant?: { locale: 'pl' | 'en' };
+    freeGrant?: { locale: 'pl' | 'en'; bundleMailId?: string };
     /** Free claims: products with their own order number, and the access row such a license is bound to. */
     claims?: Record<string, { orderId: string; accessGrantId?: string; claimedBundleId?: string }>;
     email: string;

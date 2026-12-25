@@ -12165,6 +12165,7 @@ CREATE TABLE public.issued_licenses (
     access_grant_id uuid,
     product_name text,
     claimed_bundle_id uuid,
+    bundle_mail_batch text,
     CONSTRAINT issued_license_dispute_requires_revocation CHECK (((revoked_by_dispute_id IS NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT issued_licenses_customer_locale_check CHECK ((customer_locale = ANY (ARRAY['pl'::text, 'en'::text]))),
     CONSTRAINT issued_licenses_issuance_source_check CHECK ((issuance_source = ANY (ARRAY['purchase'::text, 'manual'::text, 'api'::text]))),

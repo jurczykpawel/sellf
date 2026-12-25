@@ -3,8 +3,7 @@
  * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
 import { isDemoMode } from '@/lib/demo-guard';
-import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
-import { purchaseEventMail } from '@/lib/events/mail';
+import { deliverRestoredKeys } from '@/lib/license-keys/restored-mail';
 import { webhookSalesFields, type SalesRow } from '@/lib/payments/sales-fields';
 import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
@@ -140,21 +139,18 @@ export async function handleChargeDispute(
         const components = await db.rpc('order_granted_components', { p_transaction_id: transaction.id }).throwOnError();
         const ids = [transaction.product_id, ...components.data, ...lines.data.flatMap(l => l.product_id ?? [])];
         const expected = await db.from('products').select('id').in('id', ids).eq('issue_license_on_purchase', true).throwOnError();
-        if (expected.data.some(p => !keys.some(k => k.product_id === p.id)))
+        if (expected.data.some(p => !keys.some(k => k.product_id === p.id))) {
+          const scheduled = await db.from('auth_mail_retries').upsert({
+            email: email.trim().toLowerCase(), kind: 'license', redirect_to: 'restored:' + transaction.id,
+            data: { restored_order: transaction.id }, last_error: 'awaiting_fulfillment',
+            next_attempt_at: new Date((charge.created + STRIPE_REDELIVERY_SECONDS) * 1000).toISOString(),
+          }, { onConflict: 'email,redirect_to', ignoreDuplicates: true });
+          if (scheduled.error) return { processed: false, message: 'License check unavailable' };
           return { processed: true, message: 'Fulfillment will mail the complete order' };
+        }
       }
-      // Judged one by one: a key that ended meanwhile does not hold back the others.
-      const checks = await Promise.all(keys.map(k => db.rpc('license_mail_is_current', { p_email: email, p_keys: [k.license_key] })));
-      if (checks.some(check => check.error)) return { processed: false, message: 'License state unavailable' };
-      const current = keys.filter((_, i) => checks[i].data);
-      if (current.length) {
-        const locale = transaction.metadata?.locale === 'pl' ? 'pl' : 'en';
-        const mailData = await purchaseEventMail(email, transaction.product_id, undefined, undefined, locale,
-          { allowPending: true, transactionId: transaction.id });
-        const delivery = await mailOrderLicenses(db, { email, userId: transaction.user_id, locale, mailData,
-          licenses: current.flatMap(k => k.product_id ? [{ productId: k.product_id, token: k.license_key }] : []) });
-        if (delivery === 'failed') return { processed: false, message: 'License mail registration unavailable' };
-      }
+      if (!await deliverRestoredKeys(db, transaction, email, keys))
+        return { processed: false, message: 'License mail registration unavailable' };
     }
   }
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };

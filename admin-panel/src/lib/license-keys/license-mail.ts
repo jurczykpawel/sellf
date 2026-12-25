@@ -16,22 +16,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * `landing`: where the mail's sign-in link leads. `product` (default) suits a license that comes with
  * product access; `account` suits a license issued on its own, whose buyer has no access to open.
  */
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean; replaced?: boolean; added?: boolean; order?: string }
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean; replaced?: boolean; bundleBatch?: string }
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
-}
-
-/**
- * One mail per order. A free bundle's component keys carry their own numbers, so it is told apart by keys
- * added to it (once per set) and by replacements of revoked ones (numbered `access_…`).
- */
-function orderMailIdentity(input: LicenseMailInput, order: string): string {
-  const keys = Object.values(input.keys ?? { key: input.token }).flatMap(token => parseLicenseClaims(token) ?? []);
-  if (input.added) return `${order}+${keys.map(key => `${key.product}@${key.order}`).sort().join()}`;
-  // An order given again (`access_…`) is a new identity by itself.
-  const replacements = order.startsWith('access_') ? [] : keys.map(key => key.order).filter(id => id.startsWith('access_'));
-  return [order, ...replacements.sort()].join('+');
 }
 
 /**
@@ -67,8 +55,7 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     // A key that replaces a revoked one is mailed once per license and signing key: licenses of one order share its id.
     const identity = input.replaced && claims ? `${claims.order}@${claims.product}@${claims.kid}`
       : input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}`
-      : claims ? orderMailIdentity(input, input.order ?? claims.order)
-      : input.token;
+      : input.bundleBatch ?? claims?.order ?? input.token;
     const mailKey = licenseMailKey(input.email, identity);
     const redirect = new URL(input.landing === 'account'
       ? buildLoginMagicLinkRedirect(getSellfBaseUrl(), undefined, locale)
@@ -120,7 +107,7 @@ export async function pendingLicenseMail(db: SupabaseClient, email: string, toke
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */
-export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string>; added?: boolean; order?: string }): Promise<LicenseMailDelivery | undefined> {
+export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string>; bundleBatch?: string }): Promise<LicenseMailDelivery | undefined> {
   if (!input.licenses.length) return;
   try {
     const { data: rows, error } = await db.from('products').select('id,slug,name,content_config').in('id', [...new Set(input.licenses.map(l => l.productId))]);
@@ -137,7 +124,7 @@ export async function mailOrderLicenses(db: SupabaseClient, input: { email: stri
     const first = byId.get(input.licenses[0].productId)!;
     return await sendLicenseMail(db, { userId: input.userId, email: input.email, productSlug: first.slug,
       productName: products.map(p => p.name).join(', ').slice(0, 500), mailData: input.mailData, token: input.licenses[0].token,
-      ...(input.licenses.length > 1 ? { keys } : {}), ...(input.added ? { added: true } : {}), ...(input.order ? { order: input.order } : {}), ...(input.locale ? { locale: input.locale } : {}) });
+      ...(input.licenses.length > 1 ? { keys } : {}), ...(input.bundleBatch ? { bundleBatch: input.bundleBatch } : {}), ...(input.locale ? { locale: input.locale } : {}) });
   } catch {
     console.error('[license-mail] Order license mail failed');
     return 'failed';
