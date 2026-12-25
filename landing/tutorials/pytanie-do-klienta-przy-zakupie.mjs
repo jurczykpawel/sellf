@@ -11,6 +11,7 @@ export async function nameShop(db, shop) {
 }
 
 export async function phone(page, shop) {
+  page.setDefaultTimeout(45000);
   await page.context().clearCookies({ name: /^sb-/ });
   await page.addInitScript((name) => {
     const sheet = new CSSStyleSheet();
@@ -46,8 +47,12 @@ export default {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
         await r.page.addStyleTag({ content: '@media(min-width:700px){.sf-modal-overlay > div > div{zoom:.7;height:128vh!important;max-height:none!important}}' });
-        await r.click(edit, { wide: true });
-        await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.cart.title') }).first(), { wide: true });
+        const cart = r.page.getByRole('button', { name: m('admin.products.form.sections.cart.title') }).first();
+        await r.click(edit, { wide: true, act: async () => {
+          await edit.click();
+          await cart.waitFor();
+        } });
+        await r.click(cart, { wide: true });
       },
     },
     {
@@ -59,9 +64,13 @@ export default {
       async run(r, { data, m }) {
         const add = r.page.getByRole('button', { name: m('productForm.customFields.addButton'), exact: true });
         await add.evaluate(el => { if (el.nextElementSibling?.matches('button')) el.nextElementSibling.style.display = 'none'; });
-        await r.click(add);
         const label = r.page.getByLabel(m('productForm.customFields.fieldLabel'), { exact: true });
-        await r.type(label, data.question);
+        // Cut past the empty label's temporary validation message.
+        await r.click(add, { wide: true, act: async () => {
+          await add.click();
+          await label.fill(data.question);
+        } });
+        await r.look(label);
         const row = label.locator('xpath=ancestor::li[1]');
         await r.click(row.getByRole('checkbox'));
         await r.shot(this.shot.name, [row], 5, 440);
@@ -79,11 +88,14 @@ export default {
       async run(r, { locale, data, m }) {
         const page = r.page;
         await phone(page, data.shop);
-        const field = page.getByLabel(data.question);
-        await r.go(`/${locale}/p/poster`, page.getByRole('heading', { name: data.name }).first());
+        const field = page.getByLabel(data.question).first();
+        await page.goto(`/${locale}/p/poster`);
+        await field.waitFor();
+        await r.arrive(page.getByRole('heading', { name: data.name }).first());
         await page.getByPlaceholder('you@example.com').first().fill(data.email);
         await page.getByPlaceholder(/Kowalski|Doe|Smith/).fill(data.buyer);
         await r.type(field, data.answer);
+        await r.look(field);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [field.locator('..')], 12, 440);
         const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
@@ -104,9 +116,13 @@ export default {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
         const row = await showPayment(r, locale, data.email);
-        await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true }), { wide: true });
+        const details = row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true });
         const answers = r.page.getByTestId('custom-field-values');
-        await answers.getByText(data.answer).waitFor();
+        await r.click(details, { wide: true, act: async () => {
+          await details.click();
+          await answers.getByText(data.answer).waitFor();
+          await answers.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        } });
         await r.look(answers);
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
         await r.shot(this.shot.name, [answers], 10, 440);

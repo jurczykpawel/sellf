@@ -29,8 +29,10 @@ export default {
       async run(r, { data, locale }) {
         await phone(r.page, data.shop);
         const title = r.page.getByRole('heading', { name: data.name }).first();
-        await r.go('/' + locale + '/p/' + slug, title);
         const email = r.page.getByPlaceholder('you@example.com').first();
+        await r.page.goto('/' + locale + '/p/' + slug);
+        await email.waitFor();
+        await r.arrive(title);
         await r.type(email, buyer);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, email], 60, 440);

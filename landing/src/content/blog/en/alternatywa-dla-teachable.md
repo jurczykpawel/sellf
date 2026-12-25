@@ -43,7 +43,7 @@ The figures exclude taxes. When you host your own store, you handle backups, inv
 
 ## Is there a free Teachable alternative?
 
-Yes. Tutor LMS Free, Moodle and Sellf let you run the software for free. You still pay for hosting and payment processing. The free Tutor LMS plugin lets you sell individual courses through PayPal. That’s why the Stripe example uses Pro.
+Yes. [Moodle](https://github.com/moodle/moodle/blob/main/COPYING.txt) and [Tutor LMS](https://wordpress.org/plugins/tutor/) are open source alternatives to Teachable, and [Sellf’s code](https://github.com/jurczykpawel/sellf/blob/main/LICENSE) is public and free to run on your own server. You still pay for hosting and payment processing. The free Tutor LMS plugin lets you sell individual courses through PayPal. That’s why the Stripe example uses Pro.
 
 ### Who should use Tutor LMS?
 

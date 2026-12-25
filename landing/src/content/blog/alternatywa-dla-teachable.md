@@ -46,7 +46,7 @@ Rachunek pomija podatki. Na własnym serwerze Ty zajmujesz się kopiami zapasowy
 
 ## Czy jest darmowa alternatywa dla Teachable?
 
-Tak. Za sam program nie płacisz w Tutor LMS Free, Moodle ani w Sellfie. Nadal płacisz za serwer i obsługę płatności. Darmowy Tutor LMS pozwala sprzedawać pojedyncze kursy przez PayPal. Dlatego w rachunku z kartami Stripe uwzględniłem wersję Pro.
+Tak. [Moodle](https://github.com/moodle/moodle/blob/main/COPYING.txt) i [Tutor LMS](https://wordpress.org/plugins/tutor/) to programy open source, a [kod Sellfa](https://github.com/jurczykpawel/sellf/blob/main/LICENSE) jest publiczny i możesz używać Sellfa za darmo u siebie. Nadal płacisz za serwer i obsługę płatności. Darmowy Tutor LMS pozwala sprzedawać pojedyncze kursy przez PayPal. Dlatego w rachunku z kartami Stripe uwzględniłem wersję Pro.
 
 ### Kiedy wybrać Tutor LMS?
 
