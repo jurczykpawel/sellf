@@ -5035,6 +5035,8 @@
     "saleQuantityRemaining": "Only {count} left at this price!"
   },
   "myPurchases": {
+    "refundAnswerRejected": "Refund rejected. Message from the seller: {message}",
+    "refundAnswerApproved": "Refund approved. Message from the seller: {message}",
     "statusCancelled": "Cancelled — do not pay this order",
     "statusAwaitingPayment": "Awaiting bank transfer",
     "title": "My Purchases",
@@ -5150,6 +5152,7 @@
     "customerReason": "Customer reason",
     "approveNote": "Note (optional)",
     "rejectReason": "Reason for rejection",
+    "noteShownToCustomer": "The customer will see this text in \"My Purchases\".",
     "approveNotePlaceholder": "Add any notes for the customer...",
     "rejectReasonPlaceholder": "Explain why the refund was rejected...",
     "approveStripeAmountWarning": "The buyer gets {amount} back through Stripe. A full refund also removes access to the product.",

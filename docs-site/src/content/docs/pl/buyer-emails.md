@@ -67,6 +67,8 @@ Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia
 
 ## Decyzje o zwrotach
 
+Wiadomość wpisaną przy zatwierdzeniu lub odrzuceniu prośby (w panelu albo jako `admin_response` w API) kupujący widzi w **Moich zakupach** pod statusem. Wiadomości z decyzji sprzed 2026.12.7 zostają prywatne. Cofnięcie decyzji ukrywa wiadomość.
+
 Kupujący sprawdza status prośby o zwrot w **Moich zakupach**. Sellf nie wysyła natywnego maila Supabase o zatwierdzeniu ani odrzuceniu. Opcjonalne maile o decyzji zależą od odbiorcy webhooków sprzedawcy: `refund.request_approved` i `refund.request_rejected` opisują decyzję, a `refund.issued` opisuje zwrot u operatora płatności. Samo włączenie maili do kupujących przez Supabase nie uruchamia powiadomień o decyzji. Modal prośby nie obiecuje więc odpowiedzi e-mailem.
 
 ## Limity i język linków do logowania

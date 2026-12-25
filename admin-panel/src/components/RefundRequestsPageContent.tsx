@@ -428,6 +428,7 @@ export default function RefundRequestsPageContent() {
                     : t('rejectReasonPlaceholder', { defaultValue: 'Explain why the refund was rejected...' })
                 }
               />
+              <p className="mt-1 text-xs text-sf-muted">{t('noteShownToCustomer')}</p>
             </div>
 
             {actionType === 'approve' && (

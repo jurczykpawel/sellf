@@ -67,6 +67,8 @@ The address of the one-time offer shown after a purchase carries the discount co
 
 ## Refund decisions
 
+A note you enter when approving or rejecting a request (panel or API `admin_response`) is shown to the buyer in **My purchases**, under the request's status. Decisions taken before 2026.12.7 stay private. Taking a decision back hides the note.
+
 Buyers check a refund request’s status in **My purchases**. Sellf does not send a native Supabase email for approval or rejection. Optional decision emails depend on the seller’s webhook receiver: `refund.request_approved` and `refund.request_rejected` describe the decision; `refund.issued` describes the processor refund. Enabling Supabase buyer emails alone does not enable decision notifications. The request modal therefore does not promise an email response.
 
 ## Sign-in link limits and language

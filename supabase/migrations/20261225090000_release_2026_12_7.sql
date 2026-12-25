@@ -2203,3 +2203,33 @@ BEGIN
   IF bundled IS NOT NULL THEN PERFORM public.sync_manual_bundle_components(p_user_id, bundled, p_action, p_actor); END IF;
   PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
 END $$;
+
+-- =============================================================================
+-- Refund decisions: the seller's answer is shown to the buyer
+-- =============================================================================
+-- Only decisions taken from now on write it; older notes (admin_response) may have been
+-- written for the seller alone, so the buyer can no longer read that column.
+ALTER TABLE public.refund_requests ADD COLUMN buyer_message text
+  CONSTRAINT refund_requests_buyer_message_check CHECK (buyer_message IS NULL OR length(buyer_message) <= 2000);
+
+REVOKE SELECT ON public.refund_requests FROM authenticated;
+GRANT SELECT (id, transaction_id, user_id, customer_email, product_id, reason, status, requested_amount, currency,
+  buyer_message, admin_id, processed_at, created_at, updated_at) ON public.refund_requests TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb, p_expected_status text, p_decided_at timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS SETOF public.refund_requests
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM public.set_business_event_actor(p_actor);
+  IF p_status NOT IN ('pending','approved','rejected') THEN RAISE EXCEPTION 'Invalid refund request status' USING ERRCODE='22023'; END IF;
+  RETURN QUERY UPDATE public.refund_requests SET status=p_status,
+    admin_id=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_id END,
+    admin_response=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_response END,
+    buyer_message=CASE WHEN p_status='pending' THEN NULL ELSE nullif(btrim(p_admin_response), '') END,
+    processed_at=CASE WHEN p_status='pending' THEN NULL ELSE now() END, updated_at=now()
+    WHERE id=p_request_id AND status=p_expected_status
+      -- Only the approval that was made is undone.
+      AND (p_status<>'pending' OR (status='approved' AND processed_at=p_decided_at))
+    RETURNING *;
+END $$;

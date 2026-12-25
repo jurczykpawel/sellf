@@ -5035,6 +5035,8 @@
     "saleQuantityRemaining": "Tylko {count} szt. w tej cenie!"
   },
   "myPurchases": {
+    "refundAnswerRejected": "Zwrot odrzucony. Wiadomość od sprzedawcy: {message}",
+    "refundAnswerApproved": "Zwrot zatwierdzony. Wiadomość od sprzedawcy: {message}",
     "statusCancelled": "Anulowane — nie opłacaj tego zamówienia",
     "statusAwaitingPayment": "Oczekuje na przelew",
     "title": "Moje Zakupy",
@@ -5150,6 +5152,7 @@
     "customerReason": "Powód klienta",
     "approveNote": "Notatka (opcjonalnie)",
     "rejectReason": "Powód odrzucenia",
+    "noteShownToCustomer": "Klient zobaczy ten tekst w „Moich zakupach”.",
     "approveNotePlaceholder": "Dodaj notatkę dla klienta...",
     "rejectReasonPlaceholder": "Wyjaśnij, dlaczego zwrot został odrzucony...",
     "approveStripeAmountWarning": "Kupujący dostanie przez Stripe zwrot {amount}. Pełny zwrot odbiera też dostęp do produktu.",
