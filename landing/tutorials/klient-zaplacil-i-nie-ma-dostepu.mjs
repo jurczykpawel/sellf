@@ -46,6 +46,11 @@ export default {
       async run(r, { locale, m }) {
         await mailbox().then((box) => box.deleteAllMessages());
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // The film's stack allows password sign-in for tests; a real shop shows only the link button.
+        await r.page.route(`**/${locale}/login`, async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({ response, body: (await response.text()).replace(/(passwordLoginEnabled\\?":)true/g, '$1false') });
+        });
         const field = r.page.locator('#email');
         await r.go(`/${locale}/login`, field);
         await waitForHydration(field);
@@ -62,7 +67,7 @@ export default {
         pl: 'W poczcie czeka mail od sklepu. Klientka klika przycisk w środku i jest zalogowana.',
         en: 'An email from the shop is waiting. The customer clicks the button inside and she is signed in.',
       },
-      async run(r, { locale }) {
+      async run(r, { locale, m }) {
         const { waitForEmail } = await mailbox();
         const mail = await waitForEmail(email, { timeout: 60_000 });
         await r.page.goto('about:blank');
@@ -73,7 +78,15 @@ export default {
         await r.page.evaluate(() => [...document.querySelectorAll('p')].find((p) => p.textContent.includes('©'))?.closest('tr').remove());
         const button = r.page.getByRole('link', { name: /Potwierdź|Zaloguj|Confirm|Sign in|Log in/ }).first();
         await r.look(r.page.locator('body > div').first());
-        await r.click(button, { act: async () => { await button.click(); await r.page.waitForURL((url) => url.protocol.startsWith('http') && !url.pathname.includes('/auth/'), { timeout: 180_000 }); }, wide: true });
+        const act = async () => {
+          await button.click();
+          await r.page.waitForURL((url) => url.protocol.startsWith('http'), { timeout: 180_000 });
+          const confirm = r.page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
+          // A second click is asked for when the link opens without the first browser's cookie.
+          if (await confirm.waitFor({ timeout: 8000 }).then(() => true, () => false)) await confirm.click();
+          await r.page.waitForURL((url) => !url.pathname.includes('/auth/'), { timeout: 180_000 });
+        };
+        await r.click(button, { act, wide: true });
       },
     },
     {
