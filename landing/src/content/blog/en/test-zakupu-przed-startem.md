@@ -14,14 +14,14 @@ draft: true
 Stripe test cards let you buy from your own shop without a single cent moving. Connect a Stripe test key, pay with 4242 4242 4242 4242 and see what your customer will see: the email and the access. Think of it as a dress rehearsal before the premiere.
 
 <figure class="film">
-<player-stack src="/assets/blog/test-zakupu-przed-startem/film-en.mp4" poster="/assets/blog/test-zakupu-przed-startem/film-en.webp" title="A dry run purchase in Lena’s shop"></player-stack>
+<player-stack src="/assets/blog/test-zakupu-przed-startem/film-en.mp4" poster="/assets/blog/test-zakupu-przed-startem/film-en.webp" title="A dry run purchase in Emma’s shop"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/test-zakupu-przed-startem/film-en.webp" src="/assets/blog/test-zakupu-przed-startem/film-en.mp4"></video></noscript>
 <figcaption>Test Funnel, a dry run on a phone, the row in Payments and a refund, with made-up data.</figcaption>
 </figure>
 
 ## How to use Stripe test cards before launch
 
-Example: Lena opens sales of her $9 weekly planner tomorrow and fears the first customer will pay and get nothing. She does two rehearsals.
+Example: Emma opens sales of her $9 weekly planner tomorrow and fears the first customer will pay and get nothing. She does two rehearsals.
 
 **The quick one, a few seconds.** In **Products** she opens the product menu and clicks **Test Funnel**. She sees the checkout with a **FUNNEL TEST** bar and a **Pay (simulation)** button. If the product has an offer after purchase, she sees that too. Nothing is paid and no access is granted, and only you as the administrator can open this preview.
 
