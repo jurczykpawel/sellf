@@ -1,4 +1,7 @@
 {
+  "c9c022a458089557ff526b80f8950fab229f1f0d": [
+    "none — keeps the delivery of new bundle keys already described in license-integration.md; the grouped mail existed only on this unreleased branch"
+  ],
   "369acf024784a3fdb6651cc2aaf2b6a4964a34af": [
     "buyer-emails.md",
     "license-integration.md"
