@@ -39,7 +39,9 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 `payment_refunds` stores each Stripe refund identity and current status;
 `payment_refund_events` retains every observed status version until queued.
 Service-only RPCs `observe_payment_refund` / `confirm_refund_notification` serialize
-observations and retain notification progress. Outgoing `refund.issued` is unique
+observations and retain notification progress; both lock `payment_refunds` before `payment_refund_events`.
+A notification error in `issueRefund` is logged, never returned: the money is back and the Stripe delivery
+sends the unconfirmed version. Outgoing `refund.issued` is unique
 per refund ID; later transitions use `refund.updated` with `previousStatus` and
 `statusVersion`. Webhook queue delivery keys deduplicate endpoint/refund/version.
 Partial refunds persist `partially_refunded`; remaining refunds stay available.

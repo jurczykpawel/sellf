@@ -323,25 +323,31 @@ async function recordStripeRefund(
   const accessRevocationFailed = isFullRefund && !await revokeRefundedAccess(input, transaction);
 
   // Receivers hear about it once, from the writer that recorded it (the webhook otherwise).
+  // The money is already back, so a failure here never turns the refund into an error: the notification stays
+  // unconfirmed and the Stripe delivery of the same refund sends it.
   if (recorded) {
-    await emitRefundIssuedWebhook({
-      supabaseClient: input.db,
-      transaction,
-      stripeRefundId: refund.id,
-      refundAmount: refunded,
-      refundCurrency: refund.currency,
-      refundReason: refund.reason || input.reason || null,
-      refundStatus: refund.status,
-      previousRefundedAmount: alreadyRefunded,
-      totalRefunded,
-      isFullRefund,
-      statusBefore: transaction.status,
-      statusAfter: nextStatus,
-      refundedAt,
-      initiatedByAdminId: input.adminId,
-      ...(input.refundRequestId ? { refundRequestId: input.refundRequestId } : {}),
-      source: input.source,
-    });
+    try {
+      await emitRefundIssuedWebhook({
+        supabaseClient: input.db,
+        transaction,
+        stripeRefundId: refund.id,
+        refundAmount: refunded,
+        refundCurrency: refund.currency,
+        refundReason: refund.reason || input.reason || null,
+        refundStatus: refund.status,
+        previousRefundedAmount: alreadyRefunded,
+        totalRefunded,
+        isFullRefund,
+        statusBefore: transaction.status,
+        statusAfter: nextStatus,
+        refundedAt,
+        initiatedByAdminId: input.adminId,
+        ...(input.refundRequestId ? { refundRequestId: input.refundRequestId } : {}),
+        source: input.source,
+      });
+    } catch (error) {
+      console.error('[refund] Notification failed after the Stripe refund:', error);
+    }
   }
 
   const subscriptionCancelFailed = isFullRefund && !await cancelRefundedSubscription(input, stripe, transaction);

@@ -6254,9 +6254,9 @@ CREATE FUNCTION public.confirm_refund_notification(p_refund_id text, p_version i
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  UPDATE public.payment_refund_events SET notified=true WHERE stripe_refund_id=p_refund_id AND version=p_version;
   UPDATE public.payment_refunds SET notified_version=greatest(notified_version,p_version)
   WHERE stripe_refund_id=p_refund_id AND p_version BETWEEN 1 AND version;
+  UPDATE public.payment_refund_events SET notified=true WHERE stripe_refund_id=p_refund_id AND version=p_version;
 $$;
 
 
