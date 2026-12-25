@@ -3,14 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
+import { buy } from './skad-przychodza-kupujacy.mjs';
 
 // Shown on screen as a Bunny Stream file; the film's browser answers it with a test card drawn here.
 const cdn = 'https://ola-lekcje.b-cdn.net';
 
 export default {
   data: {
-    pl: { slug: 'ceramika', shop: 'Pracownia Oli', name: 'Ceramika od zera', buyer: 'anna@example.com', lessons: ['Lekcja 1: glina i narzędzia', 'Lekcja 2: pierwsza miska'], card: 'Lekcja 1' },
-    en: { slug: 'pottery', shop: 'Olivia’s Studio', name: 'Pottery from scratch', buyer: 'anna@example.com', lessons: ['Lesson 1: clay and tools', 'Lesson 2: your first bowl'], card: 'Lesson 1' },
+    pl: { slug: 'ceramika', shop: 'Pracownia Oli', name: 'Ceramika od zera', buyer: 'anna@example.com', buyerName: 'Anna Nowak', lessons: ['Lekcja 1: glina i narzędzia', 'Lekcja 2: pierwsza miska'], card: 'Lekcja 1' },
+    en: { slug: 'pottery', shop: 'Olivia’s Studio', name: 'Pottery from scratch', buyer: 'mia@example.com', buyerName: 'Mia Smith', lessons: ['Lesson 1: clay and tools', 'Lesson 2: your first bowl'], card: 'Lesson 1' },
   },
 
   async seed(db, { slug, shop, name, lessons }) {
@@ -49,8 +50,7 @@ export default {
         en: 'The student pays by card without creating an account. The money goes to Olivia’s Stripe account, and the student gets a sign-in link by email.',
       },
       async run(r, { locale, data, m }) {
-        const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
-        await r.buy(data.slug, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });
+        const sent = await buy(r.page, `/${locale}/p/${data.slug}`, m, data.buyer, data.buyerName);
         await r.look(sent.locator('..'));
       },
     },

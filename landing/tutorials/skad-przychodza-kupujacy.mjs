@@ -1,5 +1,6 @@
 /** Film and pictures of the post: two tagged links, purchases from both, the Sales sources report and the source box of one order. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
+import { baseUrl } from '../scripts/tutorial/env.mjs';
 
 export default {
   data: {
@@ -31,12 +32,11 @@ export default {
         await showAddress(r.page, data.host);
         // The newsletter buyers come first and off camera, each in a browser of their own.
         for (const [email, name] of data.others) {
-          const context = await r.page.context().browser().newContext({ baseURL: new URL(r.page.url()).origin, locale });
+          const context = await r.page.context().browser().newContext({ baseURL: baseUrl, locale });
           await buy(await context.newPage(), link(locale, data, 'newsletter', 'email'), m, email, name);
           await context.close();
         }
         await r.page.context().clearCookies({ name: /^sb-/ });
-        await r.page.evaluate(() => localStorage.clear());
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.go(link(locale, data, 'instagram', 'social'), title);
         await r.look(title);
@@ -103,7 +103,7 @@ export default {
 const link = (locale, { slug, campaign }, source, medium) => `/${locale}/p/${slug}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
 
 /** A guest pays with the Stripe test card on the page the tagged link opens. */
-async function buy(page, path, m, email, name) {
+export async function buy(page, path, m, email, name) {
   await page.goto(path, { timeout: 180_000 });
   const field = page.getByPlaceholder('you@example.com').first();
   await waitForHydration(field);
