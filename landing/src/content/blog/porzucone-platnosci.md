@@ -31,7 +31,7 @@ Przykład: Ola sprzedaje kurs szycia za 149 zł. Wie, ile osób kupiło, ale nie
 
 W przykładzie Oli przez 30 dni było 40 prób: 10 opłaconych, 3 oczekujące i 27 porzuconych. Opłaconych jest 10 z 40, czyli 25%.
 
-<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-1-lejek.webp" alt="Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0" width="775" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-1-lejek.webp" alt="Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0" width="830" height="941" loading="lazy" class="phone"></figure>
 
 **Porzucona** to próba, w której klient otworzył stronę zakupu i wyszedł bez zapłaty. Część tych osób tylko oglądała, więc wysoka liczba porzuconych jest normalna. To liczba prób, a nie osób, więc jedna osoba może mieć dwie.
 
@@ -52,7 +52,7 @@ Zapisz sobie raz w miesiącu dwie liczby dla ostatnich 30 dni: ile prób i ile o
 
 W **Płatnościach** ustaw status **Porzucona**. Adres widzisz u klientów, którzy byli zalogowani. Przy pozostałych masz produkt, kwotę i datę, a zamiast adresu klienta wpis zastępczy.
 
-<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-2-porzucona.webp" alt="Porzucona płatność z adresem klientki i kwotą 149 złotych" width="1440" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-2-porzucona.webp" alt="Porzucona płatność z adresem klientki i kwotą 149 złotych" width="1102" height="415" loading="lazy"></figure>
 
 Sellf sam nie wysyła przypomnień. Napisz krótko ze swojej poczty, na przykład tak:
 

@@ -79,7 +79,7 @@ Circle is the better choice when:
 
 If Grace already has a group, say on Discord, and only needs payments, she can sell access with Sellf. She gets a page on her own domain, a monthly price and content that only paying members see, such as the invite link. Sellf takes no commission. It has no chat, live courses or app. When a subscription ends, it closes access in the shop, but Grace removes people from the group herself. The server and taxes are yours to look after. Skool and Circle win here: the group, the chats and the access live in one place.
 
-<figure><img src="/assets/blog/skool-czy-circle/en/krok-1-strona.webp" alt="A garden club membership page with a price of 39 dollars a month" width="775" height="1325" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skool-czy-circle/en/krok-1-strona.webp" alt="A garden club membership page with a price of 39 dollars a month" width="845" height="1188" loading="lazy" class="phone"></figure>
 
 <figure><img src="/assets/blog/skool-czy-circle/en/krok-2-dla-czlonkow.webp" alt="The members’ page with the link to the club group" width="917" height="451" loading="lazy" class="phone"></figure>
 

@@ -65,7 +65,7 @@ export default {
         await r.go(`/${locale}/p/${data.slug}`, title);
         await r.look(title);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, page.getByPlaceholder('you@example.com').first()], 14, 390);
+        await r.shot(this.shot.name, [title, page.getByText(data.about).first(), page.getByPlaceholder('you@example.com').first()], 14, 390);
       },
     },
     {

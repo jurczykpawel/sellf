@@ -30,7 +30,7 @@ An example: Olivia sells a sewing course for $39. She knows how many people boug
 
 In Olivia’s example there were 40 attempts in 30 days: 10 paid, 3 pending and 27 abandoned. That is 10 out of 40, or 25%.
 
-<figure><img src="/assets/blog/porzucone-platnosci/en/krok-1-lejek.webp" alt="The abandoned checkout funnel with four numbers: 10, 3, 27 and 0" width="775" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/en/krok-1-lejek.webp" alt="The abandoned checkout funnel with four numbers: 10, 3, 27 and 0" width="830" height="893" loading="lazy" class="phone"></figure>
 
 **Abandoned** is an attempt where the buyer opened the payment page and left without paying. Some of them were only looking, so a high number is normal. These are attempts, not people, so one person can count twice.
 
@@ -51,7 +51,7 @@ Once a month, note two numbers for the last 30 days: attempts and paid ones. In 
 
 In **Payments**, set the status to **Abandoned**. You see the address of buyers who were signed in. For the others you get the product, amount and date, and a placeholder instead of the buyer’s address.
 
-<figure><img src="/assets/blog/porzucone-platnosci/en/krok-2-porzucona.webp" alt="An abandoned payment with the customer’s email and the amount of 39 dollars" width="1440" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/en/krok-2-porzucona.webp" alt="An abandoned payment with the customer’s email and the amount of 39 dollars" width="1094" height="454" loading="lazy"></figure>
 
 Sellf does not send reminders. Write a short email from your own mailbox, for example:
 
