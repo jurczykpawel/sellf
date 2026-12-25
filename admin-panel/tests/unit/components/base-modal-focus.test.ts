@@ -83,3 +83,13 @@ it('returns to a remounted opener with the same stable id', () => {
   expect(document.activeElement).toBe(replacement);
   replacement.remove();
 });
+
+it('backs the close button once the content scrolls under it', () => {
+  render(createElement(BaseModal, { isOpen: true, onClose: vi.fn() }, createElement('p', { 'data-testid': 'content' }, 'Code')));
+  const close = screen.getByRole('button', { name: 'closeModal' });
+  expect(close.className).not.toContain('bg-sf-base');
+  const area = screen.getByTestId('content').parentElement!;
+  area.scrollTop = 40;
+  fireEvent.scroll(area);
+  expect(close.className).toContain('bg-sf-base');
+});

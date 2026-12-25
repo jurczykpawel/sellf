@@ -1,6 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useOfferPrefill } from '@/components/checkout-templates/OfferPrefill';
 import { useCallback, useMemo, useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
@@ -91,7 +92,6 @@ interface PaidProductFormProps {
    * `embedded`: form column only (host template provides product info / chrome).
    */
   layoutMode?: 'standalone' | 'embedded';
-  afterCheckoutSlot?: React.ReactNode;
   /** The shop converts prices and this product may be sold in the buyer currency. */
   buyerCurrency?: boolean;
 }
@@ -103,7 +103,7 @@ const noopSubscribe = () => () => {};
 /** How long the browser waits for a checkout session to be created, updated or expired. */
 const SESSION_REQUEST_TIMEOUT_MS = 15_000;
 
-export default function PaidProductForm({ product: baseProduct, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleContents, layoutMode = 'standalone', afterCheckoutSlot, buyerCurrency = false }: PaidProductFormProps) {
+export default function PaidProductForm({ product: baseProduct, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleContents, layoutMode = 'standalone', buyerCurrency = false }: PaidProductFormProps) {
   const buyer = useBuyerCurrency(baseProduct, buyerCurrency);
   const { base: quoteBase, currency: quoteCurrency, rate: quoteRate, rounding: quoteRounding } = buyer.quote ?? {};
   const quote = useMemo(() => quoteBase && quoteCurrency && quoteRate
@@ -1093,9 +1093,10 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 onChange={next => { setCustomFieldValues(next); setCustomFieldErrors({}); }} errors={customFieldErrors} />}
             </ManagedCheckout>
           )}
-          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && afterCheckoutSlot}
         </div>
       )}
+      {/* Outside the card: an offer stays refusable also when the code makes it free. */}
+      {!isFunnelTest && !hasAccess && <OtoDeclineButton />}
     </div>
   );
 

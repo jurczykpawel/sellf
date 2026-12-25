@@ -87,9 +87,10 @@ async function commission(partner: { id: string; email: string }, member: string
     UPDATE public.payment_line_items SET net_amount=10000 WHERE transaction_id='${paid.id}';
     INSERT INTO public.coupon_redemptions(coupon_id,transaction_id,customer_email,discount_amount) VALUES('${coupon}','${paid.id}','${buyerEmail}',10);`);
   const token = randomUUID();
+  // The session time comes from the database clock: the container may run behind the host, and a later time is refused.
   sql(`UPDATE public.affiliate_work SET status='leased', lease_token='${token}', leased_until=now()+interval '1 minute' WHERE payment_id='${paid.id}';`);
   const generation = sql(`SELECT requested_generation FROM public.affiliate_work WHERE payment_id='${paid.id}';`);
-  await rpc('affiliate_apply_sync', { p_payment: paid.id, p_token: token, p_generation: Number(generation), p_session_created_at: new Date().toISOString(), p_livemode: false });
+  await rpc('affiliate_apply_sync', { p_payment: paid.id, p_token: token, p_generation: Number(generation), p_session_created_at: sql('SELECT to_jsonb(now());').slice(1, -1), p_livemode: false });
   const [accrued, own] = sql(`SELECT accrued_minor || '|' || self_referral FROM public.affiliate_commissions WHERE payment_id='${paid.id}';`).split('|');
   return { accrued: Number(accrued), own: own === 'true' };
 }

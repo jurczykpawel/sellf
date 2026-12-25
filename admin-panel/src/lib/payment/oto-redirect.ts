@@ -21,7 +21,7 @@ export interface OtoRedirectParams {
   // Additional data to pass when passParams is true
   sourceProductId?: string;
   sessionId?: string;
-  // Downsell branch (consumed by the 'oto' checkout template's decline button).
+  // Downsell branch (consumed by the offer checkout's decline button).
   // When present, the URL gets `downsell_coupon` + `downsell_slug` query params
   // which OtoDeclineButton reads via useSearchParams.
   downsellCouponCode?: string;

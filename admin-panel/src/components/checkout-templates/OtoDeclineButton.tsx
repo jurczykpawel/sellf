@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
 import { useOfferPrefill } from './OfferPrefill';
 
 export default function OtoDeclineButton() {
-  const params = useParams<{ locale?: string }>();
+  const locale = useLocale();
   const searchParams = useSearchParams();
   const t = useTranslations('oto');
 
@@ -15,8 +15,6 @@ export default function OtoDeclineButton() {
   const downsellSlug = searchParams?.get('downsell_slug') ?? null;
   const email = searchParams?.get('email') ?? null;
   const inOtoMode = searchParams?.get('oto') === '1';
-
-  const locale = params?.locale ?? 'en';
 
   // Offers opened from links made earlier carry the address and the way back themselves.
   const { back } = useOfferPrefill();

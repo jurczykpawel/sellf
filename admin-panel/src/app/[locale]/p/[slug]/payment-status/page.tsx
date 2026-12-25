@@ -233,10 +233,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Calculate Funnel/OTO Redirect URL.
   // OTO flow: when an active offer is present and the buyer doesn't already
   // own the upsell product, we ALWAYS redirect server-side to the OTO
-  // checkout. The legacy interstitial offer card has been removed — the new
-  // 'oto' checkout template puts the countdown and the decline button on the
-  // upsell checkout page itself, so the buyer never sees a separate offer
-  // page (one fewer click + one fewer URL hop).
+  // checkout. The offer checkout itself carries the
+  // countdown and the decline button, so the buyer never sees a separate
+  // offer page (one fewer click + one fewer URL hop).
   let finalRedirectUrl: string | undefined = undefined;
 
   if (resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {

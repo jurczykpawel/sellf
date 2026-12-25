@@ -150,6 +150,9 @@ buyer, so the paid order can be `completed` with `order_details.details_missing`
 **One-time offer.** The offer is a new order in the target product's own mode, with the offer's coupon and deadline,
 in both directions and after a bundle. Tests: `tests/unit/orders/managed-embed.integration.test.ts`,
 `tests/managed-embed.spec.ts` (Stripe page cases need `MANAGED_SANDBOX=1`).
+Every checkout opened with `oto=1` shows the decline link (`OtoDeclineButton`, rendered by the checkout forms, not by a
+template) until the buyer has access: to the downsell when the address carries one, else back to the purchase.
+Test: `tests/offer-decline.spec.ts`.
 
 **Panel and switch.** `MANAGED_PAYMENTS_UI_ENABLED` (on since 2026.12.7) shows the shop switch and the product
 choice; a shop starts with `managed_payments_enabled = false` and `default_sales_mode = direct`. Turning the switch

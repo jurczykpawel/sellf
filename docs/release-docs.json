@@ -2594,5 +2594,12 @@
   "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
   "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
   "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"],
-  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"]
+  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"],
+  "75aca633c6486364bb9aac6f6f0465fadb692ef3": ["none — layout only: tall windows scroll inside their own background"],
+  "1aafb57202178f04c75a532a5d1691af8a948667": ["none — on-screen text only: two instructions render their literal tag"],
+  "2085bbbaab724533491e1fe3e4911537d42a652d": ["none — wording of the demo on the about page only"],
+  "195fe6032200417903c5bf5bd8ebb66dbed7a9d6": ["none — form fields wait for the saved values and an empty bank name has no label; settings work as documented"],
+  "0d80deb94719b2a5f882b1eb7d6f5c5769235d61": ["none — the prefilled add-on title follows the price the form already shows"],
+  "2bc0116ecb86c39d7f8b3e3b43606585d8fecae5": ["buyer-emails.md"],
+  "4ace34e11ea9780ef397a8f39857e1f54785a3ab": ["none — internal: the decline link reads the page language from the same source as the checkout forms; its address is unchanged"]
 }

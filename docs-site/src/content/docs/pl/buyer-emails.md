@@ -63,7 +63,7 @@ Przy wstrzymanej ofercie biblioteka zachowuje zakup i zapisany dostęp, ale zami
 
 Strona po płatności sama wysyła link logowania tylko przez 7 dni od płatności. Później kupujący klika **Wyślij link ponownie**.
 
-Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia kupującego. Przeglądarka kupującego dostaje je w krótkim ciasteczku, więc u niego pole jest wypełnione, a po otwarciu skopiowanego linku puste. Przeglądarka bez ciasteczek pokazuje ofertę z pustym polem e-mail. Oferta jest przypisana do adresu, z którego opłacono zakup; wielkie i małe litery oznaczają ten sam adres.
+Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia kupującego. Przeglądarka kupującego dostaje je w krótkim ciasteczku, więc u niego pole jest wypełnione, a po otwarciu skopiowanego linku puste. Przeglądarka bez ciasteczek pokazuje ofertę z pustym polem e-mail. Oferta jest przypisana do adresu, z którego opłacono zakup; wielkie i małe litery oznaczają ten sam adres. Każda kasa z ofertą ma link **Nie, dziękuję**, niezależnie od szablonu kasy produktu: prowadzi do tańszej oferty, gdy jest ustawiona, a bez niej wraca do zakupu.
 
 ## Decyzje o zwrotach
 
