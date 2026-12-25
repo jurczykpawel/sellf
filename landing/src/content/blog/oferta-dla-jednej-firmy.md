@@ -2,7 +2,7 @@
 title: "Oferta dla firmy: uzgodniona cena pod linkiem"
 keyword: "oferta dla firmy"
 description: "Oferta dla firmy z ceną ustaloną w rozmowie: osobny produkt w Sellfie, ukryty w sklepie, i link do zapłaty. Kroki, rachunek i kiedy lepszy jest kod."
-date: 2026-12-24
+date: 2026-12-25
 topic: products
 cover:
   product: "Warsztat dla zespołu"

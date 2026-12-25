@@ -6,9 +6,9 @@ date: 2026-12-25
 topic: products
 cover:
   product: "60 czytelników po 8 $"
-  price: "480 $ / mies."
+  price: "480 $"
   button: "Porównaj"
-  result: "Którą wybrać?"
+  result: "Co wybrać?"
 draft: true
 ---
 

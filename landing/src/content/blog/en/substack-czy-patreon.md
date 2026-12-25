@@ -5,13 +5,13 @@ description: "Substack vs Patreon for a paid newsletter: both take 10%, so reade
 topic: products
 cover:
   product: "60 readers at $8"
-  price: "$480 / month"
+  price: "$480"
   button: "Compare"
   result: "Which one?"
 draft: true
 ---
 
-Substack vs Patreon costs the same platform fee: 10%. Choose Substack if you want new readers to find you, and Patreon if you already have fans and want membership tiers.
+Substack vs Patreon: both take the same platform fee, 10%. Choose Substack if you want new readers to find you, and Patreon if you already have fans and want membership tiers.
 
 <figure class="film">
 <player-stack src="/assets/blog/substack-czy-patreon/film-en.mp4" poster="/assets/blog/substack-czy-patreon/film-en.webp" title="Paid access to market notes on your own page with Sellf"></player-stack>
