@@ -31,11 +31,11 @@ Przykład: Hania sprzedaje wzory na szydełko za 49 zł. Klientka stoi w kolejce
 
 Ten ekran widzi tylko główny administrator sklepu. Gdy w kasie jest za dużo możliwości, na przykład Klarna, Hania wybiera tryb **Niestandardowy**. Zaznacza **BLIK** i **Card** (kartę), ustawia kolejność i klika **Zapisz Konfigurację**.
 
-<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-1-metody.webp" alt="Tryb Niestandardowy z zaznaczonymi metodami Card i BLIK" width="797" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-1-metody.webp" alt="Tryb Niestandardowy z zaznaczonymi metodami Card i BLIK" width="883" height="787" loading="lazy" class="phone"></figure>
 
 Potem klientka otwiera kasę, wybiera BLIK, wpisuje sześć cyfr z aplikacji banku i zatwierdza płatność w telefonie. Konta w Twoim sklepie nie musi wcześniej zakładać: zobacz [zakup bez zakładania konta](/blog/zakup-bez-zakladania-konta/).
 
-<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-2-kasa.webp" alt="Kasa z wybranym BLIK i polem na sześciocyfrowy kod" width="797" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-2-kasa.webp" alt="Kasa z wybranym BLIK i polem na sześciocyfrowy kod" width="773" height="953" loading="lazy" class="phone"></figure>
 
 ## Ile kosztuje BLIK, karta i Przelewy24?
 

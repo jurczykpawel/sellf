@@ -30,11 +30,11 @@ An example: Hannah sells crochet patterns to customers in Poland for 49 zł. BLI
 
 Only the main store administrator sees this screen. When the checkout offers too much, Klarna for example, Hannah picks the **Custom** mode. She ticks **BLIK** and **Card**, sets the order and clicks **Save Configuration**.
 
-<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/en/krok-1-metody.webp" alt="Custom mode with Card and BLIK ticked" width="797" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/en/krok-1-metody.webp" alt="Custom mode with Card and BLIK ticked" width="883" height="835" loading="lazy" class="phone"></figure>
 
 Then the buyer opens the checkout, picks BLIK, types the six digits from the banking app and confirms on the phone. They need no account in your store first: see [checkout without an account](/en/blog/zakup-bez-zakladania-konta/).
 
-<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/en/krok-2-kasa.webp" alt="Checkout with BLIK selected and a field for the six-digit code" width="797" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/en/krok-2-kasa.webp" alt="Checkout with BLIK selected and a field for the six-digit code" width="773" height="953" loading="lazy" class="phone"></figure>
 
 ## What do BLIK, cards and Przelewy24 cost?
 
