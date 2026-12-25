@@ -5180,6 +5180,7 @@
     "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
     "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Close this window and refresh the list.",
     "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window.",
+    "refundOutcomeUnknown": "Stripe did not confirm the refund. The request stays approved. Check the order in Payments before you refund again.",
     "refundInProgress": "The refund for this request is still being processed. Wait a moment, then refresh the list and check the order; do not approve it again."
   },
   "demo": {

@@ -80,6 +80,8 @@ amount went back) and compare the status they read, so a concurrent dispute forc
 `claim_guest_purchases_for_user` locks the orders before the guest purchases, so a claim sees the stored status.
 `decide_refund_request` changes a request only while it has `p_expected_status`; the reopening after a failed Stripe
 call names its own approval (`p_decided_at`) and is skipped when a refund of the request exists (`refundExists`).
+An approval reopens only when Stripe cannot have the refund (any failure before the create call, or a refusal);
+a lost answer (`outcome_unknown`: connection or Stripe API error) keeps it `approved`.
 `issueRefund` shortens the order note to `REFUND_NOTE_MAX_LENGTH`; the request keeps the whole answer.
 A payment held without an order is refunded by `record_held_payment_refund` (locked row, only without an order:
 amount, and `resolution: refunded` when full); the completion RPC locks that record and refuses after any refund.

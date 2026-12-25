@@ -711,7 +711,9 @@ A refund recorded or a decision made between reading and approving returns `409`
 (less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
 panel names its status). A decision the current status no longer allows (approving an `approved` or `cancelled` request, rejecting one that is not `pending`) returns `400` with `request_not_open`; an `expected_status` that differs from the current status returns `409` with `request_not_open`. While the Stripe
 refund of the same approval is still in progress, the answer is `409` with `request_in_progress` and the request stays
-`approved` (since 2026.12.2; it used to return `500` and reopen the request). Send `expected_status` with the status you last read
+`approved` (since 2026.12.2; it used to return `500` and reopen the request). When Stripe did not receive the refund, the
+request returns to `pending` and you can approve it again. When Stripe does not confirm it (e.g. a broken connection), the
+answer is `500` with `refund_outcome_unknown` and the request stays `approved`: check the payment before refunding again. Send `expected_status` with the status you last read
 (e.g. `"pending"`): when another admin decided the request in the meantime, the answer is `409` with `request_not_open`
 and nothing changes. The panel always sends it, so a window left open cannot approve a request someone else rejected.
 When a Stripe refund
