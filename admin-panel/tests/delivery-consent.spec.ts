@@ -1,10 +1,11 @@
 /** Anna buys a product with an add-on; the box covers both, and nothing is paid without it. */
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-const run = Date.now();
+const run = randomUUID();
 const text = { delivery_consent_required: true, delivery_consent_text_pl: 'Chcę dostać produkt od razu.', delivery_consent_text_en: 'I want the product right away.' };
 const ids: string[] = [];
 
