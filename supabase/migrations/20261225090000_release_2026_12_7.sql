@@ -2212,7 +2212,7 @@ END $$;
 -- =============================================================================
 -- Only decisions taken from now on write it; older notes (admin_response) may have been
 -- written for the seller alone, so the buyer can no longer read that column.
-ALTER TABLE public.refund_requests ADD COLUMN buyer_message text
+ALTER TABLE public.refund_requests ADD COLUMN IF NOT EXISTS buyer_message text
   CONSTRAINT refund_requests_buyer_message_check CHECK (buyer_message IS NULL OR length(buyer_message) <= 2000);
 
 REVOKE SELECT ON public.refund_requests FROM authenticated;
@@ -3377,7 +3377,7 @@ UPDATE public.coupon_redemptions SET customer_email = lower(btrim(customer_email
 -- no gateway, no refund, no invoice. Every other order keeps an amount above zero.
 INSERT INTO public.payment_providers(id, kind) VALUES ('free', 'external') ON CONFLICT (id) DO NOTHING;
 
-ALTER TABLE public.payment_transactions DROP CONSTRAINT payment_transactions_amount_check;
+ALTER TABLE public.payment_transactions DROP CONSTRAINT IF EXISTS payment_transactions_amount_check;
 ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_amount_check CHECK (
   amount <= 99999999 AND (
     (amount > 0 AND payment_provider <> 'free')
@@ -3386,11 +3386,11 @@ ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_amou
 );
 
 -- What the registration asked for (date, quantity, participants, add-ons, code), kept until the address is confirmed.
-ALTER TABLE public.free_grant_contexts ADD COLUMN event_order jsonb
+ALTER TABLE public.free_grant_contexts ADD COLUMN IF NOT EXISTS event_order jsonb
   CONSTRAINT free_grant_contexts_event_order_check CHECK (event_order IS NULL OR
     (jsonb_typeof(event_order) = 'object' AND octet_length(event_order::text) <= 65536));
 
-DROP FUNCTION public.prepare_free_grant(text, uuid, jsonb);
+DROP FUNCTION IF EXISTS public.prepare_free_grant(text, uuid, jsonb);
 CREATE OR REPLACE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb DEFAULT NULL::jsonb) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''

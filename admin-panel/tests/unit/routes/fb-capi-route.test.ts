@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({
     from: (table: string) => {
       const maybeSingle = table === 'payment_transactions' ? transactionMaybeSingle : configMaybeSingle;
-      const builder = { select: () => builder, eq: () => builder, limit: () => builder,
+      const builder = { select: () => builder, eq: () => builder, in: () => builder, limit: () => builder,
         maybeSingle: table === 'tracking_logs' ? async () => ({ data: null }) : maybeSingle };
       return builder;
     },
