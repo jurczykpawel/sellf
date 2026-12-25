@@ -72,6 +72,8 @@ For bundles, enable keys separately for the bundle and each component that needs
 Each key follows its product’s validity period. With buyer emails enabled, Sellf sends all
 issued keys together in one email labeled by product, including for a zero price or a 100% coupon.
 
+When you add a component to a free bundle, a buyer who claims the bundle again receives an email with only the missing keys. A key revoked while the buyer kept the access is not sent again.
+
 ## Verify the key in your app
 
 Your application needs three values from the seller, stored as configuration:

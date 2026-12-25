@@ -149,9 +149,15 @@ describe('claiming a free product again', () => {
 
   it('keeps a license revoked on its own revoked while the access stays', async () => {
     const c = await claimed();
-    const first = await claim(c);
+    await claim(c);
     sql(`UPDATE public.issued_licenses SET revoked_at=now() WHERE order_id='${c.free}';`);
-    expect(await claim(c)).toBe(first);
+    sent.mails.length = sent.webhooks.length = 0;
+    const email = (await db.auth.admin.getUserById(c.buyer)).data.user!.email!;
+    expect(await emitFreeAccessLead(db, { product: { id: c.product }, user: { id: c.buyer, email } } as Parameters<typeof emitFreeAccessLead>[1])).toBe(true);
+    // The lead is reported without the revoked key, no mail goes out and no new key is issued.
+    expect([sent.mails, sent.webhooks]).toEqual([[], ['']]);
+    expect(revoked(c.free)).toBe(true);
+    expect(sql(`SELECT count(*) FROM public.issued_licenses WHERE product_id='${c.product}';`)).toBe('2');
   });
 });
 

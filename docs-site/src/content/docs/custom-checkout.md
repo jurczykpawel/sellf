@@ -133,6 +133,8 @@ A coupon with a use limit and a sale price with a unit limit are held by one pay
 
 A buyer who asks for more units than are left at the sale price sees how many are left. When none are left, the checkout shows the regular price before payment. Unpaid bank transfers count as taken units until they are paid or cancelled. When a coupon is used up, the buyer is told before paying. A payment confirmed directly in Stripe without a hold, after the limit ran out, gives no access and waits for your decision in **Payments**.
 
+A full refund returns the order's units to the sale limit: with a limit of 50, all 50 sold and two full refunds, the counter shows 48 and two more buyers get the sale price. A failed refund that restores the order takes the units again. A partial refund and a dispute leave the counter as it is. **Reset counter** starts a new pool: refunds of orders sold before the reset do not change it. Orders paid before version 2026.12.7 carry no record of the units, so refunding them leaves the counter unchanged.
+
 After five rejected attempts for one code, or 30 rejected codes in an hour from one network, the checkout stops checking codes for that visitor for a while. Every rejected code gets the same answer.
 
 ## Checkout recovery and validation
