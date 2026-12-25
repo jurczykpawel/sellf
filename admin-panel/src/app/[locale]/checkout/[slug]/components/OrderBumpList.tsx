@@ -137,11 +137,11 @@ export default function OrderBumpList({ bumps, selectedBumpIds, onToggle }: Orde
                 const mins = Math.floor(shownSec / 60);
                 const secs = shownSec % 60;
                 return (
-                  <div className="flex items-center justify-between px-3 py-2 mb-2 rounded-lg bg-sf-danger-soft border border-sf-danger/20">
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 mb-2 rounded-lg bg-sf-danger-soft border border-sf-danger/20">
                     <span className="text-xs font-semibold text-sf-danger uppercase tracking-wider">
                       {t('specialOfferEnds')}
                     </span>
-                    <span className="text-sm font-bold text-sf-danger tabular-nums">
+                    <span className="text-sm font-bold text-sf-danger tabular-nums whitespace-nowrap">
                       {mins}m {secs.toString().padStart(2, '0')}s
                     </span>
                   </div>
