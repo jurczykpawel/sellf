@@ -34,6 +34,8 @@ Why: mail scanners (Microsoft Safe Links: headless Chrome with JavaScript) open 
 
 Code: `payment-status/page.tsx`, `lib/payment/offer-prefill.ts`, `/api/oto/continue`; tests `tests/unit/buyer-return/`, `tests/unit/outgoing-data/return-page.test.ts`.
 
+**Signed-out account buyer:** `verifyPaymentSession` / `verifyPaymentIntent` answer `requires_login` + `send_magic_link` whenever access was granted and nobody is signed in, whichever side finished the order, including the database's repeat answer (`already_processed_idempotent`). Test: `tests/unit/buyer-return/signed-out-owner.integration.test.ts`.
+
 - The link to the page travels in history and messages, so the buyer's e-mail and name go on only to the signed-in buyer, to the browser holding the order's device cookie, or (order without that hash) on the first return within 60 minutes of payment.
 - The page sends the sign-in link by itself only within 7 days of payment (the sent marker is kept that long); the resend button always works.
 - The offer address carries `coupon` and `oto`, never the e-mail, the name or the way back: tag managers and pixels read the address. The page seals them into a one-minute AES-GCM ticket (key from `CHECKOUT_BINDING_SECRET`), `/api/oto/continue` sets `sf_offer_<slug>` (HttpOnly, SameSite=Lax, as long as the offer, one per offer and downsell product), and the checkout page reads it on the server (`OfferPrefillProvider`, applied only with `oto=1`). Older links with `email=` and `purchase_return=` still work. Without cookies the offer opens with an empty e-mail field.
