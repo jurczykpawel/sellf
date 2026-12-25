@@ -15,14 +15,19 @@ calls `issueLicense`, which signs a token (`payloadB64url.sigB64url`, claims
 the seller's public keys from `GET /api/licenses/jwks?seller=<id>`.
 
 **Free bundles:** On a new grant (zero price or full discount), `emitFreeAccessLead` resolves
-bundle components and calls `issueLicensesForOrder` under `free_<user>_<bundle>`. Only free grants
+bundle components and calls `issueLicensesForOrder`: the bundle's key under `free_<user>_<bundle>`, each component's key under its own claim number `free_<user>_<component>` (`claimLicenseOrder`), marked `issued_licenses.claimed_bundle_id`. Claims before 2026.12.7 keep every key under the bundle's number; a repeat claim issues no second one. Only free grants
 log and skip individual issuance failures. Paid orders still propagate errors for retry.
 `lead.captured.licenses[]` lists successful keys in purchase format, while `license` refers only
 to the claimed product. Single products keep their original payload. `mailOrderLicenses` sends
 one mail unless suppressed by the caller or buyer email policy. A repeat claim with active
 access skips lead emission; for a bundle held by a free claim `sendAddedBundleLicenses` issues and mails only the
-licenses of components that have none under the claim's order (mail identity: order + products). A key revoked
+licenses of components that have none (mail identity: bundle order + `product@order`). A key revoked
 while the access stayed is never sent or put on `lead.captured` again.
+
+**Revoking a free bundle:** `mutate_access` with `revoke_license` on a component takes its own key only. On the
+bundle, when the bundle's own license is revoked, it also revokes the keys marked with a bundle claim, except
+those of components another bundle held by a free claim contains; a key from a separate claim is unmarked and stays.
+Tests: `tests/unit/license-keys/free-bundle-component-keys.integration.test.ts`.
 
 **Planned key change:** generating or uploading a new key retires the previous one
 (`is_active = false`) instead of hiding it. `storeSellerKey` encrypts the private key first, then
@@ -97,7 +102,8 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   widen the bucket). No full-dump mode, so the revocation count can't be scraped and the server
   never sees the full hash. Never exposes tokens/PII. Consumer side lives in the unified
   ReplyStack/PostStack repo (`src/lib/license/revocation.ts` + `gate.ts`).
-- **Revoking one license revokes the whole order (#137)** — the token carries `order`, not the license id, so
+- **Revoking one license revokes the whole order (#137)** — component keys of a free bundle are separate orders
+  (see Free bundles); the token carries `order`, not the license id, so
   the CRL cannot tell licenses of one order apart (the format stays: it is a contract for outside verifiers).
   So a revoke decided by a person (`revoke_issued_licenses` with `p_actor`: panel `DELETE /api/admin/licenses/:id`,
   API v1 `DELETE /licenses/:id`) revokes **every license of that order** (same `order_id` and original seller) in the
@@ -129,9 +135,9 @@ buyer's browser). The check runs before payment; a paid order saved before the r
 `domainMatches` accepts only the exact address for a license already bound to such a suffix.
 
 **Free claims.** Removing access with `revoke_license` also revokes `free_<user>_<product>`. A claim made after
-that revocation (the access row is younger than `revoked_at`) gets a new license bound to the new grant
-(`access_<id>`, `license_requested = true`; for a bundle only its own license is bound to the grant, component
-licenses have no grant link); a license revoked on its own, with the access kept, stays revoked.
+that revocation (the access was granted after `revoked_at`, for a component also the bundle access of a bundle
+claimed anew) gets a new license bound to the access row (`access_<id>`, then `.n`; `license_requested = true`),
+for single products, bundles and components alike; a license revoked on its own, with the access kept, stays revoked.
 An ended subscription stays on the list after its product is deleted (`product_id IS NOT DISTINCT FROM`).
 Tests: `tests/unit/license-revocation/`.
 

@@ -253,12 +253,14 @@ it.each(['guest', 'coupon', 'mixed', 'failure', 'unlicensed', 'parent'])('delive
     await claim();
   }
   const userId = (await state.client.auth.getUser()).data.user!.id;
-  const order = `free_${userId}_${bundle.id}`;
-  const read = async () => (await db.from('issued_licenses').select('product_id,license_key').eq('order_id', order).order('product_id').throwOnError()).data;
+  // Each license goes under its own product's claim number.
+  const orderOf = (productId: string) => `free_${userId}_${productId}`;
+  const read = async () => (await db.from('issued_licenses').select('product_id,order_id,license_key').eq('user_id', userId).order('product_id').throwOnError()).data;
   const expected = flow === 'unlicensed' ? [] : ['mixed', 'failure'].includes(flow) ? [b] : flow === 'parent' ? [bundle, a, b] : [a, b];
   if (flow === 'failure') expect(log).toHaveBeenCalledWith('[free-access] License issuance failed', a.id, 'issueLicense: Invalid custom field values');
   const rows = await read();
   expect(rows).toHaveLength(expected.length);
+  for (const row of rows) expect(row.order_id).toBe(orderOf(row.product_id));
   const access = await db.from('user_product_access').select('product_id').eq('user_id', userId).in('product_id', [bundle.id, a.id, b.id]).throwOnError();
   expect(access.data).toHaveLength(3);
   const leads = () => messages.filter(entry => entry.data.customer.email === email);
@@ -276,7 +278,7 @@ it.each(['guest', 'coupon', 'mixed', 'failure', 'unlicensed', 'parent'])('delive
     expect(verified.valid).toBe(true);
     if (!verified.valid) throw Error('Invalid license');
     const exp = verified.claims.iat + item.days * 86400;
-    expect(verified.claims).toMatchObject({ order, product: item.slug, exp });
+    expect(verified.claims).toMatchObject({ order: orderOf(item.id), product: item.slug, exp });
     expect(payload).toMatchObject({ licenses: expect.arrayContaining([expect.objectContaining({
       productId: item.id, token, kid: sellerKey.kid, jwksUrl: expect.stringContaining(sellerId), expiresAt: new Date(exp * 1000).toISOString(),
     })]) });

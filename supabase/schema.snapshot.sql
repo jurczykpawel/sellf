@@ -12090,6 +12090,7 @@ CREATE TABLE public.issued_licenses (
     customer_locale text,
     access_grant_id uuid,
     product_name text,
+    claimed_bundle_id uuid,
     CONSTRAINT issued_license_dispute_requires_revocation CHECK (((revoked_by_dispute_id IS NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT issued_licenses_customer_locale_check CHECK ((customer_locale = ANY (ARRAY['pl'::text, 'en'::text]))),
     CONSTRAINT issued_licenses_issuance_source_check CHECK ((issuance_source = ANY (ARRAY['purchase'::text, 'manual'::text, 'api'::text]))),
@@ -13242,6 +13243,20 @@ BEGIN
         -- A free claim issues under its own order id, without a link to the access row.
         PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text]
           || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
+        -- A free bundle numbers each component license separately. Where the bundle's own license is revoked,
+        -- the component keys its claims issued go too, unless another bundle still held by a free claim has them.
+        IF EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.product_id = a.product_id AND l.revoked_at IS NOT NULL
+            AND l.order_id IN ('access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text)) THEN
+          PERFORM public.revoke_issued_licenses(ARRAY(
+            SELECT l.id FROM public.issued_licenses l
+            WHERE l.user_id = a.user_id AND l.claimed_bundle_id IS NOT NULL AND l.revoked_at IS NULL
+              AND (l.claimed_bundle_id = a.product_id
+                OR l.product_id IN (SELECT i.component_product_id FROM public.bundle_items i WHERE i.bundle_product_id = a.product_id))
+              AND NOT EXISTS (SELECT 1 FROM public.user_product_access held
+                JOIN public.bundle_items i ON i.bundle_product_id = held.product_id
+                WHERE held.user_id = a.user_id AND held.id <> a.id AND held.grant_source = 'free' AND i.component_product_id = l.product_id)
+            ORDER BY l.id), NULL, 'manual');
+        END IF;
       END IF;
     END LOOP;
   END IF;

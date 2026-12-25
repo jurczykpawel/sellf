@@ -73,7 +73,7 @@ export async function GET(
     }
 
     const ids = (userAccess ?? []).map(access => access.id).filter((id): id is string => id !== null);
-    const licenses = ids.length ? await adminClient.from('issued_licenses').select('access_grant_id,email,order_id').in('access_grant_id', ids).is('revoked_at', null) : { data: [], error: null };
+    const licenses = ids.length ? await adminClient.from('issued_licenses').select('access_grant_id,email,order_id,claimed_bundle_id').in('access_grant_id', ids).is('revoked_at', null) : { data: [], error: null };
     if (licenses.error) return NextResponse.json({ error: 'Failed to fetch access licenses' }, { status: 500 });
     const pending = ids.length ? await adminClient.from('user_product_access').select('id,license_requested').in('id', ids) : { data: [], error: null };
     if (pending.error) return NextResponse.json({ error: 'Failed to fetch pending licenses' }, { status: 500 });
@@ -85,6 +85,8 @@ export async function GET(
     const awaitingMail = new Set((retries.data ?? []).map(retry => retry.license_mail_key));
     const sent = new Set((licenses.data ?? []).filter(license => {
       if (!license.email) return false;
+      // A bundle component's key goes out in the bundle's mail, which has its own delivery queue.
+      if (license.claimed_bundle_id) return true;
       const key = licenseMailKey(license.email, license.order_id);
       return delivered.has(key) && !awaitingMail.has(key);
     }).map(license => license.access_grant_id));

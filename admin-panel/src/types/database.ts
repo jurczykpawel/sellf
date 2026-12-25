@@ -2098,6 +2098,7 @@ export type Database = {
       issued_licenses: {
         Row: {
           access_grant_id: string | null
+          claimed_bundle_id: string | null
           customer_locale: string | null
           email: string | null
           expires_at: string | null
@@ -2120,6 +2121,7 @@ export type Database = {
         }
         Insert: {
           access_grant_id?: string | null
+          claimed_bundle_id?: string | null
           customer_locale?: string | null
           email?: string | null
           expires_at?: string | null
@@ -2142,6 +2144,7 @@ export type Database = {
         }
         Update: {
           access_grant_id?: string | null
+          claimed_bundle_id?: string | null
           customer_locale?: string | null
           email?: string | null
           expires_at?: string | null
@@ -7626,6 +7629,7 @@ export type Database = {
         Args: { p_limit: number }
         Returns: {
           access_grant_id: string | null
+          claimed_bundle_id: string | null
           customer_locale: string | null
           email: string | null
           expires_at: string | null
