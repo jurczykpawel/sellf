@@ -2590,5 +2590,6 @@
   "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"],
   "2d634e84465726ec75dd471570d29395ba4347d0": ["buyer-emails.md"],
   "19cd51677fda08f7c5b31ba4dcce9780964f01c8": ["custom-checkout.md"],
-  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"]
+  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"],
+  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"]
 }
