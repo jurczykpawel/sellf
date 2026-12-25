@@ -2415,5 +2415,7 @@
   "e1865f870ccb06e60f8feac7bd59ac067bf2133d": ["custom-checkout.md"],
   "f6875a3586cab0beab268553b2b746d044cf3c89": ["none — corrects a statement of the unreleased 2026.12.6 migration; the result is the same"],
   "dfbc831624dee8bebc3895efe6ff46ecb40a3c84": ["buyer-emails.md"],
-  "3109c548d195975aff00cd8a6dfd3c3d8fd99e8c": ["none — the fields are locked for the moment of saving; the settings work as described"]
+  "3109c548d195975aff00cd8a6dfd3c3d8fd99e8c": ["none — the fields are locked for the moment of saving; the settings work as described"],
+  "64f43bdf90bc58afe77945ca586b779b8e1276e1": ["none — the message beside the field was already meant to stay until the buyer edits it"],
+  "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"]
 }
