@@ -4,6 +4,7 @@
  * @see src/lib/api/openapi/operations.ts (list_refund_requests)
  */
 import { z } from 'zod';
+import { canReadBuyers } from '@/lib/api/api-keys';
 import { approvalRefundAmount } from '@/lib/refunds/flow';
 import { refundMethod } from '@/lib/refunds/payment-status';
 
@@ -14,8 +15,8 @@ export const refundRequestListItemSchema = z.strictObject({
   id: z.string(),
   user_id: nullableString,
   product_id: z.string(),
-  transaction_id: z.string(),
-  customer_email: z.string(),
+  transaction_id: nullableString,
+  customer_email: nullableString.describe('E-mail and order ids are null for a key without users:read or payments:read'),
   requested_amount: minor,
   currency: z.string(),
   reason: nullableString,
@@ -37,7 +38,7 @@ export const refundRequestListItemSchema = z.strictObject({
     .describe('Current status of the order (completed, partially_refunded, refunded, disputed, ...); approval needs a refundable one'),
   product: z.strictObject({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
   transaction: z.strictObject({
-    id: z.string(), customer_email: z.string(), amount: minor, currency: z.string(), created_at: z.string(),
+    id: nullableString, customer_email: nullableString, amount: minor, currency: z.string(), created_at: z.string(),
   }).nullable(),
 });
 
@@ -128,5 +129,23 @@ export function transformRefundRequestListItem(req: RefundListRow): RefundReques
           created_at: transaction.created_at,
         }
       : null,
+  };
+}
+
+interface RefundRequestBuyer {
+  customer_email: string | null;
+  transaction_id: string | null;
+  transaction: { id: string | null; customer_email: string | null; stripe_payment_intent_id?: string | null } | null;
+}
+
+/** The refund request as the calling key may read it. */
+export function refundRequestForCaller<T extends RefundRequestBuyer>(request: T, scopes: string[]): T {
+  if (canReadBuyers(scopes)) return request;
+  const { transaction } = request;
+  return {
+    ...request, customer_email: null, transaction_id: null,
+    transaction: transaction && {
+      ...transaction, id: null, customer_email: null, ...('stripe_payment_intent_id' in transaction && { stripe_payment_intent_id: null }),
+    },
   };
 }

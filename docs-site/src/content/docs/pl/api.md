@@ -157,6 +157,8 @@ E-maile kupujących i identyfikatory zamówień wymagają `users:read` albo `pay
 | `GET /imports/{id}` | `revert_blockers[].email` nie jest zwracane |
 | `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` nie jest zwracane |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
+| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` i `token` (podpisany token zawiera e-mail i zamówienie kupującego) |
+| `GET /refund-requests`, `GET /refund-requests/{id}` | `customer_email`, `transaction_id`, `transaction.id`, `transaction.customer_email`, `transaction.stripe_payment_intent_id` |
 
 Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadzi poza sklep przy włączonym `pass_params_to_redirect`: zmiana któregokolwiek z tych pól na taki wynik zwraca **403**.
 
@@ -334,8 +336,8 @@ Klucz API z uprawnieniem `licenses:write` wydaje licencję przez `POST /api/v1/l
 (`{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`) i odwołuje ją
 przez `DELETE /api/v1/licenses/{id}`. `domain` działa tylko wtedy, gdy produkt ma pole
 **Domena licencji**; bez tego pola Sellf je pomija i licencja nie ma domeny. `licenses:read` daje listę `GET /api/v1/licenses`
-(filtry `product_id`, `email`, `status`, `source`, bez tokenów) i pojedynczą licencję z tokenem
-`GET /api/v1/licenses/{id}`. Wydanie wysyła `license.issued` i, o ile nie podasz `sendEmail: false`,
+(filtry `product_id`, `email`, `status`, `source`, bez tokenów) i pojedynczą licencję
+`GET /api/v1/licenses/{id}`; e-mail, zamówienie i token wymagają też `users:read` albo `payments:read`. Wydanie wysyła `license.issued` i, o ile nie podasz `sendEmail: false`,
 mail do kupującego z kluczem i linkiem do produktu.
 Odpowiedź zawiera `emailSent` i `emailPending`. `emailPending: true` oznacza, że licencja jest
 wydana, a dostawca poczty chwilowo odmówił wysyłki (np. limit Supabase Auth na odbiorcę). Sellf

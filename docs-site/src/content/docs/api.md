@@ -252,11 +252,11 @@ Each API key has a `scopes` array that controls what it can access.
 | `webhooks:write` | Manage webhooks (create, update, delete, test), which send buyer data to the address you set |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
 | `integrations:write` | Manage tracking and consent integrations. Setting `umami_script_url`, `umami_website_id`, `gtm_container_id`, `gtm_server_container_url`, `facebook_pixel_id`, `ga4_measurement_id`, `google_ads_conversion_id` or `external_consent` needs a key with full access |
-| `refund-requests:read` | View refund requests |
+| `refund-requests:read` | View refund requests (the buyer and the order id also need `users:read` or `payments:read`) |
 | `refund-requests:write` | Process refund requests |
 | `system:read` | View system status, update info and checkout settings |
 | `system:write` | Switch maintenance mode, change checkout settings, start an upgrade |
-| `licenses:read` | List issued licenses and read one license with its token (Pro) |
+| `licenses:read` | List issued licenses and read one license (Pro); the buyer and the token also need `users:read` or `payments:read` |
 | `licenses:write` | Issue and revoke licenses (Pro) |
 | `imports:read` | List history import batches, their report and item results |
 | `imports:write` | Import customers, orders and access from another shop (creates accounts without email) |
@@ -281,6 +281,8 @@ Buyer e-mails and order ids need `users:read` or `payments:read` (the write scop
 | `GET /imports/{id}` | `revert_blockers[].email` is left out |
 | `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` is left out |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
+| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` and `token` (the signed token contains the buyer's e-mail and order) |
+| `GET /refund-requests`, `GET /refund-requests/{id}` | `customer_email`, `transaction_id`, `transaction.id`, `transaction.customer_email`, `transaction.stripe_payment_intent_id` |
 
 Such a key also cannot save a product whose thank-you redirect goes to another site with `pass_params_to_redirect` on: changing either field to that result returns **403**.
 
@@ -761,7 +763,7 @@ The `tier` in license lists and details comes from the stored issued token. It k
 |--------|------|-------|-------------|
 | GET | `/licenses` | `licenses:read` | List; filters `product_id`, `email`, `status` (`active`/`expired`/`revoked`), `source` (`purchase`/`manual`/`api`); no tokens |
 | POST | `/licenses` | `licenses:write` | Issue `{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`; returns the license with `token`, `jwksUrl`, `crlUrl`, `emailSent`, `emailPending` |
-| GET | `/licenses/{id}` | `licenses:read` | One license including its signed `token` |
+| GET | `/licenses/{id}` | `licenses:read` | One license including its signed `token` (with [buyer data](#buyer-data) access) |
 | DELETE | `/licenses/{id}` | `licenses:write` | Permanent revocation (same as the panel) |
 
 Issuance and revocation send `license.issued` / `license.revoked`. The product must have

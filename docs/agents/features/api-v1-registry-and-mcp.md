@@ -39,7 +39,8 @@ the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
 
 - Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the
   field stays as `null`: coupon stats, one-time-offer coupons (`lib/coupons/buyer-fields.ts`, also name search
-  and name sort), import revert blockers (report and refused revert), co-creator e-mail. A new response with buyer data follows the same rule.
+  and name sort), import revert blockers (report and refused revert), co-creator e-mail, licenses
+  (`licenseForCaller`, with the token) and refund requests (`refundRequestForCaller`). A new response with buyer data follows the same rule.
 - A product redirect that forwards buyer data outside the shop needs it too (`lib/api/redirect-guard.ts`).
 - Order notes go through `merge_order_metadata` (row lock, 32 KB, audit). A metadata key the shop starts to
   use is added to `lib/orders/reserved-metadata.ts`.
