@@ -348,6 +348,9 @@ przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbior
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
+Dostęp, który po wygranej otwiera się pierwszy raz, nie jest powrotem: gdy gość potwierdzi konto w trakcie sporu o
+płatność za subskrypcję, `dispute.closed` ma `accessRestored: false` i puste `restoredAccess`, a o dostępie
+informuje `access.granted`.
 Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
 
 Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
