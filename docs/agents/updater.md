@@ -6,7 +6,8 @@ resolves the same directory. Downloads are limited by the bytes written (`ulimit
 1 GiB, manifests and signatures 64 KB, the latest-release page 1 MiB. The app is started by
 `start_app()` (block `app-start`), for the new and the restored code: `HOSTNAME` from `.env.local`,
 else `127.0.0.1` when `SITE_URL/api/health` answered 200 before the update and answers after it,
-else the previous address (`${HOSTNAME:-::}` of the shell) with a warning.
+else the previous address (`previous_address()`: `HOSTNAME` of the shell, or `::` when it is empty or the
+machine name, which bash fills in on its own) with a warning.
 
 The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the

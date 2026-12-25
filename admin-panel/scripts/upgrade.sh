@@ -817,6 +817,14 @@ remember_public_address() {
   if [ -z "$APP_OPERATOR_HOSTNAME" ] && public_health; then PUBLIC_WAS_UP=true; fi
 }
 
+# The address before the update, inherited from the shell. A shell without one
+# carries the machine name, which is no choice of an address: then all addresses.
+previous_address() {
+  local address="${HOSTNAME:-}"
+  [ "$address" != "$(uname -n)" ] || address=""
+  echo "${address:-::}"
+}
+
 # pm2_launch <address> <server.js in the current directory> <port>
 pm2_launch() {
   APP_BIND="$1"
@@ -838,7 +846,8 @@ retry() {
 
 # start_app <server.js> <port>: 0 healthy, 1 not healthy, 2 PM2 did not start it.
 start_app() {
-  local previous="${HOSTNAME:-::}" bind="${APP_OPERATOR_HOSTNAME:-}"
+  local previous bind="${APP_OPERATOR_HOSTNAME:-}"
+  previous=$(previous_address)
   if [ -z "$bind" ]; then
     if [ "${PUBLIC_WAS_UP:-false}" = true ]; then
       bind=127.0.0.1
@@ -1231,9 +1240,9 @@ rollback_code() {
   [ "$started" -ne 2 ] || return 1
   # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
   if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
-    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on ${HOSTNAME:-::} again."
+    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
     "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-    pm2_launch "${HOSTNAME:-::}" "$(basename "$old_server")" "$old_port" || return 1
+    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
   fi
   "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
   log "Previous code restored; database migrations were not reversed"
