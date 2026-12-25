@@ -187,6 +187,7 @@ export interface OtoInfo {
 }
 
 export interface PaymentIntentVerificationResult {
+  purchaseRef?: string;
   payment_intent_id: string;
   payment_status?: string | null;
   status: string;
@@ -207,6 +208,7 @@ export interface PaymentIntentVerificationResult {
 }
 
 export interface PaymentVerificationResult {
+  purchaseRef?: string;
   session_id: string;
   status: string;
   payment_status: string | null;
@@ -584,9 +586,10 @@ export async function verifyPaymentSession(
       session.mode === 'subscription'
     ) {
       const invoiceId = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
+      baseResponse.purchaseRef = invoiceId;
       if (invoiceId) {
         const receipt = await getProcessedPaymentFromDatabase(invoiceId, serviceClient, user);
-        if (receipt) return { ...receipt, session_id: session.id, scenario: user ? 'subscription' : 'subscription_guest' };
+        if (receipt) return { ...receipt, purchaseRef: invoiceId, session_id: session.id, scenario: user ? 'subscription' : 'subscription_guest' };
       }
       if (user) return { ...baseResponse, access_granted: false, scenario: 'subscription' };
 
@@ -878,7 +881,7 @@ export async function verifyPaymentIntent(
         // Payment references distinguish receipts by the presence of session_id.
         const { session_id: sessionId, amount_total: total, ...verified } = await verifyPaymentSession(checkout.session.id, user);
         if (sessionId !== checkout.session.id) throw new Error('Checkout session mismatch');
-        return { ...verified, ...intent, amount: total ?? intent.amount };
+        return { ...verified, ...intent, purchaseRef: verified.purchaseRef ?? sessionId, amount: total ?? intent.amount };
       }
     }
 
@@ -963,14 +966,17 @@ export async function verifyPaymentIntent(
           if (paymentIntent.metadata?.product_type === 'subscription' || ownerSession?.mode === 'subscription') {
             const { data: booked } = await serviceClient.from('payment_transactions')
               .select('session_id').eq('stripe_payment_intent_id', paymentIntent.id).maybeSingle();
+            baseResponse.purchaseRef = booked?.session_id ?? (typeof ownerSession?.invoice === 'string'
+              ? ownerSession.invoice : ownerSession?.invoice?.id);
             const receipt = booked?.session_id
               ? await getProcessedPaymentFromDatabase(booked.session_id, serviceClient, user) : null;
-            if (receipt) return { ...receipt, payment_intent_id: paymentIntent.id, status: paymentIntent.status,
+            if (receipt) return { ...receipt, purchaseRef: booked?.session_id ?? undefined, payment_intent_id: paymentIntent.id, status: paymentIntent.status,
               scenario: user ? 'subscription' : 'subscription_guest' };
             return { ...baseResponse, access_granted: false,
               ...(user ? { scenario: 'subscription' } : { is_guest_purchase: true, send_magic_link: true, requires_login: true, scenario: 'subscription_guest' }) };
           }
 
+          baseResponse.purchaseRef = canonicalSessionId;
           const settled = await getProcessedPaymentFromDatabase(canonicalSessionId, serviceClient, user, true);
           if (settled) return { ...settled, payment_intent_id: paymentIntent.id, status: paymentIntent.status };
 

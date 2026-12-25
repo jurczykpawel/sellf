@@ -83,10 +83,9 @@ export default function PaymentStatusView({
     purchaseTracked.current = true;
 
     // Deterministic event ID for Facebook dedup with server-side (Stripe webhook)
-    const stripeId = sessionId || paymentIntentId;
+    const stripeId = purchase.eventRef || sessionId || paymentIntentId;
     const transactionId = stripeId || `txn_${Date.now()}`;
-    const eventRef = purchase.eventRef ?? stripeId;
-    const purchaseEventId = eventRef ? generatePurchaseEventId(eventRef) : undefined;
+    const purchaseEventId = stripeId ? generatePurchaseEventId(stripeId) : undefined;
 
     track('purchase', {
       transactionId,

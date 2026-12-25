@@ -160,6 +160,16 @@ describe('POST /api/tracking/fb-capi', () => {
     expect(dispatchMock).not.toHaveBeenCalled();
   });
 
+  it('uses the stored session for a Purchase submitted by PaymentIntent', async () => {
+    const session = 'cs_' + crypto.randomUUID();
+    transactionMaybeSingle.mockResolvedValueOnce({ data: null })
+      .mockResolvedValueOnce({ data: { session_id: session, amount: 8000, currency: 'pln' } });
+    await POST(makeRequest({ origin: SITE_URL, body: {
+      event_name: 'Purchase', event_id: 'ignored', order_id: 'pi_' + crypto.randomUUID(), has_consent: true,
+    } }));
+    expect(dispatchMock.mock.calls[0][0]).toMatchObject({ orderId: session, eventId: 'purchase_' + session });
+  });
+
   it('forwards a Purchase event whose order id matches a completed transaction', async () => {
     transactionMaybeSingle.mockResolvedValueOnce({ data: { amount: 4900, currency: 'PLN', product_id: 'p1', products: { name: 'P' } }, error: null });
     const res = await POST(makeRequest({
