@@ -14,8 +14,10 @@ const BATCH = 25;
 
 export const licenseTokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
+interface CycleResult { processed: number; errors: number }
+
 /** Signs one batch. The database saves a token only over the one read here, so parallel runs change a license once. */
-async function signDueLicenses(db: ReturnType<typeof createAdminClient>): Promise<void> {
+async function signDueLicenses(db: ReturnType<typeof createAdminClient>, result: CycleResult): Promise<void> {
   const { data, error } = await db.rpc('licenses_due_reissue', { p_limit: BATCH });
   if (error) throw new Error('Licenses due unavailable');
   const keys = new Map<string, Awaited<ReturnType<typeof loadActiveSellerKey>>>();
@@ -32,7 +34,9 @@ async function signDueLicenses(db: ReturnType<typeof createAdminClient>): Promis
         p_token_sha256: licenseTokenHash(license.license_key),
       });
       if (saved.error) throw new Error('License not saved');
+      result.processed++;
     } catch {
+      result.errors++;
       console.error('[license-reissue] License waits for the next run:', license.id);
     }
   }
@@ -44,7 +48,7 @@ async function signDueLicenses(db: ReturnType<typeof createAdminClient>): Promis
  * The pace is the mailer's: one queued mail ends the run, and while a license mail waits for the sending limit
  * no new one starts, so a large shop neither wears out the retries nor crowds out sign-in links.
  */
-async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<void> {
+async function mailNewKeys(db: ReturnType<typeof createAdminClient>, result: CycleResult): Promise<void> {
   const waiting = await db.from('auth_mail_retries').select('id').eq('kind', 'license').eq('last_error', 'rate_limited')
     .is('given_up_at', null).limit(1);
   if (waiting.error) throw new Error('Mail queue unavailable');
@@ -67,7 +71,7 @@ async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<vo
         landing: license.products && (license.access_grant_id || license.issuance_source === 'purchase') ? 'product' : 'account',
         ...(locale === 'pl' || locale === 'en' ? { locale } : {}),
       });
-      if (delivery === 'failed') continue;
+      if (delivery === 'failed') { result.errors++; continue; }
       queued = delivery === 'pending';
     }
     const saved = await db.from('license_reissues').update({ mailed_at: new Date().toISOString() }).eq('id', id);
@@ -76,20 +80,23 @@ async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<vo
   }
 }
 
-/** One cycle; never throws. */
-export async function runLicenseReissue(db = createAdminClient()): Promise<void> {
+/** One cycle; never throws. `processed` counts licenses signed again. */
+export async function runLicenseReissue(db = createAdminClient()): Promise<CycleResult> {
+  const result = { processed: 0, errors: 0 };
   try {
-    await signDueLicenses(db);
-    await mailNewKeys(db);
+    await signDueLicenses(db, result);
+    await mailNewKeys(db, result);
   } catch {
+    result.errors++;
     console.error('[license-reissue] Cycle unavailable');
   }
+  return result;
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
 let running = false;
 
-/** In-process worker (production only), like the mail retries. */
+/** In-process worker (production only), like the mail retries; `/api/cron?job=license-reissue` is the external entry point. */
 export function startLicenseReissue(): void {
   if (timer || process.env.E2E_MODE === 'true' || process.env.NODE_ENV !== 'production' || process.env.NEXT_PHASE === 'phase-production-build') return;
   timer = setInterval(() => {

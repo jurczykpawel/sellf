@@ -48,6 +48,8 @@ default on, or `request_license_reissue()` later; both write `audit_log`). Invar
 - `POST /api/licenses/exchange` `{license_key}` returns the current key for the hash of a replaced token.
   The whole token is the credential (the holder of a leaked key can sign the same claims, not reproduce the
   token). Every refusal is the same 404; 10/min per network, 8 KB, `no-store`, the token is never logged.
+- Entry points: the in-process timer and `/api/cron?job=license-reissue` (deployments without a persistent
+  process). They may overlap: the database saves a token once and `claim_license_mail` sends a mail once.
 - A planned key change (no revocation) signs nothing again. Tests: `tests/unit/license-reissue/`.
 
 **Custody (both supported):** `managed` — Sellf generates the keypair; `byok` — the
