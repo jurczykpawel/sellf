@@ -485,7 +485,7 @@ export default function PaymentTransactionsTable({
 <AttributionSection result={detailSections?.attribution ?? null} />
 <BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />
 <FreeOrderSection transaction={detailsTransaction} onRefresh={async () => { setDetailsTransactionId(null); await onRefreshData?.(); }} />
-<InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />
+{detailsTransaction.payment_provider !== 'free' && <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />}
             <OrderDetailsSection
               details={detailsTransaction.order_details}
               customFields={formatCustomFieldsForDisplay(detailsTransaction.custom_field_values, detailsTransaction.product?.custom_checkout_fields, locale)}
