@@ -3,12 +3,14 @@ import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 export default {
   data: {
-    pl: { slug: 'wzor-czapki', price: 49, name: 'Wzór na czapkę na szydełku', note: 'Sklep Hani. Wzór do wydrukowania.', buyer: ['ola@example.com', 'Ola Nowak'] },
-    en: { slug: 'hat-pattern', price: 49, name: 'Crochet hat pattern', note: 'Hannah’s Shop. A pattern to print.', buyer: ['emma@example.com', 'Emma Smith'] },
+    pl: { slug: 'wzor-czapki', price: 49, name: 'Wzór na czapkę na szydełku', shop: 'Sklep Hani', note: 'Sklep Hani. Wzór do wydrukowania.', buyer: ['ola@example.com', 'Ola Nowak'] },
+    en: { slug: 'hat-pattern', price: 49, name: 'Crochet hat pattern', shop: 'Hannah’s Shop', note: 'Hannah’s Shop. A pattern to print.', buyer: ['emma@example.com', 'Emma Smith'] },
   },
 
-  async seed(db, { slug, price, name, note }) {
+  async seed(db, { slug, price, name, shop, note }) {
     await setAutomatic(db);
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+    if (named.error) throw named.error;
     const { error } = await db.from('products').insert({ name, slug, price, currency: 'PLN', description: note, is_active: true, vat_rate: 23 });
     if (error) throw error;
   },
@@ -19,7 +21,8 @@ export default {
         pl: 'Klientka pyta Hanię, czy zapłaci BLIK-iem. Hania otwiera Ustawienia, potem Płatności i Konfigurację Metod Płatności. W kasie ma dziś kartę, BLIK i Klarnę, a chce mniej wyboru.',
         en: 'A buyer asks Hannah if she can pay with BLIK. Hannah opens Settings, then Payments and Payment Method Configuration. Her checkout offers card, BLIK and Klarna today.',
       },
-      async run(r, { locale, m }) {
+      async run(r, { locale, data, m }) {
+        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -41,13 +44,14 @@ export default {
         const method = (name) => r.page.locator('label').filter({ hasText: name }).filter({ has: r.page.locator('input[type=checkbox]') }).first();
         const blik = method('BLIK');
         await r.click(blik, { act: () => blik.locator('input').check() });
-        await r.shot(this.shot.name, [custom, method('Card'), blik], 14, 440);
         const save = r.page.getByRole('button', { name: m('settings.paymentMethods.buttons.save') });
         const act = async () => {
           await save.click();
           await r.page.getByText(m('settings.paymentMethods.messages.saveSuccess')).first().waitFor({ state: 'attached' });
         };
         await r.click(save, { act, wide: true });
+        // After saving: a narrower window reloads the panel and drops an unsaved choice.
+        await r.shot(this.shot.name, [custom, method('Card'), blik], 14, 440);
       },
     },
     {
@@ -98,6 +102,17 @@ export default {
 async function setAutomatic(db) {
   const { error } = await db.from('payment_method_config').update({ config_mode: 'automatic', custom_payment_methods: [], payment_method_order: [] }).eq('id', 1);
   if (error) throw error;
+}
+
+/** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
+async function maskStripeAccount(page, shop) {
+  await page.addInitScript((name) => {
+    const clean = () => {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim())) node.data = name;
+    };
+    new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
+  }, shop);
 }
 
 /** A product without a picture would fill half of the screen with its empty frame. */
