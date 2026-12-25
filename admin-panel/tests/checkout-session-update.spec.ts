@@ -13,7 +13,7 @@ import { test, startNativeCheckout, clickNativeCheckoutPay } from './helpers/che
 import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { clearPaidCheckout, refundEvent, recordedEvent, sendStripeEvent, testStripe } from './helpers/stripe-test-events';
-import { declineLinkSignup } from './helpers/stripe-link';
+import { declineLinkSignup, describeStripeForm } from './helpers/stripe-link';
 import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe.configure({ mode: 'serial' });
@@ -284,8 +284,15 @@ test('a cart for three people shrunk to one is paid and recorded for one', async
   const sessionId = (await response.json()).checkoutSessionId as string;
   sessionIds.add(sessionId);
   await fillPeople(1);
+  const saved: number[] = [];
+  page.on('response', reply => { if (new URL(reply.url()).pathname === '/api/update-payment-metadata') saved.push(reply.status()); });
   await payWith('4242424242424242');
-  await page.waitForURL(/payment\/success|payment-status/, { timeout: 120000 });
+  // The run log is public and keeps no trace: say what stopped the payment (field names only, no values).
+  await page.waitForURL(/payment\/success|payment-status/, { timeout: 60000 }).catch(async cause => {
+    const shown = await page.locator('#checkout-payment-error, [role="alert"], [aria-invalid="true"]').evaluateAll(all => all.map(item => item.id || item.textContent));
+    const pay = await page.locator('[data-checkout-session-id] button[type="submit"]').evaluateAll(all => all.map(item => `${item.textContent}${(item as HTMLButtonElement).disabled ? ' (disabled)' : ''}`));
+    throw new Error(`Payment never returned; details saved: [${saved}]; page: ${JSON.stringify(shown)}; button: ${JSON.stringify(pay)}; Stripe (! = invalid): ${await describeStripeForm(card)}`, { cause });
+  });
   const event = await recordedEvent('checkout.session.completed', item => (item.data.object as Stripe.Checkout.Session).id === sessionId, since);
   expect((await sendStripeEvent(request, event)).status()).toBe(200);
   const { data: order } = await supabaseAdmin.from('payment_transactions').select('status,order_details').eq('session_id', sessionId).single();
