@@ -376,6 +376,8 @@ With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment me
 
 ## Your Sellf license
 
+Paid features are unlocked only by a license signed by the Sellf publisher. Sellf verifies it with the publisher's public keys, which ship with each release and are refreshed from `sellf.techskills.academy`, so your license keeps working while that address cannot be reached.
+
 From 2026.12.6 Sellf also checks its own license against the issuer's revocation list, in the background and at most once an hour. It sends only the first 4 characters of a hash of the license order. A revoked license (for example after a refund) stops unlocking paid features and **Settings → License** says so; a valid key in `SELLF_LICENSE_KEY` still works. When the issuer cannot be reached, the last known result stays, and a license never checked keeps working.
 
 ## Partner program: own purchases and codes

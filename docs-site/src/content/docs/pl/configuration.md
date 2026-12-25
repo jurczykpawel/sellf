@@ -405,6 +405,8 @@ Przy `DEMO_MODE=true` panel nie sprawdza żadnego klucza Stripe i nie odświeża
 
 ## Twoja licencja Sellf
 
+Płatne funkcje włącza tylko licencja podpisana przez wydawcę Sellfa. Sellf sprawdza ją kluczami publicznymi wydawcy, które są w każdym wydaniu i odświeżają się z `sellf.techskills.academy`, więc licencja działa także wtedy, gdy ten adres nie odpowiada.
+
 Od 2026.12.6 Sellf sprawdza też własną licencję na liście cofniętych wystawcy, w tle i najwyżej raz na godzinę. Wysyła tylko 4 pierwsze znaki skrótu numeru zamówienia licencji. Cofnięta licencja (na przykład po zwrocie) przestaje włączać płatne funkcje, a **Ustawienia → Licencja** o tym informują; ważny klucz w `SELLF_LICENSE_KEY` nadal działa. Gdy wystawca nie odpowiada, zostaje ostatni znany wynik, a licencja nigdy nie sprawdzona działa.
 
 ## Program partnerski: własne zakupy i kody

@@ -35,14 +35,13 @@ function templateAuthorEnvironment(): Record<string, string> {
   if (!isTemplateAuthorMode) return {};
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const payload = Buffer.from(JSON.stringify({
-    v: 1, kid: 'author-fixture', product: 'author-fixture', email: 'fixture@example.com', order: 'fixture',
+    v: 1, kid: 'author-fixture', product: 'sellf-business', email: 'fixture@example.com', order: 'fixture',
     tier: 'business', domain: 'author.example.test', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600,
   })).toString('base64url');
   return {
     SITE_URL: 'http://author.example.test', NEXT_PUBLIC_SITE_URL: 'http://author.example.test',
-    SELLF_LICENSE_PRODUCTS: 'author-fixture',
     SELLF_LICENSE_KEY: `${payload}.${createSign('SHA256').update(payload).end().sign(privateKey).toString('base64url')}`,
-    SELLF_JWKS_FALLBACK: JSON.stringify({ keys: [{ kid: 'author-fixture', alg: 'ES256', pem: publicKey.export({ type: 'spki', format: 'pem' }) }] }),
+    TEST_LICENSE_ISSUER_JWKS: JSON.stringify({ keys: [{ kid: 'author-fixture', alg: 'ES256', pem: publicKey.export({ type: 'spki', format: 'pem' }) }] }),
   };
 }
 
@@ -56,8 +55,10 @@ const APP_COMMAND = process.env.PW_PRODUCTION === '1' ? 'start' : process.env.PW
 const FX_STUB_BASE_URL = `http://127.0.0.1:${FX_STUB_PORT}/v1`;
 // Reserved test domains (https://example.com/… webhook addresses) resolve inside the server process,
 // so the address check on save never waits on public DNS — see tests/helpers/test-dns.cjs.
+// The template-author license is signed with a test key, served at the publisher's address by
+// tests/helpers/license-issuer-mock.mjs.
 // Calls to the reserved invoicing account fixture.fakturownia.pl are answered by tests/helpers/fakturownia-mock.mjs.
-const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs --import=./tests/helpers/fakturownia-mock.mjs'";
+const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs --import=./tests/helpers/fakturownia-mock.mjs --import=./tests/helpers/license-issuer-mock.mjs'";
 
 // Visual test projects run a subset of tests at different viewports with screenshots
 const VISUAL_TESTS = [
