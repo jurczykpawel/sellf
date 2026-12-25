@@ -3,23 +3,22 @@ import sharp from 'sharp';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 
-const slug = 'pizza';
 const phone = { width: 420, height: viewport.height };
 const left = (viewport.width - phone.width) / 2;
 
 export default {
   data: {
     pl: {
-      currency: 'PLN', name: 'Pizza dla Oli', min: 5, presets: [10, 20, 50], chosen: 20, buyer: 'Marek Nowak', email: 'marek@example.com', message: 'Dzięki za porady o różach!',
+      currency: 'PLN', slug: 'pizza', name: 'Pizza dla Oli', min: 5, presets: [10, 20, 50], chosen: 20, buyer: 'Marek Nowak', email: 'marek@example.com', message: 'Dzięki za porady o różach!',
       about: 'Co tydzień piszę o ogrodzie. Pizza pomaga pisać po nocach.', placeholder: 'Dzięki za porady!', supporters: [['Piotr Wiśniewski', 10], ['Tomek Zieliński', 50], ['Adam Lis', 20]],
     },
     en: {
-      currency: 'USD', name: 'Pizza for Olivia', min: 2, presets: [3, 5, 10], chosen: 5, buyer: 'Mark Newman', email: 'mark@example.com', message: 'Thanks for the rose tips!',
+      currency: 'USD', slug: 'pizza-en', name: 'Pizza for Olivia', min: 2, presets: [3, 5, 10], chosen: 5, buyer: 'Mark Newman', email: 'mark@example.com', message: 'Thanks for the rose tips!',
       about: 'Every week I write about the garden. Pizza helps me write at night.', placeholder: 'Thanks for the tips!', supporters: [['Peter Walker', 3], ['Tom Green', 10], ['Adam Fox', 5]],
     },
   },
 
-  async seed(db, { currency, name, min, presets, about, placeholder, supporters }) {
+  async seed(db, { slug, currency, name, min, presets, about, placeholder, supporters }) {
     const { data: product, error } = await db.from('products').insert({
       name, slug, price: 0, currency, description: name, long_description: about, icon: '🍕', is_active: true, vat_rate: 23,
       checkout_template: 'tip-jar', allow_custom_price: true, custom_price_min: min, show_price_presets: true, custom_price_presets: presets,
@@ -47,7 +46,7 @@ export default {
         data.restore = await asPhone(r);
         await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
-        await r.go(`/${locale}/p/${slug}`, title);
+        await r.go(`/${locale}/p/${data.slug}`, title);
         const list = r.page.getByRole('heading', { name: m('tipJar.recentSupporters') }).locator('..');
         await r.look(list);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -59,14 +58,14 @@ export default {
         pl: 'Wybiera dwadzieścia złotych, choć może też wpisać własną kwotę. W polu Powiedz coś miłego dziękuje za porady o różach.',
         en: 'He picks five dollars, though he could type any amount of his own. Under Say something nice he thanks her for the rose tips.',
       },
-      shot: { name: 'krok-2-kwota', alt: { pl: 'Wybrana kwota i wiadomość „Powiedz coś miłego” na telefonie', en: 'A chosen amount and the “Say something nice” message on a phone' } },
+      shot: { name: 'krok-2-kwota', alt: { pl: 'Trzy propozycje kwot i pole na własną, z wybraną kwotą, na telefonie', en: 'Three suggested amounts and an own-amount field, one chosen, on a phone' } },
       async run(r, { m, data }) {
         const block = r.page.getByRole('heading', { name: m('checkout.customPrice.title') }).locator('..');
         await waitForHydration(r.page.getByPlaceholder('you@example.com').first());
         await r.click(block.getByRole('button').filter({ hasText: String(data.chosen) }), { wide: true });
         const message = r.page.getByPlaceholder(data.placeholder);
         await r.type(message, data.message);
-        await r.shot(this.shot.name, [block, message.locator('..')], 10, phone.width);
+        await r.shot(this.shot.name, [block], 10, phone.width);
       },
     },
     {
@@ -76,7 +75,7 @@ export default {
       },
       async run(r, { m, data }) {
         await r.type(r.page.getByPlaceholder('you@example.com').first(), data.email);
-        await r.page.getByPlaceholder(/Kowalski|Doe|Smith/).fill(data.buyer);
+        await r.type(r.page.getByPlaceholder(/Kowalski|Doe|Smith/), data.buyer);
         const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
         await card.locator('input[name="expiry"]').fill('12/34');
@@ -101,7 +100,7 @@ export default {
         await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details') }), { wide: true });
         const message = r.page.getByRole('dialog').getByText(data.message, { exact: true });
         await r.look(message);
-        await r.shot(this.shot.name, [message.locator('xpath=ancestor::div[contains(@class,"rounded")][1]')], 8, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('dialog').getByText(data.buyer, { exact: true }), message], 24, 440);
       },
     },
   ],
