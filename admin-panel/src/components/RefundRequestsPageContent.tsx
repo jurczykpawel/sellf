@@ -195,6 +195,12 @@ export default function RefundRequestsPageContent() {
             return;
           }
         }
+        // Stripe may have taken the refund: the request stays approved.
+        if (data.error?.details?.reason?.includes('refund_outcome_unknown')) {
+          await loadRequests();
+          setChangeNotice(t('refundOutcomeUnknown'));
+          return;
+        }
         // The Stripe refund of this approval is still running (the request stays approved): not a failure.
         if (data.error?.details?.reason?.includes('request_in_progress')) {
           await loadRequests();

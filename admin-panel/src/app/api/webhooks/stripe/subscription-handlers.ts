@@ -785,7 +785,9 @@ export async function handleSubscriptionUpdated(
   supabase: AdminClient,
   platformClient: PlatformClient,
   stripe: Stripe,
-  previousAttributes?: Partial<Stripe.Subscription>
+  previousAttributes?: Partial<Stripe.Subscription>,
+  /** Stripe event id: a redelivered event sends nothing twice. */
+  eventId?: string
 ): Promise<HandlerResult> {
   if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) {
     const productId = productIdFromSubscription(sub);
@@ -872,7 +874,7 @@ export async function handleSubscriptionUpdated(
   if (previousAttributes !== undefined && payload.subscription.changedFields.length === 0) {
     return { processed: true, message: `Subscription updated without contract changes: ${sub.id}` };
   }
-  await WebhookService.trigger('subscription.updated', payload, supabase, payload.product.id);
+  await WebhookService.trigger('subscription.updated', payload, supabase, payload.product.id, eventId);
 
   return { processed: true, message: `Subscription updated: ${sub.id}` };
 }
@@ -940,7 +942,8 @@ export async function handleSubscriptionDeleted(
   sub: Stripe.Subscription,
   supabase: AdminClient,
   platformClient: PlatformClient,
-  stripe: Stripe
+  stripe: Stripe,
+  eventId?: string
 ): Promise<HandlerResult> {
   if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
@@ -963,7 +966,7 @@ export async function handleSubscriptionDeleted(
     subscription: sub,
     paidPeriodEnd,
   });
-  await WebhookService.trigger('subscription.canceled', payload, supabase, payload.product.id);
+  await WebhookService.trigger('subscription.canceled', payload, supabase, payload.product.id, eventId);
 
   return { processed: true, message: `Subscription canceled: ${sub.id}` };
 }
@@ -976,7 +979,8 @@ export async function handleSubscriptionTrialWillEnd(
   sub: Stripe.Subscription,
   supabase: AdminClient,
   platformClient: PlatformClient,
-  stripe: Stripe
+  stripe: Stripe,
+  eventId?: string
 ): Promise<HandlerResult> {
   let email = customerEmailFromInvoiceOrSub(undefined, sub);
   if (!email) {
@@ -997,7 +1001,7 @@ export async function handleSubscriptionTrialWillEnd(
     product: ctx.product,
     subscription: sub,
   });
-  await WebhookService.trigger('subscription.trial_ending', payload, supabase, payload.product.id);
+  await WebhookService.trigger('subscription.trial_ending', payload, supabase, payload.product.id, eventId);
 
   return { processed: true, message: `Trial ending soon: ${sub.id}` };
 }
@@ -1036,7 +1040,8 @@ export async function handleInvoiceUpcoming(
   invoice: Stripe.Invoice,
   supabase: AdminClient,
   platformClient: PlatformClient,
-  stripe: Stripe
+  stripe: Stripe,
+  eventId?: string
 ): Promise<HandlerResult> {
   const subscriptionId = extractSubscriptionId(invoice);
   if (!subscriptionId) {
@@ -1079,7 +1084,7 @@ export async function handleInvoiceUpcoming(
     if (error) return { processed: false, message: 'Renewal notice unavailable' };
     return { processed: true, message: `Subscription renewal notice scheduled: ${subscriptionId}` };
   }
-  await WebhookService.trigger('subscription.renewal_upcoming', payload, supabase, payload.product.id);
+  await WebhookService.trigger('subscription.renewal_upcoming', payload, supabase, payload.product.id, eventId);
 
   return { processed: true, message: `Subscription renewal upcoming: ${subscriptionId}` };
 }

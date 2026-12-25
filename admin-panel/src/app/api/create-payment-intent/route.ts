@@ -649,7 +649,9 @@ export async function POST(request: NextRequest) {
           user_id_param: user.id, product_id_param: bump.product.id, override_duration_days_param: bump.accessDuration ?? undefined,
         })));
       bumpGrantResults.forEach((result, i) => {
-        if (result.error) console.error(`[create-payment-intent] Free coupon bump grant error for ${bumps[i].product.slug}:`, result.error);
+        const refused = result.error ?? ((result.data as { success?: boolean; error?: string } | null)?.success === false
+          ? (result.data as { error?: string }).error : null);
+        if (refused) console.error(`[create-payment-intent] Free coupon bump grant error for ${bumps[i].product.slug}:`, refused);
       });
 
       return NextResponse.json({ freeAccess: true });

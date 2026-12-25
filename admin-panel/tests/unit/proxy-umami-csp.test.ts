@@ -114,7 +114,7 @@ describe('proxy CSP — analytics origins (Umami + sGTM)', () => {
     expect(directive(csp, 'frame-src')).not.toContain('example.com');
   });
 
-  it.each(['https://evil.example;script-src', 'https://a.example,b.example', 'https://a.example%3Bx', 'https://a.example%2Cx'])(
+  it.each(['https://evil.example;script-src', 'https://a.example,b.example', 'https://a.example%3Bx', 'https://a.example%2Cx', 'https://*.evil.example', 'https://a.*'])(
     'leaves an address with a list separator in the host name out of the header: %s', async (url) => {
       vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
       vi.stubEnv('SUPABASE_ANON_KEY', 'anon-test-key');

@@ -37,7 +37,9 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient();
 
     // The session ends first: nothing in the request body can keep it alive.
-    const { error } = await supabase.auth.signOut();
+    // A failed sign-out keeps the session, so it is tried once more.
+    let { error } = await supabase.auth.signOut();
+    if (error) ({ error } = await supabase.auth.signOut());
     if (error) {
       console.error('[logout] signOut error:', error);
     }
@@ -53,9 +55,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const returnUrl = validateReturnUrl(body?.returnUrl);
     const response = NextResponse.json({
       success: !error,
-      redirectUrl: validateReturnUrl(body?.returnUrl),
+      redirectUrl: error && returnUrl === '/login' ? '/login?error=server_signout_failed' : returnUrl,
       ...(error ? { error: error.message } : {}),
     });
     clearSupabaseCookies(response, request);

@@ -23,7 +23,7 @@ const seen = async () => ok(await buyer.from('refund_requests').select('status, 
 beforeAll(async () => {
   userId = ok(await service.auth.admin.createUser({ email, password: 'password123', email_confirm: true })).user!.id;
   productId = ok(await service.from('products').insert({ name: `Refund note ${stamp}`, slug: `refund-note-${stamp}`, price: 50,
-    currency: 'PLN', is_active: true }).select('id').single()).id;
+    currency: 'PLN', is_active: true, is_refundable: true, refund_period_days: 30 }).select('id').single()).id;
   transactionId = ok(await service.from('payment_transactions').insert({ session_id: `cs_test_note_${stamp.replace(/-/g, '')}`,
     product_id: productId, user_id: userId, customer_email: email, amount: 5000, currency: 'PLN', status: 'completed' }).select('id').single()).id;
   requestId = ok(await service.from('refund_requests').insert({ transaction_id: transactionId, user_id: userId, customer_email: email,
@@ -55,5 +55,25 @@ describe('refund decision message for the buyer', () => {
     expect(await seen()).toEqual({ status: 'pending', buyer_message: null });
     await decide('rejected', 'pending', null);
     expect((await seen()).buyer_message).toBeNull();
+  });
+  it('drops the old answer when the buyer asks again, and keeps a new one given without decide_refund_request', async () => {
+    ok(await service.from('refund_requests').update({ status: 'cancelled', buyer_message: 'Old answer', admin_response: 'Old answer' }).eq('id', requestId));
+    expect(ok(await buyer.rpc('create_refund_request', { transaction_id_param: transactionId, reason_param: 'again' }))).toMatchObject({ success: true });
+    expect(await seen()).toEqual({ status: 'pending', buyer_message: null });
+
+    const adminEmail = `refund-note-admin-${stamp}@example.com`;
+    const adminId = ok(await service.auth.admin.createUser({ email: adminEmail, password: 'password123', email_confirm: true })).user!.id;
+    try {
+      ok(await service.from('admin_users').insert({ user_id: adminId }));
+      const admin = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, options);
+      ok(await admin.auth.signInWithPassword({ email: adminEmail, password: 'password123' }));
+      ok(await service.from('refund_requests').update({ buyer_message: 'Stale' }).eq('id', requestId));
+      expect(ok(await admin.rpc('process_refund_request', { request_id_param: requestId, action_param: 'reject', admin_response_param: 'Not this time' })))
+        .toMatchObject({ success: true });
+      expect(await seen()).toEqual({ status: 'rejected', buyer_message: 'Not this time' });
+    } finally {
+      await service.from('admin_users').delete().eq('user_id', adminId);
+      await service.auth.admin.deleteUser(adminId);
+    }
   });
 });

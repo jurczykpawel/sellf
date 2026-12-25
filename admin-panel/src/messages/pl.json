@@ -1213,6 +1213,7 @@
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",
     "magicLinkExpired": "Ten link został już użyty lub wygasł. Zaloguj się, aby uzyskać dostęp.",
     "sessionLostTitle": "Sesja przeglądarki przerwana",
+    "serverSignOutFailed": "Wylogowaliśmy Cię na tym urządzeniu. Nie udało się zakończyć sesji na serwerze, zaloguj się i wyloguj ponownie.",
     "sessionLost": "Wygląda na to, że kliknąłeś w link w innej przeglądarce lub incognito niż ta, z której wysłałeś zapytanie. Ze względów bezpieczeństwa musisz kliknąć link w tej samej przeglądarce. Wpisz email poniżej i spróbuj ponownie.",
     "disposableEmailBlocked": "Rejestracja zablokowana: Tymczasowe adresy email nie są dozwolone. Użyj stałego adresu email.",
     "emailValidationFailed": "Weryfikacja email nie powiodła się. Spróbuj ponownie.",
@@ -5180,6 +5181,7 @@
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
     "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
     "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundOutcomeUnknown": "Stripe nie potwierdził zwrotu. Prośba zostaje zatwierdzona. Sprawdź zamówienie w Płatnościach, zanim zwrócisz pieniądze ponownie.",
     "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {

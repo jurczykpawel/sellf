@@ -93,3 +93,14 @@ it('a card refund still in progress from an earlier approval answers 409 request
   const saved = await db.from('refund_requests').select('status').eq('id', request).single();
   expect(saved.data?.status).toBe('approved');
 });
+
+it('a card refund Stripe may or may not have taken keeps the request approved and says so', async () => {
+  expect((await db.from('payment_transactions').update({ payment_provider: 'stripe', session_id: `pi_${tx.replaceAll('-', '')}`, stripe_payment_intent_id: `pi_${tx.replaceAll('-', '')}` })
+    .eq('id', tx)).error).toBeNull();
+  h.refusal = 'outcome_unknown';
+  const response = await PATCH(new NextRequest(`http://localhost/api/v1/refund-requests/${request}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }),
+  }), { params: Promise.resolve({ id: request }) });
+  expect((await response.json()).error.details.reason).toEqual(['refund_outcome_unknown']);
+  expect((await db.from('refund_requests').select('status').eq('id', request).single()).data?.status).toBe('approved');
+});

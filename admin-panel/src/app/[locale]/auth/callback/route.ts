@@ -302,6 +302,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(recoveryUrl)
   }
 
+  // Auth limits the code exchange per server address, so one visitor must not use up everyone's share.
+  if (code && !(await mayOpenLink())) return refuseLink(recoveryUrl, 'magic_link_busy', 307)
+
   if (!code && tokenHash) {
     // A token the button could never use goes straight to the error page with a new-link form (UX-11).
     if (!TOKEN_HASH_PATTERN.test(tokenHash)) return refuseLink(recoveryUrl, 'magic_link_invalid', 307)

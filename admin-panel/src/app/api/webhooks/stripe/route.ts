@@ -503,7 +503,8 @@ export async function POST(request: NextRequest) {
           supabase,
           createPlatformClient(),
           stripe,
-          previousAttributes
+          previousAttributes,
+          event.id
         );
         break;
       }
@@ -511,7 +512,7 @@ export async function POST(request: NextRequest) {
       case 'customer.subscription.deleted': {
         const sub = event.data.object as Stripe.Subscription;
         const stripe = await getStripeServer();
-        result = await handleSubscriptionDeleted(sub, supabase, createPlatformClient(), stripe);
+        result = await handleSubscriptionDeleted(sub, supabase, createPlatformClient(), stripe, event.id);
         break;
       }
 
@@ -522,7 +523,8 @@ export async function POST(request: NextRequest) {
           sub,
           supabase,
           createPlatformClient(),
-          stripe
+          stripe,
+          event.id
         );
         break;
       }
@@ -537,7 +539,7 @@ export async function POST(request: NextRequest) {
       case 'invoice.upcoming': {
         const invoice = event.data.object as Stripe.Invoice;
         const stripe = await getStripeServer();
-        result = await handleInvoiceUpcoming(invoice, supabase, createPlatformClient(), stripe);
+        result = await handleInvoiceUpcoming(invoice, supabase, createPlatformClient(), stripe, event.id);
         break;
       }
 

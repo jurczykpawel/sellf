@@ -449,3 +449,15 @@ describe('email link bound to the requesting browser', () => {
     expect(verifyOtp).not.toHaveBeenCalled();
   });
 });
+
+// Auth counts a code exchange against the app server's address, so one visitor gets the same limit as for email links.
+it('does not exchange a code once the visitor is over the limit', async () => {
+  vi.stubEnv('SITE_URL', ORIGIN);
+  checkRateLimit.mockResolvedValue(false);
+  exchangeCodeForSession.mockClear();
+  const response = await GET(new NextRequest(`${ORIGIN}/auth/callback?code=abc`));
+  expect(exchangeCodeForSession).not.toHaveBeenCalled();
+  expect(response.headers.get('location')).toContain('error=magic_link_busy');
+  expect(checkRateLimit).toHaveBeenCalledWith('auth_callback_open', 20, 15);
+  checkRateLimit.mockResolvedValue(true);
+});

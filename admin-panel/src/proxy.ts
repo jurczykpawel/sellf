@@ -123,7 +123,7 @@ function originOf(url?: string | null): string | null {
   try {
     const { origin, hostname } = new URL(url)
     // In the header these would start another source list or directive.
-    return /[;,\s]/.test(hostname) ? null : origin
+    return /[;,*\s]/.test(hostname) ? null : origin
   } catch {
     return null
   }

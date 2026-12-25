@@ -54,6 +54,16 @@ it('keeps the access suspended while another dispute of the same order is open',
     ${dispute('warning_closed')}${suspended}${licenseRevokedBy(inquiry)}
     ${dispute('lost', chargeback)}${suspended}${order('disputed')}${licenseRevokedBy(inquiry)}`)).not.toThrow();
 });
+it.each(['needs_response', 'lost'])('suspends access and license again when a closed inquiry comes back as %s', (status) => {
+  expect(() => run(`${license}${dispute('warning_needs_response')}${dispute('warning_closed')}${active}
+    ${dispute('warning_needs_response')}${dispute('warning_under_review')}${active}${order('completed')}
+    ${dispute(status)}${suspended}${order('disputed')}${licenseRevokedBy(inquiry)}
+    ${dispute('warning_needs_response')}${dispute('warning_closed')}${suspended}${order('disputed')}${licenseRevokedBy(inquiry)}`)).not.toThrow();
+});
+it('gives everything back when the chargeback that followed a closed inquiry is won', () => {
+  expect(() => run(`${license}${dispute('warning_needs_response')}${dispute('warning_closed')}${dispute('needs_response')}${suspended}
+    ${dispute('won')}${active}${order('completed')}${licenseRevokedBy(null)}`)).not.toThrow();
+});
 it('does not let a closed inquiry hold back a later dispute of the order that is won', () => {
   expect(() => run(`${dispute('warning_needs_response')}${dispute('warning_closed')}
     ${dispute('needs_response', chargeback)}${suspended}${license}${licenseRevokedBy(chargeback)}

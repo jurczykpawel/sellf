@@ -113,11 +113,13 @@ export async function handleChargeDispute(
   const guestChanges = details.accessRevoked === true
     ? await suspendedGuestAccess(db, dispute.id) : restoredGuestAccess(details.restoredAccess);
   if (!guestChanges) return { processed: false, message: 'Suspended guest access unavailable' };
+  // A chargeback after a closed inquiry suspends the same purchases again.
+  const round = details.reopenedAt ? `:${details.reopenedAt}` : '';
   for (const change of guestChanges) {
     const accessProduct = await productFor(change.productId);
     if (!accessProduct) return { processed: false, message: 'Disputed product unavailable' };
     await WebhookService.trigger('access.updated', guestAccessEvent(change, accessProduct), db, change.productId,
-      `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
+      `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}${round}`);
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
     ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
