@@ -33,12 +33,12 @@ For a fair comparison, assume the same US card rate everywhere. At 2.9% of $1,80
 
 | Store | Plan or hosting | Platform fees | Cards | You keep | Who handles EU VAT |
 | --- | --- | --- | --- | --- | --- |
-| Payhip Free | $0 | $90 | $97.20 | $1612.80 | Payhip |
-| Payhip Plus | $29 | $36 | $97.20 | $1637.80 | Payhip |
-| Payhip Pro | $99 | $0 | $97.20 | $1603.80 | Payhip |
-| Gumroad | $0 | $255 | $97.20 | $1447.80 | Gumroad |
-| Ko-fi Gold | $12 | $0 | $97.20 | $1690.80 | You |
-| Sellf | $6 | $0 | $97.20 | $1696.80 | You |
+| Payhip Free | $0 | $90 | $97.20 | $1,612.80 | Payhip |
+| Payhip Plus | $29 | $36 | $97.20 | $1,637.80 | Payhip |
+| Payhip Pro | $99 | $0 | $97.20 | $1,603.80 | Payhip |
+| Gumroad | $0 | $255 | $97.20 | $1,447.80 | Gumroad |
+| Ko-fi Gold | $12 | $0 | $97.20 | $1,690.80 | You |
+| Sellf | $6 | $0 | $97.20 | $1,696.80 | You |
 
 Dora keeps **$59 more each month with Sellf than with Payhip Plus** after about $6 for a [server](https://www.digitalocean.com/pricing/droplets). She takes care of the server and VAT herself. If her accountant alone charges more than $59 extra each month, staying with Payhip costs less.
 
@@ -74,5 +74,5 @@ If most of your customers are individuals in the EU or UK, Payhip [collects and 
 ## How do I move my customers from Payhip?
 
 1. Open **Customers**, select **Export** and click **Start Export**. Save the [CSV file](https://help.payhip.com/article/83-export-customers) with customer emails, amounts and items purchased.
-2. Create the products in your new store. Sellf lets you [import past orders and access](https://docs.sellf.app/import-history/) through the API or with an AI agent. There’s no CSV upload form in the dashboard.
+2. Create the products in your new store. Sellf lets you [import past orders and access](https://docs.sellf.app/import-history/) through the API or with an AI agent. You need a free Registered licence for that. There’s no CSV upload form in the dashboard.
 3. Check one past order to make sure the buyer can download the right file. Update links on your site and in your emails. Keep the old shop open so earlier links still work. For a similar move, see [leaving Gumroad](/en/blog/alternatywa-dla-gumroad/).

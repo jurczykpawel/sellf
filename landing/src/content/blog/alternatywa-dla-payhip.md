@@ -70,10 +70,10 @@ W **Płatnościach** widzisz całe 12 $, które zapłaciła klientka. [Sellf](/#
 
 ## Kiedy zostać w Payhip?
 
-Gdy większość klientów to osoby prywatne z Unii lub Wielkiej Brytanii. Payhip domyślnie [pobiera i odprowadza VAT od produktów cyfrowych](https://help.payhip.com/article/127-digital-eu-vat). Dla [własnej domeny](https://help.payhip.com/article/206-custom-domain) czy [BLIKA przez Stripe](https://help.payhip.com/article/65-connecting-your-stripe-account) też nie musisz zmieniać sklepu. Jeśli wolisz stały abonament, porównaj [Sellfy i Payhip](/blog/sellfy-czy-payhip/).
+Gdy większość klientów to osoby prywatne z Unii lub Wielkiej Brytanii. Payhip domyślnie [pobiera i odprowadza VAT od produktów cyfrowych](https://help.payhip.com/article/127-digital-eu-vat). Dla [własnej domeny](https://help.payhip.com/article/206-custom-domain) czy [BLIK-a przez Stripe](https://help.payhip.com/article/65-connecting-your-stripe-account) też nie musisz zmieniać sklepu. Jeśli wolisz stały abonament, porównaj [Sellfy i Payhip](/blog/sellfy-czy-payhip/).
 
 ## Jak zabrać klientów z Payhip?
 
 1. Otwórz **Customers**, kliknij **Export**, potem **Start Export**. Zapisz [plik CSV](https://help.payhip.com/article/83-export-customers) z adresami klientów, kwotami i listą zakupów.
-2. Przygotuj produkty w nowym sklepie. W Sellfie [dawne zamówienia i dostępy](https://docs.sellf.app/pl/import-history/) przeniesiesz przez API lub z pomocą agenta AI. W panelu nie ma formularza do wgrania CSV.
+2. Przygotuj produkty w nowym sklepie. W Sellfie [dawne zamówienia i dostępy](https://docs.sellf.app/pl/import-history/) przeniesiesz przez API lub z pomocą agenta AI. Potrzebujesz do tego darmowej licencji Registered. W panelu nie ma formularza do wgrania CSV.
 3. Sprawdź na jednym zamówieniu, czy klient może pobrać właściwy plik. Podmień linki na stronie i w mailach. Zostaw stary sklep włączony, żeby wcześniejsze linki nadal działały. Podobny plan znajdziesz we wpisie o [przeprowadzce z Gumroad](/blog/alternatywa-dla-gumroad/).

@@ -8,7 +8,7 @@ cover:
   product: "Kurs robienia świec"
   price: "90 zł"
   button: "Kup z kodem"
-  result: "Raz na cały sklep"
+  result: "Jeden zakup"
 draft: true
 ---
 
