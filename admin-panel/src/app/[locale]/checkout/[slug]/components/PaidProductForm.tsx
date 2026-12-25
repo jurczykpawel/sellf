@@ -606,7 +606,6 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       apply: data => {
         setSessionTrialDays(data.trialDays);
         setEventNotice(null);
-        setCustomFieldErrors({});
         if (data.freeAccess) {
           grantAccess();
           return;
