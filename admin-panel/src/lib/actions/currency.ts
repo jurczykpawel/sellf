@@ -1,8 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { createCurrencyService, type ExchangeRates } from '@/lib/services/currencyService'
-import { getDecryptedCurrencyConfigInternal as getDecryptedCurrencyConfig } from '@/lib/integrations/internal-secrets'
+import type { ExchangeRates } from '@/lib/services/currencyService'
 import { withAdminAuth } from '@/lib/actions/admin-auth'
 
 import { providerRates } from '@/lib/fx/provider'

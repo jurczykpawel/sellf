@@ -2,7 +2,6 @@
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { emailFormatProblem } from '@/lib/validations/email-format';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import CaptchaWidget from '@/components/captcha/CaptchaWidget';
