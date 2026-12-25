@@ -30,6 +30,9 @@ beforeAll(async () => {
 });
 afterAll(async () => { await db.from('bank_transfer_config').update(config).eq('id', config.id as string); });
 
+/** The receipt day as the panel sends it: an exact time can be ahead of the database clock by a fraction of a second. */
+const receiptDay = () => new Date().toISOString().slice(0, 10);
+
 describe('sale counter', () => {
   it('returns each fully refunded unit once and offers the sale price again', async () => {
     visitor.ip = network();
@@ -62,7 +65,7 @@ describe('sale counter', () => {
     const order = (await db.from('payment_transactions').select('amount').eq('id', placed.body.orderId).single().throwOnError()).data;
     await db.from('admin_users').insert({ user_id: admin }).throwOnError();
     expect((await db.rpc('admin_bank_transfer_order', { p_id: placed.body.orderId, p_action: 'mark-paid', p_amount: order.amount,
-      p_paid_at: new Date().toISOString(), p_actor: admin }).throwOnError()).data).toMatchObject({ success: true });
+      p_paid_at: receiptDay(), p_actor: admin }).throwOnError()).data).toMatchObject({ success: true });
     expect(await sold(course.id)).toBe(3);
     const refunded = await db.rpc('record_transfer_refund', { p_transaction_id: placed.body.orderId, p_admin_id: admin, p_actor: { type: 'user', id: admin },
       p_source: 'admin', p_request_tag: `sc-${run}`, p_amount: order.amount, p_has_slot: true });
@@ -223,7 +226,7 @@ describe('sale counter counts units sold at the sale price', () => {
     const admin = (await db.auth.admin.createUser({ email: mail('changer'), email_confirm: true })).data.user!.id;
     await db.from('admin_users').insert({ user_id: admin }).throwOnError();
     expect((await db.rpc('admin_bank_transfer_order', { p_id: placed.body.orderId, p_action: 'mark-paid', p_amount: 6000,
-      p_paid_at: new Date().toISOString(), p_actor: admin }).throwOnError()).data).toMatchObject({ success: true });
+      p_paid_at: receiptDay(), p_actor: admin }).throwOnError()).data).toMatchObject({ success: true });
     expect(await sold(course.id)).toBe(0);
   });
 });
@@ -250,7 +253,7 @@ it('locks the product before the access row when a transfer is refunded, as a pu
   await db.from('admin_users').insert({ user_id: admin }).throwOnError();
   const placed = await transfer({ productId: course.id, email, ...profile(1, email) });
   await db.rpc('admin_bank_transfer_order', { p_id: placed.body.orderId, p_action: 'mark-paid', p_amount: 6000,
-    p_paid_at: new Date().toISOString(), p_actor: admin }).throwOnError();
+    p_paid_at: receiptDay(), p_actor: admin }).throwOnError();
   const args = ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-qAt'];
   const waiting = () => execFileSync('docker', [...args, '-c',
     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query ILIKE '%record_transfer_refund%'"]).toString().trim();
