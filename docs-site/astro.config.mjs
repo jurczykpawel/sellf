@@ -16,6 +16,11 @@ export default defineConfig({
 					langAlias: { env: 'ini', cron: 'txt' },
 				},
 			},
+			customCss: ['./src/styles/ogloszenia.css'],
+			components: {
+				Head: './src/components/Head.astro',
+				Footer: './src/components/Footer.astro',
+			},
 			logo: { src: './src/assets/logo.svg', replacesTitle: false },
 			favicon: '/favicon.svg',
 			social: [

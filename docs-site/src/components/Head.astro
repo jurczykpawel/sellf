@@ -1,0 +1,6 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+import Ogloszenia from './Ogloszenia.astro';
+---
+<Default><slot /></Default>
+<Ogloszenia lang={Astro.locals.starlightRoute.lang} />

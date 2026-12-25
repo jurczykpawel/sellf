@@ -1,0 +1,41 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+
+const lang = Astro.locals.starlightRoute.lang === 'pl' ? 'pl' : 'en';
+const author = {
+  pl: { line: 'Strona: Paweł Jurczyk, TechSkills Academy', order: 'Chcę taką stronę', learn: 'Chcę się nauczyć',
+    orderUrl: 'https://techskills.academy/realizacje/#chce-strone', learnUrl: 'https://sellf.techskills.academy/pl/p/kurs-strona-z-ai' },
+  en: { line: 'Website: Paweł Jurczyk, TechSkills Academy', order: 'I want a site like this', learn: 'I want to learn how',
+    orderUrl: 'https://techskills.academy/en/realizacje/#chce-strone', learnUrl: 'https://sellf.techskills.academy/en/p/course-website-with-ai' },
+}[lang];
+---
+<Default><slot /></Default>
+<footer>
+  <p class="footer-author">
+    <span>{author.line} ·</span>
+    <span><a href={author.orderUrl}>{author.order}</a> ·</span>
+    <a href={`${author.learnUrl}?utm_source=docs.sellf.app&utm_medium=stopka`}>{author.learn}</a>
+  </p>
+</footer>
+
+<style>
+  /* Wraps between its three parts, links keep a 24px touch target. */
+  .footer-author {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.5em;
+    margin-top: 1.5rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .footer-author a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .footer-author a:hover { color: var(--sl-color-white); }
+</style>
