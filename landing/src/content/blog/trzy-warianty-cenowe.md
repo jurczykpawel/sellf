@@ -28,7 +28,7 @@ Przykład: Kuba uczy robienia zdjęć telefonem. Sprzedaje sam kurs za 199 zł, 
 2. W panelu otwiera **Warianty** i klika **Utwórz grupę wariantów**.
 3. Wpisuje nazwę grupy i końcówkę adresu, na przykład `kurs-zdjec`.
 4. Wybiera trzy produkty i przy każdym uzupełnia **Etykietę wariantu**, na przykład „Sam kurs”.
-5. Klika gwiazdkę przy środkowym wariancie i zapisuje grupę przyciskiem **Utwórz grupę wariantów**.
+5. Klika gwiazdkę przy środkowym wariancie, bo ten kupuje najwięcej osób, i zapisuje grupę przyciskiem **Utwórz grupę wariantów**.
 6. Klika **Kopiuj link** i wysyła go klientom.
 
 <figure><img src="/assets/blog/trzy-warianty-cenowe/pl/krok-1-grupa.webp" alt="Formularz grupy wariantów z trzema produktami, etykietami i gwiazdką przy środkowym" width="1" height="1" loading="lazy" class="phone"></figure>
@@ -49,7 +49,7 @@ Po otwarciu linku widzi nagłówek **Wybierz opcję** i trzy karty, każdą z et
 
 Dziel ofertę tak, żeby każda wyższa wersja zawierała poprzednią i dokładała jedną rzecz, którą nazwiesz jednym zdaniem. Droższą wersję możesz zrobić jako [zestaw produktów](/blog/zestaw-produktow-taniej/), wtedy lekcje poprawiasz w jednym miejscu.
 
-Kilka rzeczy, które warto uczciwie przemyśleć:
+O czym pamiętać:
 
 - Najtańszą wersję zostaw pełnowartościową, żeby kupujący nie czuł, że dostał okrojony produkt.
 - **Najpopularniejsze** zaznacz tam, gdzie to prawda. Na start zostaw opcje bez wyróżnienia.

@@ -27,7 +27,7 @@ Example: Jake teaches phone photography. He sells the course alone for $49, the 
 2. In the panel he opens **Variants** and clicks **Create Variant Group**.
 3. He types a group name and the end of the address, for example `photo-course`.
 4. He picks the three products and fills in the **Variant Label** for each, for example “Course only”.
-5. He clicks the star on the middle option and saves with **Create Variant Group**.
+5. He clicks the star on the middle option, because most people buy that one, and saves with **Create Variant Group**.
 6. He clicks **Copy Link** and sends it to buyers.
 
 <figure><img src="/assets/blog/trzy-warianty-cenowe/en/krok-1-grupa.webp" alt="Variant group form with three products, their labels and a star on the middle one" width="1" height="1" loading="lazy" class="phone"></figure>
@@ -48,7 +48,7 @@ The link opens a page headed **Choose Your Option** with three cards, each with 
 
 Split the offer so that each higher option holds the one before it and adds one thing you can name in a sentence. A higher option can be a [product bundle](/en/blog/zestaw-produktow-taniej/), so you fix the lessons in one place.
 
-A few things worth saying honestly:
+Keep in mind:
 
 - Keep the cheapest option complete, so nobody feels they bought a cut-down product.
 - Mark **Most Popular** where it is true. At launch, leave all options unmarked.

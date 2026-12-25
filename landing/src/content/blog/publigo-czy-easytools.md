@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Publigo cennik to stały abonament bez prowizji. W Easytools płacisz abonament i procent od sprzedaży. Na prosty kurs taniej wyjdzie Publigo, a przy małej sprzedaży z certyfikatami i dodatkami w koszyku lepszy jest Easytools.
+Cennik Publigo to stały abonament bez prowizji. W Easytools płacisz abonament i procent od sprzedaży. Na prosty kurs taniej wyjdzie Publigo, a przy małej sprzedaży z certyfikatami i dodatkami w koszyku lepszy jest Easytools.
 
 <figure class="film">
 <player-stack src="/assets/blog/publigo-czy-easytools/film-pl.mp4" poster="/assets/blog/publigo-czy-easytools/film-pl.webp" title="Trzecia droga: kurs w Sellfie"></player-stack>
@@ -58,7 +58,7 @@ Obie platformy dają 14 lub 15 dni próby, więc wgraj jedną lekcję i kup ją 
 
 ## Trzecia droga: Sellf
 
-Sellf stawiasz na własnym serwerze (ok. 25 zł miesięcznie), bez prowizji i abonamentu. Płacisz tylko Stripe. Kurs to filmy i materiały na jednej stronie, a kupujący dolicza zeszyt ćwiczeń w koszyku. Nie ma modułów z zaliczaniem, quizów ani certyfikatów, a serwerem zajmujesz się Ty albo ktoś, kto Ci pomoże. Pasuje, gdy kurs to kilka filmów i materiałów, a nie szkoła. Zobacz, [jak sprzedać kurs online z filmami](/blog/sprzedaz-kursu-wideo/).
+Sellf stawiasz na własnym serwerze (ok. 25 zł miesięcznie), bez prowizji i abonamentu. Do tego dochodzi tylko opłata Stripe. Kurs to filmy i materiały na jednej stronie, a kupujący dolicza zeszyt ćwiczeń w koszyku. Nie ma modułów z zaliczaniem, quizów ani certyfikatów, a serwerem zajmujesz się Ty albo ktoś, kto Ci pomoże. Pasuje, gdy kurs to kilka filmów i materiałów, a nie szkoła. Zobacz, [jak sprzedać kurs online z filmami](/blog/sprzedaz-kursu-wideo/).
 
 <figure><img src="/assets/blog/publigo-czy-easytools/pl/krok-2-dodatek.webp" alt="Koszyk z zeszytem ćwiczeń i sumą 348 zł" width="1" height="1" loading="lazy" class="phone"></figure>
 
