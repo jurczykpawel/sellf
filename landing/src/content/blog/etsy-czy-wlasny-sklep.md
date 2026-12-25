@@ -22,7 +22,7 @@ Etsy czy własny sklep? Etsy wybierz, gdy nikt Cię jeszcze nie zna, bo ma włas
 
 ## Etsy czy własny sklep przy 50 sprzedażach?
 
-Hania sprzedaje planer ścienny do druku za 10 €. Ceny sprawdzone 25.12.2026.
+Hania sprzedaje planer ścienny do druku za 10 € (ok. 45 zł). Ceny sprawdzone 25.12.2026.
 
 | Sprzedaże | | Etsy | Własny sklep (Sellf) |
 |---|---|---|---|

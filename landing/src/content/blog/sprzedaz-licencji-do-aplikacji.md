@@ -53,7 +53,7 @@ Klucz może też iść mailem. Włącz w **Ustawienia → Sklep → Maile do kup
 
 Po roku klient klika **Odnów licencję**, płaci i dostaje nowy klucz z nowym terminem.
 
-Klucz traci ważność także po anulowaniu zamówienia, sporze z bankiem i zakończeniu abonamentu. Cofnięcie dociera do programu, gdy ten sprawdzi klucz w sieci. A jeśli program w ogóle nie sprawdza klucza, sam klucz niczego nie blokuje. Dlatego przed startem kup licencję na próbę, wklej klucz do programu i sprawdź, czy się odblokował.
+Klucz przestaje działać także po anulowaniu zamówienia i po zakończeniu abonamentu, a na czas sporu z bankiem jest wstrzymany. Cofnięcie dociera do programu, gdy ten sprawdzi klucz w sieci. A jeśli program w ogóle nie sprawdza klucza, sam klucz niczego nie blokuje. Dlatego przed startem kup licencję na próbę, wklej klucz do programu i sprawdź, czy się odblokował.
 
 ## Ile zostaje z licencji za 199 zł
 

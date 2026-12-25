@@ -52,7 +52,7 @@ The key can also arrive by email. Turn on **Send buyer emails through Supabase**
 
 After a year the buyer clicks **Renew license**, pays and gets a new key with a new date.
 
-The key also stops working after an order is cancelled, a bank dispute or the end of a subscription. The program learns about it when it next checks the key online. And if the program never checks the key, the key alone blocks nothing. So before you launch, buy a license as a test, paste the key into the program and check that it unlocks.
+The key also stops working after an order is cancelled or a subscription ends, and it is paused during a bank dispute. The program learns about it when it next checks the key online. And if the program never checks the key, the key alone blocks nothing. So before you launch, buy a license as a test, paste the key into the program and check that it unlocks.
 
 ## How much is left from a $49 license?
 
