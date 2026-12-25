@@ -57,7 +57,16 @@ both the price and the minimum.
 The tip jar template shows the last supporters with the amount and the day of the payment. The
 checkout has a box, unchecked by default: **Show my first name in the supporters list**. Without
 it, the supporter appears under a neutral nickname. Payments made before this box existed are
-shown under a nickname too.
+shown under a nickname too. The counter above the list counts people: several payments from one email
+address count once. The message hint of a new tip jar reads in the page language; a hint you changed stays.
+
+## What the buyer sees at checkout
+
+- **Translated product name.** If the product has a translation for the buyer's language, the checkout page, the page after payment, the Stripe payment line and the purchase mails use it (embedded checkout: when the snippet sets a language). Orders, invoices, webhooks and analytics events keep the base name. A Stripe-generated invoice follows the payment line.
+- **100% coupon.** The price is struck through and zero stands next to it.
+- **Lowest price from 30 days** also shows next to a sale on the variant selection page.
+- **Bundle savings** count only components priced in the bundle's currency.
+- **Signed out in another tab.** Coming back to a checkout or product page reloads it as a guest; a payment on its way is not interrupted.
 
 ## Company lookup
 

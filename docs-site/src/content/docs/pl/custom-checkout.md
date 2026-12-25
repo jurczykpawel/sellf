@@ -56,7 +56,16 @@ PlayerStack (cena 0) i w embedzie (cena 0). Kupon kwotowy daje produkt za darmo,
 
 Szablon napiwków pokazuje ostatnich wspierających z kwotą i dniem wpłaty. W kasie jest pole,
 domyślnie niezaznaczone: **Pokaż moje imię na liście wspierających**. Bez zaznaczenia wspierający
-widnieje pod nazwą zastępczą. Wpłaty sprzed dodania tego pola też są pokazywane pod nazwą zastępczą.
+widnieje pod nazwą zastępczą. Wpłaty sprzed dodania tego pola też są pokazywane pod nazwą zastępczą. Licznik nad listą liczy osoby: kilka wpłat z jednego adresu e-mail
+to jedna osoba. Podpowiedź pola wiadomości w nowym napiwku jest w języku strony; zmieniona przez Ciebie zostaje.
+
+## Co widzi kupujący w kasie
+
+- **Przetłumaczona nazwa produktu.** Gdy produkt ma tłumaczenie dla języka kupującego, używają go kasa, strona po płatności, pozycja płatności w Stripe i maile zakupowe (kasa osadzona: gdy snippet ustawia język). Zamówienia, faktury, webhooki i zdarzenia analityczne zachowują nazwę podstawową. Faktura wystawiana przez Stripe bierze nazwę z pozycji płatności.
+- **Kupon 100%.** Cena jest przekreślona, a obok stoi zero.
+- **Najniższa cena z 30 dni** pojawia się przy promocji także na stronie wyboru wariantu.
+- **Oszczędność w pakiecie** liczy tylko składniki w walucie pakietu.
+- **Wylogowanie w innej karcie.** Po powrocie do kasy lub strony produktu widać widok gościa; rozpoczęta płatność się nie przerywa.
 
 ## Pobieranie danych firmy
 

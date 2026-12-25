@@ -41,6 +41,7 @@ Przy aktualizacji wgraj **oba** pliki HTML i ustaw tematy:
 - `mailer_subjects_invite`: `Zaproszenie do Sellf`
 
 Temat dopisuje nazwę produktu, gdy mail go dotyczy (zakup, darmowy produkt, przelew, klucz licencyjny).
+Przy zakupie i darmowym produkcie `purchase_product_subject` niesie też nazwę sklepu: „Produkt (Sklep)”.
 Nazwę w temacie bierze z `.Data.purchase_product_subject`: Supabase Auth zamienia w temacie znaki `& + ' " < >` na encje HTML
 (`A+B` → `A&#43;B`), więc Sellf podaje tam nazwę z ich odpowiednikami (`＆ ＋ ‹ ›`, cudzysłowy jako para: `‘C’`, `“D”`). Treść maila pokazuje oryginalną nazwę
 z `.Data.purchase_product`. Temat bez `purchase_product_subject` (np. starszy temat albo dane sprzed 2026.12.0) wraca do `.Data.purchase_product`.

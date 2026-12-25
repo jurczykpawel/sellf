@@ -284,6 +284,10 @@ order lines retain list and discounted totals separately. Zero uses existing fre
 access. Native checkout emits `add_to_cart` once on entry to payment through the
 existing analytics-consent gate; its payload includes quantity and selected bumps.
 
+### What the buyer reads
+
+`localizeProduct()` (`lib/products/localized-read.ts`) puts the `content_config.localized.<locale>` text into `name` / `description` and keeps the base in `canonical_name`. Pages, the Stripe line (`buildStripeLineItems` `texts`, main product only) and purchase mails use the translation; order lines, webhooks and analytics events use the base name. `useReloadAfterSignOut()` reloads checkout and product pages of a buyer who signed out in another tab, never during a payment. Tests: `tests/buyer-view.spec.ts`, `tests/unit/buyer-view.test.ts`, `tests/unit/localized-purchase-name.integration.test.ts`.
+
 ### Data Flow Patterns
 
 **Purchase Flow (on the admin panel):**
