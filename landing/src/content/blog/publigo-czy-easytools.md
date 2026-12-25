@@ -60,4 +60,8 @@ Obie platformy dają 14 lub 15 dni próby, więc wgraj jedną lekcję i kup ją 
 
 Sellf stawiasz na własnym serwerze (ok. 25 zł miesięcznie), bez prowizji i abonamentu. Płacisz tylko Stripe. Kurs to filmy i materiały na jednej stronie, a kupujący dolicza zeszyt ćwiczeń w koszyku. Nie ma modułów z zaliczaniem, quizów ani certyfikatów, a serwerem zajmujesz się Ty albo ktoś, kto Ci pomoże. Pasuje, gdy kurs to kilka filmów i materiałów, a nie szkoła. Zobacz, [jak sprzedać kurs online z filmami](/blog/sprzedaz-kursu-wideo/).
 
+<figure><img src="/assets/blog/publigo-czy-easytools/pl/krok-2-dodatek.webp" alt="Koszyk z zeszytem ćwiczeń i sumą 348 zł" width="1" height="1" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/publigo-czy-easytools/pl/krok-3-lekcja.webp" alt="Kupiony kurs z lekcją w odtwarzaczu" width="1" height="1" loading="lazy" class="phone"></figure>
+
 Porównujesz dalej? Zobacz [alternatywę dla naffy](/blog/alternatywa-dla-naffy/) albo [Teachable czy Podia](/blog/teachable-czy-podia/). Sprawdź też, [co Sellf daje za darmo i w Pro](/#pricing).
