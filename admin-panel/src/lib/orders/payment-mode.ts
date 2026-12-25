@@ -9,8 +9,8 @@ import pl from '@/messages/pl.json';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 
-/** The panel offers the payment mode only when true (set by the release guide package, MP7). */
-export const MANAGED_PAYMENTS_UI_ENABLED = false;
+/** The panel offers the payment mode. A shop still sells the regular way until its owner switches the mode on. */
+export const MANAGED_PAYMENTS_UI_ENABLED = true;
 
 export interface PaymentModeProduct {
   sales_mode?: string | null;

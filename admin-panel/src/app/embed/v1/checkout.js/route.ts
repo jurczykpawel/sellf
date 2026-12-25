@@ -130,6 +130,8 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
 
   function showMessage(root, message) {
     root.textContent = message;
+    // In the modal the text starts beside the close cross; the padding keeps its lines clear of it.
+    if (root.parentNode && root.parentNode.className === 'sellf-modal') root.style.paddingRight = '48px';
   }
 
   function showCheckoutError(root, error, language) {

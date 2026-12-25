@@ -3,6 +3,8 @@ title: Faktury
 description: Konfiguracja Fakturowni i obsługa faktur zamówień.
 ---
 
+Zamówienia opłacone w trybie Managed Payments dostają dokument od Link, więc Sellf nie wystawia za nie faktury. Zobacz [Tryb płatności](/pl/payment-mode/).
+
 W **Ustawienia → Sklep → Faktury** wybierz Fakturownię, wpisz domenę konta
 (`twoje-konto.fakturownia.pl`) i token API, a następnie **Sprawdź połączenie**.
 Najpierw uzupełnij nazwę sprzedawcy, NIP i adres w ustawieniach danych firmy.

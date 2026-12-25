@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BasicsPanel } from '@/components/ProductFormModal/wizard/panels/BasicsPanel';
 import { initialFormData } from '@/components/ProductFormModal/types';
-vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('@/components/ProductFormModal/sections', async () => {
   const { BasicInfoSection } = await import('@/components/ProductFormModal/sections/BasicInfoSection');
   return { BasicInfoSection, PriceVatInline: () => null, SubscriptionSection: () => null, ProductTypeRadio: () => null };

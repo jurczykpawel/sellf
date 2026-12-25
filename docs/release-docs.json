@@ -2167,12 +2167,8 @@
   "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
     "none — buyer currency stays hidden until the product page package"
   ],
-  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": [
-    "none — Managed Payments stays hidden until the release guide package"
-  ],
-  "30eca91bdaeaadc1005b7a0e0c41110c35135a06": [
-    "none — Managed Payments stays hidden until the release guide package"
-  ],
+  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": ["payment-mode.md"],
+  "30eca91bdaeaadc1005b7a0e0c41110c35135a06": ["payment-mode.md"],
   "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
     "api.md",
     "webhooks.md"
@@ -2584,9 +2580,12 @@
   "0e27c9dfa32afe43139fd6787af1582665dd78e1": ["none — corrects the unreleased currency migration; documented behaviour is unchanged"],
   "5bb90e3541f472e92e076d484cb8a93a40f57f77": ["none — restores the documented license binding for a free bundle claimed again"],
   "fd37446095a9621242c13d32ac3018b03f5bb7cd": ["none — corrects a button label of the unreleased buyer currency page"],
-  "7b66c0748a342d0d066dbbca65fa7518919804d7": ["none — Managed Payments stays hidden until the release guide package"],
-  "50a76e08e86de84b439576971a18c29e31316114": ["none — Managed Payments stays hidden until the release guide package"],
-  "812c4dd8e3e53f2cd165d6308d7930d2cfe43e60": ["none — Managed Payments stays hidden until the release guide package"],
-  "d2d2e8eb8426e31cbe43cb35122400ca495e7467": ["none — Managed Payments stays hidden until the release guide package"],
-  "62b62ec52a2430e42a2a7e103b79255e65b3545f": ["none — Managed Payments stays hidden until the release guide package"]
+  "7b66c0748a342d0d066dbbca65fa7518919804d7": ["payment-mode.md"],
+  "50a76e08e86de84b439576971a18c29e31316114": ["payment-mode.md"],
+  "812c4dd8e3e53f2cd165d6308d7930d2cfe43e60": ["payment-mode.md"],
+  "d2d2e8eb8426e31cbe43cb35122400ca495e7467": ["payment-mode.md"],
+  "62b62ec52a2430e42a2a7e103b79255e65b3545f": ["payment-mode.md"],
+  "9201609af9423ce14f81df696a6c8f3275614df7": ["none — layout only: the checkout window message keeps clear of the close cross"],
+  "4a9f4b9e5e0f8d6e68714b9aa325373e3a97928c": ["payment-mode.md"],
+  "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"]
 }

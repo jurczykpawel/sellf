@@ -3,6 +3,8 @@ title: Invoicing
 description: Configure Fakturownia and manage order invoices.
 ---
 
+Orders paid in the Managed Payments mode get their document from Link, so Sellf issues no invoice for them. See [Payment mode](/payment-mode/).
+
 In **Settings → Shop → Invoicing**, choose Fakturownia, enter the account domain
 (`your-account.fakturownia.pl`) and API token, then **Check connection**. Complete
 seller name, tax number and address in the shop's legal settings first.

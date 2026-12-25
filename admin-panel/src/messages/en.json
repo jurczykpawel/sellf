@@ -58,6 +58,7 @@
     "enableHelp": "Turn the service on in your Stripe account first.",
     "howTo": "How to do it",
     "defaultMode": "Default mode of new products",
+    "unavailable": "Buyers cannot purchase these products now, because Managed Payments is turned off. Turn it on here, or open a product and choose a regular sale:",
     "onlyNew": "The change applies to new products only. Existing ones keep their mode.",
     "direct": "Regular sale",
     "managed": "Managed Payments",

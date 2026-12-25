@@ -36,7 +36,7 @@ async function make(name: string, price: number, managed: boolean, extra: object
   }
   return { id: data.id, slug };
 }
-const orders = async (id: string) => (await db.from('payment_transactions').select('sales_mode,status,amount').eq('product_id', id)).data!;
+const orders = async (id: string) => (await db.from('payment_transactions').select('sales_mode,status,amount').eq('product_id', id).order('created_at')).data!;
 const shopSwitch = async (on: boolean) => {
   const { error } = await db.from('shop_config').update({ managed_payments_enabled: on, checkout_collect_terms: false }).not('id', 'is', null);
   if (error) throw error;
@@ -126,6 +126,39 @@ for (const [locale, width] of views) {
       await openSeller(page, simple, locale, width === 390, width);
       await expect(page.getByText(unavailable[locale])).toBeVisible({ timeout: 30_000 });
       await shot(page, `refusal-${locale}-${width}`);
+    } finally {
+      await shopSwitch(true);
+    }
+  });
+}
+
+/** The close cross of the loader's modal must not cover any line of the message. */
+const covered = (page: Page) => page.locator('dialog.sellf-modal').evaluate(modal => {
+  const cross = modal.querySelector('button[aria-label]')!.getBoundingClientRect();
+  const walker = document.createTreeWalker(modal, NodeFilter.SHOW_TEXT);
+  const hits: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement!.tagName === 'BUTTON' || !node.textContent!.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of Array.from(range.getClientRects())) {
+      if (r.left < cross.right && r.right > cross.left && r.top < cross.bottom && r.bottom > cross.top) hits.push(node.textContent!);
+    }
+  }
+  return hits;
+});
+
+for (const locale of ['pl', 'en'] as const) {
+  test(`${locale} 390px modal: the close cross covers no message text`, async ({ page }) => {
+    await openSeller(page, fields, locale, true, 390);
+    await expect(page.getByRole('link', { name: linkName[locale] })).toBeVisible();
+    expect(await covered(page)).toEqual([]);
+    await shopSwitch(false);
+    try {
+      await openSeller(page, simple, locale, true, 390);
+      await expect(page.getByText(unavailable[locale])).toBeVisible({ timeout: 30_000 });
+      expect(await covered(page)).toEqual([]);
+      await shot(page, `cross-${locale}-390`);
     } finally {
       await shopSwitch(true);
     }

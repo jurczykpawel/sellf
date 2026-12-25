@@ -192,6 +192,35 @@ it.each(['lost','won','warning_closed','refunded'])('resolves a dispute as %s', 
     ({ event, data: { payment: { salesMode: 'managed', documentIssuer: 'link', taxLiability: 'stripe', presentmentAmount: null, presentmentCurrency: null } } })));
 });
 
+it.each(['partial refund then the rest', 'panel refund', 'lost dispute', 'won dispute'])(
+  'settles a %s after the seller has turned the mode off', async change => {
+    const previous = sql('SELECT managed_payments_enabled FROM public.shop_config');
+    cleanup.push(`UPDATE public.shop_config SET managed_payments_enabled='${previous}';`);
+    sql('UPDATE public.shop_config SET managed_payments_enabled=false');
+    const o = await order();
+    o.settle();
+    if (change.endsWith('dispute')) {
+      await o.dispute('needs_response');
+      await o.rights(false);
+      await o.dispute(change === 'won dispute' ? 'won' : 'lost');
+      await o.rights(change === 'won dispute');
+      return;
+    }
+    if (change === 'panel refund') {
+      stub.charge.mockResolvedValue({ ...o.charge, refunds: { data: [] } });
+      stub.refunds.mockResolvedValue({ data: [] });
+      stub.slot.mockResolvedValue({ allowed: true });
+      stub.create.mockResolvedValue({ ...samples.full, id: 're_panel_' + o.key, charge: o.charge.id, payment_intent: o.pi, metadata: {} });
+      expect(await processRefund({ transactionId: o.id })).toMatchObject({ success: true });
+    } else {
+      await o.refund('first');
+      await o.rights(true);
+      await o.refund('rest');
+    }
+    expect(await o.state()).toMatchObject({ status: 'refunded', refunded_amount: 50000 });
+    await o.rights(false);
+  });
+
 it.each(['refund','dispute'])('retries an early %s and ignores unrelated payments', async kind => {
   const o = await order();
   const run = (code: number, metadata = {}) => kind === 'refund' ? o.refund('full',code,metadata) : o.dispute('needs_response',code,metadata);
