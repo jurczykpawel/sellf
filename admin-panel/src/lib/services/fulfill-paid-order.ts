@@ -29,7 +29,9 @@ const CLAIM_POLL_MS = 250;
 type OrderClient = SupabaseClient<any, any, any>;
 
 type PaymentProvider = { kind: 'stripe'; stripe: Stripe; sessionId: string; paymentIntentId?: string | null }
-  | { kind: 'offline' };
+  | { kind: 'offline' }
+  /** A zero event order (provider 'free'): no payment, tax from its own lines. */
+  | { kind: 'free' };
 interface FulfillmentInput {
   supabase: OrderClient;
   source?: 'stripe_webhook';
@@ -54,7 +56,7 @@ export async function fulfillStripeOrder(args: StripeFulfillmentInput): Promise<
 export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFulfillmentInput): Promise<void> {
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
-  if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
+  if (provider.kind !== 'stripe' && !args.transactionId) throw new Error('Order transaction required');
   const { tx, claim } = await claimOrder(args, provider);
   if (!claim) return;
   try {
@@ -100,8 +102,8 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}) };
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
-  const orderKey = provider.kind === 'offline' ? tx.id : provider.paymentIntentId || tx.session_id;
-  const captureTax = () => provider.kind === 'offline' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
+  const orderKey = provider.kind !== 'stripe' ? tx.id : provider.paymentIntentId || tx.session_id;
+  const captureTax = () => provider.kind !== 'stripe' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
     managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
     sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
   });
@@ -137,7 +139,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   });
   payload.order.orderId = tx.id;
   payload.order.orderNumber = tx.order_number;
-  payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : 'stripe');
+  payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);
   if (licenses.length) payload.licenses = licenses;
   let orderConsent: string | null = null;
   try {
@@ -162,7 +164,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   }).eq('id', tx.id).eq('fulfillment_claimed_at', claim).select('id').single();
   if (savedError) throw new Error('Order fulfillment state unavailable');
   const slug = 'slug' in payload.product ? payload.product.slug : null;
-  const conversion = serverPurchaseConversion({
+  const conversion = provider.kind === 'free' ? null : serverPurchaseConversion({
     kind: provider.kind, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
     productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
     slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,

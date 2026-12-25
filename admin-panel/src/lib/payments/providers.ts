@@ -12,6 +12,8 @@ export const PAYMENT_PROVIDERS = {
   stripe: { kind: 'gateway' },
   bank_transfer: { kind: 'offline' },
   import: { kind: 'external' },
+  // A zero event order: nothing to refund or invoice.
+  free: { kind: 'external' },
 } as const satisfies Record<string, { kind: PaymentProviderKind }>;
 
 export type PaymentProviderId = keyof typeof PAYMENT_PROVIDERS;

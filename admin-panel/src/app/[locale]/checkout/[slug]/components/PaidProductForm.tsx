@@ -1,5 +1,7 @@
 'use client';
 
+import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
+
 import { useSearchParams } from 'next/navigation';
 import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useOfferPrefill } from '@/components/checkout-templates/OfferPrefill';
@@ -476,7 +478,10 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   // same grant flow as PWYW=0. If selected bumps remain payable, keep Stripe.
   const isFullDiscountCoupon = !!coupon.appliedCoupon && localPricing.isFreeWithCoupon;
 
-  const isFreeAccess = !product.event_mode && (isPwywFree || isFullDiscountCoupon);
+  // An event order with nothing to pay registers the buyer, without Stripe (lib/services/free-event-order.ts).
+  const isFreeEvent = !!product.event_mode && eventReady && !!eventSession?.currentTier && !coupon.isVerifyingCoupon
+    && localPricing.totalPayable === 0;
+  const isFreeAccess = isFreeEvent || (!product.event_mode && (isPwywFree || isFullDiscountCoupon));
   const eventEmailReady = !product.event_mode || isValidEmailFormat(email?.trim() ?? '');
   const commitEventEmail = () => { const value = (formEmail ?? email ?? '').trim(); if (isValidEmailFormat(value)) setEmail(value); };
   // A guest who corrects the address the session was opened with (link or remembered) gets a session for the new one.
@@ -518,8 +523,27 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     totalPayable: fromMinorUnits(order.amount, order.currency),
   } : localPricing;
 
+  const eventRegistration = () => {
+    if (!eventSessionId || quantityInvalid) return null;
+    if (profile) {
+      const modules = validateCheckoutModules(profile, profileForm.values, { locale, currency: product.currency, termsAccepted: !user });
+      profileForm.setErrors(modules.success ? [] : modules.errors);
+      if (!modules.success) return null;
+    }
+    // A guest's button stays disabled until the terms are accepted.
+    return { sessionId: eventSessionId, quantity, bumpProductIds: Array.from(selectedBumpIds),
+      moduleValues: profile ? profileForm.values : {}, termsAccepted: !user, locale: locale === 'pl' ? 'pl' as const : 'en' as const };
+  };
+  const handleEventRefused = (code: 'sold_out' | 'event_price_changed') => {
+    setEventNotice({ key: checkoutSessionSignature, message: eventText(code === 'sold_out' ? 'freeSoldOut' : 'freePriceChanged') });
+    void refreshEvents();
+  };
+  const linkNotice = searchParams.get('event_notice');
+
   // Free-access flow (shared by PWYW=0 and full-discount coupons)
   const pwyw = useFreeAccess({
+    eventOrder: isFreeEvent ? eventRegistration : undefined,
+    onEventRefused: handleEventRefused,
     user,
     product,
     collectTermsOfService,
@@ -749,6 +773,28 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   // The choice sits beside the price: in the showcase, or above the form when that shows no price.
   const pricedInShowcase = layoutMode === 'standalone' && !product.allow_custom_price;
+  const freeAccessSection = buyer.ready && (!isSubscription || isPwywSubscription) && (
+        <PwywSection
+          product={product}
+          user={user}
+          customAmount={customAmount}
+          customAmountInput={customAmountInput}
+          customAmountError={customAmountError}
+          isFreeAccess={isFreeAccess}
+          isFullDiscountCoupon={isFullDiscountCoupon}
+          hasAccess={hasAccess}
+          error={error}
+          pwyw={{ ...pwyw, handlePwywFreeAccess: claimFreeAccess }}
+          onAmountInputChange={setCustomAmountInput}
+          onPresetClick={(preset) => {
+            setCustomAmountInput(preset.toLocaleString(locale, { useGrouping: false }));
+            setError(null);
+          }}
+          collectTermsOfService={collectTermsOfService}
+          eventRegistration={isFreeEvent ? { action: eventText('register'), guestNote: eventText('freeSeatAfterClick') } : undefined}
+        />
+      );
+
   const renderCheckoutForm = () => (
     <div className={checkoutFormClassName}>
       {/* Funnel Test Banner */}
@@ -786,29 +832,10 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
       <fieldset disabled={paymentProcessing} hidden={managedPaying}>
       {buyerCurrency && !pricedInShowcase && <div className="mb-4"><CurrencySelect buyer={buyer} disabled={paymentProcessing} /><CurrencyHint buyer={buyer} /></div>}
-      {buyer.ready && (!isSubscription || isPwywSubscription) && (
-        <PwywSection
-          product={product}
-          user={user}
-          customAmount={customAmount}
-          customAmountInput={customAmountInput}
-          customAmountError={customAmountError}
-          isFreeAccess={isFreeAccess}
-          isFullDiscountCoupon={isFullDiscountCoupon}
-          hasAccess={hasAccess}
-          error={error}
-          pwyw={{ ...pwyw, handlePwywFreeAccess: claimFreeAccess }}
-          onAmountInputChange={setCustomAmountInput}
-          onPresetClick={(preset) => {
-            setCustomAmountInput(preset.toLocaleString(locale, { useGrouping: false }));
-            setError(null);
-          }}
-          collectTermsOfService={collectTermsOfService}
-        />
-      )}
+      {!isFreeEvent && freeAccessSection}
 
       {/* Order Bumps */}
-      {buyer.ready && !isSubscription && !hasAccess && !error && !isFreeAccess && searchParams.get('hide_bump') !== 'true' && (
+      {buyer.ready && !isSubscription && !hasAccess && !error && (!isFreeAccess || isFreeEvent) && searchParams.get('hide_bump') !== 'true' && (
         <OrderBumpList
           bumps={availableBumps}
           selectedBumpIds={selectedBumpIds}
@@ -847,13 +874,16 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       </fieldset>
 
       {/* Checkout Card */}
-      {!(isFreeAccess && !error && !hasAccess) && (
+      {!(isFreeAccess && !isFreeEvent && !error && !hasAccess) && (
         <div className="bg-sf-raised backdrop-blur-md rounded-2xl p-4 sm:p-6 border border-sf-border relative overflow-hidden">
           {coupon.isVerifyingCoupon && (
             <div className="absolute top-0 left-0 h-0.5 bg-sf-accent-bg animate-pulse w-full" />
           )}
 
           <h2 className="text-xl font-semibold text-sf-heading mb-4">{t('purchaseTitle')}</h2>
+          {linkNotice && !hasAccess && <p role="alert" className="mb-4 text-sm text-sf-danger">
+            {eventText(linkNotice === 'sold_out' ? 'freeSoldOut' : linkNotice === 'event_price_changed' ? 'freePriceChanged' : 'freeLinkUnavailable')}
+          </p>}
 
           {product.event_mode && <>
             <fieldset disabled={paymentProcessing}><EventSessions sessions={eventSessions} currency={product.currency} selected={eventSessionId} onSelect={id => { setEventSessionId(id); setError(null); }} /></fieldset>
@@ -869,6 +899,11 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               <label className="mb-4 block">{eventText('email')}<input id="buyer.email" type="email" required maxLength={254} value={formEmail ?? email ?? ''} onChange={event => setFormEmail(event.target.value)} onBlur={commitEventEmail} className="mt-1 block w-full rounded border border-sf-border p-3" /></label>
             </form>
           )}
+
+          {isFreeEvent && !hasAccess && !isFunnelTest && <>
+            {profile && <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={false} />}
+            {freeAccessSection}
+          </>}
 
           {profile && !managed && !hasAccess && !isFunnelTest && !isFreeAccess && <>
             <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={paymentProcessing} />

@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
 import { isInternalHostname } from '@/lib/security/internal-hostname';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { claimEventRegistration } from '@/lib/services/free-event-order';
 import { claimFreeAttribution } from '@/lib/attribution/store';
 import { loadProductContentConfig } from '@/lib/services/product-content-config';
 import { getMaintenanceState } from '@/lib/maintenance/state';
@@ -71,12 +72,26 @@ export async function GET(request: Request) {
     // the unified grant RPC, so this route only needs product + access state.
     const { data: product } = await supabase
       .from('products')
-      .select('id, is_active, archived_at, content_delivery_type')
+      .select('id, is_active, archived_at, content_delivery_type, event_mode')
       .eq('slug', slug)
       .single();
 
     if (!product) {
       safeRedirect('/', returnUrl);
+      return;
+    }
+
+    // A saved event registration is claimed here, also by a buyer who holds another date of the product.
+    if (product.event_mode && grantRequestId) {
+      const claimed = await claimEventRegistration(createAdminClient(), { userId: user.id, email: user.email ?? '', productId: product.id, requestId: grantRequestId });
+      if (!claimed.ok) {
+        console.error(`[ProductAccess] Event registration refused: ${claimed.error}`);
+        // The checkout page says why and offers another date.
+        const notice = claimed.error === 'sold_out' || claimed.error === 'event_price_changed' ? claimed.error : 'request_unavailable';
+        safeRedirect(`${prefix}/checkout/${slug}?event_notice=${notice}`, returnUrl);
+        return;
+      }
+      safeRedirect(statusUrl, returnUrl);
       return;
     }
 

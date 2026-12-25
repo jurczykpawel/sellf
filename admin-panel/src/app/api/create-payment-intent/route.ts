@@ -600,6 +600,9 @@ export async function POST(request: NextRequest) {
     let pricing = priceCheckoutOrder(orderInput);
     if (!pricing.ok) return NextResponse.json({ error: pricing.error, code: pricing.code }, { status: pricing.status });
 
+    // A free event order never opens a payment: the page registers the buyer instead (lib/services/free-event-order.ts).
+    if (product.event_mode && pricing.totalMinor === 0) return NextResponse.json({ error: 'event_price_changed' }, { status: 409 });
+
     // A legacy product priced under Stripe's minimum must not end in a generic 500.
     if (isBelowMinimumCharge(pricing.totalMinor, pricing.currency)) {
       console.error(`[create-payment-intent] Total below Stripe minimum charge: product=${product.id} amount=${pricing.totalMinor} ${pricing.currency}`);

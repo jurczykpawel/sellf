@@ -596,6 +596,7 @@
     "enterEmail": "Podaj adres email",
     "sendMagicLink": "Wyślij magiczny link",
     "sendingMagicLink": "Wysyłanie magicznego linku...",
+    "checkEmailForEventLink": "Sprawdź e-mail. Miejsce będzie Twoje po kliknięciu w link.",
     "checkEmailForMagicLink": "Sprawdź swój email — wysłaliśmy link do aktywacji dostępu.",
     "orPayWith": "lub zapłać przez",
     "optional": "opcjonalne",
@@ -3492,6 +3493,7 @@
       "statusError": "Nie udało się zmienić statusu bumpa"
     },
     "payments": {
+      "freeOrder": {"cancel": "Anuluj zapis", "confirm": "Miejsce zostanie zwolnione, a kupujący straci dostęp z tego zamówienia.", "yes": "Tak, anuluj", "no": "Zostaw", "failed": "Nie udało się anulować zapisu. Spróbuj ponownie."},
       "exchange": {
         "title": "Przeliczenie",
         "paidCurrency": "Waluta zapłaty",
@@ -6943,6 +6945,11 @@
     "payoutsLabel": "Wypłaty"
   },
   "events": {
+    "register": "Zapisz się",
+    "freeSeatAfterClick": "Wyślemy Ci link e-mailem. Miejsce będzie Twoje po kliknięciu w link.",
+    "freeSoldOut": "W międzyczasie skończyły się miejsca na ten termin. Wybierz inny.",
+    "freePriceChanged": "Ten termin nie jest już darmowy. Sprawdź cenę albo wybierz inny.",
+    "freeLinkUnavailable": "Ten link do zapisu już nie działa. Zapisz się jeszcze raz.",
     "modeUnavailable": "Tryb wydarzenia działa tylko dla produktu jednorazowego bez dowolnej ceny, który nie jest zestawem. Zmień typ produktu lub wyłącz dowolną cenę, aby go włączyć.",
     "errors": {"starts_at": "Podaj datę i godzinę początku.", "ends_at": "Koniec musi być po początku.", "timezone": "Nieznana strefa czasowa (np. Europe/Warsaw).", "online_url": "Podaj pełny link zaczynający się od https://.", "capacity": "Pula miejsc musi być liczbą całkowitą większą od zera.", "sort": "Kolejność: liczba całkowita 0–10000.", "tiers": "Dodaj przynajmniej jeden próg cenowy.", "tiers_max": "Termin może mieć najwyżej 50 progów cenowych. Usuń nadmiarowe.", "sessions_max": "Produkt może mieć najwyżej 50 terminów. Usuń nadmiarowe.", "tier_price": "Cena nie może być ujemna.", "tier_price_whole": "Cena w tej walucie musi być liczbą całkowitą.", "tier_seats": "Miejsca w progu: liczba całkowita większa od zera.", "tier_seats_capacity": "Próg nie może mieć więcej miejsc niż pula terminu.", "tier_sort": "Kolejność progów musi być unikalna (0–10000).", "tier_sale_ends_at": "Nieprawidłowa data końca sprzedaży.", "invalid": "Nieprawidłowa wartość."},
     "csvFilename": "uczestnicy",

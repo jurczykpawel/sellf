@@ -19,9 +19,10 @@ export const ORDER_TYPES: readonly OrderType[] = ['paid', 'transfer', 'import', 
 const TYPE_BY_PROVIDER_KIND: Record<PaymentProviderKind, OrderType> = { gateway: 'paid', offline: 'transfer', external: 'import' };
 /** Providers listed under a payment order type (a row read without its provider has the column default, stripe). */
 export function providersOfOrderType(type: OrderType): string[] {
-  return Object.entries(PAYMENT_PROVIDERS).filter(([, { kind }]) => TYPE_BY_PROVIDER_KIND[kind] === type).map(([id]) => id);
+  return Object.keys(PAYMENT_PROVIDERS).filter(id => paymentOrderType(id) === type);
 }
 function paymentOrderType(provider: string | null): OrderType {
+  if (provider === 'free') return 'free';
   const kind = providerKind(provider ?? 'stripe');
   return kind ? TYPE_BY_PROVIDER_KIND[kind] : 'other';
 }

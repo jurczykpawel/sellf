@@ -1661,6 +1661,7 @@ export type Database = {
           created_at: string
           custom_field_values: Json
           email: string
+          event_order: Json | null
           expires_at: string
           id: string
           product_id: string
@@ -1670,6 +1671,7 @@ export type Database = {
           created_at?: string
           custom_field_values: Json
           email: string
+          event_order?: Json | null
           expires_at?: string
           id?: string
           product_id: string
@@ -1679,6 +1681,7 @@ export type Database = {
           created_at?: string
           custom_field_values?: Json
           email?: string
+          event_order?: Json | null
           expires_at?: string
           id?: string
           product_id?: string
@@ -6601,6 +6604,10 @@ export type Database = {
       business_event_order: { Args: { p_transaction: string }; Returns: Json }
       business_event_partner: { Args: { p_member: string }; Returns: Json }
       buyer_mail_locale: { Args: { p_email: string }; Returns: string }
+      cancel_free_order: {
+        Args: { p_admin_id: string; p_transaction_id: string }
+        Returns: boolean
+      }
       cancel_unpaid_order: {
         Args: { p_reason: string; p_transaction_id: string }
         Returns: Json
@@ -8194,13 +8201,27 @@ export type Database = {
           payload: Json
         }[]
       }
+      place_free_event_order: {
+        Args: {
+          p_context_id: string
+          p_lines: Json
+          p_order: Json
+          p_user_id: string
+        }
+        Returns: Json
+      }
       place_order: { Args: { p_lines: Json; p_order: Json }; Returns: Json }
       prepare_event_mail: {
         Args: { p_data: Json; p_email: string }
         Returns: string
       }
       prepare_free_grant: {
-        Args: { p_email: string; p_product_id: string; p_values: Json }
+        Args: {
+          p_email: string
+          p_event_order?: Json
+          p_product_id: string
+          p_values: Json
+        }
         Returns: string
       }
       process_refund_request: {

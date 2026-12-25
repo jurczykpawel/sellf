@@ -47,6 +47,8 @@ interface PwywSectionProps {
   onAmountInputChange: (raw: string) => void;
   onPresetClick: (preset: number) => void;
   collectTermsOfService: boolean;
+  /** A free event date: its own button label and, for a guest, when the seat becomes theirs. */
+  eventRegistration?: { action: string; guestNote: string };
 }
 
 export default function PwywSection({
@@ -63,6 +65,7 @@ export default function PwywSection({
   onAmountInputChange,
   onPresetClick,
   collectTermsOfService,
+  eventRegistration,
 }: PwywSectionProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
@@ -144,15 +147,15 @@ export default function PwywSection({
             >
               {pwyw.pwywFreeLoading
                 ? '...'
-                : isFullDiscountCoupon
-                  ? t('customPrice.redeemCoupon')
-                  : t('customPrice.getForFree')}
+                : eventRegistration?.action
+                  ?? (isFullDiscountCoupon ? t('customPrice.redeemCoupon') : t('customPrice.getForFree'))}
             </button>
           ) : (
             <div className="space-y-3">
               <p className="text-sm font-medium text-sf-heading">
-                {isFullDiscountCoupon ? t('customPrice.redeemCoupon') : t('customPrice.getForFree')}
+                {eventRegistration?.action ?? (isFullDiscountCoupon ? t('customPrice.redeemCoupon') : t('customPrice.getForFree'))}
               </p>
+              {eventRegistration && <p className="text-sm text-sf-body">{eventRegistration.guestNote}</p>}
               <input
                 type="email"
                 value={pwyw.pwywFreeEmail}
