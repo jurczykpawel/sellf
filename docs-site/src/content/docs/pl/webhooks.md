@@ -211,7 +211,8 @@ z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
 `refund_request` (zatwierdzona prośba kupującego), `duplicate_payment` (Sellf sam zwrócił drugą płatność
 za zamówienie już opłacone albo anulowane) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
 Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
-webhook zwrotu od Stripe zostanie obsłużony pierwszy.
+webhook zwrotu od Stripe zostanie obsłużony pierwszy. Zwrot zlecony przez administratora albo kluczem API ma też
+`initiatedByAdminId`, czyli identyfikator konta tego administratora; służy tylko do Twojej ewidencji.
 
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
