@@ -16,8 +16,12 @@ export default {
   },
 
   async seed(db, { currency, shop, buyer, course, pattern }) {
-    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const ids = {};
     for (const { slug, name, price } of [course, pattern]) {
       const made = await db.from('products').insert({ name, slug, price, currency, description: `${shop}. ${name}.`, is_active: true }).select('id').single();
@@ -47,8 +51,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Ile osób chciało kupić i się rozmyśliło? Ola sprzedaje kurs szycia. Klientka, która kupiła już u niej wykrój na torbę, otwiera stronę kursu, sprawdza cenę i zamyka ją bez płacenia.',
-        en: 'How many people wanted to buy and changed their mind? Olivia sells a sewing course. A customer who already bought her tote bag pattern opens the course page, checks the price and closes it without paying.',
+        pl: 'Ile osób otworzyło stronę zakupu i nie zapłaciło? Ola sprzedaje kurs szycia. Klientka, która kupiła już u niej wykrój na torbę, otwiera stronę kursu, sprawdza cenę i zamyka ją bez płacenia.',
+        en: 'How many people opened your payment page and left without paying? Olivia sells a sewing course. A customer who already bought her tote bag pattern opens the course page, checks the price and closes it without paying.',
       },
       async run(r, { locale, data }) {
         const page = r.page;

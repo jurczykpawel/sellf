@@ -24,8 +24,12 @@ export default {
 
   async seed(db, { slug, currency, price, vat, name, who, shop, about, title, text }) {
     member = `${who}.${Date.now() % 100000}@example.com`;
-    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const items = [{ id: 'invite', type: 'markdown_text', title, order: 0, is_active: true, config: { markdown: text } }];
     const { error } = await db.from('products').insert({
       name, slug, price, currency, description: about, is_active: true, ...(vat && { vat_rate: vat }),
