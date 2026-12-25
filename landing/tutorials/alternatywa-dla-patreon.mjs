@@ -12,11 +12,11 @@ export default {
   data: {
     pl: {
       slug: 'pracownia-niny', currency: 'PLN', price: 30, name: 'Pracownia Niny', shop: 'Pracownia Niny', fan: ['zosia', 'Zosia Nowak'],
-      about: 'Co miesiąc tapeta na telefon i strony ze szkicownika.', note: 'Styczeń w pracowni', text: 'Tym razem rysuję zimowe okna. Niżej tapeta na telefon i osiem stron ze szkicownika.', file: 'Tapeta i szkicownik na styczeń',
+      about: 'Co miesiąc tapeta na telefon i strony ze szkicownika.', note: 'Styczeń w pracowni', text: 'Tym razem rysuję zimowe okna. Niżej tapeta na telefon i osiem stron ze szkicownika.', file: 'Tapeta i szkice',
     },
     en: {
       slug: 'ninas-studio', currency: 'USD', price: 10, name: 'Nina’s studio', shop: 'Nina’s Studio', fan: ['emma', 'Emma Smith'],
-      about: 'A phone wallpaper and sketchbook pages every month.', note: 'January in the studio', text: 'This month I draw winter windows. Below are a phone wallpaper and eight sketchbook pages.', file: 'January wallpaper and sketchbook',
+      about: 'A phone wallpaper and sketchbook pages every month.', note: 'January in the studio', text: 'This month I draw winter windows. Below are a phone wallpaper and eight sketchbook pages.', file: 'Wallpaper and sketches',
     },
   },
 
@@ -56,10 +56,13 @@ export default {
         await hideEmptyFrame(r.page);
         await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
-        await r.go(`/${locale}/p/${data.slug}`, title);
-        await r.look(title);
+        await r.page.goto(`/${locale}/p/${data.slug}`, { timeout: 180_000 });
         const card = r.page.locator('iframe[src*="elements-inner-payment"]');
-        await card.waitFor({ timeout: 120_000 });
+        // Stripe names the account under the card field, so the frame has to be loaded and masked before the first shot.
+        await r.page.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor({ timeout: 120_000 });
+        await mask(r.page, data.shop);
+        await r.arrive(title);
+        await r.look(title);
         await r.look(card);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, r.page.getByPlaceholder('you@example.com').first()], 24, 390);
@@ -100,6 +103,20 @@ export default {
     },
   ],
 };
+
+/** Stripe names the account behind the test keys; the film shows Nina's shop instead. */
+async function mask(page, shop) {
+  for (const frame of page.frames().filter((f) => f.url().includes('stripe')))
+    await frame.evaluate((shop) => {
+      const clean = () => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let node; (node = walker.nextNode()); )
+          if (/ sandbox/i.test(node.data)) node.data = node.data.replace(/(autoryzujesz firmę |you authori[sz]e ).+? sandbox/i, `$1${shop}`);
+      };
+      clean();
+      new MutationObserver(clean).observe(document.body, { subtree: true, childList: true, characterData: true });
+    }, shop).catch(() => {});
+}
 
 /** Off camera: the fan pays with the Stripe test card. */
 async function join(page, locale, data) {

@@ -55,8 +55,8 @@ export default {
         await r.click(next, { act, wide: true });
         await r.look(row('charges'));
         await r.look(row('tax_settings'));
-        await narrowWizard(r.page, locale, m, row('charges'));
-        await r.shot(this.shot.name, [row('charges'), row('tax_settings')], 8, 440);
+        await narrowWizard(r.page, locale, m, row('charges'), 480);
+        await r.shot(this.shot.name, [row('charges'), row('tax_settings')], 8, 480);
         await reopen(r.page, locale, m, row('charges'));
       },
     },
@@ -93,8 +93,8 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 const configure = (page, m) => button(page, m('settings.stripe.configureButton')).or(button(page, m('settings.stripe.configureAnother')));
 
 /** A fresh narrow page for a picture: the wizard comes back on the step it was left at. */
-async function narrowWizard(page, locale, m, ready) {
-  await page.setViewportSize({ width: 440, height: 1800 });
+async function narrowWizard(page, locale, m, ready, width = 440) {
+  await page.setViewportSize({ width, height: 1800 });
   await reopen(page, locale, m, ready);
   // The wizard scrolls inside a dialog, so for a picture the dialog grows to show the whole step,
   // and shrinks a little to fit thirteen rows on one screen.
