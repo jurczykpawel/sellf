@@ -10,8 +10,8 @@ let stripe: Stripe | null = null;
 let stripeInitPromise: Promise<Stripe> | null = null;
 let stripeInitTimestamp = 0;
 
-/** Max age of cached Stripe instance (1 hour). After key rotation the new key is picked up within this window. */
-const STRIPE_CACHE_TTL_MS = 60 * 60 * 1000;
+/** Max age of the cached Stripe instance: a key changed in another app process is picked up within this window. */
+const STRIPE_CACHE_TTL_MS = 60 * 1000;
 
 /**
  * Mode of a Stripe key by its prefix (rk_/sk_ + test_/live_): the one rule for every mode decision.
@@ -49,7 +49,8 @@ export function getStripeMode(): StripeMode {
  */
 export const getStripeServer = async (): Promise<Stripe> => {
   // Invalidate stale cache (e.g. after key rotation)
-  if (stripe && (Date.now() - stripeInitTimestamp) >= STRIPE_CACHE_TTL_MS) {
+  const stale = stripe && (Date.now() - stripeInitTimestamp) >= STRIPE_CACHE_TTL_MS ? stripe : null;
+  if (stale) {
     stripe = null;
     stripeInitPromise = null;
   }
@@ -81,6 +82,12 @@ export const getStripeServer = async (): Promise<Stripe> => {
     } catch (error) {
       console.warn('[Stripe] Failed to retrieve database configuration:', error);
       // Continue to fallback
+    }
+
+    // A refresh that cannot read the database keeps the running key; the next request tries again.
+    if (databaseFailed && stale) {
+      stripe = stale;
+      return stripe;
     }
 
     // Priority 2: .env configuration (alternative method)
