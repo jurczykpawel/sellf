@@ -2590,5 +2590,11 @@
   "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"],
   "2d634e84465726ec75dd471570d29395ba4347d0": ["buyer-emails.md"],
   "19cd51677fda08f7c5b31ba4dcce9780964f01c8": ["custom-checkout.md"],
-  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"]
+  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"],
+  "75aca633c6486364bb9aac6f6f0465fadb692ef3": ["none — layout only: tall windows scroll inside their own background"],
+  "1aafb57202178f04c75a532a5d1691af8a948667": ["none — on-screen text only: two instructions render their literal tag"],
+  "2085bbbaab724533491e1fe3e4911537d42a652d": ["none — wording of the demo on the about page only"],
+  "195fe6032200417903c5bf5bd8ebb66dbed7a9d6": ["none — form fields wait for the saved values and an empty bank name has no label; settings work as documented"],
+  "0d80deb94719b2a5f882b1eb7d6f5c5769235d61": ["none — the prefilled add-on title follows the price the form already shows"],
+  "2bc0116ecb86c39d7f8b3e3b43606585d8fecae5": ["buyer-emails.md"]
 }
