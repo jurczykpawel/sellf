@@ -890,7 +890,8 @@ export async function verifyPaymentIntent(
     const baseResponse: PaymentIntentVerificationResult = {
       payment_intent_id: paymentIntent.id,
       status: paymentIntent.status,
-      customer_email: paymentIntent.receipt_email || undefined,
+      // The order's address first, as fulfillment uses it: the receipt address may differ.
+      customer_email: paymentIntent.metadata?.email || paymentIntent.receipt_email || undefined,
       amount: paymentIntent.amount,
       currency: paymentIntent.currency,
       metadata: paymentIntent.metadata || undefined,

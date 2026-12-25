@@ -49,6 +49,15 @@ describe.each(['session', 'intent'] as const)('payment page opened by %s', entry
     });
   });
 
+  // The receipt address may differ from the order's: the sign-in link belongs to the order's address.
+  it.each(['page first', 'webhook first'])('another receipt address, %s: the link stays with the order address', async first => {
+    const { order, email } = await accountOrder('guest-form');
+    order.pi.receipt_email = `receipt-${email}`;
+    if (first === 'webhook first') expect(await order.webhook()).toBe(200);
+    const result = entry === 'session' ? await verifyPaymentSession(order.session.id, null) : await verifyPaymentIntent(order.pi.id, null);
+    expect(result.customer_email).toBe(email);
+  });
+
   it('signed in as the buyer: access with no prompt and no mail', async () => {
     const { order, email, user } = await accountOrder('signed-in');
     const caller = { id: user.id, email } as User;
