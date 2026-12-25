@@ -52,14 +52,14 @@ Your own store is cheaper from 3 tickets a month. You also keep your own custome
 
 ## How it looks in Sellf
 
-1. Turn on **Event mode** for the product and add a session with a seat pool.
+1. Turn on **Event mode** for the product and add a session with a seat pool. For names on the list, open **Checkout details**, turn on **Custom checkout for this product** and the **Buyer** module.
 2. The buyer sees the date and the seats left, and the seat is held for 30 minutes while they pay.
 3. After the purchase they get an email with access, and only buyers see the online link.
 4. In the panel you see **Orders and participants** for the session.
 
-<figure><img src="/assets/blog/alternatywa-dla-eventbrite/en/krok-1-strona.webp" alt="Pottery workshop page with the date and the seats left" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-eventbrite/en/krok-1-strona.webp" alt="Pottery workshop page with the date and the seats left" width="823" height="1063" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-eventbrite/en/krok-2-lista.webp" alt="Orders and participants list for the workshop session" width="1440" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-eventbrite/en/krok-2-lista.webp" alt="Orders and participants list for the workshop session" width="1109" height="295" loading="lazy"></figure>
 
 The list in the panel is free. To download it as a CSV file, add the free Registered license. You install Sellf yourself, so count the time for that, or someone who will do it.
 

@@ -31,9 +31,9 @@ Przykład: Iwona sprzedaje kurs haftu za 199 zł. Magda, która go kupiła, zgł
 
 Na tym Twoja praca się kończy. Decyzję podejmuje bank Magdy, a gdy przyjdzie, dostęp ustawia się sam. Pierwszą odpowiedź banku dostaniesz zwykle po 2 do 3 miesięcy od otwarcia sporu.
 
-<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/pl/krok-1-zamowienie.webp" alt="Zakładka Zamówienia z zamówieniem w stanie Spór" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/pl/krok-1-zamowienie.webp" alt="Zakładka Zamówienia z zamówieniem w stanie Spór" width="1078" height="262" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/pl/krok-2-kupujacy.webp" alt="Strona kursu z komunikatem Dostęp wstrzymany do wyjaśnienia płatności" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/pl/krok-2-kupujacy.webp" alt="Strona kursu z komunikatem Dostęp wstrzymany do wyjaśnienia płatności" width="893" height="1116" loading="lazy" class="phone"></figure>
 
 ## Co dzieje się z pieniędzmi i dostępem?
 

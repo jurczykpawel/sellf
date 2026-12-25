@@ -1,5 +1,5 @@
 /** Film and pictures of the post: a workshop page with its date and free seats, and the attendee list after three purchases. */
-import { buy } from './skad-przychodza-kupujacy.mjs';
+import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 // Always ahead of the day of recording.
 const day = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
@@ -23,7 +23,7 @@ export default {
       const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
       if (added.error) throw added.error;
     }
-    const product = await db.from('products').insert({ name, slug, price, currency, description: `${shop}. ${title}.`, is_active: true, event_mode: true, allow_repeat_purchase: true, ...(currency === 'PLN' && { vat_rate: 23 }) }).select('id').single();
+    const product = await db.from('products').insert({ name, slug, price, currency, description: `${shop}. ${title}.`, is_active: true, event_mode: true, allow_repeat_purchase: true, checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] }, ...(currency === 'PLN' && { vat_rate: 23 }) }).select('id').single();
     if (product.error) throw product.error;
     const session = await db.from('product_sessions').insert({ product_id: product.data.id, title, venue, timezone: zone, starts_at: `${day}T15:00:00Z`, ends_at: `${day}T18:00:00Z`, capacity: 30 }).select('id').single();
     if (session.error) throw session.error;
@@ -74,7 +74,7 @@ export default {
         await signIn();
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
-        await r.page.addStyleTag({ content: '@media (min-width: 700px) { .sf-modal-overlay > div > div { zoom: .7; max-height: 128vh !important } }' });
+        await r.page.addStyleTag({ content: '@media (min-width: 700px) { .sf-modal-overlay > div > div { zoom: .55; max-height: 163vh !important } }' });
         await r.click(edit, { wide: true });
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.schedule.title') }).first(), { wide: true });
         const preview = r.page.getByRole('button', { name: m('events.preview'), exact: true });
@@ -82,7 +82,7 @@ export default {
         const heading = r.page.getByRole('heading', { name: m('events.orders'), exact: true });
         const table = heading.locator('xpath=following-sibling::div[1]');
         await r.look(table);
-        await r.shot(this.shot.name, [heading, table], 12, 1100);
+        await r.shot(this.shot.name, [heading, table], 8, 1100);
       },
     },
     {
@@ -96,6 +96,26 @@ export default {
     },
   ],
 };
+
+/** A guest buys one ticket: e-mail, first and last name, Stripe test card. */
+async function buy(page, path, m, email, name) {
+  await page.goto(path, { timeout: 180_000 });
+  const field = page.locator('[id="buyer.email"]');
+  await waitForHydration(field);
+  await field.fill(email);
+  await field.blur();
+  const [first, last] = name.split(' ');
+  await page.locator('[id="buyer.first_name"]').fill(first);
+  await page.locator('[id="buyer.last_name"]').fill(last);
+  const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
+  await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
+  await card.locator('input[name="expiry"]').fill('12/34');
+  await card.locator('input[name="cvc"]').fill('123');
+  const terms = page.getByRole('checkbox', { name: /Zgadzam|I agree/ });
+  if (await terms.count()) await terms.first().check();
+  await page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) }).click();
+  await page.getByText(m('paymentStatus.magicLinkSent')).waitFor({ state: 'visible', timeout: 120_000 });
+}
 
 /** A product without a picture would fill half of the screen with its empty frame. */
 async function hideEmptyFrame(page) {

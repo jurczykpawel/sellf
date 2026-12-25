@@ -15,7 +15,10 @@ export default {
     en: { slug: 'embroidery-course', currency: 'USD', price: 49, shop: 'Grace’s Stitches', name: 'Embroidery course', text: 'Lesson 1: needle, thread and hoop.', buyer: ['emily@example.com', 'Emily Smith'] },
   },
 
-  async seed(db, { slug, currency, price, shop, name, text }) {
+  async seed(db, { slug, currency, price, shop, name, text, buyer }) {
+    // The buyer has an account before the purchase: a disputed payment sends no sign-in link.
+    const account = await db.auth.admin.createUser({ email: buyer[0], password, email_confirm: true });
+    if (account.error) throw account.error;
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
     if (!named.data.length) {
@@ -35,12 +38,9 @@ export default {
       },
       shot: { name: 'krok-1-zamowienie', alt: { pl: 'Zakładka Zamówienia z zamówieniem w stanie Spór', en: 'Orders tab with an order marked Disputed' } },
       async run(r, { locale, data, m, signIn }) {
-        // Off camera: the purchase with Stripe's dispute card, the buyer's account and the dispute itself.
+        // Off camera: the purchase with Stripe's dispute card and the dispute itself.
         await r.page.context().clearCookies({ name: /^sb-/ });
         await buy(r.page, `/${locale}/p/${data.slug}`, m, ...data.buyer);
-        await signInBuyer(r, data.buyer[0]);
-        await r.page.goto(`/${locale}/p/${data.slug}`, { timeout: 180_000 });
-        await r.page.getByText(data.text).first().waitFor({ timeout: 120_000 });
         const { data: order, error } = await r.db.from('payment_transactions').select('stripe_payment_intent_id').eq('customer_email', data.buyer[0]).single();
         if (error) throw error;
         paymentIntent = order.stripe_payment_intent_id;
@@ -48,6 +48,7 @@ export default {
         await signIn();
         const row = await openOrders(r, locale, m, data.buyer[0]);
         await r.look(row);
+        await r.page.addStyleTag({ content: 'tbody td { white-space: nowrap }' });
         const header = (column) => r.page.getByRole('columnheader', { name: m(`admin.payments.orders.columns.${column}`), exact: true });
         await r.shot(this.shot.name, [header('customer'), header('status'), row.getByText(m('admin.payments.orders.statuses.disputed'), { exact: true })], 12, 1100);
       },
@@ -65,7 +66,7 @@ export default {
         await r.look(paused);
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, r.page.getByText(m('productView.accessPausedByDisputeMessage'))], 40, 390);
+        await r.shot(this.shot.name, [title.locator('xpath=preceding-sibling::div[1]'), title, r.page.getByText(m('productView.accessPausedByDisputeMessage'))], 24, 390);
       },
     },
     {
@@ -130,15 +131,11 @@ async function buy(page, path, m, email, name) {
   await card.locator('input[name="expiry"]').fill('12/34');
   await card.locator('input[name="cvc"]').fill('123');
   await page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) }).click();
-  await page.getByText(m('paymentStatus.magicLinkSent')).waitFor({ state: 'visible', timeout: 120_000 });
+  await page.getByRole('heading', { name: m('paymentStatus.paymentDisputed') }).waitFor({ state: 'visible', timeout: 120_000 });
 }
 
-/** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {
-  const { supabaseAdmin: db, setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
-  const { data: id, error } = await db.rpc('find_user_id_by_email', { p_email: email });
-  if (error || !id) throw error ?? new Error(`no account for ${email}`);
-  await db.auth.admin.updateUserById(id, { password, email_confirm: true });
+  const { setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
   await r.page.context().clearCookies({ name: /^sb-/ });
   await setAuthSession(r.page, email, password);
 }

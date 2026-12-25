@@ -30,9 +30,9 @@ Example: Grace sells an embroidery course for $49. Emily bought it and then disp
 
 That is your part. Emily’s bank decides, and when the decision arrives, access sets itself. The first decision usually comes 2 to 3 months after the dispute opened.
 
-<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/en/krok-1-zamowienie.webp" alt="Orders tab with an order marked Disputed" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/en/krok-1-zamowienie.webp" alt="Orders tab with an order marked Disputed" width="1198" height="262" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/en/krok-2-kupujacy.webp" alt="Course page with the message Access paused until the payment is resolved" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/spor-z-bankiem-a-dostep/en/krok-2-kupujacy.webp" alt="Course page with the message Access paused until the payment is resolved" width="893" height="1116" loading="lazy" class="phone"></figure>
 
 ## What happens to the money and access?
 

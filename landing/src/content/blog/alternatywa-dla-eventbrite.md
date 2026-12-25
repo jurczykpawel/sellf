@@ -53,14 +53,14 @@ Przy Essentials różnica to 17 zł na 30 biletach, więc sama opłata nie jest 
 
 ## Jak to wygląda w Sellfie
 
-1. Włączasz przy produkcie **Tryb wydarzenia** i dodajesz termin z pulą miejsc.
+1. Włączasz przy produkcie **Tryb wydarzenia** i dodajesz termin z pulą miejsc. Żeby na liście były imiona i nazwiska, w sekcji **Dane w koszyku** włącz **Własny koszyk dla tego produktu** i moduł **Nabywca**.
 2. Kupujący widzi termin i liczbę wolnych miejsc, a na płatność ma rezerwację na 30 minut.
 3. Po zakupie dostaje e-mail z dostępem, a link do spotkania online widzą tylko kupujący.
 4. W panelu widzisz **Zamówienia i uczestnicy** przy terminie.
 
-<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-1-strona.webp" alt="Strona warsztatu ceramicznego z terminem i liczbą wolnych miejsc" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-1-strona.webp" alt="Strona warsztatu ceramicznego z terminem i liczbą wolnych miejsc" width="823" height="1063" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-2-lista.webp" alt="Lista zamówień i uczestników przy terminie warsztatu" width="1440" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-eventbrite/pl/krok-2-lista.webp" alt="Lista zamówień i uczestników przy terminie warsztatu" width="1109" height="295" loading="lazy"></figure>
 
 Listę widać w panelu za darmo. Plik CSV do arkusza pobierzesz po dodaniu darmowej licencji Registered. Sellfa instalujesz u siebie, więc dolicz na to czas albo osobę, która to zrobi.
 
