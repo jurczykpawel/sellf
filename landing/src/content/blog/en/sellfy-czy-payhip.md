@@ -16,12 +16,12 @@ Sellfy vs Payhip? The cost is close: Sellfy charges a flat subscription with no 
 <figure class="film">
 <player-stack src="/assets/blog/sellfy-czy-payhip/film-en.mp4" poster="/assets/blog/sellfy-czy-payhip/film-en.webp" title="A third way: a template shop in Sellf"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/sellfy-czy-payhip/film-en.webp" src="/assets/blog/sellfy-czy-payhip/film-en.mp4"></video></noscript>
-<figcaption>The third way from the end of this post:  templates in your own Sellf shop, with made-up data.</figcaption>
+<figcaption>The third way from the end of this post: templates for $15 in your own Sellf shop, with made-up data.</figcaption>
 </figure>
 
 ## Sellfy vs Payhip: what does a month cost?
 
-Kuba, a designer, sells the “A month of social media” templates for $15. The table shows the platform cost alone. Card processing is the same on both sides: 2.9% plus 30¢ per sale with a US card. Prices checked on 25 December 2026: [Sellfy pricing](https://sellfy.com/pricing/), [Payhip plans](https://help.payhip.com/article/102-billing-and-upgrading).
+Jake, a designer, sells the “A month of social media” templates for $15. The table shows the platform cost alone. Card processing is the same on both sides: 2.9% plus 30¢ per sale with a US card. Prices checked on 25 December 2026: [Sellfy pricing](https://sellfy.com/pricing/), [Payhip plans](https://help.payhip.com/article/102-billing-and-upgrading).
 
 | Monthly sales | Payhip, cheapest plan | Sellfy billed monthly | Sellfy billed yearly |
 |---|---|---|---|
@@ -37,7 +37,7 @@ The break-even is $580 a month: that is where 5% on Payhip Free equals $29 on Se
 
 ## Who handles VAT?
 
-By default Payhip [collects and remits VAT on digital products](https://help.payhip.com/article/127-digital-eu-vat) in the EU and the UK. On Sellfy [you are the seller of record](https://docs.sellfy.com/article/366-merchant-of-record): Sellfy works out the rates and gives you a report, and you file and pay. If you sell to many countries and do not want that job, it is a strong point for Payhip.
+By default Payhip [collects and remits VAT on digital products](https://help.payhip.com/article/127-digital-eu-vat) in the EU and the UK. Since 1 July 2026 it also [collects and remits sales tax in most US states](https://help.payhip.com/article/392-us-sales-tax). On Sellfy [you are the seller of record](https://docs.sellfy.com/article/366-merchant-of-record): Sellfy works out the rates and gives you a report, and you file and pay. If you sell to many countries and do not want that job, it is a strong point for Payhip.
 
 ## When Sellfy fits
 
@@ -53,7 +53,7 @@ By default Payhip [collects and remits VAT on digital products](https://help.pay
 
 ## A third way: Sellf
 
-Sellf is your own shop with no subscription and no commission. Kuba adds a file, sets a price and sends the link. At $600 a month he pays Stripe for cards and about $6 for a [small server](https://www.digitalocean.com/pricing/droplets). The server and VAT are his job, and Sellf has no print-on-demand and no email campaigns. It suits someone who wants the shop on their own ground.
+Sellf is your own shop with no subscription and no commission. Jake adds a file, sets a price and sends the link. At $600 a month he pays Stripe for cards and about $6 for a [small server](https://www.digitalocean.com/pricing/droplets). The server and VAT are his job, and Sellf has no print-on-demand and no email campaigns. It suits someone who wants the shop on their own ground.
 
 <figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-1-strona.webp" alt="Product page with templates for $15" width="1018" height="1334" loading="lazy" class="phone"></figure>
 

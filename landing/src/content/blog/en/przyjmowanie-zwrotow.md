@@ -31,7 +31,7 @@ Refunds are off by default, so without this step the buyer sees no button. An em
 
 ## What the buyer sees
 
-Emma bought the course and a week later wants out.
+Anna bought the course and a week later wants out.
 
 1. She signs in and opens **My Purchases**.
 2. Next to the course she clicks **Request Refund** and sees how much time is left.

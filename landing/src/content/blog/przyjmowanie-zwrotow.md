@@ -32,7 +32,7 @@ Zwroty są domyślnie wyłączone, więc bez tego klientka nie zobaczy przycisku
 
 ## Co widzi klientka
 
-Ola kupiła kurs i po tygodniu chce się wycofać.
+Anna kupiła kurs i po tygodniu chce się wycofać.
 
 1. Loguje się i otwiera **Moje zakupy**.
 2. Przy kursie klika **Poproś o zwrot**. Obok widzi, ile czasu jej zostało.
