@@ -6,7 +6,7 @@
 import { execFile } from 'child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import http from 'http';
-import { tmpdir } from 'os';
+import { hostname, tmpdir } from 'os';
 import path from 'path';
 import { promisify } from 'util';
 import { describe, expect, it } from 'vitest';
@@ -33,8 +33,16 @@ exit 0
 const listen = (server: http.Server, host: string) =>
   new Promise<number>((done) => server.listen(0, host, () => done((server.address() as { port: number }).port)));
 
-/** upstream: where the fake proxy connects, null when the public address is down. */
-async function update(upstream: string | null, envLines: string[] = [], restore?: { startsAfterMs: number }) {
+/**
+ * upstream: where the fake proxy connects, null when the public address is down.
+ * shell: HOSTNAME the updater inherits; {} is a terminal, where bash fills in the machine name.
+ */
+async function update(
+  upstream: string | null,
+  envLines: string[] = [],
+  restore?: { startsAfterMs: number },
+  shell: { HOSTNAME?: string } = { HOSTNAME: '::' },
+) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-bind-'));
   const spare = http.createServer();
   const port = await listen(spare, '::');
@@ -73,7 +81,7 @@ curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${proxyPort}/api/health
   try {
     const { stdout } = await promisify(execFile)('bash', [path.join(dir, 'harness.sh')], {
       cwd: dir,
-      env: { PATH: process.env.PATH, DIR: dir, NODE_BIN: process.execPath, HOSTNAME: '::', HEALTH_WAIT_SECONDS: '0' } as unknown as NodeJS.ProcessEnv,
+      env: { PATH: process.env.PATH, DIR: dir, NODE_BIN: process.execPath, ...shell, HEALTH_WAIT_SECONDS: '0' } as unknown as NodeJS.ProcessEnv,
     });
     const [result, publicStatus] = stdout.trim().split('\n');
     return { result, publicStatus, log: readFileSync(path.join(dir, 'log'), 'utf8') };
@@ -122,6 +130,21 @@ describe('upgrade.sh application address', () => {
   it('restores on HOSTNAME from .env.local', async () => {
     expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('0 ::');
   }, 30_000);
+
+  it.each([
+    ['started from a terminal', {}],
+    ['with the machine name exported', { HOSTNAME: hostname() }],
+  ])('never uses the machine name as the previous address: %s', async (_name, shell) => {
+    expect((await update('::1', [], undefined, shell)).result).toBe('0 ::');
+    expect((await update(null, [], undefined, shell)).result).toBe('0 ::');
+    const restored = await update('::1', [], { startsAfterMs: 4000 }, shell);
+    expect(restored.result).toBe('0 ::');
+    expect(restored.publicStatus).toBe('200');
+  }, 60_000);
+
+  it('returns to another address inherited from the shell', async () => {
+    expect((await update('::1', [], undefined, { HOSTNAME: '::1' })).result).toBe('0 ::1');
+  });
 
   it('starts both the new and the restored code through the same rule', () => {
     expect(source.match(/"\$PM2_BIN" start /g)).toHaveLength(1);
