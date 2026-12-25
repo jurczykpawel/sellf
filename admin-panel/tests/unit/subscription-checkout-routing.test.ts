@@ -63,7 +63,7 @@ describe('subscription checkout and price display routing', () => {
     // disabled because they aren't supported by the subscription Stripe flow.
     expect(paidProductFormSource).toContain('const isPwywSubscription =');
     expect(paidProductFormSource).toContain('buyer.ready && (!isSubscription || isPwywSubscription) && (');
-    expect(paidProductFormSource).toContain('{buyer.ready && !isSubscription && !hasAccess && !error && !isFreeAccess');
+    expect(paidProductFormSource).toContain('{buyer.ready && !isSubscription && !hasAccess && !error && (!isFreeAccess');
     expect(paidProductFormSource).toContain('{buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree');
     // Subscriptions still bill the recurring price; one-time products bill the
     // effective unit price (active sale price when running, else regular price).

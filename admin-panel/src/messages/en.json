@@ -1340,6 +1340,7 @@
   },
   "embedSnippet": {
     "profileSettings": "Product profile settings",
+    "consentBlocked": "This product requires consent to immediate delivery, which the embedded checkout cannot show. Sell it through the product page.",
     "profileBlocked": "This profile requires the standard checkout. Disable embed to save this profile, or change quantity and participants.",
     "title": "Generate embed checkout snippet",
     "subtitle": "Sell this product on any external page. Stripe Embedded for paid, email gate for free.",
@@ -1938,6 +1939,10 @@
     "invalidFormat": "Invalid amount. Use digits and a comma or dot."
   },
   "admin": {
+    "deliveryConsent": {
+      "given": "Consent: yes, {date}",
+      "notRequired": "Consent: not applicable"
+    },
     "dashboard": {
       "checkoutFunnel": {
         "title": "Abandoned checkout funnel",
@@ -2316,6 +2321,12 @@
         "accessExpireAfter": "When users gain access to this product, their access will automatically expire after this many days. Leave empty for permanent access.",
         "autoGrantDurationTitle": "Auto-Grant Duration",
         "autoGrantDurationDescription": "This setting applies to automatic access grants (e.g., free products, purchases). Manual access grants through the admin panel can override this setting.",
+        "deliveryConsent": {
+          "label": "Require consent to immediate delivery",
+          "help": "For products with no refund once delivered. Off by default. The buyer cannot pay without ticking the box. There is no box for free products and Managed Payments (Link is the seller).",
+          "textPl": "Text in Polish",
+          "textEn": "Text in English"
+        },
         "embedSection": {
           "leadTitle": "PlayerStack lead form",
           "leadRequired": "List signup required",
@@ -3844,6 +3855,7 @@
           "rate_limited": "Too many refunds, try again in {minutes} min.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
+          "outcome_unknown": "Stripe did not confirm the refund. Check the payment before refunding again.",
           "provider_failed": "Stripe could not process the refund. Try again in a moment."
         }
       },

@@ -145,6 +145,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   payload.order.orderNumber = tx.order_number;
   payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);
   if (licenses.length) payload.licenses = licenses;
+  payload.order.deliveryConsent = tx.delivery_consent ?? null;
   let orderConsent: string | null = null;
   try {
     // Purchase source is informative: a lookup failure never blocks fulfilment.

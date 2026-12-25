@@ -1340,6 +1340,7 @@
   },
   "embedSnippet": {
     "profileSettings": "Ustawienia profilu produktu",
+    "consentBlocked": "Ten produkt wymaga zgody na natychmiastową dostawę, której kasa osadzona nie pokazuje. Sprzedawaj go przez stronę produktu.",
     "profileBlocked": "Ten profil wymaga standardowego koszyka. Wyłącz embed, aby zapisać taki profil, albo zmień ilość i uczestników.",
     "title": "Generuj kod osadzania koszyka",
     "subtitle": "Sprzedaj produkt na cudzej stronie. Stripe wbudowany dla płatnych, formularz email dla darmowych.",
@@ -1938,6 +1939,10 @@
     "invalidFormat": "Nieprawidłowa kwota. Użyj cyfr oraz przecinka lub kropki."
   },
   "admin": {
+    "deliveryConsent": {
+      "given": "Zgoda: tak, {date}",
+      "notRequired": "Zgoda: nie dotyczy"
+    },
     "dashboard": {
       "checkoutFunnel": {
         "title": "Lejek porzuconych płatności",
@@ -2316,6 +2321,12 @@
         "accessExpireAfter": "Gdy użytkownicy uzyskają dostęp do tego produktu, ich dostęp automatycznie wygaśnie po tylu dniach. Pozostaw puste dla stałego dostępu.",
         "autoGrantDurationTitle": "Czas automatycznego przyznawania",
         "autoGrantDurationDescription": "To ustawienie dotyczy automatycznego przyznawania dostępu (np. darmowe produkty, zakupy). Ręczne przyznawanie dostępu przez panel administracyjny może zastąpić to ustawienie.",
+        "deliveryConsent": {
+          "label": "Wymagaj zgody na natychmiastową dostawę",
+          "help": "Dla produktów bez zwrotu po dostarczeniu. Domyślnie wyłączone. Bez zaznaczenia pola nie da się zapłacić. Pola nie ma przy produktach darmowych i Managed Payments (sprzedawcą jest Link).",
+          "textPl": "Treść po polsku",
+          "textEn": "Treść po angielsku"
+        },
         "embedSection": {
           "leadTitle": "Formularz zgłoszeń PlayerStack",
           "leadRequired": "Zapis na listę wymagany",
@@ -3844,6 +3855,7 @@
           "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
+          "outcome_unknown": "Stripe nie potwierdził zwrotu. Sprawdź płatność, zanim zwrócisz ponownie.",
           "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
         }
       },

@@ -341,6 +341,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           lead_consent_version: product.lead_consent_version ?? initialFormData.lead_consent_version,
           lead_consent_text_pl: product.lead_consent_text_pl ?? initialFormData.lead_consent_text_pl,
           lead_consent_text_en: product.lead_consent_text_en ?? initialFormData.lead_consent_text_en,
+          delivery_consent_required: product.delivery_consent_required ?? false,
+          delivery_consent_text_pl: product.delivery_consent_text_pl || initialFormData.delivery_consent_text_pl,
+          delivery_consent_text_en: product.delivery_consent_text_en || initialFormData.delivery_consent_text_en,
           // License keys
           issue_license_on_purchase: product.issue_license_on_purchase ?? false,
           license_tier: product.license_tier ?? null,

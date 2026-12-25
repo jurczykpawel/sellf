@@ -22,6 +22,7 @@ import BaseModal from '@/components/ui/BaseModal';
 import BankTransferSection from '@/components/admin/BankTransferSection';
 import FreeOrderSection from '@/components/admin/FreeOrderSection';
 import PaymentLicenseLink from '@/components/admin/PaymentLicenseLink';
+import DeliveryConsentSection from '@/components/admin/DeliveryConsentSection';
 import PaymentEventSection from '@/components/admin/PaymentEventSection';
 import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
 import AttributionSection from '@/components/admin/AttributionSection';
@@ -478,6 +479,7 @@ export default function PaymentTransactionsTable({
             </div>
 
 <PaymentExchangeSection transaction={detailsTransaction} />
+<DeliveryConsentSection record={detailsTransaction.delivery_consent} />
 <PaymentEventSection result={detailSections?.event ?? null} currency={detailsTransaction.currency} />
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
