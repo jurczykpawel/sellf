@@ -11,6 +11,8 @@ import { buildOrderPayLink } from '@/lib/orders/transfer-token';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 
+import { claimConsentMail, consentMailData } from '@/lib/orders/delivery-consent-mail';
+import type { DeliveryConsentRecord } from '@/lib/orders/delivery-consent-server';
 import { ORDER_NOTICES, NOTICE_RETRY_DELAY, PAID_NOTICE_MAX_ATTEMPTS, noticeMatchesStatus, paidNoticeDue, paidNoticeRetryDelay, type OrderNotice } from '@/lib/orders/notice-state';
 export type { OrderNotice } from '@/lib/orders/notice-state';
 export type OrderNoticeResult = { sent: boolean; outcome: 'sent' | 'skipped' | 'refused' | 'unknown' | 'error' };
@@ -65,9 +67,14 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
     query = previous ? query.eq(spec.column, previous).eq(spec.state, true) : query.is(spec.column, null);
     const claim = await query.select('id,transfer_paid_mail_attempts,notice_mail_attempts').maybeSingle();
     if (claim.error || !claim.data) return { sent: false, outcome: 'skipped' };
-    const result = await sendTrustedMagicLink({ orderMail: true, transactionalOnly: !!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true)), email: tx.customer_email,
+    // The order's confirmation of the consent goes with the first mail, also with buyer mails off.
+    const record = tx.delivery_consent as DeliveryConsentRecord | null;
+    const consent = notice === 'placed' && record?.required && await claimConsentMail(db, tx.id) ? consentMailData(record) : null;
+    if (consent) data.delivery_consent = consent.data as never;
+    const result = await sendTrustedMagicLink({ orderMail: true, transactionalOnly: !consent && (!!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true))), email: tx.customer_email,
       ...(notice === 'paid' && !tx.user_id ? { paidTransferAccess: true } : {}),
       redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: base, productSlug: product.slug, locale, sessionId: undefined, paymentIntentId: undefined }), data });
+    if (consent && !result.ok && !result.deliveryUnknown) await db.from('payment_transactions').update({ delivery_consent_mailed_at: null }).eq('id', tx.id);
     if (!result.ok && !result.deliveryUnknown && notice === 'paid') {
       // Every confirmed refusal waits longer; the last one keeps the reservation flagged for the administrator.
       const attempts = claim.data.transfer_paid_mail_attempts + 1;

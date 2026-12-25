@@ -11,6 +11,7 @@
  * @see /supabase/migrations/20260430142135_subscriptions_mvp.sql
  */
 
+import { mailDeliveryConsent } from '@/lib/orders/delivery-consent-mail';
 import type Stripe from 'stripe';
 import type { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
@@ -1108,7 +1109,7 @@ export async function handleInvoicePaid(
   // subscription context so a prior license-issuance failure can be retried.
   const { data: existingTx } = await supabase
     .from('payment_transactions')
-    .select('id, order_number, fulfillment_pending, custom_field_values')
+    .select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent')
     .eq('stripe_invoice_id', invoice.id!)
     .maybeSingle();
 
@@ -1143,7 +1144,7 @@ export async function handleInvoicePaid(
   try {
     session = (await stripe.checkout.sessions.list({ subscription: sub.id, limit: 1 })).data[0];
   } catch (error) { buyerSourceError = error; }
-  const checkoutFields = await supabase.from('subscription_checkout_fields').select('reference, custom_field_values')
+  const checkoutFields = await supabase.from('subscription_checkout_fields').select('reference, custom_field_values, delivery_consent')
     .eq('product_id', ctx.productId).in('reference', [sub.metadata.sf_attr_ref ?? sub.id, session?.id ?? paymentIntentId ?? invoice.id!]).maybeSingle();
   let previousOrder = await supabase.from('payment_transactions').select('custom_field_values, fulfillment_pending')
     .eq('subscription_id', subscriptionRowId).order('created_at', { ascending: true }).limit(1).maybeSingle();
@@ -1166,10 +1167,16 @@ export async function handleInvoicePaid(
       locale: sub.metadata.locale === 'pl' ? 'pl' : 'en',
       customFieldValues,
     });
-    if (license) await mailOrderLicenses(supabase, { email: ctx.email, userId: ctx.userId,
-      locale: sub.metadata.locale === 'pl' ? 'pl' : 'en', mailData: await purchaseEventMail(ctx.email, ctx.productId, invoice.id, undefined, sub.metadata.locale === 'pl' ? 'pl' : 'en', { allowPending: true }), licenses: [{ productId: ctx.productId, token: license.token }] });
+    if (license) {
+      const locale = sub.metadata.locale === 'pl' ? 'pl' : 'en';
+      const mailData = await purchaseEventMail(ctx.email, ctx.productId, invoice.id, undefined, locale, { allowPending: true });
+      await mailDeliveryConsent(supabase, consentOrder(), extra => mailOrderLicenses(supabase, { email: ctx.email, userId: ctx.userId,
+        locale, mailData: { ...mailData, ...extra } as Record<string, string>, licenses: [{ productId: ctx.productId, token: license.token }] }));
+    }
     return Boolean(license);
   };
+
+  const consentOrder = () => ({ id: insertedTx!.id, customer_email: ctx.email, delivery_consent: insertedTx?.delivery_consent });
 
   // Insert payment_transactions row (idempotent via UNIQUE on stripe_invoice_id).
   let insertedTx = existingTx;
@@ -1191,12 +1198,15 @@ export async function handleInvoicePaid(
       status: 'completed',
       fulfillment_pending: true,
       customer_email: ctx.email,
-    }).select('id, order_number, fulfillment_pending, custom_field_values').single();
+      // What the buyer ticked before the first payment; renewals keep no record of their own.
+      ...(invoice.billing_reason === 'subscription_create' && checkoutFields.data?.delivery_consent
+        ? { delivery_consent: checkoutFields.data.delivery_consent } : {}),
+    }).select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent').single();
     insertedTx = newTx;
     if (txError) {
       if (txError.code !== '23505') return { processed: false, message: 'Payment transaction unavailable' };
       const { data: winner, error: winnerError } = await supabase.from('payment_transactions')
-        .select('id, order_number, fulfillment_pending, custom_field_values').eq('stripe_invoice_id', invoice.id!).single();
+        .select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent').eq('stripe_invoice_id', invoice.id!).single();
       if (winnerError || !winner) return { processed: false, message: 'Invoice transaction unavailable' };
       insertedTx = winner;
     }
@@ -1257,6 +1267,7 @@ export async function handleInvoicePaid(
     // token while the UNIQUE(order_id, product_id) constraint keeps it idempotent
     // on webhook retries. A thrown failure propagates so Stripe redelivers the event.
     const licenseMailed = await issueRenewalLicense();
+    if (!licenseMailed) await mailDeliveryConsent(supabase, consentOrder());
     // A guest who closes the payment tab never reaches the confirmation page that sends the first
     // access link, so the first paid invoice schedules it (W336); a license mail carries its own link.
     if (!licenseMailed && invoice.billing_reason === 'subscription_create') {
