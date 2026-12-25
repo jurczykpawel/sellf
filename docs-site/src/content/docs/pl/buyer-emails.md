@@ -96,3 +96,5 @@ Nazwa produktu, kwota, dane do przelewu, linki do zamówienia i klucze licencyjn
 Szablony **zmiany adresu e-mail**, **resetu hasła** i **zaproszenia** zmieniły się w 2026.12.6: przycisk otwiera `/auth/callback` sklepu, gdzie potwierdza się przyciskiem, więc skaner poczty nie zużyje linku. Sellf nie może podmienić szablonów w Twoim projekcie Supabase. Po aktualizacji wgraj ponownie `email-change.html`, `recovery.html` i `invite.html` (patrz [E-maile](/pl/email-setup/)) i sprawdź, że **Site URL** to adres sklepu. Własne szablony z `{{ .ConfirmationURL }}` działają po staremu.
 
 2026.12.7 zmienia `confirmation.html` i jego temat: pierwszy mail nowego kupującego mówi o zakupie lub zamówieniu, podaje nazwę sklepu i ma przycisk **Otwórz zakup**. Wgraj oba ponownie. Produkt i sklep pojawiają się w mailu tylko przy włączonych **mailach Supabase dla kupujących**.
+
+Potwierdzenie zgody na natychmiastową dostawę wychodzi raz na zamówienie także przy wyłączonych mailach do kupujących. Zobacz [Własna kasa](../custom-checkout/#zgoda-na-natychmiastową-dostawę).

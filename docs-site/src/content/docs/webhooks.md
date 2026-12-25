@@ -1204,3 +1204,5 @@ A guest who opens a subscription checkout and never pays gets no account in your
 ## Waitlist signups and unconfirmed addresses
 
 `waitlist.signup` is sent on every signup. `data.customer.emailConfirmed` is `true` only when a signed-in buyer saves the address of their own account. Anyone can type any address, so let your automation decide: when `emailConfirmed` is `false`, first send a confirmation request (double opt-in) and add the address to your mailing list only after the click; when it is `true`, add it directly. In n8n or Make this is one condition on `data.customer.emailConfirmed` after the webhook trigger. Deduplicate repeated signups there too.
+
+`order.deliveryConsent` in `purchase.completed` holds the buyer's consent to immediate delivery: `{ "required": false }`, or `{ "required": true, "acceptedAt", "locale", "items": [{ "text", "version", "productIds", "productNames" }] }`; `null` when there is no record.

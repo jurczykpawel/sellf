@@ -84,3 +84,9 @@ E2E: the setting is one row shared by every Playwright worker. Specs never save/
 - `validateEmailAction` (browser forms) takes a slot of the limit of `/api/validate-email` (30 a minute); server code calls `DisposableEmailService` directly. The domain list is a file of the release.
 - At most 20 pending free products per address: `prepare_free_grant` drops the least recently requested; a link whose request was dropped leads to the product page.
 - Waitlist signups: `waitlist_email` 5 per address + network and 20 per address a day; the account address is used only for `isSessionWriteAllowed()` requests.
+
+## Consent confirmation (2026.12.7)
+
+`lib/orders/delivery-consent-mail.ts`: once per order (`delivery_consent_mailed_at`). It rides in the license mail or the transfer
+"placed" notice, otherwise it is the order's own `post_checkout` mail. Mail key `delivery_consent` passes with buyer mails off
+(with `purchase_product`), like `lead_consent`. Refused sends go to `auth_mail_retries`.
