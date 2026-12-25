@@ -1,4 +1,5 @@
 /** Free-product lead delivery shared by authenticated and magic-link grants. @see free-product-access.ts */
+import { randomUUID } from 'node:crypto';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { claimLicenseOrder, freeClaimOrderId, type ClaimOrder } from '@/lib/license-keys/access';
@@ -43,11 +44,12 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
       licenses = await componentClaims(adminClient, { userId: user.id, bundleId: product.id, components, issuedUnder: orderId, regranted })
         .then(claims => issueLicensesForOrder(adminClient, {
           productIds: [product.id, ...components], orderId, email: user.email, userId: user.id,
-          freeGrant: { locale: grantLocale }, ...fields, claims: { ...claims, [product.id]: { orderId, accessGrantId } },
+          freeGrant: { locale: grantLocale, ...(sendMail ? { bundleMailId: product.id } : {}) }, ...fields, claims: { ...claims, [product.id]: { orderId, accessGrantId } },
         })).catch(() => { console.error('[free-access] Bundle licenses unavailable'); return []; });
       const parent = licenses.find(item => item.productId === product.id);
       if (parent) license = { token: parent.token, kid: parent.kid, jwksUrl: parent.jwksUrl };
-      if (sendMail && licenses.length) await mailOrderLicenses(adminClient, { ...buyer, licenses, order: orderId });
+      if (sendMail && licenses.length) await flushBundleMail(adminClient, product.id, buyer, licenses)
+        .catch(() => console.error('[free-access] Bundle mail registration unavailable'));
     } else {
       const issued = await issueLicense(adminClient, { productId: product.id, orderId, accessGrantId, ...buyer, ...fields })
         .catch(() => { console.error('[free-access] License issuance failed'); return null; });
@@ -114,20 +116,50 @@ export async function sendAddedBundleLicenses(adminClient: SupabaseClient, { pro
     const active = held.filter(row => !row.access_expires_at || Date.parse(row.access_expires_at) > Date.now());
     const candidates = components.filter(id => active.some(row => row.product_id === id)
       && !issued.some(license => license.order_id === orderId && license.product_id === id));
-    if (!candidates.length) return;
+    const buyer = { email: user.email, userId: user.id, locale };
+    if (!candidates.length) return await flushBundleMail(adminClient, product.id, buyer);
     const claims = await componentClaims(adminClient, { userId: user.id, bundleId: product.id, components: candidates, issuedUnder: orderId });
     const { data: keyed } = await adminClient.from('issued_licenses').select('order_id,product_id')
       .in('order_id', Object.values(claims).map(claim => claim.orderId)).in('product_id', candidates).throwOnError();
     const missing = candidates.filter(id => !keyed.some(license => license.product_id === id && license.order_id === claims[id].orderId));
-    if (!missing.length) return;
+    if (!missing.length) return await flushBundleMail(adminClient, product.id, buyer);
     if (!locale) {
       const account = await adminClient.auth.admin.getUserById(user.id);
       locale = await resolveCustomerLocale(adminClient, account.data.user?.user_metadata?.locale);
     }
-    const licenses = await issueLicensesForOrder(adminClient, { productIds: missing, orderId, email: user.email, userId: user.id,
-      claims, freeGrant: { locale }, ...(access.custom_field_values ? { customFieldValues: access.custom_field_values as Record<string, string> } : {}) });
-    await mailOrderLicenses(adminClient, { email: user.email, userId: user.id, locale, licenses, added: true, order: orderId });
+    await issueLicensesForOrder(adminClient, { productIds: missing, orderId, email: user.email, userId: user.id,
+      claims, freeGrant: { locale, bundleMailId: product.id }, ...(access.custom_field_values ? { customFieldValues: access.custom_field_values as Record<string, string> } : {}) });
+    await flushBundleMail(adminClient, product.id, { ...buyer, locale });
   } catch {
     console.error('[free-access] Added bundle licenses unavailable');
+  }
+}
+
+// Issuance saves the bundle id with each new key. Freeze the currently ungrouped
+// rows in one UPDATE so concurrent claims can only deliver disjoint batches.
+// A crash before registration leaves the same batch identity for the next claim.
+async function flushBundleMail(db: SupabaseClient, bundle: string, buyer: { userId: string; email: string; locale?: 'en' | 'pl' }, initial: { productId: string; token: string }[] = []) {
+  await db.from('issued_licenses').update({ bundle_mail_batch: bundle + ':' + randomUUID() })
+    .eq('user_id', buyer.userId).eq('bundle_mail_batch', bundle).throwOnError();
+  const { data } = await db.from('issued_licenses').select('bundle_mail_batch,product_id,license_key')
+    .eq('user_id', buyer.userId).like('bundle_mail_batch', bundle + ':%').is('revoked_at', null)
+    .order('issued_at').throwOnError();
+  for (const batch of new Set(data.map(row => row.bundle_mail_batch))) {
+    const licenses = data.filter(row => row.bundle_mail_batch === batch && row.product_id)
+      .map(row => ({ productId: row.product_id, token: row.license_key }));
+    // The first bundle mail also lists keys the buyer already held independently.
+    const existing = initial.filter(l => l.productId !== bundle && !licenses.some(key => key.productId === l.productId));
+    if (existing.length) {
+      const { data: held } = await db.from('issued_licenses').select('license_key,claimed_bundle_id')
+        .eq('user_id', buyer.userId).in('product_id', existing.map(l => l.productId)).is('revoked_at', null).throwOnError();
+      licenses.push(...existing.filter(l => held.some(row => row.license_key === l.token && row.claimed_bundle_id !== bundle)));
+    }
+    const current = await db.rpc('license_mail_is_current', { p_email: buyer.email, p_keys: licenses.map(l => l.token) });
+    if (current.error || !current.data) continue;
+    const delivery = await mailOrderLicenses(db, { ...buyer, licenses, bundleBatch: batch });
+    if (delivery && delivery !== 'failed') {
+      await db.from('issued_licenses').update({ bundle_mail_batch: null })
+        .eq('user_id', buyer.userId).eq('bundle_mail_batch', batch).throwOnError();
+    }
   }
 }

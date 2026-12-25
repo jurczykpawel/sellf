@@ -95,10 +95,15 @@ it.each(['partial','bundle','bump','ordinary','discard','account','claimed','dem
       await db.from('products').update({issue_license_on_purchase:true}).eq('id',products[1].id).throwOnError();
       await apply('won');
       await apply('won');
+      if (scenario==='stuck fresh') {
+        expect(await searchMessages(email)).toHaveLength(0);
+        const scheduled = await db.from('auth_mail_retries').select('next_attempt_at').eq('email', email).eq('kind','license').throwOnError();
+        expect(scheduled.data.map(r => Date.parse(r.next_attempt_at))).toEqual([(chargeCreated + 72*3600)*1000]);
+      }
       await tick();
       const mails = await searchMessages(email);
-      expect(mails).toHaveLength(scenario==='stuck' ? 1 : 0);
-      if (scenario==='stuck') expect((await waitForEmail(email)).HTML).toContain(licenses[0].token);
+      expect(mails).toHaveLength(1);
+      expect((await waitForEmail(email)).HTML).toContain(licenses[0].token);
       return;
     }
     if (scenario==='queue race') {

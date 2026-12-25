@@ -31,9 +31,10 @@ export async function resolvePaymentRefBuyer(paymentRef: string, productSlug: st
   if (!PAYMENT_REF_PATTERN.test(paymentRef)) return null;
   try {
     const result = paymentRef.startsWith('pi_') ? await verifyPaymentIntent(paymentRef, null) : await verifyPaymentSession(paymentRef, null);
-    const paid = 'session_id' in result
+    // A cached intent also carries the checkout session id.
+    const paid = !paymentRef.startsWith('pi_')
       ? result.status === 'complete' && PAID_SESSION_STATES.includes(result.payment_status ?? '')
-      : result.status === 'succeeded';
+      : result.status === 'succeeded' && (!result.payment_status || result.payment_status === 'paid');
     if (result.error || !paid || !result.customer_email) return null;
     if (mapVerifiedPaymentToStatus(result).paymentStatus !== 'magic_link_sent') return null;
     const productId = result.metadata?.product_id;

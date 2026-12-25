@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import * as issuance from '@/lib/license-keys/issue';
 import { emitFreeAccessLead } from '@/lib/services/free-access-events';
 import { issueLicensesForOrder } from '@/lib/services/bundle-order';
 import { runAuthMailRetries } from '@/lib/auth/magic-link/retry';
@@ -85,6 +86,38 @@ const parts = async (values: { issue_license_on_purchase?: boolean } = {}) => {
 };
 
 describe('licenses of a free bundle', () => {
+  it('recovers all keys once after registration fails', async () => {
+    const { bundle, buyer } = await parts();
+    const rpc = db.rpc.bind(db);
+    const broken = new Proxy(db, { get(target, key) {
+      if (key === 'rpc') return (name: string, args: object) => name === 'claim_license_mail'
+        ? Promise.resolve({ error: { message: 'unavailable' } }) : rpc(name as never, args as never);
+      return Reflect.get(target, key);
+    } });
+    await grantFreeProductAccess(broken, broken, { product: bundle, user: buyer, locale: 'en' });
+    expect(await rows(buyer)).toHaveLength(3);
+    expect(await searchMessages(buyer.email)).toHaveLength(0);
+    await claim(bundle, buyer);
+    await claim(bundle, buyer);
+    const mails = await mailText(buyer.email);
+    expect(mails).toHaveLength(1);
+    for (const key of await rows(buyer)) expect(mails[0]).toContain(key.license_key);
+  });
+
+  it('delivers each key once when a second claim overtakes the first', async () => {
+    const { bundle, buyer } = await parts();
+    const issue = issuance.issueLicense;
+    const spy = vi.spyOn(issuance, 'issueLicense').mockImplementationOnce(async (...args) => {
+      const parent = await issue(...args);
+      await claim(bundle, buyer);
+      return parent;
+    });
+    try { await claim(bundle, buyer); } finally { spy.mockRestore(); }
+    const mails = await mailText(buyer.email);
+    expect(await rows(buyer)).toHaveLength(3);
+    for (const key of await rows(buyer)) expect(mails.filter(m => m.includes(key.license_key))).toHaveLength(1);
+  });
+
   it('numbers each component license by its own claim and mails all keys once', async () => {
     const { a, b, bundle, buyer } = await parts();
     const trigger = vi.spyOn(WebhookService, 'trigger');
