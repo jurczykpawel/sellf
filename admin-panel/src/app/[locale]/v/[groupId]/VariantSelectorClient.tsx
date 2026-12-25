@@ -8,6 +8,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import { isSalePriceActive, getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { useConfig } from '@/components/providers/config-provider';
+import OmnibusPrice from '@/components/OmnibusPrice';
 import SellfBranding from '@/components/SellfBranding';
 import FloatingToolbar from '@/components/FloatingToolbar';
 
@@ -284,6 +285,12 @@ export default function VariantSelectorClient({ groupId, licenseValid }: Variant
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                           </svg>
                           {t('saleQuantityRemaining', { count: saleQuantityRemaining })}
+                        </div>
+                      )}
+                      {/* The lowest price of the last 30 days, as at checkout. Its help button must not pick the variant. */}
+                      {isSaleActive && (
+                        <div className="flex justify-center sm:justify-end" onClick={event => event.stopPropagation()}>
+                          <OmnibusPrice productId={variant.id} currentPrice={effectivePrice} currency={variant.currency} />
                         </div>
                       )}
                     </div>
