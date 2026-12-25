@@ -27,7 +27,7 @@ export default {
     {
       say: {
         pl: 'Sprzedawać pliki do druku na Etsy czy we własnym sklepie? Hania daje na Instagramie link do swojego sklepu. Klientka otwiera go na telefonie.',
-        en: 'Should you sell printables on Etsy or in your own shop? Hannah shares a link to her shop on Instagram. A buyer opens it on her phone.',
+        en: 'Should you sell printables on Etsy or in your own shop? Hannah shares a link to her shop on Instagram. A buyer taps the link and opens the page on her phone.',
       },
       shot: { name: 'krok-1-strona', alt: { pl: 'Strona planera ściennego z opisem i sumą do zapłaty na telefonie', en: 'The wall planner page with its description and order total, on a phone' } },
       async run(r, { locale, data }) {
@@ -44,7 +44,7 @@ export default {
     {
       say: {
         pl: 'Płaci za planer kartą, bez zakładania konta, a pieniądze idą na konto Stripe Hani. Klientka dostaje na e-mail link logowania.',
-        en: 'She pays for the planner by card without creating an account, and the money goes to Hannah’s Stripe account. She gets a sign-in link by email.',
+        en: 'She pays for the planner by card without creating an account, and the money goes to Hannah’s Stripe account. She gets a sign-in link by email, so there is no password to remember.',
       },
       async run(r, { locale, data, m }) {
         await r.look(r.page.getByTestId('order-summary-total'));

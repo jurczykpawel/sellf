@@ -32,7 +32,7 @@ Wystawianie kluczy wymaga licencji Sellfa w planie **Pro**.
 3. W polu **Poziom licencji** wpisujesz `pro`, a w polu **Ważność (dni)** 365. Po poziomie program poznaje, które funkcje włączyć. Gdy klucz ma działać bez terminu, zostaw liczbę dni pustą.
 4. Uczysz program sprawdzać klucz. Programista wkleja gotowy plik z [dokumentacji](https://docs.sellf.app/pl/license-integration/) albo daje agentowi AI gotowy prompt z tej samej strony.
 
-<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/pl/krok-1-klucz.webp" alt="Sekcja Klucz licencyjny z zaznaczonym wystawianiem, poziomem pro i ważnością 365 dni" width="802" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/pl/krok-1-klucz.webp" alt="Sekcja Klucz licencyjny z zaznaczonym wystawianiem, poziomem pro i ważnością 365 dni" width="802" height="878" loading="lazy" class="phone"></figure>
 
 ## Co widzi klient po zakupie
 
@@ -40,7 +40,7 @@ Kupujący bez konta klika link logowania z maila. Na stronie produktu widzi **Kl
 
 Klucz może też iść mailem. Włącz w **Ustawienia → Sklep → Maile do kupujących** opcję **Wysyłaj maile do kupujących przez Supabase**.
 
-<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/pl/krok-2-strona.webp" alt="Strona produktu na telefonie z kluczem licencyjnym, stanem Ważna i przyciskiem Kopiuj" width="854" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/pl/krok-2-strona.webp" alt="Strona produktu na telefonie z kluczem licencyjnym, stanem Ważna i przyciskiem Kopiuj" width="936" height="1042" loading="lazy" class="phone"></figure>
 
 ## Co się dzieje z kluczem później
 

@@ -31,7 +31,7 @@ Issuing keys needs a Sellf license on the **Pro** plan.
 3. Type `pro` in **License tier** and 365 in **Validity (days)**. The program reads the tier to know which features to turn on. Leave the days empty if the key should never expire.
 4. Teach the program to check the key. A developer pastes the ready file from the [documentation](https://docs.sellf.app/license-integration/), or gives an AI agent the ready prompt from the same page.
 
-<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/en/krok-1-klucz.webp" alt="The License key section with issuing ticked, tier pro and validity 365 days" width="802" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/en/krok-1-klucz.webp" alt="The License key section with issuing ticked, tier pro and validity 365 days" width="802" height="878" loading="lazy" class="phone"></figure>
 
 ## What the buyer sees after paying
 
@@ -39,7 +39,7 @@ A buyer without an account clicks the sign-in link in the email. On the product 
 
 The key can also arrive by email. Turn on **Send buyer emails through Supabase** under **Settings → Store → Buyer emails**.
 
-<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/en/krok-2-strona.webp" alt="The product page on a phone with a license key, Valid status and a Copy button" width="854" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-licencji-do-aplikacji/en/krok-2-strona.webp" alt="The product page on a phone with a license key, Valid status and a Copy button" width="936" height="1013" loading="lazy" class="phone"></figure>
 
 ## What happens to the key later
 

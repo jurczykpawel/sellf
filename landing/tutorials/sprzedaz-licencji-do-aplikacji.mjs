@@ -121,7 +121,8 @@ async function asPhone(r) {
 async function hideEmptyFrame(page) {
   await page.addInitScript(() => {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display: none !important }');
+    // Keys need Pro, and a Pro shop carries no Sellf badge; the recording stack unlocks features without that licence.
+    sheet.replaceSync('div.aspect-video.bg-sf-accent-soft, div.fixed.bottom-3.pointer-events-none { display: none !important }');
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   });
 }
