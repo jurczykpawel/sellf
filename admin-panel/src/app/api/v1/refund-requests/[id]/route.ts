@@ -20,6 +20,7 @@ import { validateUUID } from '@/lib/validations/product';
 import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { unconfirmedRefundAnswer, unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { REFUND_REQUEST_STATUSES, approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
+import { refundRequestForCaller } from '@/lib/refunds/api-transform';
 import { issueRefund } from '@/lib/refunds/issue';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { accessActor } from '@/lib/services/business-events';
@@ -139,7 +140,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       })() : null,
     };
 
-    return jsonResponse(successResponse(response), request);
+    return jsonResponse(successResponse(refundRequestForCaller(response, auth.scopes)), request);
   } catch (error) {
     return handleApiError(error, request);
   }
