@@ -28,7 +28,7 @@ Przykład: Basia sprzedaje e-book za 49 zł. Rano czyta wiadomość: „Zapłaci
 2. W polu **Szukaj** wpisz adres e-mail klientki.
 3. Sprawdź status i adres. **Zakończona** znaczy, że pieniądze są.
 
-<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/pl/krok-1-platnosc.webp" alt="Płatność za e-book z adresem klientki i statusem Zakończona" width="800" height="400" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/pl/krok-1-platnosc.webp" alt="Płatność za e-book z adresem klientki i statusem Zakończona" width="1078" height="250" loading="lazy"></figure>
 
 ## Co odpisać
 
@@ -38,7 +38,7 @@ Skopiuj i podmień adres sklepu oraz e-mail:
 
 Po zalogowaniu klientka widzi wszystko, co kupiła na ten adres. Nie potrzebuje hasła. Pliku nie musisz dosyłać mailem. E-book zostaje w sklepie, więc wróci do niego także za miesiąc i z innego telefonu, a Ty nie pamiętasz, komu co poszło. Jeśli odpisze, że nadal nic nie widzi, poproś o zrzut ekranu z **Moich produktów**. Zobaczysz na nim, jakim adresem jest zalogowana.
 
-<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/pl/krok-2-moje-produkty.webp" alt="Moje produkty klientki z kupionym e-bookiem" width="1056" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/pl/krok-2-moje-produkty.webp" alt="Moje produkty klientki z kupionym e-bookiem" width="950" height="974" loading="lazy" class="phone"></figure>
 
 ## Cztery sytuacje i co z nimi zrobić
 

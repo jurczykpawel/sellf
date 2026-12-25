@@ -69,8 +69,8 @@ Kajabi is the better choice when:
 
 If Mark already has a group, say on Discord, and only needs payments, he can sell with Sellf. He gets a page on his own domain, a monthly price and content that only paying members see, such as the invite link. Sellf takes no commission. It has no group, no list emails and no app, and Mark looks after the server and taxes.
 
-<figure><img src="/assets/blog/skool-czy-kajabi/en/krok-1-strona.webp" alt="A membership page on a phone with a price of 29 dollars a month" width="1056" height="1400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skool-czy-kajabi/en/krok-1-strona.webp" alt="A membership page on a phone with a price of 29 dollars a month" width="775" height="1325" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/skool-czy-kajabi/en/krok-2-zaproszenie.webp" alt="Member content with the invite link to the group" width="1056" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skool-czy-kajabi/en/krok-2-zaproszenie.webp" alt="Member content with the invite link to the group" width="917" height="451" loading="lazy" class="phone"></figure>
 
 Setting a monthly price is covered in [how to sell memberships online](/en/blog/sprzedaz-abonamentu/). See also [Patreon vs Ko-fi](/en/blog/patreon-czy-ko-fi/), [Teachable vs Podia](/en/blog/teachable-czy-podia/) and [how Sellf handles subscriptions](/en/#feature-subscriptions).

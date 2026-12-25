@@ -27,7 +27,7 @@ An example: Beth sells an e-book for $12. In the morning she reads: “I paid an
 2. Type the customer’s email into **Search**.
 3. Check the status and the address. **Completed** means the money is there.
 
-<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/en/krok-1-platnosc.webp" alt="The e-book payment with the customer’s email and the status Completed" width="800" height="400" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/en/krok-1-platnosc.webp" alt="The e-book payment with the customer’s email and the status Completed" width="1068" height="250" loading="lazy"></figure>
 
 ## What to reply
 
@@ -37,7 +37,7 @@ Copy this and change the shop address and the email:
 
 After signing in, the customer sees everything bought with that address. No password is needed. You do not have to attach the file to your reply. The e-book stays in the shop, so they can come back to it next month from a new phone, and you do not have to remember who got what. If they write back that they still see nothing, ask for a screenshot of **My Products** to see which address they signed in with.
 
-<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/en/krok-2-moje-produkty.webp" alt="The customer’s My Products page with the e-book they bought" width="1056" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-i-nie-ma-dostepu/en/krok-2-moje-produkty.webp" alt="The customer’s My Products page with the e-book they bought" width="950" height="974" loading="lazy" class="phone"></figure>
 
 ## Four cases and what to do
 

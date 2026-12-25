@@ -70,8 +70,8 @@ Kajabi jest lepsze, gdy:
 
 Jeśli Marek ma już grupę, na przykład na Discordzie, i brakuje mu tylko płatności, może sprzedawać w Sellfie. Ma stronę pod własną domeną, cenę miesięczną i treść, którą widzi tylko płacący, na przykład link z zaproszeniem. Sellf nie bierze prowizji. Grupy, maili do listy i aplikacji w nim nie ma, a serwer i podatki są po stronie Marka.
 
-<figure><img src="/assets/blog/skool-czy-kajabi/pl/krok-1-strona.webp" alt="Strona abonamentu na telefonie z ceną 29 dolarów miesięcznie" width="1056" height="1400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skool-czy-kajabi/pl/krok-1-strona.webp" alt="Strona abonamentu na telefonie z ceną 29 dolarów miesięcznie" width="775" height="1325" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/skool-czy-kajabi/pl/krok-2-zaproszenie.webp" alt="Treść dla członka z linkiem z zaproszeniem do grupy" width="1056" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skool-czy-kajabi/pl/krok-2-zaproszenie.webp" alt="Treść dla członka z linkiem z zaproszeniem do grupy" width="917" height="451" loading="lazy" class="phone"></figure>
 
 Jak ustawić cenę miesięczną, pokazuje [sprzedaż subskrypcji](/blog/sprzedaz-abonamentu/). Zobacz też porównania [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/) i [Teachable czy Podia](/blog/teachable-czy-podia/) oraz [funkcje abonamentów w Sellfie](/#feature-subscriptions).
