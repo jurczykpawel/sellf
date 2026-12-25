@@ -45,8 +45,8 @@ export default {
     },
     {
       say: {
-        pl: 'Kursantka płaci kartą, bez zakładania konta. Pieniądze idą na konto Stripe Oli, a ona dostaje na e-mail link logowania.',
-        en: 'The student pays by card without creating an account. The money goes to Olivia’s Stripe account, and she gets a sign-in link by email.',
+        pl: 'Kursantka płaci kartą, bez zakładania konta. Pieniądze idą na konto Stripe Oli, a kursantka dostaje na e-mail link logowania.',
+        en: 'The student pays by card without creating an account. The money goes to Olivia’s Stripe account, and the student gets a sign-in link by email.',
       },
       async run(r, { locale, data, m }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));

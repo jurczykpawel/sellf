@@ -123,7 +123,7 @@ async function buy(page, path, m, email, name) {
 /** The film has no browser bar, so the tagged address is drawn on top of the product page. */
 async function showAddress(page, host) {
   await page.addInitScript((shop) => {
-    if (!location.search.includes('utm_source')) return;
+    if (window.top !== window || !location.search.includes('utm_source')) return;
     const sheet = new CSSStyleSheet();
     const address = `${shop}${location.pathname}${location.search}`;
     sheet.replaceSync(`body { padding-top: 34px !important } html::after { content: ${JSON.stringify(address)}; position: fixed; z-index: 2147483647; top: 0; left: 0; right: 0; padding: 8px 12px; background: #fde68a; color: #1f2937; font: 600 12px/18px ui-monospace, monospace; white-space: nowrap; overflow: hidden }`);
