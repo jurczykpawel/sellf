@@ -52,7 +52,7 @@ export default {
         };
         await r.click(save, { act, wide: true });
         // After saving: a narrower window reloads the panel and drops an unsaved choice.
-        await r.shot(this.shot.name, [custom, method('Card'), blik], 14, 440);
+        await r.shot(this.shot.name, [custom, method('Card'), blik], 6, 440);
       },
     },
     {
