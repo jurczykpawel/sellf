@@ -2641,5 +2641,7 @@
   "a43955c8d08162d233b5bb7a5da9c83c364b01cc": ["custom-checkout.md"],
   "5e74ba9f0817a456af214f2d205fc76676946247": ["custom-checkout.md"],
   "62dd89f9b5a701de9cdc12eea7fa5c6eaa6964b5": ["custom-checkout.md", "webhooks.md"],
-  "3eb7183c2db50c12190a4810f3b1777359afb4d2": ["none — field position and quotation marks only"]
+  "3eb7183c2db50c12190a4810f3b1777359afb4d2": ["none — field position and quotation marks only"],
+  "1c09d9687d5406b85c30ea0175e58424be07f9fa": ["none — completes the free event registration of this release, already documented"],
+  "9c7c31bbc2116dc7d5865b3ab1c1223b65e0edc6": ["none — completes the delivery consent of this release, already documented"]
 }
