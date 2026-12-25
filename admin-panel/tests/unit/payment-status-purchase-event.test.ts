@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** The purchase event after payment reports the money the buyer saw: the order for a converted purchase. */
+/** The purchase event after payment reports the amount the page read from the paid order. */
 import { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -20,18 +20,17 @@ vi.mock('@/app/[locale]/p/[slug]/payment-status/components', () => {
 
 const product = { id: 'main', name: 'Course', slug: 'course', description: '', icon: '', price: 99.99, currency: 'PLN' };
 afterEach(() => { cleanup(); track.mockClear(); });
-const show = (converted?: { value: number; currency: string; price: number }) => render(createElement(NextIntlClientProvider,
+const show = (purchase?: { value: number; currency: string; eventRef?: string }) => render(createElement(NextIntlClientProvider,
   { locale: 'en', messages: en, timeZone: 'UTC' }, createElement(PaymentStatusView, {
-    product, converted, accessGranted: true, errorMessage: '', paymentStatus: 'completed', sessionId: 'cs_test_1' })));
+    product, purchase, accessGranted: true, errorMessage: '', paymentStatus: 'completed', sessionId: 'cs_test_1' })));
 
-it('reports the order amount and currency of a converted purchase', () => {
-  show({ value: 26.99, currency: 'EUR', price: 22.99 });
+it('reports the order amount and currency, not the list price', () => {
+  show({ value: 26.99, currency: 'EUR' });
   expect(track).toHaveBeenCalledTimes(1);
   expect(track).toHaveBeenCalledWith('purchase', expect.objectContaining({ transactionId: 'cs_test_1', value: 26.99, currency: 'EUR',
-    items: [{ item_id: 'main', item_name: 'Course', price: 22.99, quantity: 1 }] }), expect.any(String));
+    items: [{ item_id: 'main', item_name: 'Course', price: 26.99, quantity: 1 }] }), 'purchase_cs_test_1');
 });
-it('reports the product price in the product currency as before', () => {
+it('sends no purchase without a readable amount', () => {
   show();
-  expect(track).toHaveBeenCalledWith('purchase', expect.objectContaining({ value: 99.99, currency: 'PLN',
-    items: [{ item_id: 'main', item_name: 'Course', price: 99.99, quantity: 1 }] }), expect.any(String));
+  expect(track).not.toHaveBeenCalled();
 });
