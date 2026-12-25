@@ -97,7 +97,7 @@ async function componentClaims(adminClient: SupabaseClient, input: { userId: str
 
 /**
  * A free bundle claimed again: issue and mail the licenses of components that have none (added to the bundle
- * since, or given again after a revocation). Licenses that exist, also revoked ones, are left alone. Never throws.
+ * since, or given again after a revocation) and whose access runs. Licenses that exist, also revoked ones, are left alone. Never throws.
  */
 export async function sendAddedBundleLicenses(adminClient: SupabaseClient, { product, user, locale }: Pick<FreeProductInput, 'product' | 'user' | 'locale'>): Promise<void> {
   try {
@@ -109,9 +109,10 @@ export async function sendAddedBundleLicenses(adminClient: SupabaseClient, { pro
     const orders = [`access_${access.id}`, freeClaimOrderId(user.id, product.id)];
     const { data: issued } = await adminClient.from('issued_licenses').select('order_id,product_id').in('order_id', orders).throwOnError();
     const orderId = issued.some(license => license.order_id === orders[0]) ? orders[0] : orders[1];
-    const { data: held } = await adminClient.from('user_product_access').select('product_id')
+    const { data: held } = await adminClient.from('user_product_access').select('product_id,access_expires_at')
       .eq('user_id', user.id).in('product_id', components).throwOnError();
-    const candidates = components.filter(id => held.some(row => row.product_id === id)
+    const active = held.filter(row => !row.access_expires_at || Date.parse(row.access_expires_at) > Date.now());
+    const candidates = components.filter(id => active.some(row => row.product_id === id)
       && !issued.some(license => license.order_id === orderId && license.product_id === id));
     if (!candidates.length) return;
     const claims = await componentClaims(adminClient, { userId: user.id, bundleId: product.id, components: candidates, issuedUnder: orderId });

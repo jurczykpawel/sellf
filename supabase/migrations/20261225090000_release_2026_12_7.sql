@@ -1992,7 +1992,7 @@ END $$;
 -- ===== #174: a full refund returns the sale units to the limit =====
 -- One row per order and product with the units the order added to products.sale_quantity_sold. The status
 -- trigger is the single place that returns them (Stripe webhook, panel, API, refund request, transfer) and takes
--- them again when a failed refund restores the order. Orders paid before this release have no row.
+-- them again when a failed refund restores the order, also to an open or lost dispute. Orders paid before this release have no row.
 -- A key of its own: (transaction_id, product_id) as the primary key would make PostgREST read this table as a
 -- second relationship between orders and products and refuse their embeds.
 CREATE TABLE IF NOT EXISTS public.sale_unit_counts (
@@ -2033,9 +2033,12 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.move_sale_units() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS move_sale_units ON public.payment_transactions;
-CREATE TRIGGER move_sale_units AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW
-    WHEN (NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN ('refunded', 'completed', 'partially_refunded'))
+-- Triggers fire in name order: this one runs before those that release access, so a refund locks the product
+-- before the access row, as a purchase does.
+DROP TRIGGER IF EXISTS adjust_sale_units ON public.payment_transactions;
+CREATE TRIGGER adjust_sale_units AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW
+    WHEN (NEW.status IS DISTINCT FROM OLD.status AND (NEW.status IN ('refunded', 'completed', 'partially_refunded')
+      OR (OLD.status = 'refunded' AND NEW.status = 'disputed')))
     EXECUTE FUNCTION public.move_sale_units();
 
 CREATE OR REPLACE FUNCTION public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) RETURNS jsonb
@@ -2054,19 +2057,20 @@ BEGIN
   ELSIF p_coupon_mode='already_redeemed' AND p_coupon_id IS NOT NULL AND NOT EXISTS(
     SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id AND coupon_id=p_coupon_id
   ) THEN RAISE EXCEPTION 'Order coupon has not been redeemed'; END IF;
-  -- What the order really adds to each sale counter is recorded, so a full refund returns exactly that.
-  IF tx.pricing_snapshot_version IS NULL THEN
-    IF public.increment_sale_quantity_sold(tx.product_id) THEN
-      INSERT INTO public.sale_unit_counts(transaction_id,product_id,units) VALUES(tx.id,tx.product_id,1);
+  -- Only units sold at the sale price count, judged by the saved line price in the product currency; a line whose
+  -- price cannot be told counts. What is added is recorded, so a full refund returns exactly that.
+  FOR line IN SELECT li.product_id,li.quantity FROM public.payment_line_items li JOIN public.products p ON p.id=li.product_id
+    WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
+      AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
+        WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
+        ELSE (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
+          FROM public.order_bumps b WHERE b.id=li.order_bump_id) END, p.sale_price)=p.sale_price
+    ORDER BY li.product_id LOOP
+    IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
+      INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
+        ON CONFLICT (transaction_id,product_id) DO UPDATE SET units=s.units+excluded.units;
     END IF;
-  ELSE
-    FOR line IN SELECT product_id,quantity FROM public.payment_line_items WHERE transaction_id=tx.id ORDER BY product_id LOOP
-      IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
-        INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
-          ON CONFLICT (transaction_id,product_id) DO UPDATE SET units=s.units+excluded.units;
-      END IF;
-    END LOOP;
-  END IF;
+  END LOOP;
   IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
     PERFORM public.settle_transfer_product_access(tx.id); RETURN jsonb_build_object('success',true,'access_granted',true); END IF;
   IF jsonb_typeof(tx.order_details->'participants'->'people')='array' THEN

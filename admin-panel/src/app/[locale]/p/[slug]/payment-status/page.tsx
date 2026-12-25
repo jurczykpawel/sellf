@@ -389,8 +389,8 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     }
   }
 
-  // Without a payment nothing was charged.
-  const purchase = !isSuccessfulPayment ? undefined : isStripePayment
+  // The amount and the stored session go to the buyer's own browser only. Without a payment nothing was charged.
+  const purchase = !isSuccessfulPayment || !forwardBuyerDetails ? undefined : isStripePayment
     ? await paidPurchase(createAdminClient(), { sessionId: session_id, paymentIntentId: payment_intent },
       (verification ?? {}) as Parameters<typeof paidPurchase>[2])
     : { value: 0, currency: product.currency };

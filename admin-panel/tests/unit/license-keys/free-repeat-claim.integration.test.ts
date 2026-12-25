@@ -103,4 +103,38 @@ describe('repeated free claim', () => {
     expect(await mails(buyer.email)).toBe(1);
     expect(await licenses(buyer.email)).toHaveLength(issued.length);
   });
+
+  it('gives an added component a license only while its access runs', async () => {
+    const bundle = await product({ is_bundle: true }), first = await product(), ended = await product();
+    await include(bundle, first, 0);
+    const buyer = await account();
+    await claim(bundle, buyer);
+    await db.from('user_product_access').insert({ user_id: buyer.id, product_id: ended.id,
+      access_granted_at: '2024-12-01T00:00:00Z', access_expires_at: '2025-01-01T00:00:00Z' }).throwOnError();
+    await include(bundle, ended, 1);
+    await claim(bundle, buyer);
+    expect((await licenses(buyer.email)).map(l => l.product_id)).not.toContain(ended.id);
+    expect(await mails(buyer.email)).toBe(1);
+  });
+
+  it.each(['the bundle is no longer free', 'the shop is under maintenance'])('sends nothing when the claim is refused: %s', async refusal => {
+    const bundle = await product({ is_bundle: true }), first = await product(), own = await product();
+    await include(bundle, first, 0);
+    const buyer = await account();
+    await claim(bundle, buyer);
+    await claim(own, buyer);
+    await db.from('issued_licenses').delete().eq('product_id', own.id).eq('email', buyer.email);
+    await include(bundle, own, 1);
+    const before = await mails(buyer.email);
+    // The repeat claim's answer: false for a bundle that costs money now, 55000 under maintenance.
+    const answer = refusal.startsWith('the bundle') ? { data: false, error: null } : { data: null, error: { code: '55000', message: 'maintenance' } };
+    const refusing = new Proxy(db, { get(target, key) {
+      if (key === 'rpc') return (name: string, args: object) => name === 'grant_free_for_user' ? Promise.resolve(answer) : target.rpc(name as never, args as never);
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    expect(await grantFreeProductAccess(db, refusing, { product: bundle, user: buyer, locale: 'en' })).toMatchObject({ accessGranted: true, alreadyHadAccess: true });
+    expect((await licenses(buyer.email)).map(l => l.product_id)).not.toContain(own.id);
+    expect(await mails(buyer.email)).toBe(before);
+  });
 });

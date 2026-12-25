@@ -11,7 +11,7 @@ Wszystkie ustawienia są w panelu: `/dashboard/integrations`. Nie potrzebujesz z
 
 **Dane kupującego po płatności.** Strona po zakupie dopisuje e-mail i imię kupującego do adresu oferty lub strony podziękowania zalogowanemu kupującemu i w przeglądarce, która złożyła zamówienie. Zamówienia bez tego śladu (osadzony koszyk na Twojej stronie, starsze zamówienia) dostają je przy pierwszym powrocie, do 60 minut od zapłaty.
 
-**Zdarzenia zakupu.** `Purchase` z przeglądarki bierze kwotę, walutę i produkt z zapisanego zamówienia i wychodzi raz na zamówienie. Konwersje z serwera mają ten sam numer zdarzenia, więc Meta liczy je raz. Dziennik zdarzeń trzyma 90 dni.
+**Zdarzenia zakupu.** `Purchase` z przeglądarki bierze kwotę, walutę i produkt z zapisanego zamówienia i wychodzi raz na zamówienie. Strona płatności wysyła je tylko z przeglądarki kupującego: zalogowanego kupującego, urządzenia, na którym złożono zamówienie, albo przy pierwszym powrocie z płatności, zanim wyszedł mail z linkiem logowania. Konwersje z serwera mają ten sam numer zdarzenia, więc Meta liczy je raz. Dziennik zdarzeń trzyma 90 dni.
 
 ## Ciasteczko z wyborem waluty
 

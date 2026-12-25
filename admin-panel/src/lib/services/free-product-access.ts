@@ -141,14 +141,14 @@ export async function grantFreeProductAccess(
 
   // A buyer who already holds the product still goes through the same database path as a direct API claim:
   // it gives the components of a free bundle an earlier failure left out, and records a claim of the product as a
-  // source of its own while a bundle granted by hand gives it. What it does changes nothing the buyer sees, so its
-  // answer is not read; during maintenance nothing is claimed (the database refuses every non-saved claim then).
+  // source of its own while a bundle granted by hand gives it. It changes nothing the buyer sees; added bundle
+  // licenses go out only when the database accepts the claim. During maintenance nothing is claimed (the database refuses every non-saved claim then).
   if (alreadyHadAccess && !(await isMaintenanceActive())) {
-    const { error: repeatError } = await adminClient.rpc('grant_free_for_user', {
+    const { data: accepted, error: repeatError } = await adminClient.rpc('grant_free_for_user', {
       p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: null,
     });
     if (repeatError && repeatError.code !== MAINTENANCE_SQLSTATE) console.error('[grantFreeProductAccess] repeat claim RPC error:', repeatError);
-    else await sendAddedBundleLicenses(adminClient, { product, user, locale });
+    else if (accepted === true) await sendAddedBundleLicenses(adminClient, { product, user, locale });
   }
 
   if (!alreadyHadAccess && !deferLeadEvent) await emitFreeAccessLead(adminClient, { product, user, customFieldValues, locale });

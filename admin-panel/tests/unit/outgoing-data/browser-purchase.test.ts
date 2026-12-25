@@ -3,7 +3,7 @@
  * server once per order; the Meta cookies it forwards have Meta's format.
  */
 import { describe, expect, it } from 'vitest';
-import { marketing, order, outgoing, purchase, send, toGtm, toMeta } from './shop';
+import { db, marketing, order, outgoing, purchase, send, toGtm, toMeta } from './shop';
 
 describe('Purchase from the browser', () => {
   it('takes amount, currency, product and event id from the order', async () => {
@@ -31,9 +31,26 @@ describe('Purchase from the browser', () => {
     expect(toGtm()).toHaveLength(1);
   });
 
+  it('names an order reported by its payment intent after the stored session', async () => {
+    const { id } = await order();
+    const intent = `pi_${id.slice(3)}`;
+    await db.from('payment_transactions').update({ stripe_payment_intent_id: intent }).eq('session_id', id).throwOnError();
+    await send(purchase(intent));
+    expect(toMeta()[0].event_id).toBe(`purchase_${id}`);
+    expect(await (await send(purchase(id))).json()).toMatchObject({ reason: 'duplicate_order' });
+  });
+
+  it('skips an order whose Purchase the webhook already sent', async () => {
+    const { id } = await order();
+    const intent = `pi_${id.slice(3)}`;
+    await db.from('payment_transactions').update({ stripe_payment_intent_id: intent }).eq('session_id', id).throwOnError();
+    await db.from('tracking_logs').insert({ event_name: 'Purchase', event_id: `purchase_${id}`, source: 'server', status: 'success', order_id: id }).throwOnError();
+    expect(await (await send(purchase(intent))).json()).toMatchObject({ reason: 'duplicate_order' });
+    expect(toMeta()).toHaveLength(0);
+  });
+
   it('accepts the next attempt when the first one reached no destination', async () => {
     const { id } = await order();
-    const { db } = await import('./shop');
     await db.from('integrations_config').update({ gtm_ss_enabled: false }).eq('id', 1);
     outgoing.metaStatus = 500;
     expect((await send(purchase(id))).status).toBe(500);

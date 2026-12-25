@@ -72,7 +72,7 @@ For bundles, enable keys separately for the bundle and each component that needs
 Each key follows its product’s validity period. With buyer emails enabled, Sellf sends all
 issued keys together in one email labeled by product, including for a zero price or a 100% coupon.
 
-When you add a component to a free bundle, a buyer who claims the bundle again receives an email with only the missing keys. A key revoked while the buyer kept the access is not sent again.
+When you add a component to a free bundle, a buyer who claims the bundle again receives an email with only the missing keys, for components their access to which is still running, and nothing when the bundle can no longer be claimed. A key revoked while the buyer kept the access is not sent again.
 
 In a free bundle each component key has the same order number as a free claim of that product alone, so a buyer who claimed a product separately keeps one key for it. When you remove a user's access with **Also revoke the license**:
 
