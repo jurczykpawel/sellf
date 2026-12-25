@@ -132,6 +132,39 @@ for (const [locale, width] of views) {
   });
 }
 
+/** The close cross of the loader's modal must not cover any line of the message. */
+const covered = (page: Page) => page.locator('dialog.sellf-modal').evaluate(modal => {
+  const cross = modal.querySelector('button[aria-label]')!.getBoundingClientRect();
+  const walker = document.createTreeWalker(modal, NodeFilter.SHOW_TEXT);
+  const hits: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement!.tagName === 'BUTTON' || !node.textContent!.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of Array.from(range.getClientRects())) {
+      if (r.left < cross.right && r.right > cross.left && r.top < cross.bottom && r.bottom > cross.top) hits.push(node.textContent!);
+    }
+  }
+  return hits;
+});
+
+for (const locale of ['pl', 'en'] as const) {
+  test(`${locale} 390px modal: the close cross covers no message text`, async ({ page }) => {
+    await openSeller(page, fields, locale, true, 390);
+    await expect(page.getByRole('link', { name: linkName[locale] })).toBeVisible();
+    expect(await covered(page)).toEqual([]);
+    await shopSwitch(false);
+    try {
+      await openSeller(page, simple, locale, true, 390);
+      await expect(page.getByText(unavailable[locale])).toBeVisible({ timeout: 30_000 });
+      expect(await covered(page)).toEqual([]);
+      await shot(page, `cross-${locale}-390`);
+    } finally {
+      await shopSwitch(true);
+    }
+  });
+}
+
 test('a temporary failure with a coupon asks to retry and never drops the discount', async ({ page }) => {
   let calls = 0;
   await page.route('**/api/embed/checkout-session?*', route => {
