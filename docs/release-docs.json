@@ -2577,5 +2577,8 @@
   ],
   "73d7afe1fe8c819d1d9e7de347def0d453e827bc": [
     "none — explicit grants of an unchanged revenue function in the unreleased migration"
+  ],
+  "23d7276e313f2e8d139552d228b8e1b2e8928478": [
+    "none — keeps the repeat claim of a free bundle working with the server-only grant in the unreleased release"
   ]
 }
