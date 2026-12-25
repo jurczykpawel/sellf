@@ -45,6 +45,9 @@ export async function startNativeCheckout(page: Page): Promise<Response> {
   const body = await response.json();
   expect(typeof body.clientSecret).toBe('string');
   expect(body.clientSecret.length).toBeGreaterThan(0);
+  // The page refreshes the old Stripe session before it mounts the new one, and the old card fields stay visible
+  // meanwhile: a card typed there is lost and "Pay" stops on empty fields. The id is back only after the swap.
+  if (body.checkoutSessionId) await expect(page.locator('[data-checkout-session-id]')).toBeAttached({ timeout: 90000 });
   return response;
 }
 
