@@ -63,8 +63,8 @@ Obie platformy dają 30 dni na zwrot abonamentu.
 
 Jeśli kurs to kilka nagrań, a stronę masz już gdzieś, możesz sprzedawać bez abonamentu i bez prowizji. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i wysyłasz link. Serwer i VAT są po Twojej stronie. Nie ma tu lekcji z zapisywanym postępem, quizów, aplikacji, maili ani społeczności.
 
-<figure><img src="/assets/blog/kajabi-czy-teachable/pl/krok-1-strona.webp" alt="Strona kursu Ceramika od zera z ceną 99 dolarów" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kajabi-czy-teachable/pl/krok-1-strona.webp" alt="Strona kursu Ceramika od zera z ceną 99 dolarów" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/kajabi-czy-teachable/pl/krok-2-lekcje.webp" alt="Lekcja kursu ceramiki w odtwarzaczu kursantki" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kajabi-czy-teachable/pl/krok-2-lekcje.webp" alt="Lekcja kursu ceramiki w odtwarzaczu kursantki" width="859" height="619" loading="lazy" class="phone"></figure>
 
 Jeszcze się wahasz? Zobacz [Teachable czy Podia](/blog/teachable-czy-podia/), [Teachable czy Thinkific](/blog/teachable-czy-thinkific/) i [Skool czy Kajabi](/blog/skool-czy-kajabi/). Sprawdź też, [co Sellf daje za darmo i w Pro](/#pricing).

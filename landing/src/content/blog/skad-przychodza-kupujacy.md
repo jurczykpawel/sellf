@@ -48,11 +48,11 @@ W panelu otwórz **Sprzedaż i raporty**, potem **Źródła sprzedaży**. Raport
 
 Na górze raportu ustawisz daty w polach **Od** i **Do** i klikniesz **Pokaż**. Pole **Przypisanie** ma domyślnie **Ostatni kontakt**, czyli liczy się ostatni link, z którego klient przyszedł przed zakupem. Przed publikacją otwórz każdy link raz samemu: ma pokazać od razu stronę tego produktu. Potem użyj dokładnie tego skopiowanego adresu w poście i w mailu.
 
-<figure><img src="/assets/blog/skad-przychodza-kupujacy/pl/krok-1-zrodla.webp" alt="Raport Źródła sprzedaży z wierszami z newslettera i z Instagrama" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skad-przychodza-kupujacy/pl/krok-1-zrodla.webp" alt="Raport Źródła sprzedaży z wierszami z newslettera i z Instagrama" width="917" height="922" loading="lazy" class="phone"></figure>
 
 Jedno zamówienie sprawdzisz w **Płatnościach**. Kliknij **Szczegóły** i znajdź pole **Skąd przyszedł kupujący**.
 
-<figure><img src="/assets/blog/skad-przychodza-kupujacy/pl/krok-2-skad.webp" alt="Pole Skąd przyszedł kupujący ze źródłem instagram i kampanią premiera" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skad-przychodza-kupujacy/pl/krok-2-skad.webp" alt="Pole Skąd przyszedł kupujący ze źródłem instagram i kampanią premiera" width="898" height="1464" loading="lazy" class="phone"></figure>
 
 ## Przykład decyzji
 

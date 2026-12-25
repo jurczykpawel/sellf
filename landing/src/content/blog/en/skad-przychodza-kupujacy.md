@@ -24,8 +24,8 @@ How to track sales from Instagram: give every place its own link with a short ta
 Emma sells a planner for $19. One link goes on Instagram, the other into her newsletter. Both lead straight to the product page. People search for these as UTM links:
 
 ```
-https://yourshop.com/en/p/planner?utm_source=instagram&utm_medium=social&utm_campaign=launch
-https://yourshop.com/en/p/planner?utm_source=newsletter&utm_medium=email&utm_campaign=launch
+https://yourshop.com/p/planner?utm_source=instagram&utm_medium=social&utm_campaign=launch
+https://yourshop.com/p/planner?utm_source=newsletter&utm_medium=email&utm_campaign=launch
 ```
 
 - **utm_source** says where the link is, for example instagram.
@@ -47,11 +47,11 @@ In the dashboard open **Sales & reports**, then **Sales sources**. The report co
 
 At the top of the report set the dates in **From** and **To** and click **Show**. **Attribution** defaults to **Last touch**, which means the last link that brought the buyer before the purchase. Before you publish, open each link once yourself: it should show that product page at once.
 
-<figure><img src="/assets/blog/skad-przychodza-kupujacy/en/krok-1-zrodla.webp" alt="The Sales sources report with rows from the newsletter and from Instagram" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skad-przychodza-kupujacy/en/krok-1-zrodla.webp" alt="The Sales sources report with rows from the newsletter and from Instagram" width="917" height="922" loading="lazy" class="phone"></figure>
 
 To check a single order, open **Payments**, click **Details** and find the **Where the buyer came from** box.
 
-<figure><img src="/assets/blog/skad-przychodza-kupujacy/en/krok-2-skad.webp" alt="The Where the buyer came from box with source instagram and campaign launch" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/skad-przychodza-kupujacy/en/krok-2-skad.webp" alt="The Where the buyer came from box with source instagram and campaign launch" width="898" height="1416" loading="lazy" class="phone"></figure>
 
 ## A decision from the report
 

@@ -62,8 +62,8 @@ Both refund the subscription within 30 days.
 
 If the course is a few recordings and you already have a website, you can sell with no subscription and no commission. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and send the link. The server and sales tax are your job. There are no lessons with saved progress, quizzes, app, email or community here.
 
-<figure><img src="/assets/blog/kajabi-czy-teachable/en/krok-1-strona.webp" alt="The Pottery from scratch course page with a $99 price" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kajabi-czy-teachable/en/krok-1-strona.webp" alt="The Pottery from scratch course page with a $99 price" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/kajabi-czy-teachable/en/krok-2-lekcje.webp" alt="A pottery lesson in the student’s player" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kajabi-czy-teachable/en/krok-2-lekcje.webp" alt="A pottery lesson in the student’s player" width="859" height="619" loading="lazy" class="phone"></figure>
 
 Still comparing? See [Teachable vs Podia](/en/blog/teachable-czy-podia/), [Teachable vs Thinkific](/en/blog/teachable-czy-thinkific/) and [Skool vs Kajabi](/en/blog/skool-czy-kajabi/). Also check [what Sellf gives you free and in Pro](/en/#pricing).
