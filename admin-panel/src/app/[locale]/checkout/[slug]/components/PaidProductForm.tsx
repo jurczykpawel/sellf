@@ -695,7 +695,6 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         if (data.endedBumpOffers?.length) endOffers(data.endedBumpOffers);
         setSessionTrialDays(data.trialDays);
         setEventNotice(null);
-        setCustomFieldErrors({});
         if (data.freeAccess) {
           grantAccess();
           return;

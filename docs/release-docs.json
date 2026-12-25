@@ -2633,5 +2633,7 @@
   "92316e272df704e48b2c8d1d1a84b6284fb6990d": ["none — a technical limit on sign-in links, shown with the existing message"],
   "40e0e3320cb14ec5dc3695e5c689d7d26b629563": ["events.md"],
   "f6e0eba07415082bb42e5d95c171be8cada60ec3": ["none — a missing message in the refund window, the documented behaviour is unchanged"],
-  "1537c79b938d7b4a8cad96ada0646b53449e351a": ["none — the documented rule already covers order bump fields"]
+  "1537c79b938d7b4a8cad96ada0646b53449e351a": ["none — the documented rule already covers order bump fields"],
+  "64f43bdf90bc58afe77945ca586b779b8e1276e1": ["none — the message beside the field was already meant to stay until the buyer edits it"],
+  "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"]
 }

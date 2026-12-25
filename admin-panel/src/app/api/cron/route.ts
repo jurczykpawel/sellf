@@ -12,6 +12,7 @@
  *   access-expired             — dispatch access.expired webhooks for newly expired access records
  *   cleanup-webhook-logs       — delete webhook_logs older than WEBHOOK_LOG_RETENTION_DAYS
  *   auth-mail-retry            — deliver purchase mails the auth mailer refused (send limit); every minute
+ *   license-reissue            — sign and mail new licenses after a signing key was revoked; every minute
  *   webhook-deliveries-retry   — process due retries (status=pending_retry) with exp backoff;
  *                                push to DLQ (permanently_failed) after max_attempts
  */
@@ -27,6 +28,7 @@ import { runTransferJob } from '@/lib/orders/bank-transfer-service';
 import { runParticipantsReminders } from '@/lib/orders/participants-service';
 import { runBusinessEvents } from '@/lib/services/business-events';
 import { runAuthMailRetries } from '@/lib/auth/magic-link/retry';
+import { runLicenseReissue } from '@/lib/license-keys/reissue';
 
 // ===== TYPES =====
 
@@ -120,6 +122,7 @@ const JOB_REGISTRY: Record<string, () => Promise<CronJobResult>> = {
   'access-expired': handleAccessExpired,
   'business-events': () => runBusinessEvents(),
   'auth-mail-retry': () => runAuthMailRetries(),
+  'license-reissue': () => runLicenseReissue(),
   'cleanup-webhook-logs': handleCleanupWebhookLogs,
   'webhook-deliveries-retry': handleWebhookDeliveriesRetry,
 };
