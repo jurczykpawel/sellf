@@ -31,7 +31,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? Promise.resolve({ error: null }) : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),

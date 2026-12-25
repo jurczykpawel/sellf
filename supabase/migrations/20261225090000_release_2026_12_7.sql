@@ -3541,3 +3541,91 @@ BEGIN
      OR (w.first_sent IS NULL AND p_now >= w.bought_at + interval '24 hours' AND (w.event_at IS NULL OR p_now < w.event_at))
   ORDER BY w.bought_at, w.id LIMIT greatest(1, least(p_limit, 500));
 END $$;
+
+-- Consent to immediate delivery: a product setting, a snapshot on the order and its mail confirmation.
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS delivery_consent_required boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS delivery_consent_text_pl text,
+  ADD COLUMN IF NOT EXISTS delivery_consent_text_en text;
+ALTER TABLE public.products DROP CONSTRAINT IF EXISTS products_delivery_consent_check;
+ALTER TABLE public.products ADD CONSTRAINT products_delivery_consent_check CHECK (
+  coalesce(length(delivery_consent_text_pl), 0) <= 1000 AND coalesce(length(delivery_consent_text_en), 0) <= 1000
+  AND (NOT delivery_consent_required
+    OR (coalesce(btrim(delivery_consent_text_pl), '') <> '' AND coalesce(btrim(delivery_consent_text_en), '') <> '')));
+GRANT INSERT (delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en),
+  UPDATE (delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en) ON public.products TO authenticated;
+
+ALTER TABLE public.payment_transactions
+  ADD COLUMN IF NOT EXISTS delivery_consent jsonb,
+  ADD COLUMN IF NOT EXISTS delivery_consent_mailed_at timestamptz;
+COMMENT ON COLUMN public.payment_transactions.delivery_consent IS 'What the buyer accepted at Pay: {required:false} or {required:true, acceptedAt, locale, items:[{text, version, productIds, productNames}]}. NULL: no record.';
+ALTER TABLE public.subscription_checkout_fields ADD COLUMN IF NOT EXISTS delivery_consent jsonb;
+
+-- place_order and bank_transfer_order carry the snapshot in the order metadata, so it is stored in the same insert.
+CREATE OR REPLACE FUNCTION public.take_order_delivery_consent() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.metadata ? 'delivery_consent' THEN
+    NEW.delivery_consent := NEW.metadata->'delivery_consent';
+    NEW.metadata := NEW.metadata - 'delivery_consent';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.take_order_delivery_consent() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS take_order_delivery_consent ON public.payment_transactions;
+CREATE TRIGGER take_order_delivery_consent BEFORE INSERT ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.take_order_delivery_consent();
+
+-- The purchase mail carries the confirmation of that consent.
+CREATE OR REPLACE FUNCTION private.event_mail_keys() RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
+    'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent']
+$$;
+
+CREATE OR REPLACE FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE mail_id uuid;
+BEGIN
+  IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
+    OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
+    OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_product_subject')>500
+    OR length(p_data->>'purchase_addons')>2000
+    OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
+    OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
+    OR length(p_data->>'pay_url')>2048
+    OR (p_data->>'pay_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/transfer\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
+    OR length(p_data->>'participants_url')>2048
+    OR (p_data->>'participants_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/participants\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
+    OR (p_data ? 'access_on_placement' AND p_data->>'access_on_placement' NOT IN ('true','false'))
+    OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
+    OR length(p_data->>'cancel_reason_text')>2000 OR length(p_data->>'license_expires_text')>100
+    OR length(p_data->>'license_expires_at')>50
+    OR (p_data ? 'license_keys' AND (jsonb_typeof(p_data->'license_keys') <> 'object'
+      OR octet_length((p_data->'license_keys')::text)>65536
+      OR EXISTS (SELECT 1 FROM jsonb_each_text(p_data->'license_keys') e
+        WHERE length(e.key)>500 OR length(e.value)>4096 OR e.value !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$')))
+    OR length(p_data->>'license_key')>4096 OR (p_data->>'license_key') !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+    OR (p_data ? 'payment_received' AND (p_data->>'payment_received') <> 'true')
+    OR (p_data ? 'license_replaced' AND (p_data->>'license_replaced') <> 'true')
+    OR (p_data ? 'transfer' AND (jsonb_typeof(p_data->'transfer') <> 'object'
+      OR octet_length((p_data->'transfer')::text)>2000
+      OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e
+        WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
+    OR (p_data ? 'delivery_consent' AND (jsonb_typeof(p_data->'delivery_consent') <> 'object'
+      OR octet_length((p_data->'delivery_consent')::text) > 65536))
+    THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
+  DELETE FROM private.event_mail_context WHERE created_at < now() - interval '10 minutes';
+  INSERT INTO private.event_mail_context(email, data) VALUES (lower(p_email), (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}')
+    FROM jsonb_each(jsonb_strip_nulls(p_data)) e WHERE e.key = ANY (private.event_mail_keys())))
+  ON CONFLICT (email) DO UPDATE SET id = gen_random_uuid(), data = EXCLUDED.data, created_at = now() RETURNING id INTO mail_id;
+  UPDATE auth.users SET raw_user_meta_data = coalesce(raw_user_meta_data, '{}') || jsonb_build_object('locale', coalesce(p_data->>'locale', 'en'))
+    WHERE lower(email) = lower(p_email);
+  RETURN mail_id;
+END $_$;

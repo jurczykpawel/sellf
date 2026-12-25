@@ -38,6 +38,8 @@ import type { NextRequest } from 'next/server';
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { Json } from '@/types/database';
 import { isJsonContentType } from '@/lib/security/session-write-guard';
+import { acceptedConsentSchema, consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/delivery-consent';
+import { consentRecord, localizedConsentProducts } from '@/lib/orders/delivery-consent-server';
 const inputSchema = z.object({
   currency: checkoutCurrency, productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
   sessionId: z.uuid().optional(), bumpProductIds: z.array(z.uuid()).max(20).default([]), couponCode: z.string().trim().max(100).optional(),
@@ -46,6 +48,7 @@ const inputSchema = z.object({
   attribution: z.record(z.string(), z.unknown()).optional(), saleSoldOut: z.boolean().optional(),
   /** Add-ons the page showed at their counted special price. */
   shownBumpOffers: z.array(z.uuid()).max(20).optional(),
+  deliveryConsent: acceptedConsentSchema.optional(),
 }).strict();
 /** Orders an hour for one e-mail or NIP (each): per network and across networks. */
 const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
@@ -122,6 +125,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (ended.length) {
       return NextResponse.json({ error: 'Special offer ended', code: BUMP_OFFER_ENDED, endedBumpOffers: ended }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
     }
+    const consentNeeded = consentGroups(localizedConsentProducts([product, ...(bumpRows ?? [])], body.locale), body.locale);
+    if (!hasConsent(consentNeeded, body.deliveryConsent)) {
+      return NextResponse.json({ error: 'Consent required', code: DELIVERY_CONSENT_CODE, deliveryConsent: consentNeeded }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
     const orderBumpIds: Record<string, string> = {}; const accessOverrides: Record<string, number | null> = {};
     const toProduct = (p: typeof product) => ({ id: p.id, name: p.name, currency: p.currency,
       vatRate: p.vat_rate, priceIncludesVat: p.price_includes_vat, vatExempt: p.vat_exempt });
@@ -152,7 +159,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const order = {
       product_id: product.id, currency: product.currency.toUpperCase(), customer_email: email, user_id: user?.id ?? null, terms_required: termsRequired,
       order_details: { v: 1, ...validation.details }, custom_field_values: custom.values, coupon_id: coupon?.id ?? null,
-      metadata: { event_ip: ip, locale: body.locale, [ATTRIBUTION_REF_KEY]: attributionRef },
+      metadata: { event_ip: ip, locale: body.locale, [ATTRIBUTION_REF_KEY]: attributionRef,
+        delivery_consent: consentRecord(consentNeeded, body.locale) },
     };
     // Measured as place_order will see it, before any write (attribution included).
     if (transferOrderPayloadByteLength(order, {
