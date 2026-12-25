@@ -3,6 +3,7 @@
 /** Shop switch for Managed Payments and the mode suggested for new products. @see components/settings/ManagedPaymentsSettings.tsx */
 import { z } from 'zod';
 import { withAdminAuth } from '@/lib/actions/admin-auth';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { MANAGED_PAYMENTS_UI_ENABLED } from '@/lib/orders/payment-mode';
 
 export interface SalesModeSettings { default_sales_mode: 'direct' | 'managed'; managed_payments_enabled: boolean }
@@ -10,8 +11,9 @@ export interface SalesModeSettings { default_sales_mode: 'direct' | 'managed'; m
 const schema = z.object({ default_sales_mode: z.enum(['direct', 'managed']), managed_payments_enabled: z.boolean() }).strict();
 
 export async function getSalesModeSettings() {
-  return withAdminAuth<SalesModeSettings>(async ({ supabase }) => {
-    const { data } = await supabase.from('shop_config').select('default_sales_mode,managed_payments_enabled').single();
+  return withAdminAuth<SalesModeSettings>(async () => {
+    // Signed-in users have no SELECT on these columns, so the read follows the admin check with the server key.
+    const { data } = await createAdminClient().from('shop_config').select('default_sales_mode,managed_payments_enabled').single();
     return data ? { success: true, data: data as SalesModeSettings } : { success: false };
   });
 }

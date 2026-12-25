@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({
 }) }));
 // The after-purchase address is read with the service role.
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({
-  from: () => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), single: async () => ({ data: { success_redirect_url: '/fallback', pass_params_to_redirect: false }, error: null }) }),
+  from: () => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), maybeSingle: async () => ({ data: null, error: null }), single: async () => ({ data: { success_redirect_url: '/fallback', pass_params_to_redirect: false }, error: null }) }),
 })) }));
 vi.mock('@/lib/payment/converted-purchase', () => ({ convertedPurchase: async () => undefined }));
 vi.mock('@/lib/payment/verify-payment', () => ({

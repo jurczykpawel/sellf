@@ -366,6 +366,7 @@
       "payment": "Płatność",
       "backNote": "Powrót do zamówienia zamyka tę płatność i otwiera nową. Wypełnione pola zostają.",
       "note": "Płatność i dokument sprzedaży obsługuje Link (Stripe).",
+      "priceNote": "Cena z podatkiem. W następnym kroku możesz zobaczyć kwotę w swojej walucie.",
       "email": "E-mail (potrzebny dla kodu rabatowego)",
       "emailInvalid": "Wpisz poprawny adres e-mail.",
       "fixFields": "Popraw zaznaczone pola.",

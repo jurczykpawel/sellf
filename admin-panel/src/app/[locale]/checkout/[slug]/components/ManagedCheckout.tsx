@@ -152,6 +152,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
         {error ? t('retry') : t('proceed')}
       </button>
       <p className="text-center text-sm text-sf-muted">{t('note')}</p>
+      <p className="text-center text-sm text-sf-muted">{t('priceNote')}</p>
     </form>
   );
 }

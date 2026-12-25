@@ -7,7 +7,10 @@ vi.mock('@/lib/orders/payment-mode', async original => ({ ...await original<type
   get MANAGED_PAYMENTS_UI_ENABLED() { return flag.on; } }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminAuth: async (fn: (ctx: unknown) => unknown) => fn({ supabase: { rpc } }) }));
 
-import { saveSalesModeSettings } from '@/lib/actions/sales-mode';
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({
+  single: async () => ({ data: { default_sales_mode: 'managed', managed_payments_enabled: true } }) }) }) }) }));
+
+import { getSalesModeSettings, saveSalesModeSettings } from '@/lib/actions/sales-mode';
 import { managedFormProblem } from '@/components/ProductFormModal/sales-mode';
 import { initialFormData, type ProductFormData } from '@/components/ProductFormModal/types';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
@@ -18,6 +21,9 @@ const form: ProductFormData = { ...initialFormData, price: 500, vat_rate: 23, sa
 const other = (over: Partial<Product>) => ({ id: 'other', ...over }) as Product;
 
 describe('shop settings', () => {
+  it('reads with the server key, because signed-in users have no SELECT on the columns', async () => {
+    expect(await getSalesModeSettings()).toEqual({ success: true, data: settings });
+  });
   it('writes nothing while the choice is hidden', async () => {
     flag.on = false;
     expect(await saveSalesModeSettings(settings)).toEqual({ success: false });

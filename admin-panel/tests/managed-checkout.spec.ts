@@ -52,6 +52,8 @@ async function order(page: Page, locale: 'pl' | 'en') {
   await expect(proceed).toBeEnabled({ timeout: 30_000 });
   const reject = page.getByRole('button', { name: /Odrzuć|Reject|Decline/i }).first();
   await reject.click({ timeout: 4000 }).catch(() => {}); // the banner appears after hydration and covers the button
+  await expect(reject).toBeHidden();
+  await page.waitForTimeout(600); // the banner fades out
   return proceed;
 }
 const frame = (page: Page) => page.getByTestId('managed-payment').locator('iframe').first();
@@ -118,13 +120,15 @@ test('a refused session shows the retry in the same mode', async ({ page }) => {
 
 test('sandbox purchase with an add-on ends on the status page', async ({ page }) => {
   test.setTimeout(150_000);
+  const email = `mp5-buyer-${stamp}@example.test`;
   const proceed = await order(page, 'pl');
-  await page.getByText('Pakiet szablonów workflow').first().click();
+  await page.getByRole('button', { name: 'Dodaj' }).click();
+  await expect(page.getByText('600,00 zł').first()).toBeVisible();
   await page.getByLabel('Nick').fill('ada');
   await page.locator('#terms-checkbox').check({ force: true });
   await proceed.click();
   const stripe = page.frameLocator('[data-testid="managed-payment"] iframe').first();
-  await stripe.locator('#email').fill(`mp5-buyer-${stamp}@example.test`);
+  await stripe.locator('#email').fill(email);
   const card = stripe.getByTestId('card-accordion-item-button');
   if (await card.count()) await card.click({ force: true });
   await stripe.locator('#cardNumber').fill('4242424242424242');
@@ -133,11 +137,37 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
   await stripe.locator('#billingName').fill('Ada Test');
   const link = stripe.locator('#enableStripePass');
   if (await link.count() && await link.isChecked()) await link.uncheck({ force: true });
-  await shot(page, 'sandbox-filled-pl-1280');
-  await stripe.getByTestId('hosted-payment-submit-button').click();
-  await page.waitForURL(/payment-status/, { timeout: 60_000 });
+  // The frame grows with its content; the button must lie inside it at both widths and accept a click.
+  const submit = stripe.getByTestId('hosted-payment-submit-button');
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await submit.scrollIntoViewIfNeeded();
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => {
+      const box = await submit.boundingBox(), outer = await frame(page).boundingBox();
+      return box!.y + box!.height <= outer!.y + outer!.height + 1;
+    }).toBe(true);
+    await submit.click({ trial: true });
+    await shot(page, `sandbox-filled-pl-${width}`);
+  }
+  await page.waitForTimeout(2000); // Stripe's frame ignores a click while it lays itself out after the resize
+  await submit.click();
+  await page.waitForURL(/payment-status/, { timeout: 60_000 }).catch(async error => {
+    console.log('STRIPE', (await stripe.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
+    throw error;
+  });
   await expect(page.getByTestId('managed-sale-note')).toBeVisible({ timeout: 60_000 });
   await shot(page, 'status-pl-1280');
-  const paid = (await db.from('payment_transactions').select('status,sales_mode').eq('product_id', id).eq('status', 'completed')).data!;
-  expect(paid).toEqual([{ status: 'completed', sales_mode: 'managed' }]);
+  const paid = (await db.from('payment_transactions').select('id,status,sales_mode,amount,user_id').eq('product_id', id).eq('status', 'completed')).data!;
+  expect(paid).toEqual([expect.objectContaining({ sales_mode: 'managed', amount: 60000 })]);
+  const lines = (await db.from('payment_line_items').select('product_id,item_type').eq('transaction_id', paid[0].id)).data!;
+  expect(lines.map(l => l.product_id).sort()).toEqual([id, bumpId].sort());
+  // A guest's access, add-on included, is granted when the account for the buying e-mail is confirmed.
+  const account = await db.auth.admin.createUser({ email, email_confirm: true });
+  const userId = account.data.user?.id ?? paid[0].user_id;
+  const granted = async () => (await db.from('user_product_access').select('product_id').eq('user_id', userId!)).data!
+    .map(row => row.product_id).sort();
+  await expect.poll(granted).toEqual([id, bumpId].sort());
+  await db.from('user_product_access').delete().eq('user_id', userId!);
+  if (account.data.user) await db.auth.admin.deleteUser(account.data.user.id);
 });

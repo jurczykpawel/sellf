@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest';
 import type { Product } from '@/types';
 const state = vi.hoisted(() => ({ ids: ['archived'], products: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createPublicClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: state.ids.map(id => ({ component_product_id: id, component: null })), error: null }) }) }) }) }) }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: state.products }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (table: string) => ({ select: (columns: string) => columns === 'sales_mode'
+  ? { eq: () => ({ maybeSingle: async () => ({ data: null }) }) } : state.products(table).select(columns) }) }) }));
 vi.mock('@/lib/actions/payment-config', () => ({ getPublicPaymentConfig: async () => null }));
 vi.mock('@/types/payment-config', () => ({ extractExpressCheckoutConfig: () => undefined }));
 vi.mock('@/lib/license/public-snapshot', () => ({ checkPublicFeature: async () => true }));
