@@ -62,8 +62,8 @@ Gumroad is the seller to your customer and handles sales tax worldwide itself. S
 
 Sellf is your own shop on your own domain, with no commission. Discount codes and order add-ons are in the free version, so Olivia can put a link with a ready code in her bio. In return you need your own server, you handle tax yourself, and there is no booking calendar or automatic Instagram replies.
 
-<figure><img src="/assets/blog/stan-store-czy-gumroad/en/krok-1-kod.webp" alt="The planner page with a code from the link applied and a lower price, on a phone" width="936" height="1080" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stan-store-czy-gumroad/en/krok-1-kod.webp" alt="The planner page with a code from the link applied and a lower price, on a phone" width="854" height="1222" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/stan-store-czy-gumroad/en/krok-2-pobierz.webp" alt="The purchased planner with a Download button, on a phone" width="936" height="1080" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/stan-store-czy-gumroad/en/krok-2-pobierz.webp" alt="The purchased planner with a Download button, on a phone" width="917" height="245" loading="lazy" class="phone"></figure>
 
 More on fees in [the Gumroad and Sellf calculation](/en/blog/alternatywa-dla-gumroad/), another pair in [Gumroad vs Payhip](/en/blog/gumroad-czy-payhip/) and codes in [launch discount codes](/en/blog/kody-rabatowe-na-premiere/). Also see [what Sellf gives you free and in Pro](/en/#pricing).
