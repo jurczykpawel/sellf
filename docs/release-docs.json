@@ -2631,5 +2631,10 @@
   "979f2b57a103c26c9482b074ea30113319bc6614": ["none — internal panel endpoint, not part of the documented API"],
   "da95b3a7f6951f8e004417c7e587995240b3b6f0": ["none — an address with a wildcard host is not a working analytics address"],
   "92316e272df704e48b2c8d1d1a84b6284fb6990d": ["none — a technical limit on sign-in links, shown with the existing message"],
-  "40e0e3320cb14ec5dc3695e5c689d7d26b629563": ["events.md"]
+  "40e0e3320cb14ec5dc3695e5c689d7d26b629563": ["events.md"],
+  "48d0a68e90948ff7c0d220031c80239f8deadc0c": ["custom-checkout.md"],
+  "a91429aa3ef83c9a84aeeda868c1afa99565676e": ["custom-checkout.md", "buyer-emails.md"],
+  "a43955c8d08162d233b5bb7a5da9c83c364b01cc": ["custom-checkout.md"],
+  "5e74ba9f0817a456af214f2d205fc76676946247": ["custom-checkout.md"],
+  "62dd89f9b5a701de9cdc12eea7fa5c6eaa6964b5": ["custom-checkout.md", "webhooks.md"]
 }
