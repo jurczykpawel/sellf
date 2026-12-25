@@ -2,7 +2,7 @@
  * @see admin-panel/scripts/upgrade.sh
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ const source = readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh
 const directories: string[] = [];
 
 interface FixtureOptions {
+  legacyEnv?: string;
   sql?: string;
   status?: number;
   body?: string;
@@ -122,6 +123,12 @@ async function runUpgrade(options: FixtureOptions = {}) {
   if (options.maintenanceBefore !== undefined) writeFileSync(maintenanceFile, options.maintenanceBefore);
   if (options.replaceMaintenanceOnStop !== undefined) writeFileSync(path.join(dir, 'replacement'), options.replaceMaintenanceOnStop);
   writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${quote}http://127.0.0.1:${address.port}${quote}\nSUPABASE_SERVICE_ROLE_KEY=${quote}fixture-key${quote}\nPORT=${quote}${address.port}${quote}\n${options.envLocal ?? ''}`);
+  if (options.legacyEnv) {
+    mkdirSync(path.join(install, '.backup'));
+    for (const file of ['.backup/.env.local', '.backup/.env.local.bak', '.next/standalone/admin-panel/.env.local']) {
+      writeFileSync(path.join(install, file), options.legacyEnv);
+    }
+  }
   let systemPath = process.env.PATH ?? '';
   if (options.withoutJq) {
     const system = path.join(dir, 'system');
@@ -258,6 +265,23 @@ describe('upgrade migration safety', () => {
     expect(result.stdout).toContain('health check timeout');
     expect(result.stdout).toContain('rollback=true');
   });
+});
+
+it.each([
+  { healthFailure: false, applyDrop: false },
+  { healthFailure: true, applyDrop: false },
+  { healthFailure: false, applyDrop: true },
+])('keeps live configuration out of code backups: %j', async options => {
+  const legacyEnv = randomUUID();
+  const result = await runUpgrade({ ...options, legacyEnv });
+  expect(result.started).toBe(options.applyDrop ? 'old-code' : options.healthFailure ? 'new-codeold-code' : 'new-code');
+  const live = result.read('install/.env.local');
+  expect.soft(live.includes('CRON_SECRET=')).toBe(true);
+  expect.soft(result.read('install/.next/standalone/admin-panel/.env.local') === live).toBe(true);
+  const files = readdirSync(path.join(result.dir, 'install/.backup'), { recursive: true });
+  expect.soft(files.filter(file => path.basename(file) === '.env.local')).toEqual([]);
+  expect(files).toContain('.env.local.bak');
+  expect(result.read('install/.backup/.env.local.bak')).toBe(legacyEnv);
 });
 
 describe('upgrade migration set', () => {

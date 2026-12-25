@@ -910,33 +910,24 @@ write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
-rm -rf "$BACKUP_DIR"
+# Refresh only updater-owned entries, including the legacy dotenv snapshot.
+if [ -L "$BACKUP_DIR" ]; then
+  rm -f "$BACKUP_DIR"
+fi
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-
-# Backup .env.local
-if [ -f "$INSTALL_DIR/.env.local" ]; then
-  cp "$INSTALL_DIR/.env.local" "$BACKUP_DIR/.env.local"
-  chmod 600 "$BACKUP_DIR/.env.local"
-fi
-
-# Backup current .next and package.json for rollback
-if [ -d "$INSTALL_DIR/.next" ]; then
-  cp -r "$INSTALL_DIR/.next" "$BACKUP_DIR/.next"
-fi
-if [ -f "$INSTALL_DIR/package.json" ]; then
-  cp "$INSTALL_DIR/package.json" "$BACKUP_DIR/package.json"
-fi
-if [ -d "$INSTALL_DIR/public" ]; then
-  cp -r "$INSTALL_DIR/public" "$BACKUP_DIR/public"
-fi
-
-# Preserve every artifact replaced by the installer, including version metadata.
-for artifact in version.txt bun.lock scripts supabase; do
+rm -f "$BACKUP_DIR/.env.local"
+backup_artifacts=()
+for artifact in .next public package.json version.txt bun.lock scripts supabase; do
+  rm -rf "$BACKUP_DIR/$artifact"
   if [ -e "$INSTALL_DIR/$artifact" ]; then
-    cp -r "$INSTALL_DIR/$artifact" "$BACKUP_DIR/"
+    backup_artifacts+=("$artifact")
   fi
 done
+
+# Exclude dotenv before writing anything, even for nested standalone builds.
+tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
+  tar -C "$BACKUP_DIR" -xf -
 
 log "Backup created at $BACKUP_DIR"
 
@@ -1114,10 +1105,6 @@ cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
 rm -rf "$INSTALL_DIR/supabase"
 mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
 
-# Restore .env.local from backup
-if [ -f "$BACKUP_DIR/.env.local" ]; then
-  cp "$BACKUP_DIR/.env.local" "$INSTALL_DIR/.env.local"
-fi
 
 # Ensure CHECKOUT_BINDING_SECRET exists (production refuses to boot without
 # it). Self-hosters upgrading from an older version may not have generated
@@ -1220,7 +1207,7 @@ rollback_code() {
   "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
   cd "$INSTALL_DIR" || return 1
   local artifact
-  for artifact in .next public package.json version.txt bun.lock scripts supabase .env.local; do
+  for artifact in .next public package.json version.txt bun.lock scripts supabase; do
     rm -rf "$INSTALL_DIR/$artifact" || return 1
     if [ -e "$BACKUP_DIR/$artifact" ]; then
       cp -r "$BACKUP_DIR/$artifact" "$INSTALL_DIR/" || return 1
@@ -1228,6 +1215,9 @@ rollback_code() {
   done
   old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
   [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
+  fi
   load_pm2_environment || return 1
   local old_port
   old_port=$(read_env_value PORT || true)
