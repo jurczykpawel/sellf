@@ -61,8 +61,10 @@ Both offer a 14 or 15 day trial, so upload one lesson and buy it yourself.
 
 You run Sellf on your own server (about 25 zł a month), with no commission or subscription. The only other cost is the Stripe fee. A course is videos and materials on one page, and the buyer adds a workbook at checkout. There are no modules with completion, quizzes or certificates, and someone has to look after the server, you or a helper. It fits when your course is a few videos and materials, not a school. See [how to sell video courses](/en/blog/sprzedaz-kursu-wideo/).
 
-<figure><img src="/assets/blog/publigo-czy-easytools/en/krok-2-dodatek.webp" alt="The checkout with the workbook added and a total of 348 zł" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/publigo-czy-easytools/en/krok-1-strona.webp" alt="The candle course page with a 299 zł price and an add-on to tick" width="936" height="1128" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/publigo-czy-easytools/en/krok-3-lekcja.webp" alt="The purchased course with a lesson in the player" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/publigo-czy-easytools/en/krok-2-dodatek.webp" alt="The checkout with the workbook added and a total of 348 zł" width="936" height="1013" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/publigo-czy-easytools/en/krok-3-lekcja.webp" alt="The purchased course with a lesson in the player" width="1018" height="722" loading="lazy" class="phone"></figure>
 
 Comparing further? See the [Naffy alternative](/en/blog/alternatywa-dla-naffy/) or [Teachable vs Podia](/en/blog/teachable-czy-podia/). Check [what Sellf gives you free and in Pro](/en/#pricing).

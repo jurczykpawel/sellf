@@ -43,7 +43,10 @@ export default {
       async run(r, { locale, m }) {
         const create = r.page.getByRole('button', { name: m('admin.variantsPage.createGroup') }).first();
         await r.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-        await r.go(`/${locale}/dashboard/variants`, create);
+        const heading = r.page.getByRole('heading', { name: m('admin.variantsPage.title') });
+        await r.go(`/${locale}/dashboard/variants`, heading);
+        // On the film's low screen the dialog would leave the product lists almost no room.
+        await r.page.addStyleTag({ content: '[data-testid="variant-group-modal"]{max-height:none!important}[data-testid="variant-group-modal"] .overflow-hidden,[data-testid="variant-group-modal"] .overflow-y-auto{overflow:visible!important}' });
         await r.click(create, { wide: true });
       },
     },
@@ -58,8 +61,6 @@ export default {
       },
       async run(r, { data, m }) {
         const modal = r.page.getByTestId('variant-group-modal');
-        // On the film's low screen the dialog would leave the lists almost no room.
-        await r.page.addStyleTag({ content: '[data-testid="variant-group-modal"]{max-height:none!important}[data-testid="variant-group-modal"] .overflow-hidden,[data-testid="variant-group-modal"] .overflow-y-auto{overflow:visible!important}' });
         await r.type(modal.getByPlaceholder(m('admin.variantsPage.groupNamePlaceholder')), data.group);
         for (const { name } of data.products) await r.click(modal.locator('.cursor-pointer').filter({ has: r.page.getByText(name, { exact: true }) }));
         const items = modal.getByTestId('selected-product-item');
@@ -111,7 +112,6 @@ export default {
         const select = r.page.getByRole('main').getByRole('button', { name: m('variants.select'), exact: true }).nth(1);
         const total = r.page.getByTestId('order-summary-total');
         await r.click(select, { act: async () => { await select.click(); await total.waitFor({ timeout: 120_000 }); }, wide: true });
-        await r.look(total);
       },
     },
   ],

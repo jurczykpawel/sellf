@@ -42,10 +42,10 @@ export default {
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.go(`/${locale}/p/${slug}`, title);
         await r.look(title);
-        const offer = r.page.getByRole('button', { name: data.bump });
+        const offer = card(r.page.getByRole('button', { name: data.bump }));
         await r.look(offer);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [title, offer], 14, 440);
+        await r.shot(this.shot.name, [title, offer], 8, 440);
       },
     },
     {
@@ -56,10 +56,10 @@ export default {
       shot: { name: 'krok-2-dodatek', alt: { pl: 'Koszyk z zeszytem ćwiczeń i sumą 348 zł', en: 'The checkout with the workbook added and a total of 348 zł' } },
       async run(r, { data }) {
         const offer = r.page.getByRole('button', { name: data.bump });
-        await r.click(offer);
+        await r.click(offer, { wide: true });
         const total = r.page.getByTestId('order-summary-total');
-        await r.look(total);
-        await r.shot(this.shot.name, [offer, total], 14, 440);
+        await r.look(total.locator('xpath=..'));
+        await r.shot(this.shot.name, [card(offer), total.locator('xpath=..')], 8, 440);
       },
     },
     {
@@ -102,6 +102,9 @@ export default {
     },
   ],
 };
+
+/** The panel around an element, so a picture is never cut in the middle of a line. */
+const card = (target) => target.first().locator('xpath=ancestor::div[contains(@class,"rounded")][1]');
 
 /** A card for the lesson: our own drawing, encoded once per language. */
 async function serveLessons(page, { card }) {

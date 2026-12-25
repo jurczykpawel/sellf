@@ -31,13 +31,13 @@ Przykład: Kuba uczy robienia zdjęć telefonem. Sprzedaje sam kurs za 199 zł, 
 5. Klika gwiazdkę przy środkowym wariancie, bo ten kupuje najwięcej osób, i zapisuje grupę przyciskiem **Utwórz grupę wariantów**.
 6. Klika **Kopiuj link** i wysyła go klientom.
 
-<figure><img src="/assets/blog/trzy-warianty-cenowe/pl/krok-1-grupa.webp" alt="Formularz grupy wariantów z trzema produktami, etykietami i gwiazdką przy środkowym" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/trzy-warianty-cenowe/pl/krok-1-grupa.webp" alt="Formularz grupy wariantów z trzema produktami, etykietami i gwiazdką przy środkowym" width="979" height="2357" loading="lazy" class="phone"></figure>
 
 ## Co widzi klient
 
 Po otwarciu linku widzi nagłówek **Wybierz opcję** i trzy karty, każdą z etykietą, ceną i opisem. Wyróżniona ma napis **Najpopularniejsze**. Klik w **Wybierz** otwiera zwykłą kasę tego produktu.
 
-<figure><img src="/assets/blog/trzy-warianty-cenowe/pl/krok-2-wybor.webp" alt="Strona wyboru na telefonie: trzy opcje z cenami, środkowa wyróżniona" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/trzy-warianty-cenowe/pl/krok-2-wybor.webp" alt="Strona wyboru na telefonie: trzy opcje z cenami, środkowa wyróżniona" width="926" height="2674" loading="lazy" class="phone"></figure>
 
 ## Co w której wersji
 

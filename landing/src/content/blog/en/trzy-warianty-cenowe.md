@@ -30,13 +30,13 @@ Example: Jake teaches phone photography. He sells the course alone for $49, the 
 5. He clicks the star on the middle option, because most people buy that one, and saves with **Create Variant Group**.
 6. He clicks **Copy Link** and sends it to buyers.
 
-<figure><img src="/assets/blog/trzy-warianty-cenowe/en/krok-1-grupa.webp" alt="Variant group form with three products, their labels and a star on the middle one" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/trzy-warianty-cenowe/en/krok-1-grupa.webp" alt="Variant group form with three products, their labels and a star on the middle one" width="979" height="2357" loading="lazy" class="phone"></figure>
 
 ## What the buyer sees
 
 The link opens a page headed **Choose Your Option** with three cards, each with its label, price and description. The highlighted one says **Most Popular**. **Select** opens the normal checkout for that product.
 
-<figure><img src="/assets/blog/trzy-warianty-cenowe/en/krok-2-wybor.webp" alt="The choice page on a phone: three options with prices, the middle one highlighted" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/trzy-warianty-cenowe/en/krok-2-wybor.webp" alt="The choice page on a phone: three options with prices, the middle one highlighted" width="926" height="2606" loading="lazy" class="phone"></figure>
 
 ## What is in each option
 
