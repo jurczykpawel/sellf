@@ -1,7 +1,7 @@
 ---
 title: "Chargeback Stripe: co z dostępem klienta do kursu"
 keyword: "chargeback stripe"
-description: "Chargeback Stripe krok po kroku: dostęp klienta wstrzymuje się sam, Ty odpowiadasz w Stripe do terminu, a po wygranej pieniądze i dostęp wracają."
+description: "Chargeback Stripe krok po kroku: Sellf sam wstrzymuje dostęp, Ty odpowiadasz w Stripe w terminie, a po wygranej wracają i pieniądze, i dostęp."
 date: 2026-12-25
 topic: products
 cover:
@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Chargeback Stripe, czyli spór z bankiem, sam wstrzymuje dostęp klienta. Ty odpowiadasz w Stripe do podanego terminu. Gdy bank przyzna Ci rację, pieniądze i dostęp wracają.
+Gdy sprzedajesz kurs w Sellfie, chargeback Stripe, czyli spór z bankiem, sam wstrzymuje dostęp klienta. Ty odpowiadasz w Stripe do podanego terminu. Gdy bank przyzna Ci rację, pieniądze i dostęp wracają.
 
 <figure class="film">
 <player-stack src="/assets/blog/spor-z-bankiem-a-dostep/film-pl.mp4" poster="/assets/blog/spor-z-bankiem-a-dostep/film-pl.webp" title="Spór z bankiem a dostęp do kursu"></player-stack>
@@ -22,14 +22,14 @@ Chargeback Stripe, czyli spór z bankiem, sam wstrzymuje dostęp klienta. Ty odp
 
 ## Chargeback Stripe: co zrobić krok po kroku?
 
-Przykład: Iwona sprzedaje kurs haftu za 199 zł. Marta, która go kupiła, zgłasza tę płatność w swoim banku. To się zdarza i jest na to prosty porządek.
+Przykład: Iwona sprzedaje kurs haftu za 199 zł. Magda, która go kupiła, zgłasza tę płatność w swoim banku. To się zdarza i jest na to prosty porządek.
 
 1. **Przeczytaj wiadomość od Stripe.** Jest w niej powód sporu i termin na odpowiedź, zwykle od 7 do 21 dni. Przy BLIK-u to 12 dni.
-2. **Sprawdź zamówienie w Sellfie.** W **Płatnościach**, w zakładce **Zamówienia**, ma stan **Spór**. Marta na stronie kursu widzi **Dostęp wstrzymany do wyjaśnienia płatności**, a w **Moich zakupach** **Płatność sporna**.
-3. **Napisz do Marty.** Czasem klient po prostu nie rozpoznał płatności na wyciągu.
+2. **Sprawdź zamówienie w Sellfie.** W **Płatnościach**, w zakładce **Zamówienia**, ma stan **Spór**. Magda na stronie kursu widzi **Dostęp wstrzymany do wyjaśnienia płatności**, a w **Moich zakupach** **Płatność sporna**.
+3. **Napisz do Magdy.** Czasem klient po prostu nie rozpoznał płatności na wyciągu.
 4. **Odpowiedz w Stripe.** Wyślij dowody: potwierdzenie zakupu, datę dostępu i opis oferty. Możesz też uznać spór. Odpowiedź wysyłasz raz, więc zbierz wszystko przed kliknięciem.
 
-Na tym Twoja praca się kończy. Decyzję podejmuje bank Marty, a gdy przyjdzie, dostęp ustawia się sam. Pierwszą odpowiedź banku dostaniesz zwykle po 2 do 3 miesięcy od otwarcia sporu.
+Na tym Twoja praca się kończy. Decyzję podejmuje bank Magdy, a gdy przyjdzie, dostęp ustawia się sam. Pierwszą odpowiedź banku dostaniesz zwykle po 2 do 3 miesięcy od otwarcia sporu.
 
 <figure><img src="/assets/blog/spor-z-bankiem-a-dostep/pl/krok-1-zamowienie.webp" alt="Zakładka Zamówienia z zamówieniem w stanie Spór" width="1440" height="600" loading="lazy"></figure>
 
@@ -48,7 +48,7 @@ Przy karcie Stripe pobiera za spór [opłatę z cennika](https://stripe.com/en-p
 
 Zapytanie banku to pytanie o płatność, zanim powstanie spór. Dostęp jest wtedy też wstrzymany, a dobra odpowiedź często zamyka sprawę.
 
-Jeśli w międzyczasie cała kwota zostanie zwrócona albo ręcznie odbierzesz dostęp, wygrana tego nie cofa. Klucz licencyjny do aplikacji też jest wstrzymany na czas sporu.
+Jeśli w międzyczasie ręcznie odbierzesz dostęp, wygrana go nie przywraca. Klucz licencyjny do aplikacji też jest wstrzymany na czas sporu.
 
 ## Czym spór różni się od zwrotu?
 

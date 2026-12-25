@@ -1,7 +1,7 @@
 ---
 title: "Stripe chargeback: what happens to course access"
 keyword: "stripe chargeback"
-description: "A Stripe chargeback step by step: access pauses on its own, you answer in Stripe before the deadline, and after a win the money and access return."
+description: "A Stripe chargeback step by step: Sellf pauses access on its own, you answer in Stripe before the deadline, and after a win money and access return."
 topic: products
 cover:
   product: "Embroidery course"
@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-A Stripe chargeback, or bank dispute, pauses the buyer’s access on its own. You answer in Stripe before the deadline. If the bank sides with you, the money and the access come back.
+When you sell a course with Sellf, a Stripe chargeback, or bank dispute, pauses the buyer’s access on its own. You answer in Stripe before the deadline. If the bank sides with you, the money and the access come back.
 
 <figure class="film">
 <player-stack src="/assets/blog/spor-z-bankiem-a-dostep/film-en.mp4" poster="/assets/blog/spor-z-bankiem-a-dostep/film-en.webp" title="A bank dispute and access to a course"></player-stack>
@@ -47,7 +47,7 @@ For a card payment, Stripe charges a [dispute fee from its price list](https://s
 
 A bank inquiry is a question about a payment before a dispute exists. Access is paused then too, and a good answer often settles the matter.
 
-If you refund the whole amount or remove the access yourself in the meantime, your setting stays after a win. A license key for an app is also paused during the dispute.
+If you remove the access yourself in the meantime, a win does not bring it back. A license key for an app is also paused during the dispute.
 
 ## How is a dispute different from a refund?
 
