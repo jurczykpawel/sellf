@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Product } from '@/types';
 import type { ProductAccessOutcome } from '@/lib/payment/product-access-decision';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import ProductAccessView, { type SecureProductResponse } from './ProductAccessView';
 import ProductInactiveState from './ProductInactiveState';
 import ProductTemporalState from './ProductTemporalState';
@@ -29,6 +30,8 @@ interface ProductViewProps {
 
 export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, accessPausedByDispute = false, contentDeferred = false }: ProductViewProps) {
   const t = useTranslations('productView');
+  // Content and an ended access are rendered by the server only for a signed-in buyer.
+  useReloadAfterSignOut(undefined, !previewMode && (outcome.kind === 'render-content' || outcome.kind === 'render-expired'));
 
   // Redirect-delivery products navigate the buyer to an external URL after
   // access has been granted. This is the only path that legitimately needs

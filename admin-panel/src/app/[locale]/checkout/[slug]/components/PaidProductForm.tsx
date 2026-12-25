@@ -34,6 +34,7 @@ import { useTheme } from '@/components/providers/theme-provider';
 import { useOrderBumps } from '@/hooks/useOrderBumps';
 import { useTracking } from '@/hooks/useTracking';
 import { useCoupon } from '@/hooks/useCoupon';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import { useOto } from '@/hooks/useOto';
 import { useFreeAccess } from '@/hooks/useFreeAccess';
@@ -168,6 +169,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const departed = useRef(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  useReloadAfterSignOut(() => paymentProcessing || managedPaying);
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
   const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false);
