@@ -110,6 +110,11 @@ it('asks for a new custom amount after a switch', async () => {
   fireEvent.change(input, { target: { value: '8' } }); await pay('Zapłać 8 EUR');
   expect(calls.at(-1)).toMatchObject({ currency: 'EUR', customAmount: 8 });
 });
+it('offers the regular price in the product currency once the sale is used up', async () => {
+  session = body => body.saleSoldOut ? opened(body) : Response.json({ code: 'sale_units_unavailable', left: 0, error: 'x' }, { status: 409 });
+  show(); await pay('Zapłać 22.99 EUR');
+  expect(text()).toContain('Zapłać w złotych (119,99 zł)');
+});
 it('sends and renders the same as before without foreign sales', async () => {
   show({}, false); await pay('Zapłać 99.99 PLN');
   expect(offers).toBe(0); expect(calls[0]).not.toHaveProperty('currency'); expect(screen.queryByLabelText('Waluta:')).toBeNull();

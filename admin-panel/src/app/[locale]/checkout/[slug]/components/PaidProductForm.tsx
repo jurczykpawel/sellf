@@ -949,7 +949,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
               taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
               baseTotal={product.allow_custom_price ? null
-              : priceCart(baseProduct.currency, getEffectiveUnitPrice(baseProduct), baseBumps, coupon.appliedCoupon).totalPayable} />
+              : priceCart(baseProduct.currency, getEffectiveUnitPrice(saleSoldOut ? { ...baseProduct, sale_price: null } : baseProduct), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}
 
