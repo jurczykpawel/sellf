@@ -29,9 +29,9 @@ Przykład: Hania sprzedaje wzory na szydełko za 49 zł. Klientka stoi w kolejce
 2. Cenę produktu w Sellfie ma w złotówkach, bo BLIK pokazuje się tylko przy takiej cenie.
 3. W Sellfie otwiera **Ustawienia → Płatności → Konfiguracja Metod Płatności** i zostawia tryb **Automatyczny**. Stripe sam pokazuje klientce pasujące sposoby płatności.
 
-Ten ekran widzi tylko główny administrator sklepu. Gdy w kasie jest za dużo możliwości, na przykład Klarna, Hania wybiera tryb **Niestandardowy**. Zaznacza **BLIK** i **Card**, ustawia kolejność i klika **Zapisz Konfigurację**.
+Ten ekran widzi tylko główny administrator sklepu. Gdy w kasie jest za dużo możliwości, na przykład Klarna, Hania wybiera tryb **Niestandardowy**. Zaznacza **BLIK** i **Card** (kartę), ustawia kolejność i klika **Zapisz Konfigurację**.
 
-<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-1-metody.webp" alt="Tryb Niestandardowy z zaznaczoną Card i BLIK" width="797" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/blik-i-przelewy24-w-sklepie/pl/krok-1-metody.webp" alt="Tryb Niestandardowy z zaznaczonymi metodami Card i BLIK" width="797" height="800" loading="lazy" class="phone"></figure>
 
 Potem klientka otwiera kasę, wybiera BLIK, wpisuje sześć cyfr z aplikacji banku i zatwierdza płatność w telefonie. Konta w Twoim sklepie nie musi wcześniej zakładać: zobacz [zakup bez zakładania konta](/blog/zakup-bez-zakladania-konta/).
 
@@ -50,7 +50,7 @@ Przy 49 zł różnica między BLIK-iem a kartą to 4 grosze. Sellf nie dolicza s
 
 ## Co warto wiedzieć przed włączeniem
 
-- BLIK działa tylko w złotówkach, a Przelewy24 w złotówkach i euro. Ceny w innej walucie klientka zapłaci na przykład kartą.
+- BLIK działa tylko w złotówkach, a Przelewy24 w złotówkach i euro. Cenę w innej walucie klientka zapłaci na przykład kartą.
 - Najmniejsza płatność BLIK-iem to 2 zł. Przy tańszym produkcie zostaw też kartę.
 - Przelewy24 wymagają na Twojej stronie danych firmy, regulaminu, zasad zwrotów i polityki prywatności. Przygotuj je, zanim włączysz tę metodę.
 - Stripe nie przyjmuje w Przelewach24 części branż, na przykład szkoleń zawodowych. Jeśli sprzedajesz kursy, traktuj Przelewy24 jako dodatek, a na start włącz BLIK i kartę.

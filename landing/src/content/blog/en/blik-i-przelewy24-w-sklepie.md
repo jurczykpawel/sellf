@@ -50,6 +50,7 @@ At 49 zł the gap between BLIK and a card is 0.04 zł. Sellf adds no commission 
 ## What to know before turning it on
 
 - BLIK works only in złoty, Przelewy24 in złoty and euro. Buyers paying in another currency use a card, for example.
+- Your business does not have to be Polish: Stripe offers BLIK to accounts in the US, Canada, the UK, most of the EU and several other countries, and the price just has to be in złoty.
 - The smallest BLIK payment is 2 zł. For a cheaper product keep cards too.
 - Przelewy24 asks for your company details, terms, returns policy and privacy policy on your website. Prepare them before turning it on.
 - Stripe does not accept some trades on Przelewy24, vocational training for example. If you sell courses, treat Przelewy24 as an extra and start with BLIK and cards.
