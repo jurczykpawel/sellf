@@ -39,6 +39,18 @@ function isOfferedTipJar(product: SupporterProduct, now = Date.now()): boolean {
     && (!product.available_until || Date.parse(product.available_until) > now);
 }
 
+/** People, not payments: one address counts once. */
+async function countSupporters(db: ReturnType<typeof createAdminClient>, productId: string): Promise<number> {
+  const emails = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('payment_transactions').select('customer_email')
+      .eq('product_id', productId).eq('status', 'completed').order('id').range(from, from + 999);
+    if (error) throw new Error('Supporter count unavailable');
+    for (const row of data) emails.add(row.customer_email.toLowerCase());
+    if (data.length < 1000) return emails.size;
+  }
+}
+
 // Shared loader used by:
 //   - GET /api/public/products/[slug]/recent-supporters (public JSON endpoint)
 //   - <TipJarSidebar /> (RSC inline render — same cache, single source)
@@ -58,7 +70,7 @@ export async function getRecentSupporters(slug: string) {
   return unstable_cache(
     async (): Promise<RecentSupporters> => {
       const supabase = createAdminClient();
-      const [{ data: txRows }, { count: completedCount }] = await Promise.all([
+      const [{ data: txRows }, people] = await Promise.all([
         supabase
           .from('payment_transactions')
           .select('id, metadata, order_details, amount, currency, created_at')
@@ -66,11 +78,7 @@ export async function getRecentSupporters(slug: string) {
           .eq('status', 'completed')
           .order('created_at', { ascending: false })
           .limit(LIMIT),
-        supabase
-          .from('payment_transactions')
-          .select('*', { count: 'exact', head: true })
-          .eq('product_id', product.id)
-          .eq('status', 'completed'),
+        countSupporters(supabase, product.id),
       ]);
 
       const supporters: SupporterEntry[] = (txRows ?? []).map((row) => {
@@ -91,7 +99,7 @@ export async function getRecentSupporters(slug: string) {
         };
       });
 
-      return { supporters, totalCount: completedCount ?? 0 };
+      return { supporters, totalCount: people };
     },
     ['recent-supporters', product.id],
     { revalidate: 300, tags: ['recent-supporters', `product:${slug}`] },
