@@ -65,6 +65,14 @@ export function managedProductProblem(p: PaymentModeProduct, taxMode?: string | 
   return null;
 }
 
+/** PURE: the embed collects no fields, so a managed product with a required one is bought on its product page. */
+export function managedNeedsProductPage(p: PaymentModeProduct & { custom_checkout_fields?: unknown }): boolean {
+  if (salesMode(p) !== 'managed') return false;
+  if (Array.isArray(p.custom_checkout_fields) && p.custom_checkout_fields.some(field => field?.required)) return true;
+  const profile = storedCheckoutProfileSchema.safeParse(p.checkout_profile);
+  return !!profile.success && profile.data.modules.some(m => m.id === 'phone' && m.required);
+}
+
 export async function paymentModeProblem(
   db: SupabaseClient<Database>, product: PaymentModeProduct & { id?: string }, ctx: CheckoutContext,
 ): Promise<Problem | null> {

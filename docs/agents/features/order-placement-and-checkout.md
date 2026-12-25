@@ -135,6 +135,19 @@ only the server log receives Stripe's type, code, parameter and message.
   Collect the consent on the product page before displaying payment. Refusals use `managedCheckout`
   messages in `src/messages/{en,pl}.json`. A Stripe failure allows retry in the same mode only.
 
+**Embed (`/embed/v1/checkout.js`).** A simple managed product is placed and opened like any embedded sale
+(origins, captcha, limits, language, attribution, return URL, coupons with their holds and minimum). The mode
+refusal comes before the coupon is reserved. The embed collects no fields, so the route answers
+`STANDARD_CHECKOUT_REQUIRED` before captcha for a managed product with a required custom field or a required phone
+(`managedNeedsProductPage`); a direct sale is unchanged. The loader (modal and inline) says "cannot be purchased,
+contact the seller" for `MANAGED_*` / `BUMP_SALES_MODE_MISMATCH`, "try again" for `MANAGED_SESSION_FAILED`, and never
+retries a refused session without the buyer's coupon. A `buyer` profile module does not redirect: Stripe collects the
+buyer, so the paid order can be `completed` with `order_details.details_missing` (measured on the sandbox).
+
+**One-time offer.** The offer is a new order in the target product's own mode, with the offer's coupon and deadline,
+in both directions and after a bundle. Tests: `tests/unit/orders/managed-embed.integration.test.ts`,
+`tests/managed-embed.spec.ts` (Stripe page cases need `MANAGED_SANDBOX=1`).
+
 **Session contract.** `lib/orders/checkout-order.ts` builds managed sessions separately in
 `buildCheckoutSessionParams`. Both entries send `managed_payments.enabled=true`, `mode=payment`,
 `ui_mode=embedded_page`, `redirect_on_completion=always`, `return_url`, `locale`, `customer_email`,
