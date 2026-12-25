@@ -67,7 +67,9 @@ export async function getRecentSupporters(slug: string) {
     .single();
   if (productError || !product || !isOfferedTipJar(product)) return null;
 
-  return unstable_cache(
+  // The error leaves the cached function, so a failed read is not kept for 5 minutes; the payment page
+  // (tip jar sidebar) still renders.
+  const read = unstable_cache(
     async (): Promise<RecentSupporters> => {
       const supabase = createAdminClient();
       const [{ data: txRows }, people] = await Promise.all([
@@ -103,5 +105,11 @@ export async function getRecentSupporters(slug: string) {
     },
     ['recent-supporters', product.id],
     { revalidate: 300, tags: ['recent-supporters', `product:${slug}`] },
-  )();
+  );
+  try {
+    return await read();
+  } catch (error) {
+    console.error('[recent-supporters] read failed', error);
+    return { supporters: [], totalCount: 0 };
+  }
 }

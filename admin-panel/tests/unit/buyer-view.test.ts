@@ -10,7 +10,7 @@ import { getRecentSupporters } from '@/lib/checkout-templates/recent-supporters'
 import pl from '@/messages/pl.json';
 import type { Product } from '@/types';
 
-const { rows } = vi.hoisted(() => ({ rows: [] as { id: string; customer_email: string; amount: number; currency: string }[] }));
+const { rows, addressRead } = vi.hoisted(() => ({ addressRead: { fails: false }, rows: [] as { id: string; customer_email: string; amount: number; currency: string }[] }));
 vi.mock('next/cache', () => ({ unstable_cache: (fn: () => unknown) => fn }));
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         range: (from: number, to: number) => { page = rows.slice(from, to + 1); return query; },
         single: async () => ({ data: { id: 'product', icon: '☕', is_active: true, archived_at: null, checkout_template: 'tip-jar', available_from: null, available_until: null } }),
         limit: async () => ({ data: rows.slice(0, 10) }),
-        then: (resolve: (value: unknown) => unknown) => resolve({ data: page, count: rows.length }),
+        then: (resolve: (value: unknown) => unknown) => resolve(addressRead.fails ? { data: null, error: { code: 'unavailable' } } : { data: page, count: rows.length }),
       };
       return query;
     },
@@ -80,5 +80,10 @@ describe('tip jar (#173)', () => {
   it('counts people, not payments', async () => {
     rows.push(...['a@example.com', 'A@example.com', 'a@example.com'].map((customer_email, i) => ({ id: `t${i}`, customer_email, amount: 500, currency: 'PLN' })));
     expect((await getRecentSupporters('coffee'))!.totalCount).toBe(1);
+  });
+  it('shows no supporters instead of failing the payment page when the count cannot be read', async () => {
+    addressRead.fails = true;
+    expect(await getRecentSupporters('coffee')).toEqual({ supporters: [], totalCount: 0 });
+    addressRead.fails = false;
   });
 });
