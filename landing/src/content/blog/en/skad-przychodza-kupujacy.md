@@ -45,7 +45,7 @@ These are the same tags [Google uses](https://support.google.com/analytics/answe
 
 In the dashboard open **Sales & reports**, then **Sales sources**. The report covers the last 30 days, and each row has among other things **Source**, **Campaign**, **Orders** and **Net revenue**. The **Channel** column shows technical names such as organic_social. Source and Campaign are enough to decide.
 
-At the top of the report set the dates in **From** and **To** and click **Show**. **Attribution** defaults to **Last touch**, which means the visit when the order was placed. Before you publish, open each link once yourself: it should show that product page at once.
+At the top of the report set the dates in **From** and **To** and click **Show**. **Attribution** defaults to **Last touch**, which means the last link that brought the buyer before the purchase. Before you publish, open each link once yourself: it should show that product page at once.
 
 <figure><img src="/assets/blog/skad-przychodza-kupujacy/en/krok-1-zrodla.webp" alt="The Sales sources report with rows from the newsletter and from Instagram" width="800" height="800" loading="lazy" class="phone"></figure>
 

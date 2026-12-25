@@ -44,9 +44,9 @@ Te dopiski są te same, których [używa Google](https://support.google.com/anal
 
 ## Gdzie widać wynik
 
-W panelu otwórz **Sprzedaż i raporty**, potem **Źródła sprzedaży**. Raport pokazuje ostatnie 30 dni, a w wierszu masz między innymi **Źródło**, **Kampanię**, **Zamówienia** i **Przychód netto**. Kolumna **Kanał** ma angielskie nazwy, na przykład organic_social. Do decyzji wystarczą Źródło i Kampania.
+W panelu otwórz **Sprzedaż i raporty**, potem **Źródła sprzedaży**. Raport pokazuje ostatnie 30 dni, a w wierszu masz między innymi kolumny **Źródło**, **Kampania**, **Zamówienia** i **Przychód netto**. Kolumna **Kanał** ma angielskie nazwy, na przykład organic_social. Do decyzji wystarczą Źródło i Kampania.
 
-Na górze raportu ustawisz daty w polach **Od** i **Do** i klikniesz **Pokaż**. Pole **Przypisanie** ma domyślnie **Ostatni kontakt**, czyli liczy się wizyta, podczas której klient kupił. Przed publikacją otwórz każdy link raz samemu: ma pokazać od razu stronę tego produktu. Potem użyj dokładnie tego skopiowanego adresu w poście i w mailu.
+Na górze raportu ustawisz daty w polach **Od** i **Do** i klikniesz **Pokaż**. Pole **Przypisanie** ma domyślnie **Ostatni kontakt**, czyli liczy się ostatni link, z którego klient przyszedł przed zakupem. Przed publikacją otwórz każdy link raz samemu: ma pokazać od razu stronę tego produktu. Potem użyj dokładnie tego skopiowanego adresu w poście i w mailu.
 
 <figure><img src="/assets/blog/skad-przychodza-kupujacy/pl/krok-1-zrodla.webp" alt="Raport Źródła sprzedaży z wierszami z newslettera i z Instagrama" width="800" height="800" loading="lazy" class="phone"></figure>
 
@@ -56,14 +56,14 @@ Jedno zamówienie sprawdzisz w **Płatnościach**. Kliknij **Szczegóły** i zna
 
 ## Przykład decyzji
 
-To przykład, a nie wynik klientki. Po tygodniu Lena widzi:
+To przykład na wymyślonych liczbach. Po tygodniu Lena widzi:
 
 | Źródło | Zamówienia | Przychód netto |
 |---|---|---|
 | instagram | 12 | 588 zł |
 | newsletter | 30 | 1470 zł |
 
-Newsletter przyniósł dwa i pół raza więcej zamówień, więc następny tydzień idzie w newsletter. Jeśli na Instagramie poświęciła dużo więcej czasu, ten wynik tym bardziej przemawia za mailem.
+Newsletter przyniósł dwa i pół raza więcej zamówień, więc następny tydzień idzie w newsletter. Jeśli Instagramowi poświęciła dużo więcej czasu, ten wynik tym bardziej przemawia za mailem.
 
 ## O czym pamiętać
 

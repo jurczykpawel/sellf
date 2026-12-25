@@ -40,7 +40,7 @@ Both prices include the course, quizzes and a student app. Kajabi Basic covers 5
 
 ## Sales tax and payments
 
-With Teachable Payments the platform [calculates and pays sales tax and VAT](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax) in the US, the EU, the UK and more markets. Sales to buyers in your own country may stay your job, so if most buyers are local, ask Teachable before you launch.
+With Teachable Payments the platform [calculates and pays sales tax and VAT](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax) in the US, the EU, the UK and more markets. US sales tax depends on where the student lives, and Teachable pays it in the states on its list. In other countries, sales to buyers in your own country may stay your job, so if most buyers are local, ask Teachable before you launch.
 
 Kajabi calculates tax automatically only with [Kajabi Payments](https://help.kajabi.com/en/articles/17174587-kajabi-payments-overview), which is [not offered in every country](https://help.kajabi.com/en/articles/17174595-set-up-kajabi-payments-europe). Elsewhere you connect your own Stripe or PayPal, with [no extra fee from Kajabi](https://help.kajabi.com/en/articles/17174626-kajabi-payments-processing-fees), and handle the tax yourself.
 
