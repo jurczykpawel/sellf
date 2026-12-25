@@ -35,6 +35,10 @@ mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy
 
 ## Darmowe produkty, „zapłać, ile chcesz” i dodatki do zamówienia
 
+### Lista oczekujących poza oknem sprzedaży
+
+Aktywny produkt z włączoną listą oczekujących pokazuje przed datą **Dostępny od** zapowiedź, a po dacie **Dostępny do** informację o wygaśnięciu oferty, w obu przypadkach z formularzem zapisu, na stronie produktu i w kasie. Nie można go wtedy kupić i nie widać go w sklepie, wyszukiwarce, mapie strony ani publicznym API.
+
 Produkt jest darmowy, gdy nie jest wydarzeniem i albo kosztuje 0 bez własnej kwoty, albo jest „zapłać, ile
 chcesz” z minimum 0. Tylko taki produkt można odebrać bez płatności: na stronie produktu, przez formularz leadów
 PlayerStack (cena 0) i w embedzie (cena 0). Kupon kwotowy daje produkt za darmo, gdy pokrywa i cenę, i minimum.

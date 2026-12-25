@@ -34,6 +34,10 @@ use quantities above one. Invalid combinations are rejected when saving.
 
 ## Free products, pay what you want and order add-ons
 
+### Waitlist outside the sale window
+
+An active product with the waitlist enabled shows “coming soon” before **Available from** and “offer expired” after **Available until**, each with the signup form, on its product and checkout pages. It cannot be bought then and stays out of the store, search, sitemap and public API.
+
 A product is free when it is not an event and either costs 0 without custom pricing, or is pay-what-you-want
 with a minimum of 0. Only such products can be claimed without payment: on the product page, by a PlayerStack
 lead form (price 0) and in embedded checkout (price 0). A fixed-amount coupon gives a product free when it covers

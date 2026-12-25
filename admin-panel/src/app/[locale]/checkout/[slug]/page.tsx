@@ -6,6 +6,7 @@ import { cache } from 'react';
 import { createPublicClient } from '@/lib/supabase/server';
 import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
 import { localizeProduct } from '@/lib/products/localized-read';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 import ProductPurchasePage from '@/components/ProductPurchasePage';
 import type { Metadata } from 'next';
 import type { Product } from '@/types';
@@ -22,13 +23,13 @@ export const revalidate = 60;
 const getCheckoutProduct = cache(async (slug: string) => {
   const supabase = createPublicClient();
   // Don't filter by is_active - we might show waitlist for inactive products
-  const { data: product, error } = await supabase
+  const { data: product } = await supabase
     .from('products')
     .select(PRODUCT_PUBLIC_COLUMNS_CSV)
     .eq('slug', slug)
     .single();
 
-  return { product: product as unknown as Product | null, error };
+  return { product: (product as unknown as Product | null) ?? await findWaitlistProduct({ slug }) };
 });
 
 // Generate metadata for the checkout page
@@ -53,9 +54,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CheckoutPage({ params }: PageProps) {
   const { slug, locale } = await params;
-  const { product, error } = await getCheckoutProduct(slug); // DEDUPED - same request as generateMetadata()
+  const { product } = await getCheckoutProduct(slug); // DEDUPED - same request as generateMetadata()
 
-  if (error || !product) {
+  if (!product) {
     return notFound();
   }
 

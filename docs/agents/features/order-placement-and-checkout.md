@@ -360,6 +360,10 @@ Manual license domains follow the product's `_sellf_license_domain` definition; 
 
 Tests: `tests/unit/free-rule.integration.test.ts`, `tests/free-and-minimum.spec.ts`.
 
+**Waitlist outside the sale window.** RLS hides such a product from visitors. The product page, checkout page and
+waitlist signup read it through `findWaitlistProduct` (service role, public columns, active + waitlist + outside the
+window); nothing else does. Tests: `tests/unit/waitlist-out-of-window.integration.test.ts`, `tests/waitlist.spec.ts`.
+
 ## Bundle components: one grant path
 
 `grant_bundle_components(user, bundle, transaction)` is the only code that gives a bundle's components. Callers:
