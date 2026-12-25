@@ -67,8 +67,6 @@ W [Sellfie](/#pricing) nie płacisz prowizji platformie. Za standardową [kartę
 
 Zostaje Ci o **26,97 zł miesięcznie** więcej niż na Patronite. Serwer zwraca się przy 39 osobach po 25 zł. Przy 38 lub mniej tańszy jest Patronite.
 
-<figure><img src="/assets/blog/patreon-czy-patronite/pl/krok-1-strona.webp" alt="Klub rowerowy Filipa za 25 zł miesięcznie i pole na adres e-mail" width="1056" height="1342" loading="lazy" class="phone"></figure>
-
 Widz dostaje materiały i widzi datę odnowienia. Nie masz postów, aplikacji ani katalogu twórców. Jeśli wystarczą Ci pliki i nagrania, sprawdź, [jak ustawić abonament](/blog/sprzedaz-abonamentu/) i [jak przenieść grupę z Patreona](/blog/alternatywa-dla-patreon/).
 
 [pa]: https://www.patreon.com/pricing
