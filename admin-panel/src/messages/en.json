@@ -3840,7 +3840,8 @@
           "rate_limited": "Too many refunds, try again in {minutes} min.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
-          "provider_failed": "Stripe could not process the refund. Try again in a moment."
+          "provider_failed": "Stripe could not process the refund. Try again in a moment.",
+          "outcome_unknown": "Stripe did not confirm the refund. Check the payment in Stripe before you refund again."
         }
       },
       "loadError": "Failed to load payment data",

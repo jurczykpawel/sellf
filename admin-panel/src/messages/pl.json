@@ -3840,7 +3840,8 @@
           "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
-          "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
+          "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę.",
+          "outcome_unknown": "Stripe nie potwierdził zwrotu. Sprawdź płatność w Stripe, zanim zwrócisz pieniądze ponownie."
         }
       },
       "loadError": "Nie udało się załadować danych płatności",
