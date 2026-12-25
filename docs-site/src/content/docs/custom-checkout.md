@@ -226,3 +226,12 @@ While a cart update is running or queued, the Pay button is disabled and checkou
 Expiring the previous session also has a 15-second timeout. If expiration stalls or fails, the form shows the session-creation error and ends the queue wait; payment remains unavailable under the existing cart-update error handling. Cleanup after leaving the page does not display an error.
 
 If none of the requested element-gate products is visible to the visitor, the gate shows a generic error page with a link back to the shop. Unknown and unavailable products use the same page. It does not redirect to an unverified destination; successful handoffs still require an allowed origin and a signed token.
+
+## Consent to immediate delivery
+
+In the product form, step with checkout fields, switch on **Require consent to immediate delivery** and write the text in Polish and English (up to 1000 characters each). It is off by default. The same settings exist in API v1 and MCP (`delivery_consent_required`, `delivery_consent_text_pl`, `delivery_consent_text_en`). Agree the wording and the way you use it with a lawyer.
+
+- The checkout shows an empty, required box under the terms, for card and bank transfer, also to signed-in buyers and for subscriptions. Products with the same text share one box; a bundle follows its own setting. Changing the cart or the text empties the box.
+- The order keeps what the buyer saw, its version, language, date and products. Later product changes do not alter it. You see it in the order details, in API v1 payments (`delivery_consent`) and in `purchase.completed` (`order.deliveryConsent`).
+- The buyer gets a confirmation by email once per order, also when buyer emails are off. After upgrading, install the new `confirmation.html` and `magic-link.html` templates in Supabase, otherwise the mail has no consent block.
+- There is no box for free products and Managed Payments. The embedded checkout cannot show it, so such a product is sold through its product page.

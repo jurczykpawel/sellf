@@ -96,3 +96,5 @@ Product names, amounts, transfer details, order links and license keys appear in
 The **Change email address**, **Reset password** and **Invite user** templates changed in 2026.12.6: their button opens the shop's `/auth/callback`, where the person confirms with a button, so a mail scanner cannot use the link. Sellf cannot replace templates in your Supabase project. After updating, install `email-change.html`, `recovery.html` and `invite.html` again (see [E-mail setup](/email-setup/)) and check that **Site URL** is your shop's address. Your own templates with `{{ .ConfirmationURL }}` keep the old behaviour.
 
 2026.12.7 changes `confirmation.html` and its subject: a new buyer's first mail is about the purchase or order, names the shop and has an **Open your purchase** button. Install both again. The product and shop appear in the mail only while **Supabase buyer emails** is on.
+
+The confirmation of a consent to immediate delivery is sent once per order even when buyer emails are off. See [Custom checkout](../custom-checkout/#consent-to-immediate-delivery).

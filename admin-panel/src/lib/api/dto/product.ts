@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BUTTON_LABEL_MAX_LENGTH, CONFIG_KEYS, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH } from '@/lib/content-items';
 import { leadSettingsSchema } from '@/lib/leads/config';
+import { deliveryConsentFieldsSchema } from '@/lib/orders/delivery-consent';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
 
@@ -94,6 +95,7 @@ const baseShape = {
   suggested_amounts: z.array(z.number().nonnegative()).max(20).optional(),
   min_amount: z.number().nonnegative().nullable().optional(),
   ...leadSettingsSchema.shape,
+  ...deliveryConsentFieldsSchema.shape,
   embed_enabled: z.boolean().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   // Refund settings
@@ -205,9 +207,9 @@ const productSession = z.object({
 /** Product as returned by /api/v1/products: the columns of PRODUCT_API_FIELDS as SQL stores them. */
 export const ProductResponseDTO = z.object({
   id: z.uuid(),
-  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
+  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required delivery_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
   ...columns('name slug currency layout_template lead_consent_version lead_consent_text_pl lead_consent_text_en created_at updated_at', z.string()),
-  ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier', z.string().nullable()),
+  ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier delivery_consent_text_pl delivery_consent_text_en', z.string().nullable()),
   ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
   ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
   ...columns('payment_grace_days', z.number().int()),

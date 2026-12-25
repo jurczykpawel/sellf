@@ -1,5 +1,6 @@
 'use client';
 
+import { useDeliveryConsent } from '@/components/checkout/DeliveryConsent';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 
 import { useSearchParams } from 'next/navigation';
@@ -387,6 +388,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const baseBumps = orderBumps.filter(
     ob => baseProduct.currency.toLowerCase() === ob.bump_currency.toLowerCase()
   );
+  const deliveryConsent = useDeliveryConsent([product, ...baseBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))
+    .map(bump => ({ ...bump, id: bump.bump_product_id, name: bump.bump_product_name }))]);
   const availableBumps = buyerBumps(baseBumps, quote);
 
   const toggleBump = (bumpProductId: string) => {
@@ -914,7 +917,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
               {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm consent={deliveryConsent} onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}
@@ -1005,6 +1008,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && (
             <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}>
               <CustomPaymentForm
+                consent={deliveryConsent}
                 renderInSession={stripeFields => (
                   <CheckoutElementsProvider
                     key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}

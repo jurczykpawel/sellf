@@ -225,3 +225,12 @@ Kupujący, który chce więcej sztuk, niż zostało w cenie promocyjnej, widzi i
 Licznik promocji liczy tylko sztuki sprzedane w cenie promocyjnej (cena zapisana w zamówieniu, w walucie produktu; kupon dolicza się do niej), więc zakup w zwykłej cenie nie zużywa limitu; przelew opłacony po zmianie ceny promocyjnej nie jest liczony. Pełny zwrot oddaje sztuki zamówienia do limitu promocji: przy limicie 50, 50 sprzedanych i dwóch pełnych zwrotach licznik pokazuje 48, a dwie kolejne osoby dostają cenę promocyjną. Nieudany zwrot, który przywraca zamówienie, zajmuje sztuki ponownie. Częściowy zwrot i spór zostawiają licznik bez zmian. **Wyzeruj licznik** zaczyna nową pulę: zwroty zamówień sprzed zerowania jej nie zmieniają. Zamówienia opłacone przed wersją 2026.12.7 nie mają zapisu sztuk, więc ich zwrot nie zmienia licznika.
 
 Po pięciu odrzuconych próbach dla jednego kodu albo 30 odrzuconych kodach w godzinę z jednej sieci kasa na pewien czas przestaje sprawdzać kody tego odwiedzającego. Każdy odrzucony kod dostaje tę samą odpowiedź.
+
+## Zgoda na natychmiastową dostawę
+
+W formularzu produktu, w kroku z polami kasy, włącz **Wymagaj zgody na natychmiastową dostawę** i wpisz treść po polsku i po angielsku (do 1000 znaków). Domyślnie pole jest wyłączone. Te same ustawienia są w API v1 i MCP (`delivery_consent_required`, `delivery_consent_text_pl`, `delivery_consent_text_en`). Treść i sposób użycia uzgodnij z prawnikiem.
+
+- Kasa pokazuje pod regulaminem puste, wymagane pole, przy karcie i przelewie, także zalogowanym i przy subskrypcjach. Produkty z tą samą treścią mają jedno pole; w pakiecie liczy się ustawienie pakietu. Zmiana koszyka lub treści czyści zaznaczenie.
+- Zamówienie zapisuje treść, którą kupujący widział, jej wersję, język, datę i produkty. Późniejsze zmiany produktu nie zmieniają zapisu. Widzisz go w szczegółach zamówienia, w płatnościach API v1 (`delivery_consent`) i w `purchase.completed` (`order.deliveryConsent`).
+- Kupujący dostaje potwierdzenie mailem raz na zamówienie, także przy wyłączonych mailach do kupujących. Po aktualizacji wgraj w Supabase nowe szablony `confirmation.html` i `magic-link.html`, inaczej w mailu nie będzie bloku zgody.
+- Pola nie ma przy produktach darmowych i Managed Payments. Kasa osadzona go nie pokazuje, więc taki produkt sprzedajesz przez jego stronę.

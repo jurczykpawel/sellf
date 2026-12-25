@@ -27,6 +27,9 @@ import {
 } from '@/lib/validations/custom-checkout-fields';
 import type { CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import type { Json } from '@/types/database';
+import { consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/delivery-consent';
+import { consentRecord, DELIVERY_CONSENT_PRODUCT_COLUMNS, localizedConsentProducts, orderConsentProducts } from '@/lib/orders/delivery-consent-server';
 import { buildBuyerDetails, BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
 import type { BuyerDetails } from '@/lib/payment/buyer-details';
 import { invoiceSectionFromFlatFields, validateInvoiceSection } from '@/lib/checkout/invoice-section';
@@ -116,6 +119,8 @@ export async function POST(request: NextRequest) {
       showSupporterName,
       // Invoice section of the standard checkout; when present it replaces the flat fields above.
       invoice,
+      // Ticked consent fields: [{ text, productIds }].
+      deliveryConsent,
     } = await readJsonBody<any>(request);
 
     if (!clientSecret) {
@@ -269,13 +274,36 @@ export async function POST(request: NextRequest) {
     )) {
       return NextResponse.json({ success: false, error: 'The free trial of this product has already been used', code: 'trial_used' }, { status: 409 });
     }
-    let profileProduct: { checkout_profile: unknown; currency: string; sale_quantity_limit?: number | null } | null = null;
-    if (!isSubscription) {
-      const { data, error } = await createAdminClient().from('products')
-        .select('checkout_profile, currency, sale_quantity_limit').eq('id', productId).single();
-      if (error || !data) return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
-      profileProduct = data;
+    const { data: productRow, error: productRowError } = await createAdminClient().from('products')
+      .select(`checkout_profile, currency, sale_quantity_limit, ${DELIVERY_CONSENT_PRODUCT_COLUMNS}`).eq('id', productId).single();
+    if (productRowError || !productRow) return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
+    const profileProduct: { checkout_profile: unknown; currency: string; sale_quantity_limit?: number | null } | null = isSubscription ? null : productRow;
+    // Which consent the order needs is read from the saved order, never from the request.
+    const consentLocale = locale === 'pl' ? 'pl' : 'en';
+    const ordered = isSubscription ? [] : await orderConsentProducts(createAdminClient(), isCheckoutSession ? 'session_id' : 'stripe_payment_intent_id', stripeObjectId);
+    const consentNeeded = consentGroups(localizedConsentProducts(ordered.length ? ordered : [productRow], consentLocale), consentLocale);
+    if (!hasConsent(consentNeeded, deliveryConsent)) {
+      return NextResponse.json({ success: false, error: 'Consent required', code: DELIVERY_CONSENT_CODE, deliveryConsent: consentNeeded }, { status: 400 });
     }
+    /** Saved last, over what an earlier "Pay" of this session left. */
+    const saveDeliveryConsent = async () => {
+      const admin = createAdminClient();
+      const record = consentRecord(consentNeeded, consentLocale);
+      if (isSubscription) {
+        if (!record.required) return true;
+        const { error } = await admin.from('subscription_checkout_fields').upsert({
+          reference: stripeMetadata.sf_attr_ref ?? stripeMetadata.subscription_id ?? stripeObjectId,
+          stripe_object_id: stripeObjectId, product_id: productId, user_id: sessionUserId, delivery_consent: record as unknown as Json,
+          custom_field_values: customFieldsToSave ?? {},
+        }, { onConflict: 'reference' });
+        return !error;
+      }
+      const update = admin.from('payment_transactions').update({ delivery_consent: record as unknown as Json })
+        .match({ [isCheckoutSession ? 'session_id' : 'stripe_payment_intent_id']: stripeObjectId, status: 'pending' });
+      if (!record.required) return !(await update).error;
+      const { data, error } = await update.select('id');
+      return !error && !!data?.length;
+    };
     // The rules follow the product configuration on the server, never the shape of the request:
     // a checkout profile validates its modules; every other checkout runs the invoice section,
     // also when an older client sends the flat fields.
@@ -445,7 +473,7 @@ export async function POST(request: NextRequest) {
 
     const finish = async () => {
       const saved = await refreshCheckoutConsent(createAdminClient(), stripeObjectId, stripeMetadata, request.headers, consent);
-      if (!saved) {
+      if (!saved || !await saveDeliveryConsent()) {
         return NextResponse.json({ success: false, code: 'details_not_saved' }, { status: 503 });
       }
       return NextResponse.json({ success: true });

@@ -2635,5 +2635,10 @@
   "f6e0eba07415082bb42e5d95c171be8cada60ec3": ["none — a missing message in the refund window, the documented behaviour is unchanged"],
   "1537c79b938d7b4a8cad96ada0646b53449e351a": ["none — the documented rule already covers order bump fields"],
   "64f43bdf90bc58afe77945ca586b779b8e1276e1": ["none — the message beside the field was already meant to stay until the buyer edits it"],
-  "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"]
+  "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"],
+  "48d0a68e90948ff7c0d220031c80239f8deadc0c": ["custom-checkout.md"],
+  "a91429aa3ef83c9a84aeeda868c1afa99565676e": ["custom-checkout.md", "buyer-emails.md"],
+  "a43955c8d08162d233b5bb7a5da9c83c364b01cc": ["custom-checkout.md"],
+  "5e74ba9f0817a456af214f2d205fc76676946247": ["custom-checkout.md"],
+  "62dd89f9b5a701de9cdc12eea7fa5c6eaa6964b5": ["custom-checkout.md", "webhooks.md"]
 }

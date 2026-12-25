@@ -701,6 +701,8 @@ export async function POST(request: NextRequest) {
       });
       const saved = start.status === 'started' && await finishPendingOrderUpdate(dataClient, reusable.id, start.version, confirmed);
       if (confirmed && saved) {
+        // The consent was given for the earlier cart; "Pay" records it again.
+        await dataClient.from('payment_transactions').update({ delivery_consent: null }).eq('session_id', reusable.id).eq('status', 'pending');
         return NextResponse.json({
           uiMode: reusable.ui_mode,
           clientSecret,

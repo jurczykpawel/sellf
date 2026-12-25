@@ -536,6 +536,7 @@ describe('All server action files have auth wrappers', () => {
       'payments-reconciliation.ts', // Admin-only list via withAdminClient
       'currency-config.ts',
       'sales-mode.ts', // Managed Payments shop switch via withAdminAuth
+      'free-order.ts', // cancelling a free event order, via withAdminAuth
       'currency.ts',
       'dashboard.ts',
       'gus-config.ts',

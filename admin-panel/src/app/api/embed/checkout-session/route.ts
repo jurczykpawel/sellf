@@ -28,7 +28,7 @@ import { attributionRequestContext, storeCheckoutAttribution } from '@/lib/attri
 import { isBelowMinimumCharge, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, sales_mode, custom_checkout_fields' as const;
+  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, sales_mode, custom_checkout_fields, delivery_consent_required' as const;
 
 type EmbedProduct = {
   id: string;
@@ -43,6 +43,7 @@ type EmbedProduct = {
   embed_enabled: boolean;
   seller_id: string | null;
   checkout_profile?: unknown;
+  delivery_consent_required?: boolean;
   event_mode?: boolean;
   checkout_template?: string;
   is_bundle?: boolean;

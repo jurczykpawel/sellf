@@ -53,7 +53,9 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
     if (!enabled && input.transactionalOnly) return { ok: true, skipped: true };
     const data: NonNullable<DeliverMagicLinkInput['data']> = { ...(enabled ? input.data : {}),
       // The consent the link confirms reaches the mail with buyer mails off too.
-      ...(input.data?.lead_consent ? { lead_consent: input.data.lead_consent } : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
+      ...(input.data?.lead_consent ? { lead_consent: input.data.lead_consent } : {}),
+      // So does the confirmation of the consent to immediate delivery, with the products it names.
+      ...(input.data?.delivery_consent ? { delivery_consent: input.data.delivery_consent, purchase_product: input.data.purchase_product } : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
     if (typeof data.purchase_product === 'string') {
       // A purchase or claim names the shop, so a new buyer recognises the mail. Order, license and transfer mails name it already or keep their subject.
       const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : await shopName(client);

@@ -448,3 +448,28 @@ it('drops the add-on list of an earlier purchase from the next mail data', async
     await db.auth.admin.deleteUser(created.data.user!.id);
   }
 });
+
+it.each(['pl', 'en'])('shows the consent to immediate delivery in both mail templates in %s', async locale => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  for (const confirmed of [false, true]) {
+    const email = `consent-${locale}-${confirmed}-${crypto.randomUUID()}@example.com`;
+    let id: string | undefined;
+    try {
+      if (confirmed) {
+        const result = await db.auth.admin.createUser({ email, email_confirm: true });
+        expect(result.error).toBeNull(); id = result.data.user!.id;
+      }
+      const delivery_consent = { at: '25 grudnia 2026, 11:42', items: [{ text: 'Chcę dostać produkt od razu', products: 'TakeOS, Pakiet' }],
+        terms_url: 'https://shop.test/pl/terms', privacy_url: 'https://shop.test/pl/privacy' } as never;
+      expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`,
+        data: { locale, purchase_product: 'TakeOS, Pakiet', delivery_consent } })).toEqual({ ok: true });
+      const html = (await waitForEmail(email)).HTML!;
+      for (const value of ['Chcę dostać produkt od razu', 'TakeOS, Pakiet', '25 grudnia 2026, 11:42', 'https://shop.test/pl/terms', 'https://shop.test/pl/privacy',
+        locale === 'pl' ? 'Regulamin' : 'Terms of service']) expect(html).toContain(value);
+      expect(html).not.toContain('{{');
+    } finally {
+      if (!id) id = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(user => user.email === email)?.id;
+      if (id) await db.auth.admin.deleteUser(id);
+    }
+  }
+});

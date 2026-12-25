@@ -61,7 +61,7 @@ export default function EmbedSnippetModal({ isOpen, onClose, product }: EmbedSni
   const blocked = requiresStandardCheckout(product.checkout_profile, product);
   const snippet = blocked ? '' : generateSnippet();
   if (blocked) return <BaseModal isOpen={isOpen} onClose={onClose} size="lg">
-    <div className="p-6 space-y-4"><h2 className="text-2xl font-bold">{t('title')}</h2><p>{t('profileBlocked')}</p>
+    <div className="p-6 space-y-4"><h2 className="text-2xl font-bold">{t('title')}</h2><p>{t(product.delivery_consent_required ? 'consentBlocked' : 'profileBlocked')}</p>
       <Link className="inline-flex min-h-11 items-center underline" href={`/${locale}/dashboard/products?open=${product.id}&section=cart`} onClick={onClose}>{t('profileSettings')}</Link>
     </div>
   </BaseModal>;

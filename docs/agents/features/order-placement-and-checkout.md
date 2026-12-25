@@ -455,3 +455,13 @@ buyer types, and completion counts the per-person limit for the address that pai
 product keeps answering success). A paid order is still recorded; a guest purchase (also its add-ons) stays
 unclaimed, with the other grants of that claim undone, so the next claim finishes it.
 Test: `tests/unit/rare-order-outcomes.integration.test.ts`.
+
+## Consent to immediate delivery (2026.12.7)
+
+`lib/orders/delivery-consent.ts` (groups by text; an accepted entry is `{text, productIds}` with the same set) and `-server.ts`
+(products from `payment_line_items`, snapshot). `update-payment-metadata` and `orders/bank-transfer` refuse with
+`DELIVERY_CONSENT_REQUIRED` and the current groups. The record is `payment_transactions.delivery_consent` (transfers: passed in
+order metadata and moved by trigger `take_order_delivery_consent`; subscriptions: `subscription_checkout_fields`, copied on the
+first invoice). A confirmed W219 cart change clears it. A taken payment always settles: a client that confirms in Stripe
+without our "Pay" leaves no record. No field for free and Managed Payments; `requiresStandardCheckout` keeps such products
+out of the embed. Tests: `tests/unit/delivery-consent/`, `tests/delivery-consent.spec.ts`.

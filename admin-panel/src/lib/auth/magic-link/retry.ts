@@ -194,7 +194,7 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         const purchaseExpected = row.data[ACCESS_FALLBACK_FLAG] === 'true' || row.data.purchase_mail_pending === 'true' || Boolean(row.data.purchase_product);
         const purchaseGone = purchaseExpected && !context.purchase_product && context.purchase_mail_pending !== 'true';
         const link = separateLicenseLink(context, hasResendIntent(row.data));
-        if (purchaseGone || (link.leftToLicenseMail && await readBuyerEmailPolicy(db) === true)) {
+        if (purchaseGone || (link.leftToLicenseMail && !row.data.delivery_consent && await readBuyerEmailPolicy(db) === true)) {
           await db.from('auth_mail_retries').delete().eq('id', row.id);
           processed++;
           continue;
@@ -206,7 +206,8 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         }
         if (context.purchase_mail_pending === 'true') { purchaseReady = false; deliveryCode = PURCHASE_PENDING_CODE; }
         // Purchase and event details are re-read at delivery; values parked earlier may be stale.
-        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...link.data };
+        const consent = row.data.delivery_consent;
+        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...link.data, ...(consent ? { delivery_consent: consent } : {}) };
       }
     }
     // Internal marks never reach the rendered mail; the stored row keeps them for a later attempt.

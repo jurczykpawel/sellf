@@ -10,6 +10,7 @@ import { recordedHeldPaymentDisputes } from '@/lib/stripe/payment-reconciliation
 import { issuedInvoice, issueInvoiceForTransaction } from '@/lib/invoicing/service';
 import { snapshotFromRows } from '@/lib/orders/local-tax';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
+import { mailDeliveryConsent } from '@/lib/orders/delivery-consent-mail';
 import { scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { issueLicensesForOrder, resolveComponentProductIds } from '@/lib/services/bundle-order';
 import { buildPurchaseWebhookPayload } from '@/lib/services/webhook-payload';
@@ -82,7 +83,7 @@ async function claimOrder(args: FulfillmentInput, provider: PaymentProvider) {
 }
 
 async function readOrder(args: FulfillmentInput, provider: PaymentProvider) {
-  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at');
+  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, delivery_consent, settled_via, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at');
   query = args.transactionId ? query.eq('id', args.transactionId) : query.eq('session_id', provider.kind === 'stripe' ? provider.sessionId : null);
   const { data: tx, error } = await query.single();
   if (error || !tx) throw new Error('Order transaction unavailable');
@@ -116,6 +117,9 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
     productIds: [...productIds], email: tx.customer_email || args.customerEmail,
     userId: tx.user_id, orderId: orderKey, customFieldValues,
   });
+  const consentOrder = { id: tx.id, customer_email: tx.customer_email || args.customerEmail, metadata, delivery_consent: tx.delivery_consent };
+  // Before the access link below: the confirmation is that link's mail when it goes out.
+  if (!licenses.length) await mailDeliveryConsent(args.supabase, consentOrder);
   if (provider.kind === 'stripe' && !licenses.length) {
     // A guest who closes the payment tab never reaches the confirmation page that sends the first
     // access link, so the paid order schedules it (W336); a license mail carries its own link. Before
@@ -141,6 +145,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   payload.order.orderNumber = tx.order_number;
   payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);
   if (licenses.length) payload.licenses = licenses;
+  payload.order.deliveryConsent = tx.delivery_consent ?? null;
   let orderConsent: string | null = null;
   try {
     // Purchase source is informative: a lookup failure never blocks fulfilment.
@@ -156,7 +161,8 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   await WebhookService.trigger('purchase.completed', payload, args.supabase, [...productIds]);
   if (licenses.length) {
     const locale = metadata.locale === 'pl' || metadata.locale === 'en' ? metadata.locale : undefined;
-    await mailOrderLicenses(args.supabase, { email: tx.customer_email || args.customerEmail, userId: tx.user_id, licenses, mailData: { ...await purchaseEventMail(tx.customer_email || args.customerEmail, args.productId, undefined, undefined, locale ?? 'en', { allowPending: true, transactionId: tx.id }), ...(provider.kind === 'offline' ? { payment_received: 'true' } : {}) }, ...(locale ? { locale } : {}) });
+    const mailData = { ...await purchaseEventMail(tx.customer_email || args.customerEmail, args.productId, undefined, undefined, locale ?? 'en', { allowPending: true, transactionId: tx.id }), ...(provider.kind === 'offline' ? { payment_received: 'true' } : {}) };
+    await mailDeliveryConsent(args.supabase, consentOrder, extra => mailOrderLicenses(args.supabase, { email: tx.customer_email || args.customerEmail, userId: tx.user_id, licenses, mailData: { ...mailData, ...extra } as Record<string, string>, ...(locale ? { locale } : {}) }));
   }
   await issueInvoiceForTransaction(tx.id, { client: args.supabase });
   const { error: savedError } = await args.supabase.from('payment_transactions').update({

@@ -172,7 +172,8 @@ export class CheckoutService {
     });
     if (problem) throw new CheckoutError(problem.status === 422 ? CheckoutErrorType.VALIDATION_ERROR : CheckoutErrorType.STRIPE_ERROR,
       problem.error, problem.status, problem.code);
-    if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
+    if ([options.product, ...(options.bumps ?? []).map(bump => bump.product)]
+      .some(item => requiresStandardCheckout((item as typeof options.product).checkout_profile, item as typeof options.product))) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
     try {

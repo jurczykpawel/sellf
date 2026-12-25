@@ -70,6 +70,8 @@ export interface PurchaseWebhookData {
     orderNumber?: number;
     /** How the order was paid: `stripe` (card, or a transfer order paid online) or `bank_transfer`. */
     settledVia?: string | null;
+    /** Consent to immediate delivery: what was accepted, `{ required: false }`, or null without a record. */
+    deliveryConsent?: unknown;
     sessionId?: string;
     paymentIntentId: string | null | undefined;
     couponId: string | null;

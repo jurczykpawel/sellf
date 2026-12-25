@@ -987,3 +987,5 @@ Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Two
 ## Zapisy na listę oczekujących i niepotwierdzone adresy
 
 `waitlist.signup` wychodzi przy każdym zapisie. `data.customer.emailConfirmed` ma wartość `true` tylko wtedy, gdy zalogowany kupujący zapisuje adres swojego konta. Każdy może wpisać dowolny adres, więc decyduje Twoja automatyzacja: przy `false` najpierw wyślij prośbę o potwierdzenie (double opt-in) i dodaj adres do listy dopiero po kliknięciu, a przy `true` dodaj go od razu. W n8n lub Make to jeden warunek na `data.customer.emailConfirmed` za wyzwalaczem webhooka. Tam też usuwaj powtórzone zapisy.
+
+`order.deliveryConsent` w `purchase.completed` to zgoda kupującego na natychmiastową dostawę: `{ "required": false }` albo `{ "required": true, "acceptedAt", "locale", "items": [{ "text", "version", "productIds", "productNames" }] }`; `null`, gdy nie ma zapisu.
