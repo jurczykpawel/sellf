@@ -2587,5 +2587,8 @@
   "62b62ec52a2430e42a2a7e103b79255e65b3545f": ["payment-mode.md"],
   "9201609af9423ce14f81df696a6c8f3275614df7": ["none — layout only: the checkout window message keeps clear of the close cross"],
   "4a9f4b9e5e0f8d6e68714b9aa325373e3a97928c": ["payment-mode.md"],
-  "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"]
+  "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"],
+  "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
+  "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
+  "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["none — corrects the discount and total shown in the checkout summary to match the charge"]
 }
