@@ -99,6 +99,8 @@ async function narrowWizard(page, locale, m, ready, width = 440) {
   // The wizard scrolls inside a dialog, so for a picture the dialog grows to show the whole step,
   // and shrinks a little to fit thirteen rows on one screen.
   await page.addStyleTag({ content: '.max-h-\\[90vh\\] { max-height: none !important; zoom: .75 }' });
+  // The longest resource name pushes the badge out of its row, so the text column may shrink and wrap.
+  await page.addStyleTag({ content: '[data-testid^="stripe-permission-"] > div:first-child { min-width: 0 } [data-testid^="stripe-permission-"] p { overflow-wrap: anywhere }' });
 }
 async function reopen(page, locale, m, ready) {
   await page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
