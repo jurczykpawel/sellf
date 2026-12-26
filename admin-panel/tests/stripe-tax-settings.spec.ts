@@ -19,7 +19,7 @@ import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
-import { BASELINE_TAX_MODE, restoreBaselineTaxMode } from './helpers/tax-mode';
+import { setTaxMode, type TaxMode } from './helpers/tax-mode';
 import { openSettingsTab, PAYMENTS_TAB } from './helpers/settings-tabs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -35,6 +35,7 @@ const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 test.describe('Stripe Tax Settings Admin UI', () => {
   test.describe.configure({ mode: 'serial' });
 
+  let adminId: string;
   let adminEmail: string;
   const password = 'password123';
   let shopConfigId: string;
@@ -86,6 +87,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     });
     if (error) throw error;
 
+    adminId = user!.id;
     await supabaseAdmin
       .from('admin_users')
       .insert({ user_id: user!.id });
@@ -128,21 +130,13 @@ test.describe('Stripe Tax Settings Admin UI', () => {
   });
 
   test.afterAll(async () => {
-    // Restore the original values, but always hand the baseline tax mode to later specs:
-    // an original captured from a leaked stripe_tax state must not be restored (see helpers/tax-mode.ts).
     if (shopConfigId && originalFields) {
-      await restoreBaselineTaxMode(supabaseAdmin);
-      await supabaseAdmin
-        .from('shop_config')
-        .update({ ...originalFields, tax_mode: BASELINE_TAX_MODE })
-        .eq('id', shopConfigId);
+      await setTaxMode(supabaseAdmin, originalFields.tax_mode as TaxMode);
+      await supabaseAdmin.from('shop_config').update(originalFields).eq('id', shopConfigId).throwOnError();
     }
-
-    // Delete test user
-    const { data: users } = await supabaseAdmin.auth.admin.listUsers();
-    const testUser = users.users.find(u => u.email === adminEmail);
-    if (testUser) {
-      await supabaseAdmin.auth.admin.deleteUser(testUser.id);
+    if (adminId) {
+      await supabaseAdmin.from('admin_users').delete().eq('user_id', adminId);
+      await supabaseAdmin.auth.admin.deleteUser(adminId);
     }
   });
 
