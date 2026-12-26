@@ -32,6 +32,7 @@ export default {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.buy(slug, { locale, pay: payButton(m), offer: sent });
         await r.look(sent.locator('..'));
+        await r.look(r.page.getByText(m('paymentStatus.toAccessYourProduct')).locator('..'));
       },
     },
     {
@@ -47,6 +48,8 @@ export default {
         await resend.waitFor({ timeout: 100_000 });
         await deleteAllMessages(); // Isolated film mailbox. Only show the requested copy.
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent')).locator('..');
+        await r.look(sent);
+        await r.look(resend);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [sent, resend.locator('..')], 20, 440);
         await r.click(resend, { wide: true });
