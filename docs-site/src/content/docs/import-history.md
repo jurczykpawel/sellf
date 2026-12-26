@@ -78,7 +78,7 @@ The answer gives the Sellf order number, e.g. `{ "kind": "order", "ref": "4512",
 
 ## Reverting a batch
 
-`POST /api/v1/imports/{id}/revert` removes everything the batch created in one go: its orders, their lines, invoices and purchase sources, its access and item results. Accounts the batch created are deleted unless they signed in or hold something from outside the batch (`accounts.retained` with the reason); a deletion that fails is listed in `accounts.failed` and retried when you call revert again. Reverting sends no webhook and does not withdraw the `import.completed` already sent. Afterwards `GET /api/v1/imports/{id}` shows the report the batch had when it was reverted, with `removed` (how many orders, access entries, invoices and items were deleted).
+`POST /api/v1/imports/{id}/revert` removes the following data from the batch: its orders, their lines, invoices and purchase sources, its access and item results. If the import set the language on an existing account, the account keeps that language after you revert the batch. Accounts the batch created are deleted unless they signed in or hold something from outside the batch (`accounts.retained` with the reason); a deletion that fails is listed in `accounts.failed` and retried when you call revert again. Reverting sends no webhook and does not withdraw the `import.completed` already sent. Afterwards `GET /api/v1/imports/{id}` shows the report the batch had when it was reverted, with `removed` (how many orders, access entries, invoices and items were deleted).
 
 Once something was built on the batch, revert answers `409` with `details.blockers` (also shown as `revert_blockers` in the report) and changes nothing. For example:
 

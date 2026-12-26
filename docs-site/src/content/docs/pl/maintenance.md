@@ -82,5 +82,7 @@ przypadku usuń go sam.
 | GET | `/api/v1/system/maintenance` | `system:read` | Aktualny stan, jego źródło (`file`, `env`, `database`), ścieżka pliku na serwerze |
 | PATCH | `/api/v1/system/maintenance` | `system:write` | `{ "enabled": true, "message": "…", "expected_end_at": "…" }` przełącza źródło w bazie; `{ "enabled": false }` wyłącza i czyści komunikat |
 
+Strona przerwy podaje przewidywany koniec ze skrótem strefy czasowej. Na przykład 15 stycznia polska strona pokaże 13:00 CET (czas warszawski), a angielska 12:00 UTC.
+
 Przewidywany koniec musi być w przyszłości (inaczej `400`). Źródła na serwerze nie da się przełączyć
 przez API; odpowiedź mówi, że jest włączone (`source: "file"`), i gdzie leży plik.

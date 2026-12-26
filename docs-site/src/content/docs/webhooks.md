@@ -473,6 +473,8 @@ A guest buyer (purchase not yet claimed) gets the same `access.updated` events a
 dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
 and the return after a win or a closed inquiry (`reason: "dispute_won"` for both, `statusAfter: "active"`). Both name the order in `sourceOrder`.
 
+When a failed refund makes an existing account access record active again, Sellf sends `access.updated` with `access.statusAfter: "active"`. If Sellf recreates a deleted record, it sends `access.granted`. For a regular purchase, `reason: "purchase"` can therefore appear without a new sale. `sourceOrders` lists matching orders. If exactly one matches, `sourceOrder` contains that order. Otherwise it is `null`.
+
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 
 `license.issued` is sent once for every license Sellf records, whatever the path:
