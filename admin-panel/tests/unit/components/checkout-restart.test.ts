@@ -89,3 +89,26 @@ it.each([false, true])('keeps edited invoice after expiry (signed in %s)', async
   await pay();
   await waitFor(() => expect(metadata[1]).toMatchObject({ invoice }));
 });
+
+it('switches Stripe fields immediately before payment', async () => {
+  const { card, dark } = await checkout();
+  expect(card.dataset.theme).toBe('stripe');
+  dark();
+  expect(screen.getByTestId('card').dataset.theme).toBe('night');
+});
+
+it('keeps Stripe mounted during confirmation and applies the current theme after refusal', async () => {
+  const { card, pay, dark } = await checkout();
+  let decline!: () => void;
+  stripe.confirm.mockImplementation(() => new Promise(resolve => {
+    decline = () => resolve({ type: 'error', error: { message: 'Declined' } });
+  }));
+  await pay();
+  await waitFor(() => expect(stripe.confirm).toHaveBeenCalledOnce());
+  dark();
+  expect(screen.getByTestId('card')).toBe(card);
+  expect(card.dataset.theme).toBe('stripe');
+  await act(async () => decline());
+  expect(screen.getByTestId('card').dataset.theme).toBe('night');
+  expect(stripe.confirm).toHaveBeenCalledOnce();
+});

@@ -167,7 +167,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     || (seatsLeft !== null && quantity > seatsLeft);
   const eventReady = !product.event_mode || (!eventLoadError && !!eventSession?.currentTier && !eventSession.soldOut);
   const config = useConfig();
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme: currentTheme } = useTheme();
   const { track } = useTracking();
   const trackingFired = useRef(false);
   const checkoutTrackingFired = useRef(false);
@@ -175,6 +175,9 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const departed = useRef(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  // Keep the provider key and appearance stable until Stripe releases the payment fields.
+  const [resolvedTheme, setStripeTheme] = useState(currentTheme);
+  if (!paymentProcessing && resolvedTheme !== currentTheme) setStripeTheme(currentTheme);
   useReloadAfterSignOut(() => paymentProcessing || managedPaying);
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
