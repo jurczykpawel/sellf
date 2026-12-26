@@ -5,6 +5,8 @@ description: "Sellf provides a full REST API for managing products, users, payme
 
 Sellf provides a full REST API for managing products, users, payments, refunds, coupons, webhooks, and more. Admin API endpoints are under `/api/v1/`.
 
+Invalid bank transfer fields return HTTP 400 with a list of messages per field in `error.details`, and unknown v1 endpoints return HTTP 404 with `NOT_FOUND` in JSON.
+
 For Claude Code, Claude Desktop, Codex and Cursor setup with scoped keys and tested recipes, see [Connect your AI agent](/connect-ai-agent/).
 
 **Base URL:** `https://your-domain.com/api/v1`

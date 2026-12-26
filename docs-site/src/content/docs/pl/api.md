@@ -5,6 +5,8 @@ description: "Jednostki kwot i zgodność danych wejściowych API Sellf v1."
 
 API administracyjne Sellf jest dostępne pod adresem `https://twoja-domena.pl/api/v1`. Wysyłaj klucz API w nagłówku `Authorization: Bearer sf_live_...` lub `X-API-Key`. [Pełna lista endpointów, uprawnień i przykładów (EN)](/api/).
 
+Dla błędnych pól operacji na przelewie API zwraca HTTP 400 z listą komunikatów dla każdego pola w `error.details`, a dla nieznanych tras v1 zwraca HTTP 404 z kodem `NOT_FOUND` w JSON.
+
 Bez klucza (`401 UNAUTHORIZED`) albo z nieważnym kluczem (`401 INVALID_TOKEN`) API odmawia jako nieuwierzytelnionemu.
 Zalogowany w sklepie użytkownik bez uprawnień administratora, który nie wysyła klucza, dostaje `403 FORBIDDEN`
 (przed 2026.12.2: `401 UNAUTHORIZED`), tak samo jak klucz bez wymaganego uprawnienia.
