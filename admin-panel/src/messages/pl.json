@@ -3356,7 +3356,7 @@
       "confirmDelete": "Usunąć kupon?",
       "deleteMessage": "Czy na pewno chcesz usunąć kod {code}?",
       "usedCouponLocked": "Użyty - zachowany w historii",
-      "usedCouponLockedHint": "Ten kupon ma historię użycia, więc nie można go usunąć. Dezaktywuj go, jeśli nie powinien być dalej używany.",
+      "usedCouponLockedHint": "Kupon jest przypisany do zamówienia, które może być nieopłacone. Możesz go wyłączyć, ale nie możesz go usunąć.",
       "createSuccess": "Kupon utworzony pomyślnie",
       "updateSuccess": "Kupon zaktualizowany pomyślnie",
       "deleteSuccess": "Kupon usunięty pomyślnie",

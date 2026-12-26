@@ -296,6 +296,9 @@ z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powt
 Powtórzenie pełnego zwrotu kończy też to, czego przerwane pierwsze żądanie mogło nie zrobić: ponownie odbiera dostęp
 z zamówienia i kończy jego subskrypcję (gdy to już zrobione, nic się nie zmienia; dostęp nadany ręcznie po zwrocie zostaje).
 
+Jeśli kupon jest przypisany do zamówienia (także nieopłaconego) lub partnera, wyłącz go zamiast usuwać.
+`DELETE /coupons/{id}` → `409 CONFLICT`, `error.details.reason` zawiera `order_linked` lub `affiliate_bound`.
+
 **Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
 użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`
 i `usage_limit_per_user` liczą zwrócone zamówienie jako użycie. Użycie zwalnia tylko anulowanie albo zwolnienie
