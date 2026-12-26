@@ -35,7 +35,7 @@ export default {
         await email.waitFor();
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, email], 60, 440);
-        await r.look(r.page.getByTestId('order-summary-total').last());
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
     {
@@ -46,6 +46,7 @@ export default {
       async run(r, { locale, m }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         const pay = new RegExp('^' + m('checkout.payButton').split(' ')[0]);
+        await r.look(r.page.getByPlaceholder('you@example.com').first());
         await r.buy(slug, { locale, pay, offer: sent });
         await r.look(r.page.getByText(m('paymentStatus.paymentSuccessful')));
         await r.look(sent.locator('..'));
@@ -74,7 +75,9 @@ export default {
         en: 'Just below it, Choose a time takes her to the calendar. Iris uses a free booking link because Anna has already paid.',
       },
       async run(r, { data }) {
-        await r.look(bookingLink(r.page, data));
+        const button = bookingLink(r.page, data);
+        await r.look(button.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
+        await r.look(button);
       },
     },
   ],

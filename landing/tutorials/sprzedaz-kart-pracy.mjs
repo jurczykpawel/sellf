@@ -82,6 +82,8 @@ export default {
         await r.go('/' + locale + '/store?category=' + slug(data, 1), cards[0].locator('..'));
         await cards[1].waitFor();
         if (await cards[2].count()) throw new Error('Grade filter did not apply');
+        await r.look(cards[0]);
+        await r.look(cards[1]);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByText(/^(Płatne produkty|Paid products)$/), ...cards.slice(0, 2)], 14, 440);
       },
@@ -98,6 +100,7 @@ export default {
           await r.page.getByPlaceholder('you@example.com').first().waitFor({ timeout: 120_000 });
           await r.page.getByRole('heading', { name: data.names[0] }).first().evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         } });
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
   ],
