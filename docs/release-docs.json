@@ -1,4 +1,7 @@
 {
+  "eb51d3418206c9848229734176c080588bf2277f": [
+    "ui-upgrades.md"
+  ],
   "c9c022a458089557ff526b80f8950fab229f1f0d": [
     "none — keeps the delivery of new bundle keys already described in license-integration.md; the grouped mail existed only on this unreleased branch"
   ],

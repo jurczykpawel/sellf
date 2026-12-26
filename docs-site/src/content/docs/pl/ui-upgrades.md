@@ -194,7 +194,11 @@ sprzątanie i ograniczenia opisuje
 
 ## Zakres kopii przed aktualizacją
 
-Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia.
+Aktualizator z panelu zapisuje poprzedni kod w `.backup`. Usuwa dawny plik `.backup/.env.local` i pomija pliki `.env.local` również w podkatalogach. Przy automatycznym cofnięciu wersji używa bieżącego pliku `.env.local` z katalogu instalacji.
+
+Jeśli cofasz wersję ręcznie, zatrzymaj aplikację i przywróć tylko pliki aplikacji. Zostaw `.env.local` w katalogu instalacji. Skopiuj go obok `server.js` w `.next/standalone/admin-panel` (w starszych wersjach w `.next/standalone`), a następnie uruchom aplikację z aktualnymi zmiennymi środowiskowymi.
+
+Aktualizator **nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia.
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 

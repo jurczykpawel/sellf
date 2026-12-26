@@ -13,7 +13,12 @@ The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
 same token, installation, log/progress paths and inherited flock descriptor 200.
 Backup, migrations, swap, health and code rollback therefore use that release's
-runner. Packages without that marker use the installed fallback. The stage-2
+runner. Stage 2 refreshes only managed artifacts in `.backup`, removes the legacy
+`.backup/.env.local` and excludes every `.env.local` before copying code.
+The installation's root `.env.local` stays in place, including during rollback.
+The runner appends missing defaults and copies the live file beside the restored
+`server.js` before loading PM2's environment. Manual restores must do the same
+and restore only managed code, never overlay the whole backup directory. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
 `MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
 11.0 used minimum 1 as the bridge for unversioned 10.6. `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs

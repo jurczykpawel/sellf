@@ -192,7 +192,11 @@ for prerequisites, disposable ports, evidence and remaining platform limits.
 
 ## Backup scope
 
-The in-place updater keeps a copy of application code and configuration for code rollback. It does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating.
+The panel updater saves the previous code in `.backup`. It removes the old `.backup/.env.local` and excludes `.env.local` throughout the backup. Automatic rollback uses the current installation’s `.env.local`.
+
+For a manual rollback, stop the app and restore only the application files. Leave the installation’s `.env.local` in place. Copy it next to `server.js` in `.next/standalone/admin-panel` (or `.next/standalone` for older layouts), then restart the app with the current environment.
+
+The updater does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating.
 
 2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
 
