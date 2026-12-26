@@ -42,8 +42,21 @@ export default {
       },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name), exact: true });
+        // The address preview carries the recording machine; swapped before it is painted.
+        await r.page.addInitScript(() => new MutationObserver(() => {
+          if (!document.adoptedStyleSheets.length) {
+            const sheet = new CSSStyleSheet();
+            // The one-time notice about mail templates has nothing to do with currencies.
+            sheet.replaceSync('section:has(textarea[data-template]) { display: none !important }');
+            document.adoptedStyleSheets = [sheet];
+          }
+          if (!document.body) return;
+          const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          for (let node; (node = walk.nextNode()); )
+            if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
+        }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go('/' + locale + '/dashboard/products', edit);
-        await r.click(edit, { wide: true });
+        await r.click(edit, { act: async () => { await edit.click(); await r.page.locator('#currency').waitFor(); }, wide: true });
         await r.page.addStyleTag({ content: '.sf-modal-overlay > div > div { zoom: .7; height: 128vh !important; max-height: none !important }' });
         // Replay the choice on the existing euro product without changing its sales history.
         await r.page.locator('#currency').selectOption(data.currency);
@@ -62,7 +75,7 @@ export default {
         await r.type(price, '29');
         await price.blur();
         await r.look(price);
-        await r.shot(this.shot.name, [r.page.locator('label[for="price"]'), price, currency], 16, 440);
+        await r.shot(this.shot.name, [r.page.locator('label[for="price"]'), price, currency], 6, 440);
       },
     },
     {
