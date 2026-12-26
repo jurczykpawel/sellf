@@ -290,6 +290,7 @@ Cron on the demo server runs `scripts/demo-reset.sh`, which calls the RPC `demo_
 `upgrade.sh` nor Stackpilot installs that function, so after every demo update load it from the released tag.
 The demo database is Supabase Cloud: the SQL goes through the Management API (`SUPABASE_ACCESS_TOKEN` = a token
 with database write access to the demo project), and `ssh mikrus` only supplies the project ref.
+Run the block in bash.
 
 ```bash
 (   # subshell: any failed check stops here and nothing is sent
@@ -299,7 +300,7 @@ with database write access to the demo project), and `ssh mikrus` only supplies 
     | sed -nE 's#.*https://([a-z0-9]+)\.supabase\.co.*#\1#p')
   [ -n "$REF" ] && [ "$REF" = "$DEMO_PROJECT_REF" ] \
     || { echo "STOP: project ref '$REF' is not the demo '$DEMO_PROJECT_REF'" >&2; exit 1; }
-  SQL=$(git show "v$VERSION:scripts/demo-reset-function.sql")
+  SQL=$(git show "v${VERSION}:scripts/demo-reset-function.sql")
   [ -n "$SQL" ] || { echo "STOP: no SQL in tag v$VERSION" >&2; exit 1; }
   printf '%s\n' "$SQL" | jq -Rs '{query: .}' \
     | curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
