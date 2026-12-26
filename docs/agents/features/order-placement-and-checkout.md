@@ -476,3 +476,4 @@ or the invoice for subscriptions. Skip tracking if the reference is uncertain.
 The subscription invoice handler emits invoice.paid without a separate server Meta Purchase.
 
 Card checkout localizes all invalid_email responses at the address field and focuses it. Disposable addresses have their own explanation.
+Free checkout announces sending and confirmation in a persistent status region and failures as alerts.
