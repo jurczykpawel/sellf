@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 /**
  * Browser smoke for the 2026-06 tracking fixes:
  *
@@ -26,9 +27,12 @@ const UMAMI_ID = '3a14bbb3-0000-4000-8000-0000000000aa'; // valid UUID shape
 const UMAMI_SRC = 'https://umami-smoke.example/script.js';
 const SGTM_URL = 'https://sgtm-smoke.example'; // transport-only; must never serve gtm.js
 
+let restore: (() => Promise<void>) | undefined;
 async function setConfig(overrides: Record<string, unknown>) {
+  restore = await saveIntegrationSettings(supabaseAdmin);
   await supabaseAdmin.from('integrations_config').upsert({
     id: 1,
+    consent_provider: 'sellf',
     gtm_container_id: GTM_ID,
     gtm_server_container_url: SGTM_URL,
     umami_website_id: UMAMI_ID,
@@ -40,17 +44,8 @@ async function setConfig(overrides: Record<string, unknown>) {
 }
 
 async function resetConfig() {
-  await supabaseAdmin
-    .from('integrations_config')
-    .update({
-      gtm_container_id: null,
-      gtm_server_container_url: null,
-      umami_website_id: null,
-      umami_script_url: null,
-      facebook_pixel_id: null,
-      cookie_consent_enabled: true,
-    })
-    .eq('id', 1);
+  await restore?.();
+  restore = undefined;
 }
 
 /**
