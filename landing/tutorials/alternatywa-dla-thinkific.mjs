@@ -41,6 +41,8 @@ export default {
         await page.context().clearCookies({ name: /^sb-/ });
         const title = page.getByRole('heading', { name: data.titles[0], exact: true }).first();
         const email = page.getByPlaceholder('you@example.com').first();
+        await r.go(`/${locale}/store`, page.getByRole('article').filter({ hasText: data.titles[2] }));
+        await r.look(page.getByRole('article').filter({ hasText: data.titles[0] }).first());
         await r.go(`/${locale}/p/${slug}`, title);
         await r.look(email);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -54,6 +56,7 @@ export default {
       },
       async run(r, { locale, data, m }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         if (locale === 'pl') await r.buy(slug, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });
         else await buy(r.page, `/${locale}/p/${slug}`, m, ...data.buyer);
         await r.look(sent.locator('..'));

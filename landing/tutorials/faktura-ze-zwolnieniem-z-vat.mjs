@@ -12,6 +12,8 @@ export async function preparePage(page, shop) {
   await page.addInitScript((name) => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display:none !important }');
+    // The buyer's pages in the width of a phone.
+    if (/^\/\w+\/(p|checkout)\//.test(location.pathname)) sheet.insertRule('body { max-width:440px; margin:auto }');
     document.adoptedStyleSheets = [sheet];
     new MutationObserver(() => {
       if (!document.body) return;
@@ -95,6 +97,7 @@ export default {
         await r.go(`/${locale}/checkout/${data.slug}`, total);
         const row = total.locator('..');
         await row.getByText(`${m('checkout.vatExempt')} (${data.note})`, { exact: true }).waitFor();
+        await r.look(r.page.getByRole('heading', { name: data.name }).first());
         await r.look(row);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [row], 8, 390);
