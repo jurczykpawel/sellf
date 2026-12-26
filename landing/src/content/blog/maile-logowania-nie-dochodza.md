@@ -14,6 +14,12 @@ draft: true
 
 Jeśli maile trafiają do spamu, potwierdź u dostawcy poczty, że wysyłasz je ze swojej domeny. Jeśli do klientów w ogóle nie dochodzą, sprawdź, czy Twój sklep nadal korzysta z testowej poczty Supabase. Podłącz własną pocztę i wyślij próbny link na Gmaila.
 
+<figure class="film">
+<player-stack src="/assets/blog/maile-logowania-nie-dochodza/film-pl.mp4" poster="/assets/blog/maile-logowania-nie-dochodza/film-pl.webp" title="Druga wiadomość z linkiem w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/maile-logowania-nie-dochodza/film-pl.webp" src="/assets/blog/maile-logowania-nie-dochodza/film-pl.mp4"></video></noscript>
+<figcaption>Anna wysyła link ponownie i otwiera planer. Dane są wymyślone.</figcaption>
+</figure>
+
 ## Dlaczego maile trafiają do spamu albo w ogóle nie dochodzą?
 
 | Co widzisz | Co mogło się stać | Co zrobić |
@@ -47,3 +53,7 @@ Gdy limit zatrzyma mail po zakupie i Sellf zapisze go do wysyłki, Anna zobaczy,
 Jeśli tylko jedna osoba zgłasza problem, najpierw [sprawdź adres przy płatności](/blog/klient-zaplacil-i-nie-ma-dostepu/). Jeśli się zgadza, możesz odpisać tak.
 
 > Aniu, widzę Twoją wpłatę za planer. Sprawdź proszę spam i poszukaj w poczcie „Sklep Leny”. Jeśli nic nie ma, wróć na stronę po zakupie. Po minucie, gdy skończy się odliczanie, kliknij **Wyślij link ponownie**. Otwórz najnowszy mail. Gdyby dalej nic nie przyszło, napisz do mnie. Nie płać drugi raz.
+
+<figure><img src="/assets/blog/maile-logowania-nie-dochodza/pl/krok-1-link.webp" alt="Po zakupie Anna widzi adres i przycisk Wyślij link ponownie" width="994" height="650" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/maile-logowania-nie-dochodza/pl/krok-3-produkt.webp" alt="Otwarty planer po kliknięciu linku z maila" width="1056" height="660" loading="lazy" class="phone"></figure>

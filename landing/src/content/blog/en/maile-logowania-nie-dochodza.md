@@ -13,6 +13,12 @@ draft: true
 
 Login emails going to spam? Verify your domain with your email provider. If buyers get nothing at all, check whether you still use the Supabase test service, connect your own email provider and send a test link to Gmail.
 
+<figure class="film">
+<player-stack src="/assets/blog/maile-logowania-nie-dochodza/film-en.mp4" poster="/assets/blog/maile-logowania-nie-dochodza/film-en.webp" title="Sending a second login link in Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/maile-logowania-nie-dochodza/film-en.webp" src="/assets/blog/maile-logowania-nie-dochodza/film-en.mp4"></video></noscript>
+<figcaption>Anna resends the link and opens her planner. All data is made up.</figcaption>
+</figure>
+
 ## Why are emails going to spam or missing altogether?
 
 | What you see | Likely cause | What to try |
@@ -46,3 +52,7 @@ If a limit holds up a purchase email and Sellf queues it, Anna sees a message sa
 If only one buyer reports a missing link, [check the address on the payment](/en/blog/klient-zaplacil-i-nie-ma-dostepu/) first. If it matches, try this reply.
 
 > Hi Anna, I can see your payment for the planner. Could you check spam and search your mailbox for “Lena’s Shop”? If nothing comes up, go back to the page you saw after paying. Once the one-minute countdown ends, click **Resend login link**. Open the newest message. If it still hasn’t arrived, let me know. You don’t need to pay again.
+
+<figure><img src="/assets/blog/maile-logowania-nie-dochodza/en/krok-1-link.webp" alt="Anna’s email address and the Resend login link button after checkout" width="994" height="516" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/maile-logowania-nie-dochodza/en/krok-3-produkt.webp" alt="The open planner after clicking the link in the email" width="1056" height="660" loading="lazy" class="phone"></figure>

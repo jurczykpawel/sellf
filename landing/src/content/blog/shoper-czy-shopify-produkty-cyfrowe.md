@@ -14,6 +14,12 @@ draft: true
 
 Shoper czy Shopify do sprzedaży kursu za 99 zł? Przy 30 zakupach miesięcznie przez BLIK w pierwszym roku taniej wychodzi Shoper (1042,51 zł), w kolejnych Shopify (1843,32 zł rocznie). Po odnowieniu Shoper kosztuje już 3952,51 zł rocznie razem z płatnościami.
 
+<figure class="film">
+<player-stack src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.mp4" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.webp" title="Kurs akwareli Oli w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.webp" src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.mp4"></video></noscript>
+<figcaption>Trzecia opcja z końca wpisu. Kursantka kupuje kurs w sklepie Oli i otwiera materiały. Dane są wymyślone.</figcaption>
+</figure>
+
 ## Shoper czy Shopify na dwa lata?
 
 Załóżmy, że Ola uczy malowania akwarelą. Nagrała lekcję o tym, jak namalować zachód słońca. Do filmu dołącza PDF z ćwiczeniami. Sprzedaje 30 kursów miesięcznie po 99 zł. To 360 wpłat i 35 640 zł w ciągu roku. Każda kursantka płaci BLIK-iem.
@@ -60,6 +66,10 @@ Masz już stronę na WordPressie? Porównaj też [WooCommerce z Shopify](/blog/w
 ## A jeśli sprzedajesz tylko kurs?
 
 W [Sellfie](/#pricing) Ola umieszcza [nagranie i kartę ćwiczeń](/blog/sprzedaz-kursu-wideo/) na jednej stronie. Po zakupie kursantka otwiera link z maila, włącza film i pobiera PDF.
+
+<figure><img src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/pl/krok-1-kurs.webp" alt="Strona kursu akwareli z ceną 99 zł na telefonie" width="1056" height="1414" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/pl/krok-2-materialy.webp" alt="Nagranie i karta ćwiczeń do pobrania po zakupie" width="917" height="900" loading="lazy" class="phone"></figure>
 
 Sellf nie pobiera prowizji. Za BLIK płacisz [Stripe](https://stripe.com/en-pl/pricing) 1,6% i złotówkę od wpłaty. Na serwer przyjmij około 6 dolarów miesięcznie. Przy kursie NBP z 23 grudnia 2026 r. (4,1542 zł za dolara) wychodzi 299,16 zł rocznie.
 

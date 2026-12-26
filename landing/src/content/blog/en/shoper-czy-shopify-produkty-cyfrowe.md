@@ -13,6 +13,12 @@ draft: true
 
 Shoper vs Shopify for a 99 PLN course in Poland? At 30 BLIK sales a month, Shoper, a Polish platform for selling in Poland, costs less in year one at 1,042.51 PLN ($251). From year two Shopify costs 1,843.32 PLN ($444) a year against Shoper’s 3,952.51 PLN ($951).
 
+<figure class="film">
+<player-stack src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.mp4" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.webp" title="Olivia’s watercolour course in Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.webp" src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.mp4"></video></noscript>
+<figcaption>The third option from the end of this post. A student buys the course and opens the materials. All data is made up.</figcaption>
+</figure>
+
 ## Shoper vs Shopify over two years?
 
 Say Olivia teaches watercolour painting. She records a lesson on painting a sunset and includes a printable worksheet. She sells 30 copies a month at 99 PLN each. That’s 360 payments and 35,640 PLN in annual sales. Everyone pays with BLIK, a Polish payment method that lets customers approve a purchase in their banking app.
@@ -59,6 +65,10 @@ Already running WordPress? Compare [WooCommerce and Shopify](/en/blog/woocommerc
 ## What if you only sell courses?
 
 With [Sellf](/en/#pricing), Olivia puts [the recording and worksheet](/en/blog/sprzedaz-kursu-wideo/) on one page. Students open the email link, play the lesson and download the PDF.
+
+<figure><img src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/en/krok-1-kurs.webp" alt="The watercolour course page with the 99 PLN price on a phone" width="1056" height="1414" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/en/krok-2-materialy.webp" alt="The recording and the practice sheet to download after purchase" width="917" height="900" loading="lazy" class="phone"></figure>
 
 Sellf takes no commission. [Stripe](https://stripe.com/en-pl/pricing) charges 1.6% plus 1 PLN per BLIK payment. Allow about $6 a month for a server. That’s 299.16 PLN a year at the Polish central bank’s rate of 4.1542 PLN per dollar on December 23, 2026.
 
