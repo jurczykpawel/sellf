@@ -31,13 +31,11 @@ function paymentOrderType(provider: string | null): OrderType {
 export const PAYMENT_GRANT_SOURCES = ['purchase', 'bundle', 'bank_transfer'] as const;
 /**
  * Grant sources listed as their own orders, per order type. Imported access is listed only when the previous
- * shop granted it without an order (`independent_access` set); an imported order's access is that order.
+ * shop granted it without an order; an imported order's access is that order.
  */
 export const ACCESS_SOURCES_BY_TYPE: Partial<Record<OrderType, string[]>> = {
   free: ['free'], manual: ['manual'], subscription: ['subscription'], import: ['import'], other: ['unknown'],
 };
-/** Row filter (PostgREST `or`) dropping an imported order's access, which its imported order already represents. */
-export const IMPORTED_ORDER_ACCESS_EXCLUSION = 'grant_source.neq.import,independent_access.not.is.null';
 const TYPE_BY_SOURCE: Record<string, OrderType> = { free: 'free', manual: 'manual', subscription: 'subscription', import: 'import', purchase: 'paid', bundle: 'paid', bank_transfer: 'transfer' };
 
 export interface OrderTransactionRow {

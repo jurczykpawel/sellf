@@ -15,7 +15,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { parseOrderNumberQuery } from '@/lib/payments/search';
-import { ACCESS_SOURCES_BY_TYPE, IMPORTED_ORDER_ACCESS_EXCLUSION, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders, providersOfOrderType } from '@/lib/orders/merge';
+import { ACCESS_SOURCES_BY_TYPE, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders, providersOfOrderType } from '@/lib/orders/merge';
 import type { OrderProductInfo, OrdersCursor } from '@/lib/orders/merge';
 
 const PAYMENT_STATUSES = ['completed', 'awaiting_payment', 'pending', 'refunded', 'partially_refunded', 'disputed', 'cancelled', 'abandoned'];
@@ -80,11 +80,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     };
     const loadAccesses = async () => {
       if (!wantsAccesses) return [];
-      let query = (searchText ? db.rpc('search_order_accesses', { p_search: searchText }) : db.from('user_product_access'))
+      let query = db.rpc('search_order_accesses', { p_search: searchText ?? '' })
         .select('id,user_id,product_id,access_granted_at,access_expires_at,grant_source')
         .in('grant_source', accessSources)
         .not('grant_source', 'in', `(${PAYMENT_GRANT_SOURCES.join(',')})`)
-        .or(IMPORTED_ORDER_ACCESS_EXCLUSION)
         .order('access_granted_at', { ascending: false }).order('id', { ascending: false }).limit(fetchSize);
       const nowIso = new Date().toISOString();
       if (status === 'active') query = query.or(`access_expires_at.is.null,access_expires_at.gt.${nowIso}`);

@@ -3812,3 +3812,35 @@ ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timest
 COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
 REVOKE ALL ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) TO authenticated, service_role;
+
+-- N25: List each imported order once after later grants.
+CREATE OR REPLACE FUNCTION public.search_order_accesses(p_search text) RETURNS SETOF public.user_product_access
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_search IS NULL OR length(p_search) > 200 THEN
+    RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
+  END IF;
+  -- A manual extension can change grant_source. Keep the original import identity on the list only.
+  RETURN QUERY
+  WITH standalone AS (
+    SELECT DISTINCT i.target_id FROM public.import_items i WHERE i.kind = 'access' AND i.outcome = 'created'
+  ), ordered AS (
+    SELECT jsonb_array_elements_text(i.target_state->'access')::uuid AS id
+    FROM public.import_items i WHERE i.kind = 'order' AND i.outcome = 'created'
+  )
+  SELECT (CASE WHEN a.grant_source = 'manual' AND s.target_id IS NOT NULL
+    THEN jsonb_populate_record(a, '{"grant_source":"import"}') ELSE a END).*
+  FROM public.user_product_access a
+  LEFT JOIN standalone s ON s.target_id = a.id
+  WHERE (a.grant_source <> 'import' OR s.target_id IS NOT NULL)
+    AND (a.grant_source <> 'manual' OR NOT EXISTS (SELECT 1 FROM ordered o WHERE o.id = a.id))
+    AND (p_search = ''
+      OR EXISTS (SELECT 1 FROM public.user_access_stats u WHERE u.user_id = a.user_id AND strpos(lower(u.email), lower(p_search)) > 0)
+      OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = a.product_id
+        AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0)));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.search_order_accesses(text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.search_order_accesses(text) TO service_role;
