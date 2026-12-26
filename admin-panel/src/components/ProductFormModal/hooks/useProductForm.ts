@@ -39,6 +39,7 @@ import { resolveSubmitVatFields } from '../submit-vat';
 import { managedFormProblem } from '../sales-mode';
 import { MANAGED_PAYMENTS_UI_ENABLED } from '@/lib/orders/payment-mode';
 import { getSalesModeSettings } from '@/lib/actions/sales-mode';
+import { toLatinLetters } from '@/lib/utils/latin-letters';
 
 interface WaitlistWarning {
   show: boolean;
@@ -489,10 +490,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Generate slug from product name
   const generateSlug = useCallback((name: string): string => {
-    return name
-      .toLowerCase()
-      .replace(/ł/g, 'l')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return toLatinLetters(name)
       .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
       .replace(/--+/g, '-')

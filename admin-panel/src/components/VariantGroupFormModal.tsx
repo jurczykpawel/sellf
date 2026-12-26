@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/constants';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { api, isExpectedApiError } from '@/lib/api/client';
+import { toLatinLetters } from '@/lib/utils/latin-letters';
 
 interface ProductInGroup {
   id: string;
@@ -82,10 +83,7 @@ const VariantGroupFormModal: React.FC<VariantGroupFormModalProps> = ({
 
   // Generate slug from text
   const generateSlug = (text: string): string => {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+    return toLatinLetters(text)
       .replace(/[^a-z0-9\s-]/g, '') // Remove special chars
       .replace(/\s+/g, '-') // Spaces to hyphens
       .replace(/-+/g, '-') // Multiple hyphens to single
