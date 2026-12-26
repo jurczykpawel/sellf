@@ -24,13 +24,17 @@ import { checkoutSettingsSchema } from '@/lib/checkout/invoice-recipient-setting
 import { accessLicenseSchema } from '@/lib/license-keys/access';
 import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintenance/setting';
 import { licenseRequestSchema } from '@/lib/license-keys/request';
-import { transferOperationSchema } from '@/lib/orders/bank-transfer-admin';
+import { cancelTransferResponse, transferOperationSchema, transferResponse } from '@/lib/orders/bank-transfer-admin';
 import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
 import {
   importBatchCreateSchema, importBatchReportSchema, importBatchSchema, importCompleteResponseSchema, importItemRowSchema, importItemsListQuerySchema,
   importItemsQuerySchema, importItemsRequestSchema, importItemsResponseSchema, importRevertResponseSchema,
 } from '@/lib/imports/api';
-import { refundRequestListItemSchema } from '@/lib/refunds/api-transform';
+import { invoiceResponse } from '@/lib/invoicing/api-response';
+import { lateTransferResponse } from '@/lib/orders/late-transfer-preview';
+import { metadataResponse } from '@/lib/payments/api-responses';
+import { paymentStatsResponse } from '@/lib/payments/statistics';
+import { refundPaymentResponse, refundRequestListItemSchema, refundRequestResponse, reviewRefundResponse } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
 import { validationResultSchema } from '@/lib/storefront-templates/json';
 import { storefrontReadSchema } from '@/lib/storefront-templates/lifecycle';
@@ -339,8 +343,8 @@ const PAYMENTS: ApiOperation[] = [
     query: z.object({ ...page, status: z.string().optional(), product_id: uuid.optional(), email: z.string().optional(), search: z.string().max(200).optional(),
       date_from: paymentDateSchema.optional(), date_to: paymentDateSchema.optional(), sort: z.string().optional(), embed: z.string().optional() }) },
   { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment', response: paymentResponse },
-  { operationId: 'update_payment_metadata', method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
-  { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
+  { operationId: 'update_payment_metadata', response: metadataResponse, method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
+  { operationId: 'refund_payment', response: refundPaymentResponse, method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
       + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
       + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer); '
@@ -352,31 +356,31 @@ const PAYMENTS: ApiOperation[] = [
     headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
     bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank, or a payment made outside Sellf was refunded there)' },
-  { operationId: 'mark_payment_paid', method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
+  { operationId: 'mark_payment_paid', response: transferResponse, method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
     description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true. '
       + 'Other refusals are 400 with details.code: amount_mismatch (amount is not the full order amount in minor units), '
-      + 'order_not_awaiting_payment (the order is already paid, refunded or otherwise closed), order_cancelled (accept the late transfer explicitly).', body: transferBody('mark-paid') },
-  { operationId: 'cancel_payment', method: 'POST', path: '/payments/{id}/cancel', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Cancel an unpaid bank-transfer order', body: transferBody('cancel') },
-  { operationId: 'issue_payment_invoice', method: 'POST', path: '/payments/{id}/invoice', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Issue through the configured provider or return the existing invoice (number, view_url). Use mark_payment_invoice_issued for invoices issued outside Sellf.' },
-  { operationId: 'mark_payment_invoice_issued', method: 'POST', path: '/payments/{id}/invoice-issued', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Hold a transfer order without expiry (invoice issued outside Sellf)', body: transferBody('invoice-issued') },
-  { operationId: 'get_late_transfer_preview', method: 'GET', path: '/payments/{id}/late-transfer-preview', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Facts before accepting a late bank transfer', description: 'Price then vs now, seats left, coupon state, whether acceptance oversells. No personal data.' },
+      + 'order_not_awaiting_payment (the order is already paid, refunded or otherwise closed), order_cancelled (accept the late transfer explicitly), paid_at_before_order, paid_at_future or invoice_corrected.', body: transferBody('mark-paid') },
+  { operationId: 'cancel_payment', response: cancelTransferResponse, method: 'POST', path: '/payments/{id}/cancel', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Cancel an unpaid bank-transfer order', body: transferBody('cancel') },
+  { operationId: 'issue_payment_invoice', response: invoiceResponse, method: 'POST', path: '/payments/{id}/invoice', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Issue through the configured provider or return the existing invoice (number, view_url). Use mark_payment_invoice_issued for invoices issued outside Sellf.' },
+  { operationId: 'mark_payment_invoice_issued', response: transferResponse, method: 'POST', path: '/payments/{id}/invoice-issued', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Hold a transfer order without expiry (invoice issued outside Sellf)', body: transferBody('invoice-issued') },
+  { operationId: 'get_late_transfer_preview', response: lateTransferResponse, method: 'GET', path: '/payments/{id}/late-transfer-preview', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Facts before accepting a late bank transfer', description: 'Price then vs now, seats left, coupon state, whether acceptance oversells. No personal data.' },
   { operationId: 'export_payments', method: 'POST', path: '/payments/export', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'csv', summary: 'Export payments as CSV', description: 'Export refusals include error.details.reason with license_required (403) or rate_limited (429) as its only item.', body: exportFiltersSchema, mcpExclude: true },
-  { operationId: 'get_payment_stats', method: 'GET', path: '/payments/stats', tag: 'Payments', scope: S.ANALYTICS_READ, summary: 'Payment statistics' },
+  { operationId: 'get_payment_stats', response: paymentStatsResponse, method: 'GET', path: '/payments/stats', tag: 'Payments', scope: S.ANALYTICS_READ, summary: 'Payment statistics' },
 ];
 
 const REFUNDS: ApiOperation[] = [
   { operationId: 'list_refund_requests', method: 'GET', path: '/refund-requests', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, envelope: 'list', summary: 'List refund requests',
     query: z.object({ ...page, status: z.string().optional(), user_id: uuid.optional(), product_id: uuid.optional() }),
     response: refundRequestListItemSchema },
-  { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request', description: 'E-mails and order ids are null for a key without users:read or payments:read.' },
-  { operationId: 'review_refund_request', method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
+  { operationId: 'get_refund_request', response: refundRequestResponse, method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request', description: 'E-mails and order ids are null when the key has neither users:read nor payments:read.' },
+  { operationId: 'review_refund_request', response: reviewRefundResponse, method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
       + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
       + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer; without it the answer is 400 with '
       + 'details.reason bank_transfer_not_confirmed. A payment made outside Sellf (imported history) is refunded by the seller the way the buyer paid: '
       + 'approve with bank_transfer_sent: true after that refund; without it the answer is 400 with details.reason external_refund_not_confirmed. '
-      + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount). '
+      + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (see list_refund_requests for the current refundable_amount). '
       + 'When another refund or decision lands meanwhile the answer is 409 with amount_exceeds_refundable (less is left) or request_not_open (already decided); '
       + 'a request that is no longer open names request_not_open. While the Stripe refund of the same approval is still in progress the answer is '
       + '409 with request_in_progress and the request stays approved. When Stripe does not confirm the refund (e.g. a broken connection) the answer is '

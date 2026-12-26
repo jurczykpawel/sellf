@@ -149,3 +149,36 @@ export function refundRequestForCaller<T extends RefundRequestBuyer>(request: T,
     },
   };
 }
+
+const method = refundRequestListItemSchema.shape.refund_method.unwrap();
+
+export const refundPaymentResponse = z.looseObject({
+  payment_id: z.string(),
+  refund: z.looseObject({
+    id: z.string(), amount: minor, currency: z.string(), status: nullableString, reason: nullableString, method,
+  }),
+  payment_status: z.string(), total_refunded: minor, created_at: z.string(),
+  idempotent_replay: z.literal(true).optional(),
+  warning: z.string().optional(), subscription_warning: z.string().optional(),
+});
+
+const listFields = refundRequestListItemSchema.shape;
+export const refundRequestResponse = z.looseObject({
+  ...refundRequestListItemSchema.omit({
+    product_name: true, purchase_date: true, refund_method: true, refundable_amount: true,
+    approval_amount: true, failed_refund_id: true, payment_status: true,
+  }).shape,
+  admin_id: nullableString,
+  product: z.looseObject({
+    ...listFields.product.unwrap().shape, price: z.number(), currency: z.string(),
+  }).nullable(),
+  transaction: z.looseObject({
+    ...listFields.transaction.unwrap().shape, status: z.string(), stripe_payment_intent_id: nullableString,
+  }).nullable(),
+});
+
+export const reviewRefundResponse = z.looseObject({
+  id: z.string(), status: z.enum(['approved', 'rejected']), message: z.string(),
+  stripe_refund_created: z.boolean().optional(), warning: z.literal('concurrent_modification').optional(),
+  refund_method: method.optional(), refund_id: z.string().optional(), refunded_amount: minor.optional(),
+});

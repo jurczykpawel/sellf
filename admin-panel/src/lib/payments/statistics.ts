@@ -1,3 +1,4 @@
+import { z } from 'zod';
 /** Payment summaries aggregate in SQL so the REST row limit cannot truncate totals. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
@@ -43,3 +44,12 @@ export async function getRevenueGroups(db: SupabaseClient<Database>, filters: { 
 export function countRevenueOrders(groups: RevenueGroup[]): number {
   return groups.reduce((sum, group) => sum + group.transaction_count, 0);
 }
+
+const currencyTotals = z.record(z.string(), z.number());
+export const paymentStatsResponse = z.looseObject({
+  total_transactions: z.number(), total_revenue: z.number(), today_revenue: z.number(),
+  this_month_revenue: z.number(), refunded_amount: z.number(), pending_count: z.number(),
+  total_revenue_by_currency: currencyTotals, today_revenue_by_currency: currencyTotals,
+  this_month_revenue_by_currency: currencyTotals, refunded_amount_by_currency: currencyTotals,
+  by_currency: z.record(z.string(), z.looseObject({ total_revenue: z.number(), transaction_count: z.number() })),
+}) satisfies z.ZodType<PaymentStatistics>;

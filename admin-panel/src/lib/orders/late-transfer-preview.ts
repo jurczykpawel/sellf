@@ -1,3 +1,4 @@
+import { z } from 'zod';
 /**
  * Read-only preview for the administrator before accepting a transfer that arrived after the order was cancelled
  * the order price against today's price, seats left in the session and in the order's saved price tier,
@@ -62,3 +63,15 @@ export async function previewLateTransfer(db: SupabaseClient<Database>, id: stri
   return { amount: tx.amount, currency: tx.currency, unitPrice, unitPriceToday, priceChanged: unitPriceToday !== unitPrice, seats, coupon,
     invoiceCorrected: invoice?.status === 'corrected' };
 }
+
+export const lateTransferResponse = z.looseObject({
+  amount: z.number(), currency: z.string(), unitPrice: z.number(), unitPriceToday: z.number().nullable(),
+  priceChanged: z.boolean(), invoiceCorrected: z.boolean(),
+  seats: z.looseObject({
+    remaining: z.number().nullable(), tierRemaining: z.number().nullable(), quantity: z.number(),
+    oversold: z.boolean(), started: z.boolean(),
+  }).nullable(),
+  coupon: z.looseObject({
+    code: z.string().nullable(), status: z.enum(['valid', 'expired', 'exhausted', 'inactive', 'deleted']),
+  }).nullable(),
+}) satisfies z.ZodType<LateTransferPreview>;

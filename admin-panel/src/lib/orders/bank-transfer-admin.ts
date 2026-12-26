@@ -58,3 +58,11 @@ export async function operateTransfer(db: SupabaseClient<Database>, actor: strin
   } catch { return { success: true, warning: 'Order saved; background delivery will resume' }; }
   return { success: true, ...(op.action === 'cancel' && data.invoice_correction_required === true ? { invoiceCorrectionRequired: true } : {}) };
 }
+
+export const transferResponse = z.looseObject({
+  success: z.literal(true),
+  warning: z.string().optional().describe('The order was saved but delivery was deferred'),
+});
+export const cancelTransferResponse = transferResponse.extend({
+  invoiceCorrectionRequired: z.literal(true).optional(),
+});
