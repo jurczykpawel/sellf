@@ -24,10 +24,14 @@ begin
         (select from sellf_backup.public__payment_transactions b where a.id=b.id)),
       'accounts',(select count(*) from auth.users a where not exists
         (select from sellf_backup.auth__users b where a.id=b.id)),
-      'tables',(select coalesce(jsonb_agg(key order by key),'[]') from jsonb_each(actual) where value is distinct from saved.versions->key),
-      'snapshot',md5(actual::text));
+      'tables',(select coalesce(jsonb_agg(key order by key),'[]') from jsonb_each(actual) where value is distinct from saved.versions->key));
     if preview then return summary; end if;
-    if confirmed is distinct from summary then raise exception 'Data changed since preview'; end if;
+    if summary->'orders' is distinct from confirmed->'orders'
+      or summary->'accounts' is distinct from confirmed->'accounts'
+      or jsonb_typeof(confirmed->'tables') is distinct from 'array'
+      or exists (select from jsonb_array_elements_text(summary->'tables') t(name)
+        where name not like 'auth.%' and not ((confirmed->'tables') ? name))
+    then raise exception 'Data changed since preview'; end if;
   end if;
   if saved.reason is not null then raise exception 'Unexpected structure: %',saved.reason; end if;
   if saved.structure is distinct from sellf_backup.catalog() then

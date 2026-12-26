@@ -129,8 +129,9 @@ including PUBLIC and grant options, and aborts on any mismatch. A refusal
 preserves the upgraded database. An unreadable outcome keeps maintenance on.
 The CLI --restore-database shows new orders, accounts and changed tables.
 RESTORE requires another verified export and sends the exact preview back.
-Only that manual call accepts changed shop data. A stale preview, changed
-registry, backup or schema still blocks return. New orders remain only in
+Only that manual call accepts changed shop data. It requires unchanged new
+order and account counts and no additional changed tables outside auth.
+Changes to the registry, backup or schema still block return. New orders remain only in
 the file. New auth accounts can log in but lose their new public rows.
 The database copy contains customer data until replaced. To discard it early
 run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`

@@ -1066,7 +1066,7 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
     exit 1
   fi
   if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
-    ! jq -er 'select(.orders!=null and .accounts!=null and .snapshot!=null) |
+    ! jq -er 'select(.orders!=null and .accounts!=null and (.tables | type=="array")) |
       "New orders: \(.orders), new accounts: \(.accounts)\nChanged tables: \(.tables | join(", "))"' <<<"$DB_PREVIEW"; then
     echo "Database return point unavailable. See $LOG_FILE" >&2
     exit 1
@@ -1583,7 +1583,15 @@ return_database() {
       else
         # A dropped connection can leave the transaction executing until its timeout.
         read -r rc status <"$TMP_DIR/migration-response.status" || rc=1
-        if [ "$rc" != 0 ] || [[ "$status" = 5* ]] || [ "$status" = 200 ]; then sleep 121; fi
+        local reply="$TMP_DIR/migration-response.json"
+        if [ "$rc" != 0 ] || [ "$status" = 200 ] ||
+          { [[ "$status" = 5* ]] && ! jq -e '.code | strings | test("^[0-9A-Z]{5}$")' "$reply" >/dev/null 2>&1; }; then
+          sleep 121
+        fi
+        if [ "${MANUAL_RETURN:-false}" = true ] &&
+          jq -e '.message=="Data changed since preview"' "$reply" >/dev/null 2>&1; then
+          DB_MESSAGE+=" The order or account count changed, or another table changed since the preview. Run the command again to review the changes."
+        fi
         case "$(pending_registry_state)" in
           none) DB_MESSAGE=" Database restored." ;;
           all) ;;
