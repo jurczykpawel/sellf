@@ -63,11 +63,11 @@ Przy samych plikach sprawdź [limit pobierania](https://support.squarespace.com/
 2. Otwórz stronę produktu w sklepie i skopiuj jej adres.
 3. Na stronie pracowni dodaj przycisk **Kup kurs**. Wklej adres jako link przycisku i zapisz stronę.
 
-<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/pl/strona.webp" alt="Strona pracowni Niny z przyciskiem Kup kurs" width="1056" height="990" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/pl/strona.webp" alt="Strona pracowni Niny z przyciskiem Kup kurs" width="1056" height="826" loading="lazy" class="phone"></figure>
 
 Klientka klika przycisk, widzi cenę w sklepie i płaci kartą. Otwiera link z maila i może odtworzyć pierwszą lekcję.
 
-<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/pl/lekcja.webp" alt="Pierwsza lekcja kursu robienia świec w odtwarzaczu" width="960" height="690" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/pl/lekcja.webp" alt="Pierwsza lekcja kursu robienia świec w odtwarzaczu" width="1027" height="732" loading="lazy" class="phone"></figure>
 
 Wolisz mieć [formularz na własnej stronie](/blog/formularz-zapisu-na-wlasnej-stronie/)? Do [wklejenia kodu kasy](https://support.squarespace.com/hc/en-us/articles/206543167-Add-custom-code-to-a-page-with-code-blocks) potrzebujesz co najmniej Core.
 

@@ -33,7 +33,7 @@ Marek przygotował jeden PDF. Na każdej stronie widać wszystkie cztery głosy.
 3. Otwórz **Dane w koszyku**. Zaznacz **Własny koszyk dla tego produktu**, potem **Ilość**.
 4. W polu **Minimum** wpisz 10. Zostaw **Maksimum** 100. Tyle kopii możesz sprzedać w jednym zamówieniu. Przy **Wybór ilości** zostaw **W koszyku** i zapisz produkt.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/ustawienia.webp" alt="Ilość włączona, minimum 10, maksimum 100 i wybór w koszyku" width="940" height="520" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/ustawienia.webp" alt="Ilość włączona, minimum 10, maksimum 100 i wybór w koszyku" width="912" height="605" loading="lazy" class="phone"></figure>
 
 Marek ustalił minimum pod swoje chóry. Jeśli Twoje nuty kupują też kwartety, przy takim ustawieniu nawet cztery osoby zapłacą 80 zł. Możesz obniżyć minimum do jednej kopii.
 
@@ -41,13 +41,13 @@ Marek ustalił minimum pod swoje chóry. Jeśli Twoje nuty kupują też kwartety
 
 Wyślij dyrygentce link do produktu. Na początku widzi 10 kopii za 80 zł. Kiedy wpisze 30, kwota od razu rośnie do 240 zł.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/kasa.webp" alt="W koszyku 30 kopii za 240 zł" width="1056" height="1280" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/kasa.webp" alt="W koszyku 30 kopii za 240 zł" width="955" height="1291" loading="lazy" class="phone"></figure>
 
 Dyrygentka płaci kartą i otwiera link z maila. Klika **Pobierz** i ma jeden PDF dla całego chóru. Jeśli zamówienie opłaca szkoła albo parafia, zobacz też, jak działa [przelew z fakturą](/blog/przelew-i-faktura-dla-firmy/).
 
 Ty wchodzisz w **Płatności** i otwierasz szczegóły zamówienia. Przy pozycji **Ilość** widzisz 30.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/zamowienie.webp" alt="Szczegóły zamówienia z liczbą 30 przy pozycji Ilość" width="920" height="610" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/pl/zamowienie.webp" alt="Szczegóły zamówienia z liczbą 30 przy pozycji Ilość" width="898" height="619" loading="lazy" class="phone"></figure>
 
 ## Które nuty wolno mi sprzedawać?
 

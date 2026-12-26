@@ -32,7 +32,7 @@ Here’s how to sell sheet music when all four parts share the same page. Mark p
 3. Open **Checkout details**. Turn on **Custom checkout for this product** and select **Quantity**.
 4. Set **Minimum** to 10. Leave **Maximum** at 100, the most copies you can sell in one order. Under **Quantity selection**, keep **In checkout** and save the product.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/ustawienia.webp" alt="Quantity enabled with a minimum of 10, a maximum of 100 and selection in checkout" width="940" height="520" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/ustawienia.webp" alt="Quantity enabled with a minimum of 10, a maximum of 100 and selection in checkout" width="912" height="605" loading="lazy" class="phone"></figure>
 
 Mark picked ten because he sells to choirs. If quartets also buy your music, that minimum would cost four singers $25. You can set it as low as one.
 
@@ -40,13 +40,13 @@ Mark picked ten because he sells to choirs. If quartets also buy your music, tha
 
 Send her the product link. Checkout starts at ten copies for $25. As soon as she types 30, the total changes to $75.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/kasa.webp" alt="Checkout showing 30 copies for $75" width="1056" height="1280" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/kasa.webp" alt="Checkout showing 30 copies for $75" width="955" height="1291" loading="lazy" class="phone"></figure>
 
 She pays by card, follows the link in her email and clicks **Download**. If the school or church handles payment, see [bank transfers and invoices](/en/blog/przelew-i-faktura-dla-firmy/).
 
 Open the order details under **Payments**. The **Quantity** line shows 30.
 
-<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/zamowienie.webp" alt="Order details showing a quantity of 30" width="920" height="610" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/zamowienie.webp" alt="Order details showing a quantity of 30" width="898" height="619" loading="lazy" class="phone"></figure>
 
 ## Which scores can I sell?
 

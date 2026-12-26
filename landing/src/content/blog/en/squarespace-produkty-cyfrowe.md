@@ -62,11 +62,11 @@ For downloads, check the [file limits](https://support.squarespace.com/hc/en-us/
 2. Open the product page in your shop and copy its address.
 3. Add a **Buy the course** button to your studio page. Paste the address into the button’s link field and save.
 
-<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/en/strona.webp" alt="Nina’s studio page with the Buy the course button" width="1056" height="990" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/en/strona.webp" alt="Nina’s studio page with the Buy the course button" width="1056" height="917" loading="lazy" class="phone"></figure>
 
 A student clicks through to the shop, checks the price and pays by card. She follows the link in her email and plays her first lesson.
 
-<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/en/lekcja.webp" alt="First candle making lesson in the video player" width="960" height="690" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/squarespace-produkty-cyfrowe/en/lekcja.webp" alt="First candle making lesson in the video player" width="1027" height="732" loading="lazy" class="phone"></figure>
 
 Prefer a [form on your own page](/en/blog/formularz-zapisu-na-wlasnej-stronie/)? You’ll need Core or higher to [embed the checkout code](https://support.squarespace.com/hc/en-us/articles/206543167-Add-custom-code-to-a-page-with-code-blocks).
 
