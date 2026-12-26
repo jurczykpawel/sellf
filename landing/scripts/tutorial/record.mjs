@@ -66,6 +66,9 @@ export function recorder(page, { shotsDir, db }) {
     /** Cut to another address; `ready` is what has to be on it. */
     async go(path, ready) {
       await page.goto(path, { timeout: 180_000 });
+      // The dev server sometimes drops the page's stream ("Connection closed"); such a page never hydrates, so load it once more.
+      const alive = ready.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => waitForHydration(ready)).then(() => true);
+      if (!(await Promise.race([alive, page.waitForTimeout(60_000)]))) await page.reload({ timeout: 180_000 });
       await this.arrive(ready);
     },
     /** The same cut when something else led to the page, a link from a mail for one. */
