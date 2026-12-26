@@ -20,7 +20,7 @@ export default {
     },
   },
 
-  async seed(db, { slug, currency, price, name, shop, fan, about, note, text, file }) {
+  async seed(db, { slug, currency, price, name, shop, fan, about, note, text, file, zip = 'january.zip' }) {
     member = `${fan[0]}.${Date.now() % 100000}@example.com`;
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
@@ -30,7 +30,7 @@ export default {
     }
     const items = [
       { id: 'note', type: 'markdown_text', title: note, order: 0, is_active: true, config: { markdown: text } },
-      { id: 'file', type: 'download_link', title: file, order: 1, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=january', file_name: 'january.zip' } },
+      { id: 'file', type: 'download_link', title: file, order: 1, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=january', file_name: zip } },
     ];
     const { error } = await db.from('products').insert({
       name, slug, price, currency, description: about, is_active: true, ...(currency === 'PLN' && { vat_rate: 23 }),
@@ -93,11 +93,12 @@ export default {
         en: 'Under My Purchases she sees when it renews and can cancel on her own. Patreon gives chats and an app, and her own page leaves Nina more of each payment.',
       },
       shot: { name: 'krok-3-data', alt: { pl: 'Moje zakupy fanki: członkostwo z datą odnowienia', en: 'The fan’s purchases: the membership with its renewal date' } },
-      async run(r, { locale, m }) {
+      async run(r, { locale, m, data }) {
         const cancel = r.page.getByRole('button', { name: m('myPurchases.subscriptions.cancelButton'), exact: true });
         await r.go(`/${locale}/my-purchases`, cancel);
         const card = cancel.locator('xpath=ancestor::div[contains(@class,"border")][1]');
-        await r.look(card);
+        // The cursor rests on the name, so the renewal date below it stays readable.
+        await r.look(card.getByText(data.name, { exact: true }).first());
         await r.shot(this.shot.name, [card], 10, 390);
       },
     },
