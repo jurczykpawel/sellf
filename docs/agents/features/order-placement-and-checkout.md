@@ -474,3 +474,5 @@ The payment status page uses the same reference for transaction_id and the purch
 Use the stored or verified Checkout Session, the intent for a verified sessionless payment,
 or the invoice for subscriptions. Skip tracking if the reference is uncertain.
 The subscription invoice handler emits invoice.paid without a separate server Meta Purchase.
+
+Card checkout localizes all invalid_email responses at the address field and focuses it. Disposable addresses have their own explanation.

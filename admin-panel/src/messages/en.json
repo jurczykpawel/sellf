@@ -617,6 +617,7 @@
     "paymentLoadError": "Payment methods could not be loaded. Refresh the page and try again.",
     "paymentFailed": "Payment failed",
     "emailTooLong": "Email addresses can have at most 254 characters.",
+    "emailDisposable": "Use a permanent email address to receive your purchase confirmation.",
     "emailInvalidFormat": "Enter a valid email address.",
     "sessionExpired": "Your payment session has expired.",
     "restartCheckout": "Start a new checkout",

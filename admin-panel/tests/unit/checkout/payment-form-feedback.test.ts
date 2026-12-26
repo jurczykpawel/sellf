@@ -214,7 +214,11 @@ it.each(['en', 'pl'] as const)('shows the server refusal of a disposable address
   const view = form(locale);
   await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
   fireEvent.submit(view.container.querySelector('form')!);
-  await screen.findByText('Disposable email addresses are not allowed');
+  const email = view.container.querySelector('#checkoutEmail')!;
+  await waitFor(() => expect(email.getAttribute('aria-invalid')).toBe('true'));
+  expect(document.activeElement).toBe(email);
+  expect(document.getElementById(email.getAttribute('aria-describedby')!)?.textContent)
+    .toBe(locale === 'pl' ? 'Podaj stały adres e-mail, żeby otrzymać potwierdzenie zakupu.' : 'Use a permanent email address to receive your purchase confirmation.');
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
 

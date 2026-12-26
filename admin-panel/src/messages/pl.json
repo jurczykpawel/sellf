@@ -617,6 +617,7 @@
     "paymentLoadError": "Nie udało się wczytać metod płatności. Odśwież stronę i spróbuj ponownie.",
     "paymentFailed": "Płatność nieudana",
     "emailTooLong": "Adres e-mail może mieć maksymalnie 254 znaki.",
+    "emailDisposable": "Podaj stały adres e-mail, żeby otrzymać potwierdzenie zakupu.",
     "emailInvalidFormat": "Wpisz poprawny adres e-mail.",
     "sessionExpired": "Sesja płatności wygasła.",
     "restartCheckout": "Rozpocznij nowy koszyk",
