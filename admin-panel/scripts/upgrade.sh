@@ -869,7 +869,7 @@ start_app() {
 }
 save_pm2() {
   "$PM2_BIN" save >> "$LOG_FILE" 2>&1 && return 0
-  log "WARNING: PM2 could not save its process list. Run pm2 save again as the user running PM2."
+  log "WARNING: PM2 could not save its process list. Run 'pm2 save' again as the user running PM2."
   return 1
 }
 # app-start:end
