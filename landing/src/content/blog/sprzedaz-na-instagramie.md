@@ -35,7 +35,7 @@ Wyobraź sobie, że szydełkujesz jak Zosia z naszego przykładu. Pokazujesz w r
 3. Otwórz główną stronę sklepu w prywatnym oknie telefonu. Sprawdź, czy widzisz wszystkie trzy wzory. Skopiuj adres tej strony.
 4. Na Instagramie wybierz **Edytuj profil**, potem **Linki**. Wklej adres i nazwij link „Wzory na szydełko w PDF”.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/pl/krok-1-profil.webp" width="917" height="648" alt="Profil Zosi z linkiem do wzorów na szydełko w PDF">
+<img src="/assets/blog/sprzedaz-na-instagramie/pl/krok-1-profil.webp" class="phone" width="917" height="648" alt="Profil Zosi z linkiem do wzorów na szydełko w PDF" loading="lazy">
 
 Jeśli chcesz zobaczyć zakupy z tego linku w raporcie **Źródła sprzedaży**, [dopisz do adresu](/blog/skad-przychodza-kupujacy/) `?utm_source=instagram`.
 
@@ -43,11 +43,11 @@ Jeśli chcesz zobaczyć zakupy z tego linku w raporcie **Źródła sprzedaży**,
 
 Klientka dotyka linku w profilu. W sklepie widzi osobno darmowe i płatne wzory. Taki układ masz w Sellfie od początku, także bez Pro.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/pl/krok-2-sklep.webp" width="878" height="1210" alt="Darmowe serduszko i płatne wzory torebki i kocyka w sklepie Zosi">
+<img src="/assets/blog/sprzedaz-na-instagramie/pl/krok-2-sklep.webp" class="phone" width="878" height="1210" alt="Darmowe serduszko i płatne wzory torebki i kocyka w sklepie Zosi" loading="lazy">
 
 Klientka wybiera torebkę. Podaje e-mail i płaci kartą. Otwiera link z maila, a przy nazwie pliku ma przycisk **Pobierz**. Ty możesz w tym czasie kończyć kocyk.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/pl/krok-3-plik.webp" width="907" height="235" alt="Wzór torebki w PDF z przyciskiem Pobierz">
+<img src="/assets/blog/sprzedaz-na-instagramie/pl/krok-3-plik.webp" class="phone" width="907" height="235" alt="Wzór torebki w PDF z przyciskiem Pobierz" loading="lazy">
 
 ## Po co darmowy wzór obok płatnych?
 

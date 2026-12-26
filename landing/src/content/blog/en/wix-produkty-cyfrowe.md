@@ -59,11 +59,11 @@ Stay with Wix if your students need quizzes, progress tracking and certificates.
 2. Add the class recording to the materials members receive. Save the product and copy its page address.
 3. Add a “Join the club” button to your Wix studio page. Paste the product address as the destination. Light is enough for the button because Sellf handles checkout.
 
-<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/en/krok-1-strona.webp" width="936" height="701" alt="Kate’s studio page with a Join the club button">
+<img src="/assets/blog/wix-produkty-cyfrowe/en/krok-1-strona.webp" class="phone" width="936" height="701" alt="Kate’s studio page with a Join the club button" loading="lazy">
 
 A student clicks the button, sees the monthly price and pays by card. Once she confirms her email, she can download the recording. She’ll find new classes in the same place as long as she keeps paying.
 
-<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/en/krok-2-klub.webp" width="917" height="576" alt="Member materials with a morning yoga class recording to download">
+<img src="/assets/blog/wix-produkty-cyfrowe/en/krok-2-klub.webp" class="phone" width="917" height="576" alt="Member materials with a morning yoga class recording to download" loading="lazy">
 
 Still collecting names for your first class? Start with a [sign-up form on your site](/en/blog/formularz-zapisu-na-wlasnej-stronie/).
 
