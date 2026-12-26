@@ -9,6 +9,16 @@ else `127.0.0.1` when `SITE_URL/api/health` answered 200 before the update and a
 else the previous address (`previous_address()`: `HOSTNAME` of the shell, or `::` when it is empty or the
 machine name, which bash fills in on its own) with a warning.
 
+From 2026.12.7 stage 2 appends missing environment defaults after the confirmed stop,
+then runs the extracted standalone server as a child with SELLF_STARTUP_PROBE=1
+on a separate OS-assigned port on 127.0.0.1 (startup_check, 60%). The child
+uses the configured V8 limit and loads .env.local when present. After HTTP 200
+on /api/health the runner stops and reaps the child, then checks that the
+shop port is free before replacing files.
+Failure restarts the installed PM2 entry (startup_check_failed, or
+startup_check_failed_offline without online confirmation). No migrations run.
+Health may increment rate-limit counters. The normal post-migration check still applies.
+
 The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
 same token, installation, log/progress paths and inherited flock descriptor 200.

@@ -99,6 +99,13 @@ Files you add to `public/` in the installation directory (logo, verification fil
 the running shop. An update replaces that folder with the one of the new release, so add them again
 afterwards (the previous folder is in `.backup/public` until the next update).
 
+Starting with the update to 2026.12.7, the standalone updater briefly runs the
+new version on a separate local port before replacing files or applying migrations.
+The shop is offline during the check. Stripe retries webhook deliveries later.
+If startup fails or the shop port is busy, the updater restarts the installed version.
+Missing defaults added to `.env.local` stay in place. If PM2 cannot confirm the
+restart, check the shop and run `pm2 status` on the server.
+
 Since 2026.12.0 the runner sends all pending migrations of a release in one RPC
 call, so PostgreSQL applies them in one transaction. If any file fails, none of
 them and none of their registry entries remain; the panel names the failing file

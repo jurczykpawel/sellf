@@ -111,11 +111,9 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
 
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         port = server.server_port
-        app_port = port
-        if real_pm2:
-            with socket.socket() as probe:
-                probe.bind(('127.0.0.1', 0))
-                app_port = probe.getsockname()[1]
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            app_port = probe.getsockname()[1]
         real_pm2_bin = shutil.which('pm2')
         pm2_environment = {'PM2_HOME': str(folder / 'pm2-home')} if real_pm2 else {}
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -126,9 +124,11 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
             path.chmod(0o755)
 
         curl = shutil.which('curl')
+        pm2_health = '' if real_pm2 else f'http://localhost:{app_port}/api/health) arg="http://127.0.0.1:{port}/api/health" ;;'
         executable('curl', '''args=()
 for arg in "$@"; do
  case "$arg" in
+ ''' + pm2_health + '''
  https://api.github.com/*) arg="http://127.0.0.1:''' + str(port) + '''/latest" ;;
  https://github.com/*/releases/latest) arg="http://127.0.0.1:''' + str(port) + '''/redirect-latest" ;;
  https://github.com/*) arg="http://127.0.0.1:''' + str(port) + '''/${arg##*/}" ;;
@@ -136,18 +136,18 @@ for arg in "$@"; do
  args+=("$arg")
 done
 exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
-        executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = jlist ]; then echo "[]"; fi\nif [ "$1" = start ]; then cat "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; printf "%s\\n" "${LITERAL:-}" "${QUOTED:-}" "${SELLF_TEMPLATE_LICENSE_POLICIES:-}" > "$FIXTURE/pm2-environment"; fi')
+        executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = jlist ]; then echo "[]"; fi\nif [ "$1" = start ]; then head -c 11 "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; printf "%s\\n" "${LITERAL:-}" "${QUOTED:-}" "${SELLF_TEMPLATE_LICENSE_POLICIES:-}" > "$FIXTURE/pm2-environment"; fi')
         if real_pm2:
             assert real_pm2_bin, 'Real PM2 required'
             executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = start ]; then head -c 11 "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; fi\nexec ' + shlex.quote(real_pm2_bin) + ' "$@"')
         executable('sleep', 'exec /bin/sleep 0.5' if real_pm2 else 'exit 0')
-        # The test needs Node only for preflight; PM2 is a recorded test process.
+        # Run preflight and the trial server with the same Node executable.
         executable('node', 'exec ' + shlex.quote(shutil.which('node')) + ' "$@"')
         if not shutil.which('flock'):
             executable('flock', 'exit 0')
 
         def server_code(version):
-            return ('// ' + version + '\n' + "require('node:http').createServer((req,res)=>res.end('healthy')).listen(Number(process.env.PORT),'127.0.0.1');") if real_pm2 else version
+            return ('// ' + version + '\n' + "require('node:http').createServer((req,res)=>res.end('healthy')).listen(Number(process.env.PORT),'127.0.0.1');")
 
         for relative, data in {
             '.next/standalone/admin-panel/server.js': server_code('old-code'),
@@ -236,7 +236,7 @@ exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
                 if delegated:
                     assert f'DOWNLOADED_STAGE2:{token}:{install}:{runtime}/sellf-upgrade-{token}.json' in log
                 assert progress['step'] == ('failed' if fail_migration else 'done'), progress
-                assert (folder / 'started').read_text() == (('// ' if real_pm2 else '') + ('old-code' if fail_migration else 'new-code'))
+                assert (folder / 'started').read_text() == ('// ' + ('old-code' if fail_migration else 'new-code'))
                 assert any(request.startswith(('SQL:', 'POSTGRES_SQL:')) for request in requests), requests
                 if delegated and not fail_migration:
                     standalone = install / '.next/standalone/admin-panel'

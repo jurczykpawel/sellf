@@ -28,6 +28,7 @@ const UPGRADE_STEPS = [
   { key: 'downloading', label: 'steps.downloading' },
   { key: 'backing_up', label: 'steps.backingUp' },
   { key: 'extracting', label: 'steps.extracting' },
+  { key: 'startup_check', label: 'steps.startupCheck' },
   { key: 'migrating', label: 'steps.migrating' },
   { key: 'restarting', label: 'steps.restarting' },
 ];

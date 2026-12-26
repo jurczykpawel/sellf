@@ -28,6 +28,7 @@ export interface UpdateFailure {
 export const LOCALIZED_FAILURE_CODES = [
   'github_unreachable', 'github_http', 'release_asset_missing', 'release_lookup_invalid', 'signature_invalid',
   'manifest_invalid', 'checksum_mismatch', 'archive_invalid', 'release_older', 'upgrade_running', 'upgrade_starting',
+  'startup_check_failed', 'startup_check_failed_offline',
   'upgrade_status_lost', 'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
 ] as const;
 
@@ -80,7 +81,7 @@ export function describeUpdateFailure(failure: UpdateFailure | undefined, option
   if (details.github_message) lines.push(t('failure.githubSays', { message: details.github_message }));
   if (failure.code === 'migration_failed') {
     if (rollback) lines.push(version ? t('failure.migrationRolledBack', { version }) : t('failure.unchangedUnknown'));
-  } else if (failure.code === 'pm2_stop_failed_offline') {
+  } else if (failure.code === 'pm2_stop_failed_offline' || failure.code === 'startup_check_failed_offline') {
     // PM2 did not bring the old process back: files and data are intact, but nothing serves the shop.
     lines.push(version ? t('failure.unchangedAppStopped', { version }) : t('failure.unchangedAppStoppedUnknown'));
   } else if (attempt) {

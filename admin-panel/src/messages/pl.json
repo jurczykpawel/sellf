@@ -6117,6 +6117,7 @@
       "checking": "Sprawdzanie najnowszej wersji",
       "downloading": "Pobieranie nowej wersji",
       "backingUp": "Tworzenie backupu",
+      "startupCheck": "Próbne uruchomienie",
       "extracting": "Rozpakowywanie plików",
       "migrating": "Migracje bazy danych",
       "restarting": "Restart serwera"
@@ -6154,6 +6155,8 @@
       "migrationStateCause": "Błąd migracji: {cause}",
       "maintenanceKept": "Tryb serwisowy zostaje włączony (plik {file}): sklep nie przyjmuje zamówień, nawet jeśli aplikacja zostanie uruchomiona. Udana aktualizacja usunie ten plik; w przeciwnym razie usuń go sam po sprawdzeniu bazy danych.",
       "migrationStateNext": "Sprawdź w rejestrze migracji (tabela supabase_migrations.schema_migrations) wersje z tego wydania; ich zakres i katalog kopii poprzedniego kodu podaje log aktualizacji. Jeśli są wszystkie, uruchom aktualizację ponownie. Jeśli nie ma żadnej, uruchom ją ponownie albo przywróć poprzedni kod z kopii. Jeśli jest tylko część, najpierw przywróć bazę danych z ostatniej kopii zapasowej. W razie wątpliwości skontaktuj się z administratorem serwera.",
+      "startup_check_failed": "Nowa wersja nie uruchomiła się podczas próby. Aktualizacja została przerwana.",
+      "startup_check_failed_offline": "Nowa wersja nie uruchomiła się podczas próby. Aktualizacja została przerwana.",
       "pm2_stop_failed": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych.",
       "pm2_stop_failed_offline": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych. PM2 nie potwierdził też ponownego uruchomienia aplikacji.",
       "unchanged": "Nic nie zostało zmienione, sklep działa na wersji {version}.",
