@@ -7,11 +7,32 @@ import { setConsentPreferences } from './helpers/consent';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 
+// The service role can insert memberships but cannot delete them.
+function removeMembership(column: 'id' | 'user_id', id: string) {
+  execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres',
+    '-v', 'ON_ERROR_STOP=1', '-v', `fixture_id=${id}`], {
+    input: `DELETE FROM public.affiliate_memberships WHERE ${column}=:'fixture_id'::uuid;`,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+}
+
+const codeOwnerId = crypto.randomUUID();
+const takenCode = `taken-${crypto.randomUUID().slice(0, 12)}`;
+test.beforeAll(async () => {
+  await supabaseAdmin.from('affiliate_memberships').insert({
+    id: codeOwnerId, code: takenCode, display_name: 'Existing partner', status: 'approved',
+    accepted_terms_version: '1', accepted_at: new Date().toISOString(),
+  }).throwOnError();
+});
+test.afterAll(async () => {
+  removeMembership('id', codeOwnerId);
+});
+
 for (const locale of ['en', 'pl'] as const) test(`${locale} corrects a taken code and opens the approved partner panel @J73`, async ({ page }) => {
   const t = (locale === 'pl' ? pl : en).affiliates.admin;
-  const user = await createTestUser('apply-correction');
-  const taken = await supabaseAdmin.from('affiliate_memberships').select('code').limit(1).single();
+  const taken = await supabaseAdmin.from('affiliate_memberships').select('code').eq('id', codeOwnerId).single();
   expect(taken.error).toBeNull();
+  const user = await createTestUser('apply-correction');
   try {
     await setConsentPreferences(page, {});
     await setAuthSession(page, user.email, user.password);
@@ -47,6 +68,6 @@ for (const locale of ['en', 'pl'] as const) test(`${locale} corrects a taken cod
     await expect(page.getByText(t.applicationNext, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: t.partnerPanel, exact: true })).toHaveAttribute('href', `${locale === 'pl' ? '/pl' : ''}/my-affiliate`);
   } finally {
-    await user.cleanup();
+    try { removeMembership('user_id', user.userId); } finally { await user.cleanup(); }
   }
 });
