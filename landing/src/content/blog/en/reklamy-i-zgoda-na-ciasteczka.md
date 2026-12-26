@@ -34,7 +34,7 @@ What if Anna does come back? Both reports carry the same event name and ID. That
 3. Under **Consents**, choose the Sellf banner and check **Require Consent (Recommended)**. Select **Strict** and save.
 4. Open your course link in a fresh private window. Accept cookies and [make a test purchase](/en/blog/test-zakupu-przed-startem/). Check Events Manager for a $24 purchase under the right Pixel ID.
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/meta.webp" alt="Pixel ID, masked token and enabled Conversions API checkbox" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/meta.webp" alt="Pixel ID, masked token and enabled Conversions API checkbox" width="922" height="643" loading="lazy" class="phone"></figure>
 
 The [free plan](/en/#pricing) includes Meta tracking with the Sellf banner. Using the banner from your own site requires Pro.
 
@@ -48,11 +48,11 @@ Anna can still buy the course. Your **Conversion tracking mode** determines what
 | Limited | The purchase with a request to limit data use. |
 | Permissive | The full purchase event. |
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/strict.webp" alt="Strict selected on the Consents tab" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/strict.webp" alt="Strict selected on the Consents tab" width="840" height="341" loading="lazy" class="phone"></figure>
 
 The panel marks Limited as recommended. I’d start with Strict, the default. It gives you a simple answer when Anna asks about privacy. If she says no, her purchase stays out of Meta. Talk to a lawyer before choosing either of the other modes.
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/banner.webp" alt="Cookie banner on a phone with options to accept or reject cookies" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/banner.webp" alt="Cookie banner on a phone with options to accept or reject cookies" width="936" height="653" loading="lazy" class="phone"></figure>
 
 ## Why does Meta show fewer purchases than my store?
 

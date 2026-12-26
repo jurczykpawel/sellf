@@ -35,7 +35,7 @@ A gdy Ania wróci? Obie wiadomości o zakupie mają tę samą nazwę i ten sam n
 3. Na karcie **Zgody** wybierz **Baner Sellf**. Sprawdź, czy masz zaznaczone **Wymagaj Zgody (Zalecane)**. Ustaw tryb **Ścisły** i zapisz zmiany.
 4. Otwórz link do kursu w nowym oknie prywatnym. Zaakceptuj ciasteczka i zrób [próbny zakup](/blog/test-zakupu-przed-startem/). W Menedżerze zdarzeń sprawdź, czy przy właściwym Pixelu pojawił się zakup za 89 zł.
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/meta.webp" alt="Numer Pixela, zasłonięty token i włączone Conversions API" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/meta.webp" alt="Numer Pixela, zasłonięty token i włączone Conversions API" width="922" height="643" loading="lazy" class="phone"></figure>
 
 Do pomiaru z banerem Sellfa wystarczy [darmowy plan](/#pricing). Jeśli chcesz korzystać z banera ze swojej strony, potrzebujesz Pro.
 
@@ -49,11 +49,11 @@ Nadal może kupić kurs. O tym, co sklep wyśle do Meta ze swojego serwera, decy
 | Ograniczony | Informację o zakupie z prośbą o ograniczenie użycia danych. |
 | Pełny | Pełną informację o zakupie. |
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/strict.webp" alt="Zaznaczony tryb Ścisły na karcie Zgody" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/strict.webp" alt="Zaznaczony tryb Ścisły na karcie Zgody" width="840" height="341" loading="lazy" class="phone"></figure>
 
 Panel podpowiada tryb ograniczony. Na początek polecam domyślny tryb ścisły. Możesz wtedy powiedzieć Ani wprost „Jeśli odmówisz, nie wyślę do Meta informacji o Twoim zakupie”. Pozostałe tryby wybierz po rozmowie z prawnikiem.
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/banner.webp" alt="Baner na telefonie z przyciskami akceptacji i odmowy" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/banner.webp" alt="Baner na telefonie z przyciskami akceptacji i odmowy" width="936" height="653" loading="lazy" class="phone"></figure>
 
 ## Dlaczego Meta pokazuje mniej zakupów niż sklep?
 

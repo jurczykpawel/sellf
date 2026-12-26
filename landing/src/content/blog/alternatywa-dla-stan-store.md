@@ -62,9 +62,9 @@ W Sellfie zostają Ci **24 $ więcej miesięcznie** niż w Beacons Creator Plus.
 - Masz własną domenę i umiesz utrzymać sklep. Przyjąłem [serwer za 6 $](https://www.digitalocean.com/pricing/droplets) miesięcznie. VAT rozliczasz sam.
 - Chcesz mieć [kody i dodatki bez abonamentu](/#pricing) i bez prowizji Sellfa. Hania tworzy [kod rabatowy](/blog/kody-rabatowe-na-premiere/) BUDGET20 tylko na arkusz. Po rabacie klientka zapłaci za niego 12 $. Sama zdecyduje, czy dorzucić planer za 5 $.
 
-<figure><img src="/assets/blog/alternatywa-dla-stan-store/pl/coupon.webp" alt="Kod BUDGET20 i rabat 20% w formularzu kuponu" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-stan-store/pl/coupon.webp" alt="Kod BUDGET20 i rabat 20% w formularzu kuponu" width="922" height="1078" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-stan-store/pl/extra.webp" alt="Planer spłaty długów jako dodatek do arkusza na telefonie" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-stan-store/pl/extra.webp" alt="Planer spłaty długów jako dodatek do arkusza na telefonie" width="835" height="554" loading="lazy" class="phone"></figure>
 
 ## Czy jest tańsza alternatywa dla Stan Store?
 

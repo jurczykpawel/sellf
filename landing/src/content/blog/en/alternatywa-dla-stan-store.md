@@ -61,9 +61,9 @@ Sellf leaves you **$24 more per month** than Beacons Creator Plus. You take care
 - You have a domain and can maintain your store. The example uses a [$6 monthly server](https://www.digitalocean.com/pricing/droplets). You handle your own sales taxes.
 - You want [discount codes and checkout extras](/en/#pricing) without a Sellf subscription or sales commission. Hannah creates a [discount code](/en/blog/kody-rabatowe-na-premiere/) called BUDGET20 for the spreadsheet alone. The buyer pays $12 and can add the planner for $5.
 
-<figure><img src="/assets/blog/alternatywa-dla-stan-store/en/coupon.webp" alt="BUDGET20 and a 20% discount in the coupon form" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-stan-store/en/coupon.webp" alt="BUDGET20 and a 20% discount in the coupon form" width="922" height="1078" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-stan-store/en/extra.webp" alt="Debt payoff planner offered alongside the spreadsheet on a phone" width="920" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-stan-store/en/extra.webp" alt="Debt payoff planner offered alongside the spreadsheet on a phone" width="835" height="554" loading="lazy" class="phone"></figure>
 
 ## Is there a cheaper Stan Store alternative?
 

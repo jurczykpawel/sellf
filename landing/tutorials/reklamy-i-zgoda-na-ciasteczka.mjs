@@ -116,7 +116,7 @@ export default {
           await r.click(save(page, m));
         }
         await r.look(strict.locator('..'));
-        await r.shot(this.shot.name, [strict.locator('..')], 14, 440);
+        await r.shot(this.shot.name, [strict.locator('..')], 8, 440);
       },
     },
     {
