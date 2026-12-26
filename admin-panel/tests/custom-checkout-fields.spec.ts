@@ -23,7 +23,7 @@ test.describe('Custom checkout fields', () => {
   let productSlug: string;
 
   test.beforeAll(async () => {
-    const slug = `cf-e2e-${Date.now()}`;
+    const slug = `cf-e2e-${crypto.randomUUID()}`;
     const { data, error } = await supabaseAdmin
       .from('products')
       .insert({
@@ -58,6 +58,7 @@ test.describe('Custom checkout fields', () => {
   });
 
   test.afterAll(async () => {
+    if (productId) await supabaseAdmin.from('payment_transactions').delete().eq('product_id', productId).throwOnError();
     if (productId) await supabaseAdmin.from('products').delete().eq('id', productId);
   });
 
@@ -73,7 +74,7 @@ test.describe('Custom checkout fields', () => {
     const response = await request.post('/api/create-payment-intent', {
       data: {
         productId,
-        email: `cf-init-${Date.now()}@example.com`,
+        email: `cf-init-${crypto.randomUUID()}@example.com`,
         customFieldValues: {},
       },
     });
@@ -87,7 +88,7 @@ test.describe('Custom checkout fields', () => {
     const response = await request.post('/api/create-payment-intent', {
       data: {
         productId,
-        email: `cf-${Date.now()}@example.com`,
+        email: `cf-${crypto.randomUUID()}@example.com`,
         customFieldValues: { domain: 'example.com', sneaky: 'inject' },
       },
     });
@@ -100,7 +101,7 @@ test.describe('Custom checkout fields', () => {
     const response = await request.post('/api/create-payment-intent', {
       data: {
         productId,
-        email: `cf-${Date.now()}@example.com`,
+        email: `cf-${crypto.randomUUID()}@example.com`,
         customFieldValues: { domain: 'a'.repeat(101) },
       },
     });
@@ -108,7 +109,7 @@ test.describe('Custom checkout fields', () => {
   });
 
   test('create-payment-intent persists valid custom_field_values on the pending payment_transactions row @J93', async ({ request }) => {
-    const email = `cf-ok-${Date.now()}@example.com`;
+    const email = `cf-ok-${crypto.randomUUID()}@example.com`;
     const response = await request.post('/api/create-payment-intent', {
       data: {
         productId,
@@ -124,6 +125,7 @@ test.describe('Custom checkout fields', () => {
     const { data: tx } = await supabaseAdmin
       .from('payment_transactions')
       .select('id, custom_field_values')
+      .eq('product_id', productId)
       .eq('customer_email', email)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -133,12 +135,10 @@ test.describe('Custom checkout fields', () => {
       domain: 'example.com',
       message: 'Dzięki za narzędzie',
     });
-
-    if (tx?.id) await supabaseAdmin.from('payment_transactions').delete().eq('id', tx.id);
   });
 
   test('update-payment-metadata enforces required custom fields at submit time @J93', async ({ request }) => {
-    const email = `cf-submit-${Date.now()}@example.com`;
+    const email = `cf-submit-${crypto.randomUUID()}@example.com`;
     const initial = await request.post('/api/create-payment-intent', {
       data: { productId, email, customFieldValues: {} },
     });
@@ -184,6 +184,7 @@ test.describe('Custom checkout fields', () => {
     const { data: tx } = await supabaseAdmin
       .from('payment_transactions')
       .select('id, custom_field_values')
+      .eq('product_id', productId)
       .eq('customer_email', email)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -192,7 +193,5 @@ test.describe('Custom checkout fields', () => {
       domain: 'final.com',
       message: 'final',
     });
-
-    if (tx?.id) await supabaseAdmin.from('payment_transactions').delete().eq('id', tx.id);
   });
 });

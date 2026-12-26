@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 /** Buyer locale state, consent access, and narrow settings regression coverage. */
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, setAuthSession, supabaseAdmin } from './helpers/admin-auth';
@@ -5,18 +6,21 @@ import { acceptAllCookies } from './helpers/consent';
 import en from '../src/messages/en.json';
 import pl from '../src/messages/pl.json';
 
-const slug = 'locale-amount-regression';
+const slug = `locale-amount-${crypto.randomUUID()}`;
 let productId: string;
 let admin: Awaited<ReturnType<typeof createTestAdmin>>;
 test.describe.configure({ mode: 'default' });
 test.beforeEach(async ({ page }) => { page.setDefaultTimeout(10000); });
+let restore: (() => Promise<void>) | undefined;
 test.beforeAll(async () => {
+  restore = await saveIntegrationSettings(supabaseAdmin);
   admin = await createTestAdmin('mobile-settings');
   const inserted = await supabaseAdmin.from('products').upsert({ name: 'Locale amount', slug, price: 19.99, currency: 'USD', is_active: true, allow_custom_price: true, custom_price_min: 0, show_price_presets: true, custom_price_presets: [0, 10, 19.99] }, { onConflict: 'slug' }).select('id').single();
   expect(inserted.error).toBeNull(); productId = inserted.data!.id;
-  expect((await supabaseAdmin.from('integrations_config').upsert({ id: 1, cookie_consent_enabled: true })).error).toBeNull();
+  expect((await supabaseAdmin.from('integrations_config').upsert({ id: 1, consent_provider: 'sellf', cookie_consent_enabled: true })).error).toBeNull();
 });
 test.afterAll(async () => {
+  await restore?.();
   if (productId) await supabaseAdmin.from('products').delete().eq('id', productId);
   await admin?.cleanup();
 });

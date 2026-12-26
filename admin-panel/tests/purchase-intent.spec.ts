@@ -5,11 +5,12 @@ import { acceptAllCookies } from './helpers/consent';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { restoreBaselineTaxMode } from './helpers/tax-mode';
+import { preserveTaxMode, restoreBaselineTaxMode } from './helpers/tax-mode';
 import { deleteCoupons } from './helpers/db-cleanup';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 test.beforeAll(() => { expect(process.env.STRIPE_SECRET_KEY).toMatch(/^sk_test_/); });
 // These tests need the local tax mode: stripe_tax answers 503 on an account without a Tax address.
+preserveTaxMode(db);
 test.beforeEach(async () => { await restoreBaselineTaxMode(db); });
 test('automatically records an online-only checkout attempt', async ({ page }) => {
   const row = await db.from('products').insert({ name: 'Automatic checkout', slug: `intent-${randomUUID()}`, price: 49, currency: 'PLN', is_active: true, is_listed: true, vat_rate: 23 }).select('id,slug').single();

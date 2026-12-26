@@ -25,7 +25,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, CLIENT_OPTS);
 const anon = createClient(SUPABASE_URL, ANON_KEY, CLIENT_OPTS);
 
 const PASSWORD = 'pending-grants-Test-123!';
-const FREE_SLUG = 'free-tutorial';
+const FREE_SLUG = `free-${crypto.randomUUID()}`;
 
 let freeProductId: string;
 let paidProduct: { id: string; slug: string };
@@ -52,25 +52,20 @@ async function pendingOf(userId: string): Promise<unknown> {
 }
 
 beforeAll(async () => {
-  const { data: free } = await admin.from('products').select('id').eq('slug', FREE_SLUG).single();
-  freeProductId = free!.id;
-  const { data: paid } = await admin
-    .from('products')
-    .select('id, slug')
-    .gt('price', 0)
-    .eq('allow_custom_price', false)
-    .eq('is_active', true)
-    .limit(1)
-    .single();
-  paidProduct = paid!;
+  const { data } = await admin.from('products').insert([
+    { slug: FREE_SLUG, name: 'Free grant', price: 0, currency: 'USD', is_active: true, allow_custom_price: false },
+    { slug: `paid-${crypto.randomUUID()}`, name: 'Paid grant', price: 10, currency: 'USD', is_active: true, allow_custom_price: false },
+  ]).select('id, slug').throwOnError();
+  freeProductId = data!.find(row => row.slug === FREE_SLUG)!.id;
+  paidProduct = data!.find(row => row.slug !== FREE_SLUG)!;
 });
 
 afterAll(async () => {
   if (createdUserIds.length > 0) {
-    // free-tutorial is a seed product (never deleted) — only the access grant belongs to us.
     await deleteChecked('user_product_access', admin.from('user_product_access').delete().in('user_id', createdUserIds));
   }
   await deleteAuthUsers(admin, createdUserIds);
+  if (paidProduct) await admin.from('products').delete().in('id', [freeProductId, paidProduct.id]).throwOnError();
 });
 
 describe('queue_pending_free_grant', () => {

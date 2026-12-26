@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -45,9 +46,10 @@ test.describe('Currency API Configuration', () => {
     await page.waitForTimeout(1000);
   };
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `test-currency-config-${Date.now()}-${randomStr}@example.com`;
+    restore = await saveIntegrationSettings(supabaseAdmin, true);
+    adminEmail = `test-currency-config-${crypto.randomUUID()}@example.com`;
 
     // Create admin user
     const { data: { user }, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -64,6 +66,7 @@ test.describe('Currency API Configuration', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (adminUserId) {
       await supabaseAdmin.from('admin_users').delete().eq('user_id', adminUserId);
       await supabaseAdmin.auth.admin.deleteUser(adminUserId);
