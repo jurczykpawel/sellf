@@ -2695,5 +2695,7 @@
   "7e1fe47a9de7b2c2e334a60504a7fe32c411f268": ["none — Field feedback localization only, no change to address acceptance."],
   "78e57b9d76fd8cb746d85488b2ad020023582384": ["none — Screen reader announcements only, free claim steps are unchanged."],
   "31d358c6dba6b91c8f1f3f6f31ed53a1d68b49cb": ["api.md"],
-  "2c56efa2462a2b8c2221ebf6eb36d5dc93f86220": ["none — Semantic landmarks and keyboard navigation only, no change to purchase steps."]
+  "2c56efa2462a2b8c2221ebf6eb36d5dc93f86220": ["none — Semantic landmarks and keyboard navigation only, no change to purchase steps."],
+  "f5c40980c962b14cabfc904c8987a805376a44b0": ["none — Pending button and confirmation wording only, revocation steps unchanged."],
+  "2aa8e985ed7ea3263bb61cd42d4ab859ac082c5c": ["webhooks.md"]
 }
