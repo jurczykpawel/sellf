@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Darmowa alternatywa dla Kajabi przy jednym kursie i newsletterze to systeme.io. Jeśli chcesz quizy, aplikację i platformę, która policzy VAT, sprawdź Teachable Builder. Jeśli masz już stronę i chcesz sprzedawać na własnym serwerze, wybierz Sellfa i osobny program do maili, a jeśli korzystasz razem ze stron, lejków, maili i społeczności, zostań w Kajabi.
+Darmowa alternatywa dla Kajabi na początek, przy jednym kursie i newsletterze, to systeme.io. Jeśli chcesz quizy, aplikację i platformę, która policzy VAT, sprawdź Teachable Builder. Jeśli masz już stronę i chcesz sprzedawać na własnym serwerze, wybierz Sellfa i osobny program do maili, a jeśli korzystasz razem ze stron, lejków, maili i społeczności, zostań w Kajabi.
 
 ## Z czego naprawdę korzystasz?
 
@@ -33,16 +33,17 @@ Przykład. Ewa uczy haftu. Na liście ma 1800 osób. W tym miesiącu 25 osób ku
 |---|---:|---:|---:|
 | [Kajabi Basic](https://www.kajabi.com/pricing) | 179 $ | 50,28 $ | 1245,72 $ |
 | [Teachable Builder](https://www.teachable.com/pricing) | 89 $ | 50,28 $ | 1335,72 $ |
-| [systeme.io za darmo](https://systeme.io/pricing) | 0 $ | 50,28 $ | 1424,72 $ |
+| [systeme.io za darmo](https://systeme.io/pricing), do 10 000 $ sprzedaży | 0 $ | 50,28 $ | 1424,72 $ |
+| systeme.io Startup | 17 $ | 50,28 $ | 1407,72 $ |
 | [Sellf](/#pricing) i [Kit](https://kit.com/pricing) | 6 $ | 50,28 $ | 1418,72 $ |
 
 Dla porównania wszędzie liczymy tę samą [stawkę za kartę z USA](https://stripe.com/pricing). To 2,9% z 1475 $ plus 25 razy 0,30 $, po zaokrągleniu 50,28 $. Pomijamy podatki i przewalutowanie. Na [serwer](https://www.digitalocean.com/pricing/droplets) przyjmujemy 6 $. Ceny z 26.12.2026.
 
-**Najwięcej zostaje Ewie w systeme.io** i odpada jej opieka nad serwerem. Gdyby przeszła z Kajabi na Sellfa, oszczędziłaby 173 $ miesięcznie, czyli 2076 $ przez rok.
+**Przez pierwsze pół roku najwięcej zostaje Ewie w darmowym systeme.io** i odpada jej opieka nad serwerem. W siódmym miesiącu jej sprzedaż przekroczy łącznie 10 000 $, a [na tyle pozwala darmowy plan](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). Potem płaci 17 $ miesięcznie za Startup i we własnym sklepie zostawałoby jej o 11 $ więcej. Gdyby przeszła z Kajabi na Sellfa, oszczędziłaby 173 $ miesięcznie, czyli 2076 $ przez rok.
 
 ## Dla kogo systeme.io?
 
-- Masz jeden kurs i chcesz wysyłać newsletter bez opłat.
+- Zaczynasz z jednym kursem i chcesz wysyłać newsletter bez opłat.
 - Wystarczy Ci jedna kampania mailowa. Możesz w niej ustawić serię wiadomości.
 
 ## Dla kogo Teachable Builder?
@@ -69,7 +70,7 @@ Zanim zamkniesz stary sklep, załóż produkty w Sellfie. Potem przez API możes
 
 ## Czy jest darmowa alternatywa dla Kajabi?
 
-Tak. W systeme.io bez karty i bez terminu końcowego dostajesz jeden kurs i miejsce na 2000 kontaktów. Ewa ma jeszcze miejsce na 200 osób na liście.
+Tak, na początek. W systeme.io bez podawania karty dostajesz jeden kurs i miejsce na 2000 kontaktów. Gdy sprzedasz łącznie za 10 000 $, przechodzisz na płatny plan, od 17 $ miesięcznie. Ewa ma jeszcze miejsce na 200 osób na liście.
 
 <!-- Jeśli szukasz rozwiązania open source, zobacz Moodle i Tutor LMS (/blog/alternatywa-dla-teachable/). -->
 

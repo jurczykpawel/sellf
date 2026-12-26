@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-The free Kajabi alternative for one course and a newsletter is systeme.io. Choose Teachable Builder for quizzes, a mobile app and VAT handling, or Sellf with a separate email service to sell on your own server. Stay with Kajabi if you use its pages, funnels, email and community together.
+The free Kajabi alternative for starting out with one course and a newsletter is systeme.io. Choose Teachable Builder for quizzes, a mobile app and VAT handling, or Sellf with a separate email service to sell on your own server. Stay with Kajabi if you use its pages, funnels, email and community together.
 
 ## What do you actually use?
 
@@ -32,12 +32,13 @@ Take Eve, an embroidery teacher with 1,800 people on her mailing list. This mont
 |---|---:|---:|---:|
 | [Kajabi Basic](https://www.kajabi.com/pricing) | $179 | $50.28 | $1,245.72 |
 | [Teachable Builder](https://www.teachable.com/pricing) | $89 | $50.28 | $1,335.72 |
-| [systeme.io Free](https://systeme.io/pricing) | $0 | $50.28 | $1,424.72 |
+| [systeme.io Free](https://systeme.io/pricing), up to $10,000 in sales | $0 | $50.28 | $1,424.72 |
+| systeme.io Startup | $17 | $50.28 | $1,407.72 |
 | [Sellf](/en/#pricing) and [Kit](https://kit.com/pricing) | $6 | $50.28 | $1,418.72 |
 
 For comparison we use the same [US card rate](https://stripe.com/pricing) throughout. Take 2.9% of $1,475 and add 25 times $0.30. Round the total to get $50.28. We allow $6 for a [server](https://www.digitalocean.com/pricing/droplets) and leave out taxes and currency conversion. Prices checked December 26, 2026.
 
-**Eve keeps the most with systeme.io** and has no server to maintain. Moving from Kajabi to Sellf would save her $173 a month, or $2,076 a year.
+**For the first six months Eve keeps the most with systeme.io Free** and has no server to maintain. In month seven her sales pass $10,000 in total, which is [as far as the free plan goes](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). After that she pays $17 a month for Startup, and her own store would leave her $11 more. Moving from Kajabi to Sellf would save her $173 a month, or $2,076 a year.
 
 ## Who should use systeme.io?
 
@@ -68,7 +69,7 @@ Create your products in Sellf first. Then you can [import customers, orders and 
 
 ## Is there a free Kajabi alternative?
 
-Yes. The free systeme.io plan includes one course and 2,000 contacts with no time limit or card required. Eve has room for 200 more subscribers.
+Yes. The free systeme.io plan includes one course and 2,000 contacts, no card required. Once you’ve sold $10,000 in total, you move to a paid plan, from $17 a month. Eve has room for 200 more subscribers.
 
 <!-- For open source options see Moodle and Tutor LMS (/en/blog/alternatywa-dla-teachable/). -->
 
