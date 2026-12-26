@@ -7,11 +7,16 @@ import { setConsentPreferences } from './helpers/consent';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 
-// The service role can insert memberships but cannot delete them.
+// Applying records an append-only event, so cleanup removes the history before the membership.
 function removeMembership(column: 'id' | 'user_id', id: string) {
   execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres',
     '-v', 'ON_ERROR_STOP=1', '-v', `fixture_id=${id}`], {
-    input: `DELETE FROM public.affiliate_memberships WHERE ${column}=:'fixture_id'::uuid;`,
+    input: `BEGIN;
+      SET LOCAL session_replication_role = replica;
+      DELETE FROM public.affiliate_membership_events WHERE member_id IN (SELECT id FROM public.affiliate_memberships WHERE ${column}=:'fixture_id'::uuid);
+      SET LOCAL session_replication_role = origin;
+      DELETE FROM public.affiliate_memberships WHERE ${column}=:'fixture_id'::uuid;
+      COMMIT;`,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
