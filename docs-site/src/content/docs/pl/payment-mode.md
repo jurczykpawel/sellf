@@ -79,7 +79,7 @@ Dane do dokumentu zbiera Stripe. Jeśli produkt ma w koszyku pole z danymi nabyw
 
 ## Faktury z innych programów
 
-Jeśli wystawiasz faktury automatem podpiętym do [webhooków](/pl/webhooks/) albo [API](/pl/api/), wystawiaj własną tylko wtedy, gdy `documentIssuer` to `shop`. Przy `link` dokument wystawia Link. Sellf sam nie wystawia faktury z Fakturowni za takie zamówienie.
+Jeśli wystawiasz faktury automatem podpiętym do [webhooków](/pl/webhooks/) albo [API](/pl/api/), wystawiaj własną tylko wtedy, gdy `documentIssuer` (w API `document_issuer`) to `shop`. Przy `link` dokument wystawia Link. Sellf sam nie wystawia faktury z Fakturowni za takie zamówienie.
 
 ## Jak wyłączyć
 

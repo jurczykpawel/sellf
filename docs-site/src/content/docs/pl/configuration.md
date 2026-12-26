@@ -360,7 +360,7 @@ elementu embeda. Kupujący nadal może go zmienić:
 do 64 znaków). Nieprawidłowy lub niemożliwy do użycia kod zwraca `400` z polem `error`, bez
 tworzenia sesji.
 
-Osadzony checkout pokazuje cenę w walucie produktu; Stripe nie przelicza jej na walutę kupującego (Sellf wyłącza Adaptive Pricing Stripe w sesjach osadzonych i na stronach płatności Stripe, także przy **Zapłać online** dla zamówienia).
+Osadzony checkout pokazuje cenę w walucie produktu; Stripe nie przelicza jej na walutę kupującego (Sellf wyłącza Adaptive Pricing Stripe w sesjach osadzonych i na stronach płatności Stripe, także przy **Zapłać online** dla zamówienia). Wyjątkiem są sesje [Managed Payments](/pl/payment-mode/): Stripe nie przyjmuje tam tego ustawienia.
 
 ## Przerwa techniczna
 

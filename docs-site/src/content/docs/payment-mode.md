@@ -79,7 +79,7 @@ Stripe collects the data for the document. If the product's cart has a buyer dat
 
 ## Invoicing from other software
 
-If you issue invoices with an automation fed by [webhooks](/webhooks/) or the [API](/api/), issue your own only when `documentIssuer` is `shop`. With `link`, Link issues the document. Sellf itself issues no Fakturownia invoice for such an order.
+If you issue invoices with an automation fed by [webhooks](/webhooks/) or the [API](/api/), issue your own only when `documentIssuer` (`document_issuer` in the API) is `shop`. With `link`, Link issues the document. Sellf itself issues no Fakturownia invoice for such an order.
 
 ## Switch it off
 
