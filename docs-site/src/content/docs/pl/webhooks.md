@@ -970,6 +970,8 @@ Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 zna
 
 Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wskazujący na nazwę prywatną lub bezużyteczną jest odrzucany; administrator w panelu widzi powód, a klucz API dostaje jeden wspólny: „Hostname could not be resolved to a public address”. Wewnętrzne adresy IP trafiają tylko do logu serwera.
 
+Okno testu za każdym razem otwiera się z wybranym zdarzeniem `test.event`, więc aby wysłać przykładowy zakup, trzeba go wybrać z listy.
+
 **Wyślij test** stosuje personalizację (pola i własne nagłówki) na tej samej zasadzie licencji co prawdziwe dostawy; bez tej licencji test wysyła zwykłe zdarzenie.
 
 ## Nieudane płatności subskrypcji
