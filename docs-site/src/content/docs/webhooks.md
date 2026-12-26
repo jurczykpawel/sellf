@@ -472,6 +472,7 @@ A guest buyer (purchase not yet claimed) gets the same `access.updated` events a
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
 dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
 and the return after a win or a closed inquiry (`reason: "dispute_won"` for both, `statusAfter: "active"`). Both name the order in `sourceOrder`.
+A full refund of an unclaimed one-time purchase removes the guest’s ability to claim it without sending an `access.*` event, even after a closed inquiry.
 
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 

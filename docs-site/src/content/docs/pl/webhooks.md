@@ -358,6 +358,7 @@ Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
 produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
 wygranej lub zamknięciu zapytania (w obu przypadkach `reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
+Po pełnym zwrocie za nieodebrany zakup jednorazowy gość traci możliwość jego odebrania bez dodatkowego zdarzenia `access.*`, również po zamknięciu zapytania.
 
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
