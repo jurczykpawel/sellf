@@ -7,6 +7,8 @@ A checkout profile controls the data collected for a product. Open the product e
 choose **Checkout details**, and enable **Custom checkout for this product**.
 Products without a profile keep their existing checkout and webhook format.
 
+At card checkout, signed-in buyers see their account email even if the checkout link contains another address. To pay with a different address, select **Change account**. Guests can edit the email field.
+
 ## Modules
 
 - **Buyer:** allow people, organizations, or both. An organization fills in the same invoice

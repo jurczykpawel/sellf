@@ -7,6 +7,8 @@ Profil koszyka określa dane zbierane dla produktu. W edycji produktu wybierz
 **Dane w koszyku** i włącz **Własny koszyk dla tego produktu**.
 Produkty bez profilu zachowują dotychczasowy formularz oraz format webhooka.
 
+Przy płatności kartą zalogowany kupujący widzi adres e-mail konta, nawet jeśli link do kasy zawiera inny adres. Aby zapłacić z innym adresem, wybierz **Zmień konto**. Gość może edytować pole e-mail.
+
 ## Moduły
 
 - **Nabywca:** osoba prywatna, organizacja lub oba typy. Organizacja wypełnia tę samą sekcję
