@@ -108,9 +108,10 @@ describe('browser purchase event', () => {
 
   it('subscription shown before its invoice is stored: the amount Stripe charged', async () => {
     const id = ref('cs_test');
-    state.subscription = { session_id: id, status: 'complete', payment_status: 'paid', amount_total: 4900, currency: 'pln', customer_email: 'sub@example.com', created: Math.floor(Date.now() / 1000),
+    const invoice = ref('in');
+    state.subscription = { session_id: id, purchaseRef: invoice, status: 'complete', payment_status: 'paid', amount_total: 4900, currency: 'pln', customer_email: 'sub@example.com', created: Math.floor(Date.now() / 1000),
       scenario: 'subscription_guest', is_guest_purchase: true, send_magic_link: true, requires_login: true, metadata: { product_id: product } };
-    expectServerEvent(await open({ session_id: id }), server({ session_id: id, amount: 4900, currency: 'pln' }));
+    expectServerEvent(await open({ session_id: id }), server({ session_id: invoice, amount: 4900, currency: 'pln' }));
   });
 
   it('no readable amount: no purchase with a made-up one', async () => {
