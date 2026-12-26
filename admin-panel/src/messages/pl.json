@@ -4805,6 +4805,23 @@
     }
   },
   "stripe": {
+    "actionErrors": {
+      "INVALID_FORMAT": "Wklej cały klucz zaczynający się od rk_test_, rk_live_, sk_test_ lub sk_live_.",
+      "AUTHENTICATION_FAILED": "Stripe nie przyjmuje tego klucza. Skopiuj go jeszcze raz z panelu Stripe.",
+      "PERMISSION_DENIED": "Sprawdź uprawnienia klucza w panelu Stripe.",
+      "RATE_LIMITED": "Za dużo prób. Spróbuj ponownie za kilka minut.",
+      "API_ERROR": "Błąd Stripe. Spróbuj ponownie za chwilę.",
+      "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie za chwilę.",
+      "DEMO_MODE": "Wersja demo nie obsługuje tej operacji. Użyj własnej instalacji.",
+      "UNAUTHORIZED": "Zaloguj się ponownie jako administrator.",
+      "CONFIGURATION_ERROR": "Sprawdź adres sklepu i konfigurację Stripe.",
+      "DATABASE_ERROR": "Błąd bazy danych. Odśwież stronę i sprawdź ustawienia.",
+      "VALIDATION_FAILED": "Sprawdź klucz i jego uprawnienia przed zapisem.",
+      "PERMISSION_CHECK_FAILED": "Nie udało się sprawdzić uprawnień. Ponów próbę.",
+      "INVALID_INPUT": "Sprawdź wprowadzone dane i spróbuj ponownie.",
+      "NOT_FOUND": "Nie znaleziono konfiguracji. Odśwież stronę.",
+      "MODE_MISMATCH": "Wklej klucz zgodny z wybranym trybem Stripe."
+    },
     "keyPermissions": {
       "access": {
         "read": "Read (odczyt)",

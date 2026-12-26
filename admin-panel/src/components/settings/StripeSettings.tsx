@@ -1,5 +1,6 @@
 'use client'
 
+import { useStripeActionError } from '@/components/stripe/useStripeActionError'
 import { useState, useEffect, useCallback } from 'react'
 import { Shield, ExternalLink, Settings, CheckCircle2, AlertCircle, Info, Copy, Check, Globe } from 'lucide-react'
 import { StripeConfigWizard } from '@/components/stripe/StripeConfigWizard'
@@ -22,6 +23,7 @@ type PermissionCheckState =
 let _accountInfoCache: { accountId: string | null; accountName: string | null } | null | undefined = undefined
 
 export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
+ const actionError = useStripeActionError()
  const t = useTranslations('settings.stripe')
   const locale = useLocale();
  const { role } = useAuth()
@@ -102,7 +104,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
    if (result.success && result.data) {
      setWebhookInfo(result.data)
    } else if (!result.success) {
-     setWebhookError(result.error ?? 'Unknown error')
+     setWebhookError(actionError(result.errorCode))
    }
    setWebhookRegistering(false)
  }

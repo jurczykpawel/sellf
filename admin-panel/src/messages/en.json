@@ -4805,6 +4805,23 @@
     }
   },
   "stripe": {
+    "actionErrors": {
+      "INVALID_FORMAT": "Paste the full key starting with rk_test_, rk_live_, sk_test_ or sk_live_.",
+      "AUTHENTICATION_FAILED": "Stripe rejected this key. Copy it again from the Stripe Dashboard.",
+      "PERMISSION_DENIED": "Check the key permissions in the Stripe Dashboard.",
+      "RATE_LIMITED": "Too many attempts. Try again in a few minutes.",
+      "API_ERROR": "Stripe returned an error. Try again shortly.",
+      "UNKNOWN_ERROR": "Something went wrong. Try again shortly.",
+      "DEMO_MODE": "This action is unavailable in the demo. Use your own installation.",
+      "UNAUTHORIZED": "Sign in again as an administrator.",
+      "CONFIGURATION_ERROR": "Check the store URL and Stripe settings.",
+      "DATABASE_ERROR": "Database error. Reload the page and check your settings.",
+      "VALIDATION_FAILED": "Check the key and its permissions before saving.",
+      "PERMISSION_CHECK_FAILED": "Could not check permissions. Try again.",
+      "INVALID_INPUT": "Check your input and try again.",
+      "NOT_FOUND": "Configuration not found. Reload the page.",
+      "MODE_MISMATCH": "Paste a key matching the selected Stripe mode."
+    },
     "keyPermissions": {
       "access": {
         "read": "Read",
