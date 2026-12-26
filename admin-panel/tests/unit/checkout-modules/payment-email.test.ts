@@ -25,7 +25,8 @@ it.each([true, false])('a guest keeps an editable field with the address in it (
   show(hasProfile, false);
   expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty('value', 'buyer@example.com');
 });
-it('a signed-in buyer without a profile still gets the field', () => {
+it('a signed-in buyer without a profile sees the account address as text', () => {
   show(false, true);
-  expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty('value', 'buyer@example.com');
+  expect(screen.queryByRole('textbox', { name: 'Email' })).toBeNull();
+  expect(screen.getByText('buyer@example.com')).toBeTruthy();
 });

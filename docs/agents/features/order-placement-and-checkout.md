@@ -475,7 +475,7 @@ Use the stored or verified Checkout Session, the intent for a verified sessionle
 or the invoice for subscriptions. Skip tracking if the reference is uncertain.
 The subscription invoice handler emits invoice.paid without a separate server Meta Purchase.
 
-Card checkout localizes all invalid_email responses at the address field and focuses it. Disposable addresses have their own explanation.
+Card checkout uses the signed-in account email even after late sign-in or a different email in the link. It localizes invalid_email responses and focuses the account address text or the editable guest field. Disposable addresses have their own explanation.
 Free checkout announces sending and confirmation in a persistent status region and failures as alerts.
 
 ProductPurchaseView owns the main landmark across templates, including embedded layout. PaymentStatusLayout and the variant selector each provide their own main-content target.

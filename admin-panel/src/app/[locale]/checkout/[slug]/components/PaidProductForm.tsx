@@ -268,7 +268,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const [trackedUserEmail, setTrackedUserEmail] = useState(user?.email);
   if (user?.email !== trackedUserEmail) {
     setTrackedUserEmail(user?.email);
-    if (user?.email && !email) {
+    if (user?.email) {
       setEmail(user.email);
     }
   }
@@ -425,7 +425,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   // OTO logic — funnel test OTO slug fetch is absorbed inside the hook
   const oto = useOto({
     urlCoupon: searchParams.get('coupon'),
-    urlEmail: urlEmail || user?.email || null,
+    urlEmail: user?.email || urlEmail || null,
     otoParam: searchParams.get('oto'),
     productId: product.id,
     isFunnelTest,
