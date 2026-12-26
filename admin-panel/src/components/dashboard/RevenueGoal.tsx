@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'sonner';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { setRevenueGoal, type CurrencyAmount, type RevenueStats } from '@/lib/actions/analytics';
@@ -182,12 +183,14 @@ export default function RevenueGoal() {
       // Save goal in shop's default currency (or current goal currency if already set)
       const currency = goalCurrency || await readDashboard<string>('defaultCurrency');
       const newGoalCents = toMinorUnits(parseFloat(inputValue), currency);
-      if (isNaN(newGoalCents)) return;
+      if (!Number.isFinite(newGoalCents)) {
+        toast.error(t('goalUpdateFailed'));
+        return;
+      }
       beginRead();
       const result = await setRevenueGoal(newGoalCents, startDate, currency, productId);
       if (!result.success) {
-        console.error('Failed to save goal:', result.error);
-        return;
+        throw new Error(result.error);
       }
       setGoal(newGoalCents);
       setGoalCurrency(currency);
@@ -196,6 +199,7 @@ export default function RevenueGoal() {
       fetchData();
     } catch (err) {
       console.error('Failed to save goal', err);
+      toast.error(t('goalUpdateFailed'));
     }
   };
 
@@ -206,14 +210,14 @@ export default function RevenueGoal() {
       beginRead();
       const result = await setRevenueGoal(goal, now, goalCurrency, productId);
       if (!result.success) {
-        console.error('Failed to reset goal:', result.error);
-        return;
+        throw new Error(result.error);
       }
       setGoalStartDate(now);
       setIsEditing(false);
       fetchData();
     } catch (err) {
       console.error('Failed to reset goal', err);
+      toast.error(t('goalUpdateFailed'));
     }
   };
 

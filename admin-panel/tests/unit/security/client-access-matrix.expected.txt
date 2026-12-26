@@ -83,7 +83,7 @@ function | public.pending_free_grant_products() | authenticated | definer
 function | public.process_refund_request(request_id_param uuid, action_param text, admin_response_param text) | authenticated | definer
 function | public.product_marketing_valid(instance jsonb) | authenticated | definer
 function | public.save_attribution_config(p_retention_days integer, p_rules jsonb) | authenticated | definer
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | definer
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | definer
 function | public.take_guest_details_screen() | authenticated | definer
 function | public.update_video_progress(product_id_param uuid, video_id_param text, position_param integer, duration_param integer, completed_param boolean) | authenticated | definer
 function | public.validate_email_format(email_param text) | authenticated | definer

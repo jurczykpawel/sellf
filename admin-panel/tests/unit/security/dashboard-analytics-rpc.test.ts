@@ -27,7 +27,7 @@
  * ============================================================================
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -42,7 +42,7 @@ const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const TS = Date.now();
+const TS = crypto.randomUUID().replaceAll('-', '');
 
 // Capture "today" once at module load to avoid midnight boundary race conditions.
 // All transaction timestamps and assertions use this consistent date.
@@ -276,13 +276,6 @@ afterAll(async () => {
       .delete()
       .eq('product_id', pid);
   }
-  // Global goal
-  await supabaseAdmin
-    .schema('public' as any)
-    .from('revenue_goals')
-    .delete()
-    .is('product_id', null);
-
   // Clean up access
   for (const id of createdAccessIds) {
     await supabaseAdmin
@@ -715,8 +708,51 @@ describe('get_hourly_revenue_stats', () => {
 // set_revenue_goal / get_revenue_goal
 // ============================================================================
 
+vi.mock('@/lib/actions/admin-auth', () => ({
+  withAdminClient: (run: (ctx: { dataClient: SupabaseClient }) => unknown) => run({ dataClient: adminUser.client }),
+}));
+vi.mock('@/lib/actions/shop-config', () => ({ getMyDefaultCurrency: async () => 'PLN' }));
+import { getRevenueGoal, setRevenueGoal } from '@/lib/actions/analytics';
+
 describe('set_revenue_goal / get_revenue_goal', () => {
   const goalStartDate = new Date('2026-01-01T00:00:00Z').toISOString();
+
+  let previous: Record<string, unknown> | null | undefined;
+  beforeEach(async () => {
+    previous = undefined;
+    const { data, error } = await supabaseAdmin.from('revenue_goals').select('*').is('product_id', null).maybeSingle();
+    if (error) throw error;
+    previous = data;
+  });
+  afterEach(async () => {
+    if (previous === undefined) return;
+    await clearAllGoals();
+    if (previous) await supabaseAdmin.from('revenue_goals').insert(previous).throwOnError();
+  });
+
+  it('saves 5000 PLN and resets only the start date through the actions', async () => {
+    for (const id of [undefined, productA.id]) {
+      for (const date of [goalStartDate, new Date().toISOString()]) {
+        expect((await setRevenueGoal(500000, date, 'PLN', id)).success).toBe(true);
+        const saved = await getRevenueGoal(id);
+        expect(saved).toMatchObject({ amount: 500000, currency: 'PLN' });
+        expect(new Date(saved!.startDate).toISOString()).toBe(date);
+      }
+    }
+  });
+
+  it('rejects malformed currency codes', async () => {
+    const { error } = await adminUser.client.rpc('set_revenue_goal', {
+      p_goal_amount: 500000, p_currency: 'pln', p_start_date: goalStartDate, p_product_id: productA.id,
+    });
+    expect(error?.code).toBe('23514');
+  });
+
+  it('uses the PLN shop currency for a legacy goal', async () => {
+    await clearAllGoals();
+    await supabaseAdmin.from('revenue_goals').insert({ product_id: productA.id, goal_amount: 500000 }).throwOnError();
+    expect((await getRevenueGoal(productA.id))?.currency).toBe('PLN');
+  });
 
   // Helper to clean all revenue goals created by this test suite
   async function clearAllGoals() {
@@ -742,6 +778,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error: setErr } = await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 100000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
       expect(setErr).toBeNull();
 
@@ -752,7 +789,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       expect(Array.isArray(data)).toBe(true);
       expect(data.length).toBe(1);
       expect(Number(data[0].goal_amount)).toBe(100000);
-      expect(data[0].start_date).toBeDefined();
+      expect(data[0].currency).toBe('PLN');
     });
 
     it('updates an existing global goal via upsert', async () => {
@@ -762,12 +799,14 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 100000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
 
       // Update via upsert
       const { error: setErr } = await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 200000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
       expect(setErr).toBeNull();
 
@@ -785,6 +824,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error: setErr } = await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 50000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
         p_product_id: productA.id,
       });
       expect(setErr).toBeNull();
@@ -804,6 +844,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 50000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
         p_product_id: productA.id,
       });
 
@@ -811,6 +852,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error: setErr } = await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 75000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
         p_product_id: productA.id,
       });
       expect(setErr).toBeNull();
@@ -829,20 +871,24 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 200000,
         p_start_date: goalStartDate,
+        p_currency: 'EUR',
       });
       await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 75000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
         p_product_id: productA.id,
       });
 
       // Verify they are independent
       const { data: globalData } = await supabaseAdmin.rpc('get_revenue_goal');
+      expect(globalData[0].currency).toBe('EUR');
       expect(Number(globalData[0].goal_amount)).toBe(200000);
 
       const { data: productData } = await supabaseAdmin.rpc('get_revenue_goal', {
         p_product_id: productA.id,
       });
+      expect(productData[0].currency).toBe('PLN');
       expect(Number(productData[0].goal_amount)).toBe(75000);
     });
 
@@ -866,6 +912,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       await supabaseAdmin.rpc('set_revenue_goal', {
         p_goal_amount: 30000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
         p_product_id: productB.id,
       });
 
@@ -897,6 +944,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error: setErr } = await adminUser.client.rpc('set_revenue_goal', {
         p_goal_amount: 99000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
       expect(setErr).toBeNull();
 
@@ -912,6 +960,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error } = await regularUser.client.rpc('set_revenue_goal', {
         p_goal_amount: 10000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
       expect(error).not.toBeNull();
       expect(error!.message).toContain('Access denied');
@@ -921,7 +970,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
         .schema('public' as any)
         .from('revenue_goals')
         .select('id')
-        .eq('goal_amount', 10000);
+        .is('product_id', null);
       expect(goals?.length ?? 0).toBe(0);
     });
 
@@ -936,6 +985,7 @@ describe('set_revenue_goal / get_revenue_goal', () => {
       const { error } = await anonClient.rpc('set_revenue_goal', {
         p_goal_amount: 10000,
         p_start_date: goalStartDate,
+        p_currency: 'PLN',
       });
       expect(error).not.toBeNull();
       expect(error!.code).toBe('42501');

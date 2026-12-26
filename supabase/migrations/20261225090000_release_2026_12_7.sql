@@ -3688,3 +3688,72 @@ FROM ranked r WHERE c.id = r.id AND r.ordinal > 1;
 CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons (oto_offer_id, allowed_emails, coupon_role)
 WHERE source_transaction_id IS NULL AND is_oto_coupon = true AND NOT legacy_oto_duplicate;
 -- END coupon emails
+
+-- Keep legacy goals in the shop currency until explicitly saved.
+ALTER TABLE public.revenue_goals ADD COLUMN currency text
+  CONSTRAINT revenue_goals_currency_check CHECK (currency ~ '^[A-Z]{3}$');
+
+DROP FUNCTION public.get_revenue_goal(uuid);
+DROP FUNCTION public.set_revenue_goal(bigint, timestamptz, uuid);
+
+CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone, currency text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  RETURN QUERY
+  SELECT rg.goal_amount, rg.start_date, rg.currency
+  FROM public.revenue_goals rg
+  WHERE (p_product_id IS NULL AND rg.product_id IS NULL)
+     OR (p_product_id IS NOT NULL AND rg.product_id = p_product_id);
+END;
+$$;
+
+
+ALTER FUNCTION public.get_revenue_goal(p_product_id uuid) OWNER TO postgres;
+
+COMMENT ON FUNCTION public.get_revenue_goal(p_product_id uuid) IS '@graphql({"include": false})';
+REVOKE ALL ON FUNCTION public.get_revenue_goal(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_revenue_goal(uuid) TO authenticated, service_role;
+
+CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  IF p_product_id IS NULL THEN
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (NULL, p_goal_amount, p_start_date, p_currency, NOW())
+    ON CONFLICT ((1)) WHERE product_id IS NULL
+    DO UPDATE SET
+      goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
+      start_date = EXCLUDED.start_date,
+      updated_at = NOW();
+  ELSE
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (p_product_id, p_goal_amount, p_start_date, p_currency, NOW())
+    ON CONFLICT (product_id) WHERE product_id IS NOT NULL
+    DO UPDATE SET
+      goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
+      start_date = EXCLUDED.start_date,
+      updated_at = NOW();
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) OWNER TO postgres;
+
+COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
+REVOKE ALL ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) TO authenticated, service_role;

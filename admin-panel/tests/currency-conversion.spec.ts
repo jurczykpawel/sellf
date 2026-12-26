@@ -500,31 +500,23 @@ test.describe('Currency Conversion Feature', () => {
 
   test('should handle revenue goal in converted currency', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/dashboard');
-    await page.waitForLoadState('domcontentloaded');
-
-    // Find Revenue Goal section
-    const revenueGoalSection = page.locator('div', { hasText: /Revenue Goal|Cel przychodu/i }).first();
-
-    // Check if revenue goal is visible (it may not be if not set)
-    const isVisible = await revenueGoalSection.isVisible().catch(() => false);
-
-    if (isVisible) {
-      // Convert to PLN
-      const currencyButton = page.locator('button', { hasText: /Grouped|Convert/i }).first();
-      await currencyButton.click();
-      await page.waitForTimeout(300);
-
-      const plnOption = page.locator('button', { hasText: 'PLN' }).filter({ has: page.locator('span', { hasText: 'zł' }) }).first();
-      await plnOption.click();
-      await page.waitForTimeout(2000);
-
-      // Revenue goal should update (hard to verify exact value, but we can check it exists)
-      await expect(revenueGoalSection).toBeVisible();
-    } else {
-      // Revenue goal section is not configured; verify dashboard still renders correctly
-      await expect(page.getByTestId('stat-card-total-revenue')).toBeVisible();
-    }
+    await page.goto(`/dashboard?productId=${productId}`);
+    const heading = page.getByRole('heading', { name: /Revenue Goal|Cel Sprzedaży/i });
+    await expect(heading).toBeVisible();
+    const section = heading.locator('..');
+    const edit = section.getByRole('button', { name: /Set Goal|Ustaw Cel/i });
+    const input = section.getByRole('textbox');
+    await edit.click();
+    await input.fill('5000');
+    await section.getByRole('button', { name: /^(Save|Zapisz)$/i }).click();
+    await expect(edit).toBeVisible();
+    await page.reload();
+    await expect(heading).toBeVisible();
+    await edit.click();
+    await expect(input).toHaveValue('5000');
+    await page.locator('button', { hasText: /Grouped|Convert/i }).first().click();
+    await page.locator('button', { hasText: 'PLN' }).filter({ has: page.locator('span', { hasText: 'zł' }) }).first().click();
+    await expect(input).toHaveValue('5000');
   });
 
   test('should handle conversion errors gracefully', async ({ page }) => {
