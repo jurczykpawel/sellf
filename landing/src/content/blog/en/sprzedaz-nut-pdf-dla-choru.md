@@ -32,7 +32,7 @@ Here’s how to sell sheet music when all four parts share the same page. Mark p
 3. Open **Checkout details**. Turn on **Custom checkout for this product** and select **Quantity**.
 4. Set **Minimum** to 10. Leave **Maximum** at 100, the most copies you can sell in one order. Under **Quantity selection**, keep **In checkout** and save the product.
 
-<img class="phone" src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/ustawienia.webp" alt="Quantity enabled with a minimum of 10, a maximum of 100 and selection in checkout" width="410" height="320" loading="lazy">
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/ustawienia.webp" alt="Quantity enabled with a minimum of 10, a maximum of 100 and selection in checkout" width="940" height="520" loading="lazy" class="phone"></figure>
 
 Mark picked ten because he sells to choirs. If quartets also buy your music, that minimum would cost four singers $25. You can set it as low as one.
 
@@ -40,13 +40,13 @@ Mark picked ten because he sells to choirs. If quartets also buy your music, tha
 
 Send her the product link. Checkout starts at ten copies for $25. As soon as she types 30, the total changes to $75.
 
-<img class="phone" src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/kasa.webp" alt="Checkout showing 30 copies for $75" width="410" height="320" loading="lazy">
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/kasa.webp" alt="Checkout showing 30 copies for $75" width="1056" height="1280" loading="lazy" class="phone"></figure>
 
 She pays by card, follows the link in her email and clicks **Download**. If the school or church handles payment, see [bank transfers and invoices](/en/blog/przelew-i-faktura-dla-firmy/).
 
 Open the order details under **Payments**. The **Quantity** line shows 30.
 
-<img class="phone" src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/zamowienie.webp" alt="Order details showing a quantity of 30" width="410" height="320" loading="lazy">
+<figure><img src="/assets/blog/sprzedaz-nut-pdf-dla-choru/en/zamowienie.webp" alt="Order details showing a quantity of 30" width="920" height="610" loading="lazy" class="phone"></figure>
 
 ## Which scores can I sell?
 
@@ -56,7 +56,7 @@ For a current hit, look up the song in [ArrangeMe’s catalog](https://www.arran
 
 ## ArrangeMe or my own shop?
 
-On the standard account, [ArrangeMe pays you](https://help.arrangeme.com/hc/en-us/articles/1500004760122-What-is-the-commission-rate) 50% for original music and arrangements of public domain works. You get 10% for arrangements of copyrighted songs.
+On the standard account, [ArrangeMe pays you](https://help.arrangeme.com/en-us/articles/17053523-what-is-the-commission-rate) 50% for original music and arrangements of public domain works. You get 10% for arrangements of copyrighted songs.
 
 Suppose four choirs each buy thirty copies of Mark’s original carol this month. At $2.50 per copy that’s $300 before taxes.
 
