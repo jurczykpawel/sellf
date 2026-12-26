@@ -76,6 +76,7 @@ export default {
           await select.click();
           await r.page.getByTestId('order-summary-total').first().waitFor({ timeout: 120_000 });
         } });
+        await r.page.getByPlaceholder('you@example.com').first().waitFor({ timeout: 120_000 });
         await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
