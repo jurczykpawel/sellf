@@ -975,11 +975,18 @@ database_backup() {
   free=$(df -Pk "$dir" | awk 'END {print $4}') || return 1
   [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 16384 ] || return 1
   # The export is independent of the last successful migration's return point.
-  sed 's/sellf_backup/sellf_export_data/g' "$DB_SQL/copy.sql" "$DB_SQL/export.sql" >"$TMP_DIR/export.sql" || return 1
+  echo "set local sellf.exporting='yes';" >"$TMP_DIR/export.sql" || return 1
+  sed 's/sellf_backup/sellf_export_data/g' "$DB_SQL/copy.sql" "$DB_SQL/export.sql" >>"$TMP_DIR/export.sql" || return 1
   prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
-  if result=$(migration_rpc apply_migration "@$TMP_DIR/export.json") &&
+  local attempt
+  for attempt in 1 2 3; do
+    if result=$(migration_rpc apply_migration "@$TMP_DIR/export.json"); then break; fi
+    jq -e '.code=="40P01" or .code=="55P03"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  if [ -n "$result" ] &&
     jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
     # PostgREST refreshes its schema cache asynchronously.
     if retry 6 migration_rpc sellf_export '{"tbl":"","b":0}' &&
@@ -1028,14 +1035,14 @@ with_return_point() {
 apply_with_backup() {
   if [ "$DB_RETURN" = true ]; then
     if migration_rpc apply_migration "@$PAYLOAD_FILE"; then return 0; fi
-    if ! jq -e '.code=="57014"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1; then return 1; fi
+    if ! jq -e '.code | strings | test("^[0-9A-Z]{5}$")' "$TMP_DIR/migration-response.json" >/dev/null 2>&1; then return 1; fi
     cp "$TMP_DIR/migration-response.json" "$TMP_DIR/timeout" || return 1
     if [ "$(pending_registry_state)" != none ]; then
       cp "$TMP_DIR/timeout" "$TMP_DIR/migration-response.json"
       return 1
     fi
     touch "$TMP_DIR/no-return" || return 1
-    log "Database snapshot timed out. Retrying migration without automatic database return. File: $DB_FILE"
+    log "Database snapshot rolled back. Retrying migration without automatic database return. File: $DB_FILE"
     prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE" || return 1
   fi
   migration_rpc apply_migration "@$PAYLOAD_FILE"
@@ -1058,11 +1065,14 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
     echo "Missing matching database or 2026.12.6 code backup." >&2
     exit 1
   fi
-  if ! migration_rpc sellf_return '{"preview":true}' | jq -er 'select(.orders!=null and .accounts!=null) | "New orders: \(.orders), new accounts: \(.accounts)"'; then
+  if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
+    ! jq -er 'select(.orders!=null and .accounts!=null and .snapshot!=null) |
+      "New orders: \(.orders), new accounts: \(.accounts)\nChanged tables: \(.tables | join(", "))"' <<<"$DB_PREVIEW"; then
     echo "Database return point unavailable. See $LOG_FILE" >&2
     exit 1
   fi
-  read -r -p "Type RESTORE to return to the previous version if no data changed: " answer
+  echo "New orders will remain only in the backup file. New accounts remain, but their new purchases and access will be lost."
+  read -r -p "Type RESTORE to discard the changes listed above: " answer
   [ "$answer" = RESTORE ] || exit 1
 else
 # Refresh only updater-owned entries, including the legacy dotenv snapshot.
@@ -1093,6 +1103,9 @@ if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_rel
   fi
 fi
 
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  echo "Verified current backup: $DB_FILE"
+fi
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
 # From here until the update ends the shop answers with the maintenance page: the app reads the
@@ -1543,9 +1556,12 @@ pending_registry_state() {
 }
 
 restore_rpc() {
-  local attempt
+  local attempt payload='{"preview":false}'
+  if [ "${MANUAL_RETURN:-false}" = true ]; then
+    payload=$(jq -ce '{preview:false,confirmed:.}' <<<"$DB_PREVIEW") || return 1
+  fi
   for attempt in 1 2 3; do
-    if migration_rpc sellf_return '{"preview":false}'; then return 0; fi
+    if migration_rpc sellf_return "$payload"; then return 0; fi
     # Only an absent PostgREST catalog entry guarantees no execution.
     jq -e '.code=="PGRST202"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || return 1
     sleep 1

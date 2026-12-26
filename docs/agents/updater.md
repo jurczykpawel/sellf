@@ -118,15 +118,23 @@ stream before rotating the two JSONL files under .database-backups.
 
 Only the single 12.6 to 12.7 migration can create a return point. Its transaction
 takes fresh copies in sellf_backup and records the post-migration catalog and
-row versions. On SQLSTATE 57014 and a confirmed empty pending set, retry the
+row versions. On a SQLSTATE error and a confirmed empty pending set, retry the
 plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
 The function checks service_role, serializes with migrations, locks tables and
 compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
 Only rate_limits and application_rate_limits are disposable. Supabase owns the
 separate auth.schema_migrations registry. Accounts stay in place. A refusal
 preserves the upgraded database. An unreadable outcome keeps maintenance on.
-The CLI --restore-database shares these checks and requires the matching code
-backup, confirmation and another export. See ui-upgrades.md for operators.
+The CLI --restore-database shows new orders, accounts and changed tables.
+RESTORE requires another verified export and sends the exact preview back.
+Only that manual call accepts changed shop data. A stale preview, changed
+registry, backup or schema still blocks return. New orders remain only in
+the file. New auth accounts can log in but lose their new public rows.
+The database copy contains customer data until replaced. To discard it early
+run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
+together outside an update. Export locks time out after 150 ms and transient
+failures get three attempts. The persistent copy is skipped for a database
+below 500 MB projected to exceed 450 MB with copied tables.
 
 The integration tests for return require a disposable sellf-kb2 stack reset to
 20261222120000 without seeds and SELLF_RETURN_TEST=sellf-kb2. They exercise

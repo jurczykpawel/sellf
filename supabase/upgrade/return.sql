@@ -10,44 +10,36 @@ update sellf_backup.guard set reason=(
     where a.name is null or e.name is null order by a.name nulls last limit 1
 ) where reason is null;
 
-create function public.sellf_return(preview boolean) returns jsonb
+create function public.sellf_return(preview boolean, confirmed jsonb default null) returns jsonb
 language plpgsql security definer set search_path='' set statement_timeout to '120s' as $return$
-declare saved sellf_backup.guard%rowtype; actual jsonb; changed text;
+declare saved sellf_backup.guard%rowtype; actual jsonb; changed text; summary jsonb;
 begin
   if (select auth.role()) is distinct from 'service_role' then raise exception 'Forbidden'; end if;
   perform pg_advisory_xact_lock(hashtext('sellf_apply_migration'));
-  if preview then
-    return jsonb_build_object(
+  select * into strict saved from sellf_backup.guard;
+  actual := sellf_backup.versions();
+  if preview or confirmed is not null then
+    summary := jsonb_build_object(
       'orders',(select count(*) from public.payment_transactions a where not exists
         (select from sellf_backup.public__payment_transactions b where a.id=b.id)),
       'accounts',(select count(*) from auth.users a where not exists
-        (select from sellf_backup.auth__users b where a.id=b.id)));
+        (select from sellf_backup.auth__users b where a.id=b.id)),
+      'tables',(select coalesce(jsonb_agg(key order by key),'[]') from jsonb_each(actual) where value is distinct from saved.versions->key),
+      'snapshot',md5(actual::text));
+    if preview then return summary; end if;
+    if confirmed is distinct from summary then raise exception 'Data changed since preview'; end if;
   end if;
-  select * into strict saved from sellf_backup.guard;
   if saved.reason is not null then raise exception 'Unexpected structure: %',saved.reason; end if;
-  actual := sellf_backup.versions();
-  -- CASCADE must not silently remove views or foreign keys in other schemas.
-  select object_name into changed from (
-    select conrelid::regclass::text as object_name from pg_constraint c
-      join pg_class referenced on referenced.oid=c.confrelid
-      where referenced.relnamespace in ('public'::regnamespace,'private'::regnamespace)
-        and c.connamespace not in ('public'::regnamespace,'private'::regnamespace)
-    union all
-    select rw.ev_class::regclass::text from pg_depend d
-      join pg_rewrite rw on d.classid='pg_rewrite'::regclass and rw.oid=d.objid
-      join pg_class v on v.oid=rw.ev_class
-      join pg_class referenced on d.refclassid='pg_class'::regclass and referenced.oid=d.refobjid
-      where referenced.relnamespace in ('public'::regnamespace,'private'::regnamespace)
-        and v.relnamespace not in ('public'::regnamespace,'private'::regnamespace)
-  ) external_objects limit 1;
-  if found then raise exception 'External dependency: %',changed; end if;
   if saved.structure is distinct from sellf_backup.catalog() then
     select coalesce(a.name,b.name) into changed from jsonb_array_elements_text(sellf_backup.catalog()) a(name)
       full join jsonb_array_elements_text(saved.structure) b(name) using(name)
       where a.name is null or b.name is null limit 1;
     raise exception 'Structure changed: %',changed;
   end if;
-  if saved.versions is distinct from actual then
+  if confirmed is not null and exists(select from jsonb_each(saved.versions)
+      where (key like 'sellf_backup.%' or key like 'supabase_migrations.%') and value is distinct from actual->key)
+    then raise exception 'Backup or registry changed'; end if;
+  if confirmed is null and saved.versions is distinct from actual then
     select key into changed from jsonb_each(actual) where value is distinct from saved.versions->key limit 1;
     raise exception 'Data changed: %',changed;
   end if;
@@ -60,7 +52,8 @@ notify pgrst,'reload schema';
 $restore$;
   return jsonb_build_object('restored',true);
 end $return$;
-revoke all on function public.sellf_return(boolean) from public,anon,authenticated;
-grant execute on function public.sellf_return(boolean) to service_role;
+comment on function public.sellf_return(boolean,jsonb) is 'Sellf return v1';
+revoke all on function public.sellf_return(boolean,jsonb) from public,anon,authenticated;
+grant execute on function public.sellf_return(boolean,jsonb) to service_role;
 update sellf_backup.guard set structure=sellf_backup.catalog(),versions=sellf_backup.versions() where true;
 notify pgrst,'reload schema';

@@ -216,7 +216,16 @@ Od wersji 2026.12.7 aktualizator z panelu zapisuje kopię bazy przed przerwą. G
 
 Przy przejściu z 2026.12.6 aktualizator tworzy dodatkową kopię w transakcji migracji. Jeśli nowa wersja nie wystartuje, próbuje przywrócić bazę przed uruchomieniem poprzedniej wersji. Nowe zamówienie, zwrot, konto lub inna zmiana danych blokuje powrót bazy. Wyjątkiem są liczniki limitów zapytań. Baza może zostać w nowej wersji również przy różnicy struktury, braku wzorca, aktualizacji ze starszej wersji lub przekroczeniu limitu czasu. Wynik i ścieżkę pliku znajdziesz w dzienniku. Jeśli rejestr nie potwierdzi wyniku, sklep pozostanie zatrzymany.
 
-Aby wrócić z 2026.12.7 na żądanie, w katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont, po czym wpisz `RESTORE`. Aktualizator najpierw zapisze kolejny plik i zastosuje te same zabezpieczenia. Potrzebuje poprzedniego kodu w `.backup` i odpowiadającej mu kopii w bazie w schemacie `sellf_backup`. Sam plik JSONL nie wystarczy.
+**Powrót na żądanie usuwa późniejsze zmiany w sklepie.** W katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont oraz listę zmienionych tabel. Wpisz `RESTORE` tylko wtedy, gdy zgadzasz się na utratę zmian. Aktualizator sprawdzi nowy plik i poda jego ścieżkę. Nowe zamówienia zostaną tylko w tym pliku. Nowe konta nadal pozwolą się zalogować, ale znikną ich nowe profile, zakupy i dostępy. Aktualizator ponownie sprawdzi podgląd i odmówi powrotu, jeśli dane się zmieniły. Sprawdzi również strukturę, zależności zewnętrzne i rejestr migracji. Automatyczny powrót zawsze wymaga niezmienionych danych.
+
+Potrzebujesz poprzedniego kodu w `.backup` i odpowiadającej mu kopii w bazie. Sam plik JSONL nie wystarczy. Kopia w bazie zawiera dane klientów i pozostaje w schemacie `sellf_backup`, dopóki kolejna aktualizacja jej nie zastąpi. Aby usunąć ją wcześniej i zrezygnować z powrotu bazy, wykonaj poniższe polecenia w edytorze SQL Supabase poza czasem aktualizacji.
+
+```sql
+BEGIN;
+DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb);
+DROP SCHEMA IF EXISTS sellf_backup CASCADE;
+COMMIT;
+```
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 

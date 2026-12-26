@@ -213,7 +213,16 @@ From 2026.12.7 the panel saves a database copy before maintenance. If the file c
 
 When upgrading from 2026.12.6, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
 
-To request a return from 2026.12.7, run `bash scripts/upgrade.sh --restore-database "$PWD"` in the installation directory. Review the new order and account counts and enter `RESTORE`. The updater first saves another file and applies the same checks. This requires the previous code in `.backup` and the matching database copy in `sellf_backup`. The command cannot restore from JSONL alone.
+**Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes. The updater verifies a new file and prints its path. New orders will be available only in that file. New accounts can still sign in, but their new profiles, purchases and access disappear. The updater checks the preview again and refuses if it has changed. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check.
+
+You need the previous code in `.backup` and the matching database copy. JSONL alone cannot restore the shop. The database copy contains customer data and stays in `sellf_backup` until the next update replaces it. To remove it earlier and give up database return, run this in the Supabase SQL Editor while no update is running.
+
+```sql
+BEGIN;
+DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb);
+DROP SCHEMA IF EXISTS sellf_backup CASCADE;
+COMMIT;
+```
 
 2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
 

@@ -138,3 +138,11 @@ The signed archive includes supabase/upgrade separately from migrations. Never
 apply the helper SQL through db push. A new release pair needs explicit review
 of the registry entry, data loading, grants and external dependencies before
 enabling automatic return.
+
+Generate both return manifests from clean migrations. The catalog fingerprints
+functions, policies, triggers, constraints, indexes and views and lists dependent
+objects from pg_depend, including auth triggers and publication membership.
+Compare across supported PostgreSQL majors before release. Pretty-printed
+constraints avoid differences in nested AND parentheses. PostgreSQL 17 omits
+redundant qualifiers in the two single-table views. Restore maps columns by
+name, preserves identity values and lets PostgreSQL recompute generated values.

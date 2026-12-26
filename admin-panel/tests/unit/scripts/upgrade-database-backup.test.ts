@@ -42,7 +42,7 @@ it('stops before starting the export when disk space is exhausted', () => {
   expect(execFileSync('bash', ['-c', script], { encoding: 'utf8' })).toBe('stopped\n');
 });
 
-it.each(['none', 'all', 'unreadable'])('retries a timed out snapshot only for a clear rollback (%s)', state => {
+it.each(['none', 'all', 'unreadable'])('retries a rejected snapshot only for a clear rollback (%s)', state => {
   const script = `
     set -euo pipefail
     ${helpers}
@@ -55,10 +55,28 @@ it.each(['none', 'all', 'unreadable'])('retries a timed out snapshot only for a 
     cd "$TMP_DIR"
     migration_rpc() {
       if [ -f payload.tmp ]; then echo retried; return 0; fi
-      echo '{"code":"57014"}' > migration-response.json
+      echo '{"code":"42501"}' > migration-response.json
       return 1
     }
     apply_with_backup || echo refused`;
   expect(execFileSync('bash', ['-c', script], { encoding: 'utf8' }).trim())
     .toBe(state === 'none' ? 'retried' : 'refused');
+});
+
+it.each(['40P01', '55P03', '42501'])('limits export retries for %s', code => {
+  const script = `
+    set -euo pipefail
+    ${helpers}
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    TMP_DIR=$INSTALL_DIR DB_SQL=../supabase/upgrade
+    sleep() { :; }
+    migration_rpc() {
+      echo request >>"$TMP_DIR/requests"
+      echo '{"code":"${code}"}' >"$TMP_DIR/migration-response.json"
+      return 1
+    }
+    if database_backup; then exit 2; fi
+    wc -l <"$TMP_DIR/requests"`;
+  expect(Number(execFileSync('bash', ['-c', script], { encoding: 'utf8' }))).toBe(code === '42501' ? 1 : 3);
 });

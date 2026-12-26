@@ -351,8 +351,15 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
           exception when raise_exception then perform set_config('test.refusal',sqlerrm,true); end $check$;
           select current_setting('test.refusal',true); rollback;`));
       }
+      checks.push(psql(`begin; set local request.jwt.claim.role='service_role';
+        do $check$ declare shown jsonb := public.sellf_return(true); begin
+          ${order('late')};
+          begin perform public.sellf_return(false,shown);
+          exception when raise_exception then perform set_config('test.refusal',sqlerrm,true); end;
+        end $check$;
+        select current_setting('test.refusal',true); rollback;`));
       checks.push(psql(`select bool_and(not has_schema_privilege(r,'sellf_backup','usage')
-        and not has_function_privilege(r,'public.sellf_return(boolean)','execute'))
+        and not has_function_privilege(r,'public.sellf_return(boolean,jsonb)','execute'))
         from unnest(array['anon','authenticated']) r`));
     } });
     try {
@@ -360,9 +367,38 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
       expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');
       expect(result.started).toBe('new-codeold-code');
       expect(checks.pop()).toBe('t');
+      expect(checks.pop()).toContain('Data changed since preview');
       expect(checks).toHaveLength(9);
       for (const check of checks.slice(0, 6)) expect(check).toMatch(/Data changed/);
       for (const check of checks.slice(6)) expect(check).toMatch(/Structure changed: .*seller_/);
+      if (fault === 'before') {
+        // The lost request left the upgraded shop running. Accept a later
+        // return explicitly and verify that the new account still signs in.
+        const password = randomUUID() + 'aA1!';
+        const headers = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
+        const account = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+          method: 'POST', headers, body: JSON.stringify({ email, password, email_confirm: true }),
+        });
+        expect(account.ok).toBe(true);
+        const { id } = await account.json();
+        try {
+          psql(`${order('manual')};`);
+          const summary = psql(`begin; set local request.jwt.claim.role='service_role';
+            select public.sellf_return(true); commit;`);
+          expect(summary).toContain('"orders": 1');
+          expect(summary).toContain('"accounts": 1');
+          psql(`begin; set local request.jwt.claim.role='service_role'; set local client_min_messages=error;
+            select public.sellf_return(false,public.sellf_return(true)); commit;`);
+          const login = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+            method: 'POST', headers, body: JSON.stringify({ email, password }),
+          });
+          expect(login.ok).toBe(true);
+          expect((await login.json()).user.id).toBe(id);
+        } finally {
+          const removed = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers });
+          expect(removed.ok).toBe(true);
+        }
+      }
     } finally {
       await proxy.close();
       if ((await registry()).includes(version)) {

@@ -24,7 +24,9 @@ begin
     end loop;
     return jsonb_build_object('list',a);
   end if;
-  execute format('select string_agg(json_build_array(%L,row_to_json(x))::text||chr(10),'''') from sellf_backup.%I x where ctid >= %L::tid and ctid < %L::tid',tbl,tbl,'('||b||',0)','('||(b+256)||',0)') into s;
+  select obj_description(oid,'pg_class') into strict s from pg_class
+    where relnamespace='sellf_backup'::regnamespace and relname=tbl and relkind='r';
+  execute format('select string_agg(json_build_array(%L,row_to_json(x))::text||chr(10),'''') from sellf_backup.%I x where ctid >= %L::tid and ctid < %L::tid',s,tbl,'('||b||',0)','('||(b+256)||',0)') into s;
   return jsonb_build_object('data',s,'sha',encode(sha256(convert_to(s,'UTF8')),'hex'));
 end $page$;
 comment on function public.sellf_export(text,int) is 'Sellf export v1';
