@@ -77,8 +77,8 @@ export default {
         const titles = data.files.map((name) => r.page.getByText(name, { exact: true }).first());
         await r.go('/' + locale + '/p/' + slug, titles[0]);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, titles, 48, phone.width);
         const link = r.page.getByRole('link', { name: m('digitalContent.download'), exact: true }).first();
+        await r.shot(this.shot.name, [...titles, link], 48, phone.width);
         // The example Drive URL serves a local prop, never a customer's file.
         const context = r.page.context();
         await context.route(mobile, (route) => route.fulfill({

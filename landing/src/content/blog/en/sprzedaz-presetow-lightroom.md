@@ -45,7 +45,7 @@ Picture your buyer waiting for the train home with ten minutes to edit a photo. 
 2. Open **What the buyer gets** and click **Add Content Item**. Choose **Download Link**, enter “For your phone” and paste the file link from Google Drive.
 3. Repeat for desktop. Choose **Video Embed** for the instructions, paste the video link and save the product.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-1.webp" alt="Two files and a video guide in Nell’s product editor" width="900" height="720" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-1.webp" alt="Two files and a video guide in Nell’s product editor" width="1440" height="636" loading="lazy"></figure>
 
 Open the links in a private browser tab on your phone. If you have to request access, adjust the sharing settings. See [how to sell downloadable files](/en/blog/sprzedaz-plikow-i-ebookow/) for the full setup.
 
@@ -53,7 +53,7 @@ Open the links in a private browser tab on your phone. If you have to request ac
 
 They pay by card and follow the sign-in link in their email. They can tap **Download** next to “For your phone” and watch the guide on the same page. Start your recording on that very button so they can follow along.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-2.webp" alt="Purchased materials with a separate download for phones" width="860" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-2.webp" alt="Purchased materials with a separate download for phones" width="600" height="722" loading="lazy" class="phone"></figure>
 
 Open a photo in Lightroom. Tap **Presets**, then **Yours** on iPhone. Open the options menu, tap **Import Presets** and select the file. If opening the DNG gives you an error, [try importing it anyway](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
 

@@ -53,9 +53,9 @@ Masz jeden kurs i chcesz po zapisie wysłać lekcję o knotach? [Darmowy plan](h
 2. W kasie zaznaczasz [dodatek do zamówienia](/blog/jak-zwiekszyc-wartosc-zamowienia/). Za kurs i listę płacisz razem 38 $.
 3. Zaraz po płatności widzisz [ofertę konsultacji](/blog/oferta-po-zakupie/) za 40 $ zamiast 50 $. Masz 15 minut na decyzję. To osobna płatność. Ponownie podajesz dane karty i potwierdzasz zakup.
 
-<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/pl/krok-1.webp" alt="Kasa kursu z zaznaczoną listą dostawców za 9 $" width="900" height="720" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/pl/krok-1.webp" alt="Kasa kursu z zaznaczoną listą dostawców za 9 $" width="1440" height="363" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/pl/krok-2.webp" alt="Oferta konsultacji po zakupie kursu z licznikiem czasu" width="860" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/pl/krok-2.webp" alt="Oferta konsultacji po zakupie kursu z licznikiem czasu" width="955" height="1272" loading="lazy" class="phone"></figure>
 
 ## Czego Sellf nie ma?
 

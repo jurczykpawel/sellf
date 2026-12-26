@@ -46,7 +46,7 @@ Wyobraź sobie, że kupujesz zestaw w drodze z gór. Masz zdjęcie, telefon i dz
 2. Otwórz **Co dostaje klient** i kliknij **Dodaj element treści**. Wybierz **Link do pobrania**. Wpisz „Na telefon” i wklej link do pliku np. z Dysku Google.
 3. Tak samo dodaj wersję na komputer. Do instrukcji wybierz **Wideo osadzone**, wklej adres nagrania i zapisz produkt.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-1.webp" alt="Dwa pliki i instrukcja w edycji produktu Neli" width="900" height="720" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-1.webp" alt="Dwa pliki i instrukcja w edycji produktu Neli" width="1440" height="662" loading="lazy"></figure>
 
 Przed sprzedażą otwórz linki w prywatnym oknie telefonu. Jeśli widzisz prośbę o dostęp, zmień ustawienia udostępniania. Tu znajdziesz [opis dodawania plików do sklepu](/blog/sprzedaz-plikow-i-ebookow/).
 
@@ -54,7 +54,7 @@ Przed sprzedażą otwórz linki w prywatnym oknie telefonu. Jeśli widzisz proś
 
 Klient płaci kartą i otwiera link z maila. Przy materiale „Na telefon” wybiera **Pobierz**. Obok ma nagranie. Zacznij je od tego samego przycisku, żeby mógł klikać razem z Tobą.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-2.webp" alt="Materiały po zakupie z osobnym przyciskiem pobierania na telefon" width="860" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-2.webp" alt="Materiały po zakupie z osobnym przyciskiem pobierania na telefon" width="600" height="722" loading="lazy" class="phone"></figure>
 
 Otwórz zdjęcie w Lightroomie. Wybierz **Presets**, na iPhonie jeszcze **Yours**, a potem w menu **Import Presets** i pobrany plik. Jeśli telefon zgłosi błąd przy otwieraniu DNG, spróbuj mimo to [zaimportować go w Lightroomie](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
 

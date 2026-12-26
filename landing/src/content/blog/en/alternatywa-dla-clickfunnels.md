@@ -52,9 +52,9 @@ Want to email a free wick lesson to new subscribers and sell one course? The [fr
 2. Select the [checkout add-on](/en/blog/jak-zwiekszyc-wartosc-zamowienia/) and pay $38 for the course and list together.
 3. The [post-purchase offer](/en/blog/oferta-po-zakupie/) gives you 15 minutes to book a consultation for $40 instead of $50. It’s a separate payment. Enter your card details again and confirm the purchase.
 
-<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/en/krok-1.webp" alt="Course checkout with the $9 supplier list selected" width="900" height="720" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/en/krok-1.webp" alt="Course checkout with the $9 supplier list selected" width="1440" height="363" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/en/krok-2.webp" alt="Timed consultation offer after course payment" width="860" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-clickfunnels/en/krok-2.webp" alt="Timed consultation offer after course payment" width="955" height="1272" loading="lazy" class="phone"></figure>
 
 ## What’s missing from Sellf?
 
