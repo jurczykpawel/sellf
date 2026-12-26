@@ -9,7 +9,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import en from '@/messages/en.json';
 import type { Product } from '@/types';
 import type { PricingResult } from '@/hooks/usePricing';

@@ -16,7 +16,7 @@ import { isExternalConsentMode, settleConsentLevel } from '@/lib/consent/browser
 import { useTracking } from '@/hooks/useTracking';
 import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import InvoiceSection from '@/components/checkout/InvoiceSection';
-import { useInvoiceSection } from '@/hooks/useInvoiceSection';
+import type { usePaymentDetails } from '@/hooks/usePaymentDetails';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import { getTrialDays } from '@/lib/checkout/trial-display';
@@ -94,8 +94,7 @@ interface CustomPaymentFormProps {
   expressCheckoutConfig?: ExpressCheckoutConfig;
   taxMode?: TaxMode;
   collectTermsOfService: boolean;
-  /** Shop setting: offer a different invoice recipient (institutions, always with a NIP). */
-  collectInvoiceRecipient?: boolean;
+  details: ReturnType<typeof usePaymentDetails>;
   termsAccepted: boolean;
   consent?: DeliveryConsentState;
   onTermsAcceptedChange(value: boolean): void;
@@ -134,7 +133,7 @@ export default function CustomPaymentForm({
   expressCheckoutConfig,
   taxMode,
   collectTermsOfService,
-  collectInvoiceRecipient = false,
+  details: { invoiceSection, showSupporterName, setShowSupporterName },
   termsAccepted,
   consent,
   onTermsAcceptedChange: setTermsAccepted,
@@ -160,7 +159,6 @@ export default function CustomPaymentForm({
   }, []);
 
   const isSubscription = product.product_type === 'subscription';
-  const [showSupporterName, setShowSupporterName] = useState(false);
   const isTipJar = product.checkout_template === 'tip-jar';
   const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const intervalLabel = isSubscription
@@ -221,14 +219,6 @@ export default function CustomPaymentForm({
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
   // The "check the marked fields" summary lasts only while a field is marked (an import or edit can fix them all).
   const shownError = errorMessage === t('profile.fixFields') && moduleErrors.length === 0 ? '' : errorMessage;
-  // Invoice section of the standard checkout; a saved profile company opens it filled in.
-  const invoiceSection = useInvoiceSection({
-    // A subscription has no order row to keep a recipient on, so it never offers one.
-    recipientEnabled: collectInvoiceRecipient && !isSubscription,
-    prefill: !profile && (invoice.nip || invoice.companyName)
-      ? { taxId: invoice.nip, companyName: invoice.companyName, address: invoice.address, postalCode: invoice.postalCode, city: invoice.city, country: invoice.country }
-      : null,
-  });
   const invoiceBuyer = invoiceSection.want ? invoiceSection.buyer.fields : null;
 
   const { basePrice, totalPayable } = pricing;

@@ -3,7 +3,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 

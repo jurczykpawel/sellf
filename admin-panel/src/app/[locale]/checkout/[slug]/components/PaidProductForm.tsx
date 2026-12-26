@@ -15,6 +15,7 @@ import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import BankTransferForm from '@/components/checkout/BankTransferForm';
 import { getTransferAvailability } from '@/lib/orders/transfer-public';
 import { availableTransferMethod, canUseBankTransfer, productAllowsTransfer, transferBlockedBySession, transferFitsSession } from '@/lib/orders/bank-transfer-config';
+import { usePaymentDetails } from '@/hooks/usePaymentDetails';
 import { useInvoiceData } from '@/hooks/useInvoiceData';
 import { parseQuantityInput } from '@/lib/checkout-modules/quantity';
 import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
@@ -287,6 +288,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     ? parsedProfile.data.modules.filter(module => module.id !== 'buyer' && module.id !== 'recipient') : null;
   const profile = !parsedProfile.success ? null : ownModules
     ? (ownModules.length ? { ...parsedProfile.data, modules: ownModules } : null) : parsedProfile.data;
+  const details = usePaymentDetails(invoice, parsedProfile.success, collectInvoiceRecipient, isSubscription);
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
   const bt = useTranslations('bankTransfer');
   const [transfer, setTransfer] = useState<Awaited<ReturnType<typeof getTransferAvailability>> | null>(null);
@@ -1067,7 +1069,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 onCustomFieldErrorsChange={setCustomFieldErrors}
                 isGuest={!user}
                 collectTermsOfService={collectTermsOfService}
-                collectInvoiceRecipient={collectInvoiceRecipient}
+                details={details}
                 trialDays={trialDays}
                 onTrialUsed={address => {
                   // A new session for this address shows what is due today before the buyer pays.
