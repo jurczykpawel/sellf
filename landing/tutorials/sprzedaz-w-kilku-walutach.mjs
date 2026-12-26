@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { download, guestPage, nameShop } from './alternatywa-dla-woocommerce.mjs';
 
 const slug = 'watercolor-eu';
@@ -17,6 +18,12 @@ export default {
       user_metadata: { preferences: { displayCurrency: null, currencyViewMode: 'grouped' } },
     });
     if (saved.error) throw saved.error;
+    // Confirmed the way the panel does it, so the dashboard opens without the notice about mail templates.
+    const templates = readFileSync(new URL('../../admin-panel/src/lib/auth/auth-email-templates.ts', import.meta.url), 'utf8');
+    const confirmed = await db.rpc('confirm_auth_email_templates', {
+      p_version: templates.match(/AUTH_EMAIL_TEMPLATES_VERSION = '([^']+)'/)[1], p_performed_by: owner,
+    });
+    if (confirmed.error) throw confirmed.error;
 
     for (const euro of [false, true]) {
       const code = euro ? 'EUR' : currency;
@@ -44,12 +51,6 @@ export default {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name), exact: true });
         // The address preview carries the recording machine; swapped before it is painted.
         await r.page.addInitScript(() => new MutationObserver(() => {
-          if (!document.adoptedStyleSheets.length) {
-            const sheet = new CSSStyleSheet();
-            // The one-time notice about mail templates has nothing to do with currencies.
-            sheet.replaceSync('section:has(textarea[data-template]) { display: none !important }');
-            document.adoptedStyleSheets = [sheet];
-          }
           if (!document.body) return;
           const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           for (let node; (node = walk.nextNode()); )
