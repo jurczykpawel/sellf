@@ -66,7 +66,7 @@ Here’s how Ian publishes a new issue of Weekly Garden for his $5 monthly subsc
 2. Under **What the buyer gets**, click **Add Content Item** and select **Text (Markdown)**.
 3. Enter a title, paste the article and save the product. Paying readers can now sign in and read it on the site.
 
-<figure><img src="/assets/blog/alternatywa-dla-substack/en/krok-1.webp" alt="Ian’s article about sowing radishes on the subscriber’s page" width="910" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-substack/en/krok-1.webp" alt="Ian’s article about sowing radishes on the subscriber’s page" width="965" height="413" loading="lazy" class="phone"></figure>
 
 To let readers know the issue is ready, [add buyers to your mailing list](/en/blog/po-zakupie-klient-na-liscie-mailowej/) and send the link through your email service.
 

@@ -67,7 +67,7 @@ W polskim przykładzie Igor sprzedaje „Ogród co tydzień” za 20 zł miesię
 2. W sekcji **Co dostaje klient** kliknij **Dodaj element treści** i wybierz **Tekst (Markdown)**.
 3. Wpisz tytuł, wklej artykuł i zapisz produkt. Czytelnik z opłaconym dostępem przeczyta go na stronie.
 
-<figure><img src="/assets/blog/alternatywa-dla-substack/pl/krok-1.webp" alt="Artykuł Igora o wysiewie rzodkiewki na stronie czytelnika" width="910" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-substack/pl/krok-1.webp" alt="Artykuł Igora o wysiewie rzodkiewki na stronie czytelnika" width="965" height="413" loading="lazy" class="phone"></figure>
 
 Żeby przypomnieć mu o nowym wydaniu, [dodaj kupującego do listy mailowej](/blog/po-zakupie-klient-na-liscie-mailowej/) i wyślij mu link ze swojego programu.
 

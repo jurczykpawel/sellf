@@ -33,11 +33,11 @@ Suppose you sell a sweater pattern for $12, like Betty in this example. Your cus
 2. Edit the product in Sellf. Under **What the buyer gets**, click **Add Content Item**.
 3. Choose **Download Link**, enter a title, paste the file address and save the product. This works on [the free version of Sellf](/en/#pricing).
 
-<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/en/krok-1.webp" alt="Download Link with the title Sweater pattern 2 and a new Google Drive address" width="910" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/en/krok-1.webp" alt="Download Link with the title Sweater pattern 2 and a new Google Drive address" width="934" height="406" loading="lazy" class="phone"></figure>
 
 Open the product page in a private browser window. You’ll see the description and price. Only a signed-in buyer with current access sees **Download**. Anyone who gets the underlying Google Drive link can still open the PDF.
 
-<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/en/krok-2.webp" alt="Sweater pattern 2 with the Download button on the customer’s page" width="910" height="210" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/en/krok-2.webp" alt="Sweater pattern 2 with the Download button on the customer’s page" width="1027" height="235" loading="lazy" class="phone"></figure>
 
 For help setting up the checkout, see [how to sell files and e-books](/en/blog/sprzedaz-plikow-i-ebookow/).
 

@@ -63,7 +63,7 @@ export default {
         await url.blur();
         const header = row.getByRole('combobox').locator('..');
         await header.evaluate((el) => { el.style.cssText = 'flex-direction:column;align-items:stretch;gap:8px;width:365px'; });
-        await r.shot(this.shot.name, [header], 12);
+        await r.shot(this.shot.name, [header], 8);
         await header.evaluate((el) => el.removeAttribute('style'));
         await saveProduct(r, m);
       },
@@ -92,7 +92,8 @@ async function showPattern(r, locale, data, m, address) {
   const link = download(r, m);
   await r.go(`/${locale}/p/${data.slug}`, link);
   if (await link.getAttribute('href') !== address) throw new Error('Wrong pattern edition');
-  await r.look(link);
+  // The whole row: the edition in the title matters more than the button.
+  await r.look(link.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
 }
 
 export async function seedProduct(db, { name, slug, price, currency, shop, about }, extra) {
