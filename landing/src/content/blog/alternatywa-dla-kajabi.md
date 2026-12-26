@@ -62,7 +62,7 @@ Dla porównania wszędzie liczymy tę samą [stawkę za kartę z USA](https://st
 <figcaption>Ewa dodaje nagranie i wzory do kursu w Sellfie. Zakup pomijamy. Dane są przykładowe.</figcaption>
 </figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-kajabi/pl/materials.webp" alt="Nagranie pierwszego ściegu i arkusz wzorów na stronie kursantki" width="960" height="1150" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-kajabi/pl/materials.webp" alt="Nagranie pierwszego ściegu i arkusz wzorów na stronie kursantki" width="917" height="900" class="phone" loading="lazy"></figure>
 
 Sellf nie pobiera prowizji. VAT rozliczasz sam. Nie ma tu quizów, aplikacji ani lekcji z zapisem postępów. Społeczność prowadzisz osobno.
 

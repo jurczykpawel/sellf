@@ -61,7 +61,7 @@ For comparison we use the same [US card rate](https://stripe.com/pricing) throug
 <figcaption>Eve adds a video and patterns to her course in Sellf. The purchase happens off screen. Sample data.</figcaption>
 </figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-kajabi/en/materials.webp" alt="First stitch video and pattern sheet on the student’s page" width="960" height="1150" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-kajabi/en/materials.webp" alt="First stitch video and pattern sheet on the student’s page" width="917" height="900" class="phone" loading="lazy"></figure>
 
 Sellf takes no commission. You handle tax yourself. There are no quizzes, mobile app or saved lesson progress. Your community lives elsewhere.
 

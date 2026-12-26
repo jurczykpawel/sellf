@@ -55,6 +55,10 @@ export default {
       async run(r, { m }) {
         const preset = r.page.getByRole('button', { name: m('admin.apiKeys.presets.productsOnly'), exact: true });
         await r.click(preset);
+        // The click leaves the dialog scrolled, with the field label under its sticky header.
+        await preset.evaluate((el) => {
+          for (let box = el.parentElement; box; box = box.parentElement) box.scrollTo({ top: 0, behavior: 'instant' });
+        });
         await r.shot(this.shot.name, [r.page.getByPlaceholder(m('admin.apiKeys.keyNamePlaceholder')), preset.locator('..')], 34, 440);
       },
     },

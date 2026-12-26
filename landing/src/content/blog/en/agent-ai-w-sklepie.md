@@ -29,7 +29,7 @@ Say Kate has a PDF of soup recipes ready to sell for $9. She sends her newslette
 
 > Prepare a draft: Winter Soups, $9, 12 recipes in a PDF. Create an inactive product and keep it off the storefront list. Write two sentences of description. Don’t publish it.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/en/draft.webp" alt="Winter Soups marked inactive in Kate’s product list" width="1800" height="340" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/en/draft.webp" alt="Winter Soups marked inactive in Kate’s product list" width="1440" height="130" loading="lazy"></figure>
 
 Kate opens **Products** and checks the price, currency and description. If the agent promises a photo for every recipe and the book only has three, she edits that line. She [adds the file](/en/blog/pierwszy-produkt-z-podpowiedziami/) before putting the book on sale.
 
@@ -55,7 +55,7 @@ Register your Sellf installation for free to create a key. Choosing permissions 
 4. Create the key and copy it now. You’ll only see it once.
 5. Follow the [instructions for your app](https://docs.sellf.app/connect-ai-agent/). Put the key in the app’s private configuration. Keep it out of chat.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/en/key.webp" alt="Kate’s drafts key with Products Only selected" width="960" height="1150" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/en/key.webp" alt="Kate’s drafts key with Products Only selected" width="1027" height="576" class="phone" loading="lazy"></figure>
 
 ## Which permissions should I give the agent?
 

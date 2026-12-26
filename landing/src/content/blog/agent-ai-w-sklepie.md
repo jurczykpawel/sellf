@@ -30,7 +30,7 @@ Weźmy Kasię. Ma gotowy PDF z przepisami i chce go sprzedać za 35 zł. W ponie
 
 > Przygotuj szkic: Zupy na zimę, 35 zł, 12 przepisów w PDF. Dodaj produkt jako nieaktywny szkic, niewidoczny na liście w sklepie. Napisz dwa zdania opisu. Nie publikuj.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/draft.webp" alt="Nieaktywny produkt Zupy na zimę na liście produktów Kasi" width="1800" height="340" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/draft.webp" alt="Nieaktywny produkt Zupy na zimę na liście produktów Kasi" width="1440" height="130" loading="lazy"></figure>
 
 Kasia otwiera **Produkty**. Sprawdza cenę, walutę i opis. Jeśli agent obiecał przy każdym przepisie zdjęcie, a w środku są tylko trzy zdjęcia, Kasia poprawia opis. Jeszcze [dodaje plik do produktu](/blog/pierwszy-produkt-z-podpowiedziami/) i dopiero wtedy włącza sprzedaż.
 
@@ -56,7 +56,7 @@ Klucz utworzysz po bezpłatnej rejestracji sklepu. Do wyboru uprawnień w panelu
 4. Utwórz klucz i od razu go skopiuj. Zobaczysz go tylko raz.
 5. Otwórz [instrukcję dla swojego programu](https://docs.sellf.app/pl/connect-ai-agent/). Wpisz klucz w prywatnych ustawieniach programu. Trzymaj go poza rozmową z agentem.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/key.webp" alt="Klucz Szkice Kasi z wybranym zestawem Tylko produkty" width="960" height="1150" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/key.webp" alt="Klucz Szkice Kasi z wybranym zestawem Tylko produkty" width="1027" height="576" class="phone" loading="lazy"></figure>
 
 ## Na co dać agentowi zgodę?
 
