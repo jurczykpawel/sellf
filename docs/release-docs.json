@@ -1,4 +1,7 @@
 {
+  "1f0a269f3a8ebda542feeaed35f55213b38f7b1e": ["none — korekta kontrastu tokenu bez zmiany obsługi kasy"],
+  "05ac6cf82d10187c433858bc86b2e56b6ce54d27": ["none — zachowanie pól Stripe podczas zmiany motywu nie zmienia kroków płatności"],
+  "cb0ce74a1a8f9dd08052f48e3e532c53efc47007": ["custom-checkout.md"],
   "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — lokalizacja istniejących błędów Stripe bez zmiany kroków konfiguracji"],
   "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — korekta kontrastu koloru bez zmiany obsługi sporu"],
   "ce1a56bf56f587018ce4da3f64c3688de116fa18": ["payment-mode.md"],
