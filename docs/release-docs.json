@@ -1,4 +1,7 @@
 {
+  "2f7f8f1a8c6ac82f107a98b7ff616100cea7f900": ["none — documentation does not describe keyboard focus after refund decisions"],
+  "02de5806a6fc635601cfe03386d9a5f39bca3531": ["none — documentation does not describe keyboard focus after dashboard template confirmation"],
+  "b9fa7722eabdaa138738e42417aaf010bdc2cbea": ["none — documentation does not describe keyboard focus after checkout errors"],
   "cf8d889e6ea93b002fc5c4695cda84dbdb476a76": ["import-history.md"],
   "04575a9bb6dd4bd9826040ce4457e3d9ddc0ff54": ["webhooks.md"],
   "22c7f5833d30e1fb4773cd4645d688ffe32de423": ["webhooks.md"],
