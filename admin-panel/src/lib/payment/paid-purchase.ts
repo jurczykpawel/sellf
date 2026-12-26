@@ -8,7 +8,7 @@ import type { createAdminClient } from '@/lib/supabase/admin';
 export interface PaidPurchase {
   value: number;
   currency: string;
-  /** Session of the stored order: the reference the server event ID is built from. */
+  /** Stored or verified order reference shared by Pixel and the CAPI proxy. */
   eventRef?: string;
 }
 
@@ -18,7 +18,7 @@ export interface PaidPurchase {
  */
 export async function paidPurchase(
   db: ReturnType<typeof createAdminClient>, order: { sessionId?: string; paymentIntentId?: string },
-  stripe: { amount_total?: number; amount?: number; currency?: string },
+  stripe: { scenario?: string; purchaseRef?: string; session_id?: string; amount_total?: number; amount?: number; currency?: string },
 ): Promise<PaidPurchase | undefined> {
   const query = db.from('payment_transactions').select('session_id, amount, currency');
   const { data, error } = await (order.sessionId
@@ -28,5 +28,8 @@ export async function paidPurchase(
   const amount = data ? data.amount : stripe.amount_total ?? stripe.amount;
   const currency = (data ?? stripe).currency?.toUpperCase();
   if (amount === undefined || !currency) return undefined;
-  return { value: fromMinorUnits(amount, currency), currency, eventRef: data?.session_id ?? undefined };
+  const eventRef = data?.session_id ?? stripe.purchaseRef ?? stripe.session_id ?? order.sessionId;
+  const subscription = stripe.scenario === 'subscription' || stripe.scenario === 'subscription_guest';
+  if (!eventRef || (subscription && !eventRef.startsWith('in_'))) return undefined;
+  return { value: fromMinorUnits(amount, currency), currency, eventRef };
 }

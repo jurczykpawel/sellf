@@ -465,3 +465,8 @@ order metadata and moved by trigger `take_order_delivery_consent`; subscriptions
 first invoice). A confirmed W219 cart change clears it. A taken payment always settles: a client that confirms in Stripe
 without our "Pay" leaves no record. No field for free and Managed Payments; `requiresStandardCheckout` keeps such products
 out of the embed. Tests: `tests/unit/delivery-consent/`, `tests/delivery-consent.spec.ts`.
+
+The payment status page uses the same reference for transaction_id and the purchase event ID.
+Use the stored or verified Checkout Session, the intent for a verified sessionless payment,
+or the invoice for subscriptions. Skip tracking if the reference is uncertain.
+The subscription invoice handler emits invoice.paid without a separate server Meta Purchase.
