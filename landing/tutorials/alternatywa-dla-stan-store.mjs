@@ -80,6 +80,7 @@ export default {
         const discount = r.page.getByText(m('checkout.discountApplied').replace('{discount}', '20%'));
         await r.go('/' + locale + '/p/' + slug + '?coupon=' + code, discount);
         await r.look(discount.locator('..'));
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         const section = r.page.getByRole('heading', { name: m('checkout.addToYourOrder') }).locator('..');
         await r.look(section.getByRole('heading', { name: data.products[1].name, exact: true }));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
