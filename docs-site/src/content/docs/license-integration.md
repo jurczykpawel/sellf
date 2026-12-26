@@ -83,6 +83,8 @@ Claiming again after that issues new keys for the revoked ones. Revoking one of 
 
 Bundles claimed before 2026.12.7 keep one order number for all their keys: removing one component does not turn off its key, and revoking one of the keys in **Licenses** turns off all of them.
 
+If no language is set for a license email, Sellf uses the buyer’s language, falling back to English.
+
 ## Verify the key in your app
 
 Your application needs three values from the seller, stored as configuration:

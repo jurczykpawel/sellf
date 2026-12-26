@@ -297,6 +297,8 @@ has it (for example, it was deleted with its test clock), so Stripe never report
 "not_in_stripe"`; `canceledAt`, `endedAt` and `endsAt` are the moment Sellf ended it. Every other
 `subscription.canceled` comes from Stripe and has no `reason`.
 
+Since 2026.12.7, integrations should read unchanged quantities, price IDs and billing dates from the current subscription. They no longer appear in `previousAttributes` or `changedFields`.
+
 `subscription.updated.previousAttributes` holds only the **previous values of normalized
 fields that changed** — `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase,

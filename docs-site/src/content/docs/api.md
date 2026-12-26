@@ -122,7 +122,7 @@ For `POST /products` and `PATCH /products/{id}`, v1 ignores unknown top-level pr
 
 Product responses include `sales_mode` and `stripe_tax_code`. If you omit `sales_mode` on creation, the API saves `direct` even when the shop suggests another mode. A PATCH leaves omitted fields unchanged.
 
-The `managed` mode is reserved for Stripe via Link. Activation is currently hidden and checkout still creates ordinary sessions. The API rejects a switch to `managed` while the shop has it disabled. It requires a Stripe tax code (`txcd_` followed by eight digits) and a one-time product without events, custom pricing or traditional bank transfers. For `direct`, the code can be `null`. An order bump must use the same payment mode as its main product. A mismatch returns HTTP **400**.
+The `managed` mode is reserved for Stripe via Link. Enable [Managed Payments](/payment-mode/) in **Settings → Payments** and set a tax-inclusive price. The API rejects a switch to `managed` while the shop has it disabled. It requires a supported Stripe tax code from the product editor (`txcd_` followed by eight digits) and a one-time product without events, custom pricing or traditional bank transfers. For `direct`, the code can be `null`. An order bump must use the same payment mode as its main product. A mismatch returns HTTP **400**.
 
 These legacy fields are recognized and validated but **ignored**, because they have no product database columns:
 
@@ -287,7 +287,7 @@ Buyer e-mails and order ids need `users:read` or `payments:read` (the write scop
 | `GET /imports/{id}` | `revert_blockers[].email` is left out |
 | `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` is left out |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
-| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` and `token` (the signed token contains the buyer's e-mail and order) |
+| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` and, in details only, `token` (the signed token contains the buyer's e-mail and order) |
 | `GET /refund-requests`, `GET /refund-requests/{id}` | `customer_email`, `transaction_id`, `transaction.id`, `transaction.customer_email`, `transaction.stripe_payment_intent_id` |
 
 Such a key also cannot save a product whose thank-you redirect goes to another site with `pass_params_to_redirect` on: changing either field to that result returns **403**.
@@ -625,7 +625,9 @@ In `managed` mode Link issues the document even when the shop handles tax.
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
 
-`PATCH /payments/{id}` merges your `metadata` into the order. Names the shop uses are refused with **400** and listed in the message: `locale`, `email`, `user_id`, `product_id`, coupon, bump, invoice-address, dispute and event fields, and every name starting with `_`, `sf_` or `sellf_`. The merged metadata holds at most 32 KB (an order already larger takes a change that does not grow it). The audit log records the key and the changed names, not the values.
+Payment lists and details include `is_test_payment`. By default, `GET /payments/stats` excludes known Stripe test payments. To include them, call `GET /payments/stats?includeTest=1` with `analytics:read`.
+
+`PATCH /payments/{id}` merges your `metadata` into the order. Names the shop uses are refused with **400** and listed in the message: `locale`, `email`, `user_id`, `product_id`, `base_unit_price`, `base_bump_prices`, `fx_rounding`, `delivery_consent`, coupon, bump, invoice-address, dispute and event fields, and every name starting with `_`, `sf_` or `sellf_`. The merged metadata holds at most 32 KB (an order already larger takes a change that does not grow it). The audit log records the key and the changed names, not the values.
 
 `GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel). An order brought over by a [history import](/import-history/) also
 has `source_system`, `source_ref` and `source_gateway` (the previous shop, the order's number there and the gateway
@@ -788,7 +790,7 @@ A refund does not give the order's coupon use back (`current_usage_count` stays;
 
 ### Licenses (Pro)
 
-The `tier` in license lists and details comes from the stored issued token. It keeps its issuance-time value after a product tier changes or the product is permanently deleted; a license without a tier returns `null`. Lists omit tokens; the single-license response includes its token.
+The `tier` in license lists and details comes from the stored issued token. It keeps its issuance-time value after a product tier changes or the product is permanently deleted; a license without a tier returns `null`. Lists omit tokens. In license details, `token` is `null` unless the key has `users:read` or `payments:read`.
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
@@ -887,6 +889,8 @@ To prefill a code, for example from a seller or affiliate link, add `data-coupon
 ```
 
 `POST /api/embed/checkout-session` accepts an optional `couponCode` (letters, digits, `_`, `.`, `-`; up to 64 characters). An invalid or unusable code returns `400` with an `error` message; no session is created.
+
+Embedded checkout and CAPTCHA each have a separate limit of 120 requests per minute. On HTTP 429 wait 60 seconds before retrying.
 
 The embedded checkout shows the price in the product's currency; Stripe does not convert it to the buyer's currency (Sellf turns Stripe Adaptive Pricing off in embedded and Stripe-hosted Checkout sessions, including **Pay online** for an order). [Managed Payments](/payment-mode/) sessions are the exception: Stripe does not accept this setting there.
 
