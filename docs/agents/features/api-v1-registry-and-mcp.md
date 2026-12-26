@@ -74,3 +74,5 @@ registry entry**; hide one with `mcpExclude: true`.
 - Tests: `tests/unit/lib/mcp/` (generation, scope, compact, `$ref`, docs recipes vs schemas),
   `tests/unit/api/mcp-route.test.ts` (auth boundary, forwarding), `tests/api/mcp.test.ts` (official SDK
   client against the running app). OAuth (Claude.ai / ChatGPT connectors) is not implemented yet.
+
+The 202 response for `start_upgrade` includes the token and its server log path (`log_file`) in `UpgradeStartResponse`.

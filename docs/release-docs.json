@@ -2667,5 +2667,6 @@
   "470ffd4ed153f3164b98baa9d49c38d06212f8e5": ["none — webhooks.md already promises only the fields that changed"],
   "4adc538dbacdd3a02e55373ae771a99599d641e8": ["none — wizard wording only; the English-only stripe-testing-guide.md names the same button"],
   "2c76d307b42461ba2f37e77c75a9d24bbb278014": ["ui-upgrades.md", "deployment-coolify.md"],
-  "58604716644637063636a53026acad505c67da51": ["none — the documentation has no dashboard sales goal section in English or Polish"]
+  "58604716644637063636a53026acad505c67da51": ["none — the documentation has no dashboard sales goal section in English or Polish"],
+  "3c8e77f8236da5f6a72ca18ce31888b64c90e0bd": ["ui-upgrades.md"]
 }

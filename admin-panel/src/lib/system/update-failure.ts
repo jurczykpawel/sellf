@@ -7,6 +7,7 @@
  */
 
 export interface UpdateFailureDetails {
+  log_file?: string;
   http_status?: number;
   github_message?: string;
   retry_at?: string;
@@ -27,7 +28,7 @@ export interface UpdateFailure {
 export const LOCALIZED_FAILURE_CODES = [
   'github_unreachable', 'github_http', 'release_asset_missing', 'release_lookup_invalid', 'signature_invalid',
   'manifest_invalid', 'checksum_mismatch', 'archive_invalid', 'release_older', 'upgrade_running', 'upgrade_starting',
-  'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
+  'upgrade_status_lost', 'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
 ] as const;
 
 const GITHUB_CODES = new Set(['github_unreachable', 'github_http']);
@@ -59,6 +60,13 @@ export function describeUpdateFailure(failure: UpdateFailure | undefined, option
   if (details.http_status !== undefined) values.status = details.http_status;
   if (details.asset) values.asset = details.asset;
   if (details.cause) values.cause = details.cause;
+  if (failure.code === 'upgrade_status_lost') {
+    return [
+      t('failure.upgrade_status_lost'),
+      details.log_file ? t('failure.openLogAt', { file: details.log_file }) : t('failure.openLog'),
+      t('failure.checkMigrationRegistry'),
+    ];
+  }
   if (failure.code === 'migration_state_unknown') {
     // Neither version runs: the database may hold some of the release's migrations. Never "nothing changed".
     return [
