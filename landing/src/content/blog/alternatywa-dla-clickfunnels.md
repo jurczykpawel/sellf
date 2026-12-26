@@ -63,4 +63,4 @@ Do tych trzech kroków nie potrzebujesz Pro. Sellf nie wysyła kampanii mailowyc
 
 ## Czy jest darmowa alternatywa?
 
-Tak, ale w systeme.io liczy się [łączna sprzedaż od początku](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). Po sześciu miesiącach Iza ma 8700 $, po siedmiu miałaby 10 150 $. Przy 10 000 $ strony płatności przestają działać do czasu zmiany planu. Dlatego Iza przechodzi na Startup już na początku siódmego miesiąca. Sprawdź też [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) przy Twoich cenach.
+Tak, ale w systeme.io liczy się [łączna sprzedaż od początku](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). Po sześciu miesiącach Iza ma 8700 $, po siedmiu miałaby 10 150 $. Przy 10 000 $ strony płatności przestają działać do czasu zmiany planu. Dlatego Iza przechodzi na Startup już na początku siódmego miesiąca. Sprawdź też, [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) przy Twoich cenach.

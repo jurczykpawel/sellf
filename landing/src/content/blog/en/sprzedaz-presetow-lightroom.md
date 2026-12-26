@@ -57,6 +57,8 @@ They pay by card and follow the sign-in link in their email. They can tap **Down
 
 Open a photo in Lightroom. Tap **Presets**, then **Yours** on iPhone. Open the options menu, tap **Import Presets** and select the file. If opening the DNG gives you an error, [try importing it anyway](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
 
+If you add a file to the same product, past buyers with active access can see it too. Send them a note about the new file.
+
 Anyone who downloads a preset can copy it and pass it on.
 
 ## How much of $12 do you keep?

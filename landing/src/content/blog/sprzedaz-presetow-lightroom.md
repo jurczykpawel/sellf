@@ -22,7 +22,7 @@ Sprzedajesz presety Lightroom? Dodaj do jednego produktu plik na telefon, plik n
 
 ## Jak przygotować presety Lightroom, żeby klient umiał je wczytać?
 
-Załóżmy, że tak jak Nela fotografujesz góry. Wrzucasz na Instagram zdjęcie z wycieczki i po chwili ktoś pyta, jak Ci się udało uzyskać taki kolor buków. Nela ma osiem presetów w zestawie „Jesień w górach” za 49 zł. Który z nich ma wybrać ten ktoś?
+Załóżmy, że tak jak Nela fotografujesz góry. Wrzucasz na Instagram zdjęcie z wycieczki i po chwili ktoś pyta, jak Ci się udało uzyskać taki kolor buków. Nela ma osiem presetów w zestawie „Jesień w górach” za 49 zł. Po czym kupujący pozna, którego użyła Nela?
 
 Daj pod zdjęciem nazwę presetu, a w sklepie pokaż ten sam kadr przed obróbką i po niej. Jeśli po nałożeniu presetu Nela jeszcze rozjaśniła zdjęcie, niech pokaże też ten ruch w nagraniu.
 
@@ -57,6 +57,8 @@ Klient płaci kartą i otwiera link z maila. Przy materiale „Na telefon” wyb
 <figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-2.webp" alt="Materiały po zakupie z osobnym przyciskiem pobierania na telefon" width="860" height="960" loading="lazy" class="phone"></figure>
 
 Otwórz zdjęcie w Lightroomie. Wybierz **Presets**, na iPhonie jeszcze **Yours**, a potem w menu **Import Presets** i pobrany plik. Jeśli telefon zgłosi błąd przy otwieraniu DNG, spróbuj mimo to [zaimportować go w Lightroomie](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
+
+Jeśli dodasz kolejny plik do tego produktu, zobaczą go też osoby, które kupiły zestaw wcześniej i nadal mają dostęp. Napisz im, co doszło.
 
 Kto pobrał preset, może go też skopiować i przekazać dalej.
 
