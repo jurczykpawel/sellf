@@ -1,4 +1,6 @@
 {
+  "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — lokalizacja istniejących błędów Stripe bez zmiany kroków konfiguracji"],
+  "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — korekta kontrastu koloru bez zmiany obsługi sporu"],
   "ce1a56bf56f587018ce4da3f64c3688de116fa18": ["payment-mode.md"],
   "2f7f8f1a8c6ac82f107a98b7ff616100cea7f900": ["none — documentation does not describe keyboard focus after refund decisions"],
   "02de5806a6fc635601cfe03386d9a5f39bca3531": ["none — documentation does not describe keyboard focus after dashboard template confirmation"],
