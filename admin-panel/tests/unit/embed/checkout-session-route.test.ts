@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 // Taking over an earlier embed session is tested on the real database in tests/unit/holds.
+vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({}) }));
 vi.mock('@/lib/checkout/holds', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
   takeOverHolds: vi.fn(async () => undefined),
@@ -470,7 +471,7 @@ describe('embed error response origins', () => {
   });
   it.each([404, 429])('includes CORS for a %s response', async (status) => {
     if (status === 404) mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, is_active: false } }));
-    else mocks.checkRateLimit.mockResolvedValue(false);
+    else mocks.checkRateLimit.mockImplementation(async action => action !== 'embed_checkout_session');
     const response = await POST(makeRequest({ productSlug: 'kurs-ai', email: 'buyer@example.com' }, 'https://landing.example.com'));
     expect(response.status).toBe(status);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://landing.example.com');

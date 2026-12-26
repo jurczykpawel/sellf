@@ -17,6 +17,8 @@ Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged.
 
 ### Rate Limiting Layers
 
+Before product or origin reads, both embed routes share `embed_request`, CAPTCHA uses `captcha_request` (both include OPTIONS), and sitemap chunks use `sitemap_request`, each allowing 120 requests per minute per source.
+
 Two layers, each responsible for different callers:
 
 - **Application (`src/lib/rate-limiting.ts`, `check_application_rate_limit`)** — the only layer that
