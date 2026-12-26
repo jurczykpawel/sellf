@@ -2706,5 +2706,7 @@
   "8200219a68d6f45886df4c0d63a3c6e6b2f95053": ["none — Feature list text only, the documented customer portal is unchanged."],
   "4485e5a114de914a3cbb1b948185ad09dce042dd": ["api.md"],
   "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"],
-  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"]
+  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"],
+  "e051b9358018fd2f7bfdfdecdce5453c8eb75a89": ["none — the suggested address of a new category, tag or variant group; the seller can still type any address"],
+  "59386e8f0085663b7a3f745c1ed4851bb507d25e": ["none — line breaking of the existing amount buttons only"]
 }
