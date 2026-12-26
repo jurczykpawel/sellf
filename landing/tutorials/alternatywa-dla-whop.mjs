@@ -46,7 +46,7 @@ export default {
         const cancel = r.page.getByRole('button', { name: m('myPurchases.subscriptions.cancelButton'), exact: true });
         await r.go(`/${locale}/my-purchases`, cancel);
         const row = cancel.locator('xpath=ancestor::div[contains(@class,"border")][1]');
-        await r.look(row);
+        await r.look(row.getByText(m('myPurchases.subscriptions.renewsAt')).last());
         await r.look(cancel);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [row], 12, 440);

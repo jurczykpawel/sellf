@@ -55,6 +55,7 @@ export async function showCheckout(r, { locale, data }, shot) {
   await mask(page, data.shop);
   await r.arrive(title);
   await r.look(title);
+  await r.look(page.getByTestId('product-price-display').first());
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await r.shot(shot, [title, page.getByPlaceholder('you@example.com').first()], 60, 440);
 }
