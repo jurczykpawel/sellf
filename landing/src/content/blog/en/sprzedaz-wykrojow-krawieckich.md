@@ -43,7 +43,7 @@ Print the dimensions right next to the square. For example, [ikatee](https://ika
 
 If it measures 2.8 cm, turn off “Fit to page” and try that first sheet again.
 
-## How do you sell sewing patterns online?
+## How to sell sewing patterns online?
 
 1. Save the three PDFs in Google Drive. Open each link in a private window to check that a buyer can download the file without asking for permission.
 2. Add a product called “Circle skirt” and set the price to $10.
