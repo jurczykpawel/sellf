@@ -1,11 +1,9 @@
-const slug = 'carol';
-
 export default {
   data: {
-    pl: { name: 'Śnieg na progu stajenki', shop: 'Nuty Marka', price: 8, currency: 'PLN', copy: 'Cena za jedną kopię', first: 'Anna', last: 'Maj' },
-    en: { name: 'Snow on the Stable Steps', shop: 'Mark’s Scores', price: 2.5, currency: 'USD', copy: 'Price per copy', first: 'Anna', last: 'Hill' },
+    pl: { slug: 'koleda', name: 'Śnieg na progu stajenki', shop: 'Nuty Marka', price: 8, currency: 'PLN', copy: 'Cena za jedną kopię', first: 'Anna', last: 'Maj' },
+    en: { slug: 'carol', name: 'Snow on the Stable Steps', shop: 'Mark’s Scores', price: 2.5, currency: 'USD', copy: 'Price per copy', first: 'Anna', last: 'Hill' },
   },
-  async seed(db, { name, shop, price, currency, copy }) {
+  async seed(db, { slug, name, shop, price, currency, copy }) {
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
     if (!named.data.length) {
@@ -13,7 +11,7 @@ export default {
       if (added.error) throw added.error;
     }
     const file = { id: 'file', title: name, type: 'download_link', order: 0, is_active: true,
-      config: { download_url: 'https://drive.google.com/file/d/1aB2c3D4e5/view', file_name: 'carol.pdf' } };
+      config: { download_url: 'https://drive.google.com/file/d/1aB2c3D4e5/view', file_name: `${slug}.pdf` } };
     const { error } = await db.from('products').insert({
       name, slug, price, currency, description: [shop, copy].join('. '), is_active: true,
       content_delivery_type: 'content', content_config: { content_items: [file] },
@@ -60,14 +58,14 @@ export default {
         await prepare(page, data.shop);
         const quantity = page.locator('#checkoutQuantity');
         const total = page.getByTestId('order-summary-total');
-        await r.go(`/${locale}/checkout/${slug}`, quantity);
+        await r.go(`/${locale}/checkout/${data.slug}`, quantity);
         await r.look(total);
         await r.type(quantity, '30');
         await quantity.blur();
         await total.filter({ hasText: String(data.price * 30) }).waitFor();
         await r.look(total);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [quantity, total], 60, 440);
+        await r.shot(this.shot.name, [quantity.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]'), total], 12, 440);
       },
     },
     {
@@ -96,7 +94,7 @@ export default {
         await r.click(pay, { act, wide: true });
         await signInBuyer(r, email);
         const download = page.getByText(m('digitalContent.download'), { exact: true });
-        await r.go(`/${locale}/p/${slug}`, download);
+        await r.go(`/${locale}/p/${data.slug}`, download);
         await r.look(download);
       },
     },
