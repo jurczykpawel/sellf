@@ -8501,8 +8501,8 @@ BEGIN
 
   SELECT COUNT(*) INTO total_users FROM auth.users;
   SELECT COUNT(*) INTO total_products FROM public.products WHERE is_active = true;
-  SELECT COALESCE(SUM(GREATEST(amount - COALESCE(refunded_amount, 0), 0)), 0) INTO total_revenue
-  FROM public.payment_transactions WHERE status IN ('completed', 'partially_refunded');
+  SELECT COALESCE(SUM(public.report_kept(pt)), 0) INTO total_revenue
+  FROM public.payment_transactions pt WHERE pt.status IN ('completed', 'partially_refunded');
 
   SELECT COUNT(DISTINCT user_id) INTO active_users_7d
   FROM public.user_product_access
@@ -29701,6 +29701,7 @@ function | public.mutate_storefront_config(expected_revision bigint, operation t
 function | public.my_event_sessions(p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.normalize_coupon_emails() | postgres | EXECUTE | postgres | -
 function | public.normalize_coupon_redemption_email() | postgres | EXECUTE | postgres | -
 function | public.normalize_coupon_redemption_email() | service_role | EXECUTE | postgres | -
 function | public.normalize_purchase_contact() | postgres | EXECUTE | postgres | -

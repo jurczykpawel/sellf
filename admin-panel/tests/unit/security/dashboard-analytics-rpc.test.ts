@@ -1168,6 +1168,22 @@ describe('aggregation correctness', () => {
     expect(dashboard.totalRevenue).toBeCloseTo(detailedTotal, 2);
   });
 
+  it('counts a converted order in the shop currency, less the refunded share', async () => {
+    const total = async () => Number((await supabaseAdmin.rpc('get_dashboard_stats').throwOnError()).data.totalRevenue);
+    const before = await total();
+    const { data: order } = await supabaseAdmin.from('payment_transactions').insert({
+      session_id: `cs_dashfx${TS}`, product_id: createdProductIds[1], customer_email: `fx-${TS}@example.com`,
+      amount: 2500, currency: 'EUR', status: 'partially_refunded', refunded_amount: 500,
+      base_currency: 'PLN', base_amount: 10000, fx_rate: 0.25, fx_rate_mid: 0.25, fx_margin_bps: 0, fx_source: 'fixed',
+      fx_rate_at: TEST_NOW.toISOString(),
+    }).select('id').single().throwOnError();
+    try {
+      expect(await total() - before).toBeCloseTo(8000, 2);
+    } finally {
+      await supabaseAdmin.from('payment_transactions').delete().eq('id', order!.id).throwOnError();
+    }
+  });
+
   it('hourly orders sum matches sales chart orders for same day', async () => {
     const startOfDay = `${TEST_TODAY}T00:00:00Z`;
     const endOfDay = `${TEST_TODAY}T23:59:59Z`;

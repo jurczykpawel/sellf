@@ -1697,6 +1697,41 @@ REVOKE ALL ON FUNCTION public.report_kept(public.payment_transactions) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.report_returned(public.payment_transactions) TO service_role;
 GRANT EXECUTE ON FUNCTION public.report_kept(public.payment_transactions) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.get_dashboard_stats()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  total_users INTEGER;
+  total_products INTEGER;
+  total_revenue NUMERIC;
+  active_users_7d INTEGER;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COUNT(*) INTO total_users FROM auth.users;
+  SELECT COUNT(*) INTO total_products FROM public.products WHERE is_active = true;
+  SELECT COALESCE(SUM(public.report_kept(pt)), 0) INTO total_revenue
+  FROM public.payment_transactions pt WHERE pt.status IN ('completed', 'partially_refunded');
+
+  SELECT COUNT(DISTINCT user_id) INTO active_users_7d
+  FROM public.user_product_access
+  WHERE created_at > NOW() - INTERVAL '7 days';
+
+  RETURN jsonb_build_object(
+    'totalProducts', total_products,
+    'totalUsers', total_users,
+    'totalAccess', (SELECT COUNT(*) FROM public.user_product_access),
+    'activeUsers', active_users_7d,
+    'totalRevenue', total_revenue
+  );
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -3644,8 +3679,8 @@ BEGIN
 END $_$;
 
 -- BEGIN coupon emails
-ALTER TABLE public.coupons ADD COLUMN legacy_oto_duplicate boolean NOT NULL DEFAULT false;
-DROP INDEX public.idx_coupons_oto_free_unique;
+ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS legacy_oto_duplicate boolean NOT NULL DEFAULT false;
+DROP INDEX IF EXISTS public.idx_coupons_oto_free_unique;
 
 CREATE OR REPLACE FUNCTION public.normalize_coupon_emails() RETURNS trigger
 LANGUAGE plpgsql SET search_path = ''
@@ -3668,6 +3703,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.normalize_coupon_emails() FROM PUBLIC, anon, authenticated, service_role;
 
+DROP TRIGGER IF EXISTS normalize_coupon_emails ON public.coupons;
 CREATE TRIGGER normalize_coupon_emails BEFORE INSERT OR UPDATE OF allowed_emails ON public.coupons
 FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_emails();
 
@@ -3681,6 +3717,7 @@ WITH ranked AS (
   ) AS ordinal
   FROM public.coupons
   WHERE source_transaction_id IS NULL AND is_oto_coupon AND oto_offer_id IS NOT NULL AND coupon_role IS NOT NULL
+    AND NOT legacy_oto_duplicate
 )
 UPDATE public.coupons c SET legacy_oto_duplicate = true
 FROM ranked r WHERE c.id = r.id AND r.ordinal > 1;
@@ -3690,11 +3727,11 @@ WHERE source_transaction_id IS NULL AND is_oto_coupon = true AND NOT legacy_oto_
 -- END coupon emails
 
 -- Keep legacy goals in the shop currency until explicitly saved.
-ALTER TABLE public.revenue_goals ADD COLUMN currency text
+ALTER TABLE public.revenue_goals ADD COLUMN IF NOT EXISTS currency text
   CONSTRAINT revenue_goals_currency_check CHECK (currency ~ '^[A-Z]{3}$');
 
-DROP FUNCTION public.get_revenue_goal(uuid);
-DROP FUNCTION public.set_revenue_goal(bigint, timestamptz, uuid);
+DROP FUNCTION IF EXISTS public.get_revenue_goal(uuid);
+DROP FUNCTION IF EXISTS public.set_revenue_goal(bigint, timestamptz, uuid);
 
 CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone, currency text)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3720,7 +3757,7 @@ COMMENT ON FUNCTION public.get_revenue_goal(p_product_id uuid) IS '@graphql({"in
 REVOKE ALL ON FUNCTION public.get_revenue_goal(uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_revenue_goal(uuid) TO authenticated, service_role;
 
-CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
+CREATE OR REPLACE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$

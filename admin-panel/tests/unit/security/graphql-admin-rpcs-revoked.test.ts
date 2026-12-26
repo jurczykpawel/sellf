@@ -206,8 +206,8 @@ function normaliseArgs(raw: string): string {
         // First token is the argument name; drop it.
         s = tokens.slice(1).join(' ');
       }
-      // Collapse whitespace + lowercase + strip array bracket spaces
-      return s.toLowerCase().replace(/\s+/g, ' ').replace(/\s*\[\s*\]/g, '[]').trim();
+      // Collapse whitespace + lowercase + one spelling of timestamptz + strip array bracket spaces
+      return s.toLowerCase().replace(/\s+/g, ' ').replace(/^timestamp with time zone/, 'timestamptz').replace(/\s*\[\s*\]/g, '[]').trim();
     })
     .join(',');
 }
