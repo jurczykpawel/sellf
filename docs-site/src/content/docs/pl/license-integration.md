@@ -84,6 +84,8 @@ Ponowny odbiór po takim cofnięciu wydaje nowe klucze w miejsce cofniętych. Co
 
 Pakiety odebrane przed 2026.12.7 mają jeden numer zamówienia dla wszystkich kluczy: odebranie jednego składnika nie wyłącza jego klucza, a cofnięcie jednego klucza w **Licencjach** wyłącza wszystkie.
 
+Jeśli nie podano języka wiadomości z licencją, Sellf używa języka kupującego. Gdy go nie zna, wysyła wiadomość po angielsku.
+
 ## Weryfikacja klucza w aplikacji
 
 Aplikacja potrzebuje od sprzedawcy trzech wartości, zapisanych w konfiguracji:

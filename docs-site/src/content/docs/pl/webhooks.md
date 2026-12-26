@@ -275,6 +275,8 @@ Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, 
 "not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
 `subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
 
+Od wersji 2026.12.7 niezmienione ilości, identyfikatory cen i daty okresu rozliczeniowego odczytuj z bieżącej subskrypcji. Nie pojawiają się już w `previousAttributes` ani `changedFields`.
+
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty
