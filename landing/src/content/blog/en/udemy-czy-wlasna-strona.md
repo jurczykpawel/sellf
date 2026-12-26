@@ -45,7 +45,7 @@ You join [Udemy Deals](https://support.udemy.com/hc/en-us/articles/229232827) au
 
 In his own store, Tom charges $49. He gives newsletter readers 20% off. Kate opens the link in her email and sees $39.20 due. That discounted order falls outside the full-price example in the table.
 
-<img class="phone" src="/assets/blog/udemy-czy-wlasna-strona/en/oferta.webp" width="440" height="510" alt="Excel at Work priced at $49 with $39.20 due after a 20% discount">
+<img src="/assets/blog/udemy-czy-wlasna-strona/en/oferta.webp" class="phone" width="974" height="1140" alt="Excel at Work priced at $49 with $39.20 due after a 20% discount">
 
 ## When should you choose Udemy?
 
@@ -59,7 +59,7 @@ Perhaps people already come to you every Friday to learn how to finish their wee
 2. Open **Coupons**, create a [discount code](/en/blog/kody-rabatowe-na-premiere/) and send readers a link that includes it.
 3. After the sale, open **Payments**. Kate’s email address appears next to her payment.
 
-<img src="/assets/blog/udemy-czy-wlasna-strona/en/platnosc.webp" width="880" height="112" alt="Course payment row showing kate@example.com">
+<img src="/assets/blog/udemy-czy-wlasna-strona/en/platnosc.webp" width="1058" height="250" alt="Course payment row showing kate@example.com">
 
 ## What won’t Sellf do?
 

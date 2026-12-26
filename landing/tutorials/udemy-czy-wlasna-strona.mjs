@@ -33,7 +33,7 @@ export default {
         const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('..');
         await r.go(path(ctx) + '?coupon=' + data.code, applied);
         await r.look(title);
-        await r.look(total);
+        await r.look(r.page.getByTestId('order-summary-total').last());
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, applied.locator('..'), total], 16, 440);
       },
@@ -68,7 +68,7 @@ export default {
         const row = await showPayment(r, locale, data.email);
         const email = row.getByText(data.email, { exact: true });
         await r.look(email);
-        await r.shot(this.shot.name, [row], 8, 800);
+        await r.shot(this.shot.name, [row.locator('td').nth(1), row.locator('td').nth(3)], 16, 1000);
       },
     },
   ],

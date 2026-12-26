@@ -46,7 +46,7 @@ Gdy zaczynasz sprzedawać, trafiasz do [Udemy Deals](https://support.udemy.com/h
 
 U siebie Tomek ustala cenę 49 dolarów. Czytelnikom newslettera daje 20% rabatu. Kasia otwiera link z kodem i widzi do zapłaty 39,20 dolara. Tego zakupu z rabatem nie liczymy w ostatnim wierszu tabeli.
 
-<img class="phone" src="/assets/blog/udemy-czy-wlasna-strona/pl/oferta.webp" width="440" height="510" alt="Excel w pracy za 49 dolarów i kwota 39,20 dolara po rabacie 20%">
+<img src="/assets/blog/udemy-czy-wlasna-strona/pl/oferta.webp" class="phone" width="974" height="1140" alt="Excel w pracy za 49 dolarów i kwota 39,20 dolara po rabacie 20%">
 
 ## Kiedy wybrać Udemy?
 
@@ -60,7 +60,7 @@ Gdy ludzie przychodzą konkretnie do Ciebie, bo np. co tydzień pokazujesz im, j
 2. Otwórz **Kupony**, przygotuj [kod rabatowy](/blog/kody-rabatowe-na-premiere/) i wyślij czytelnikom link z kodem.
 3. Po zakupie otwórz **Płatności**. Przy wpłacie zobaczysz adres e-mail Kasi.
 
-<img src="/assets/blog/udemy-czy-wlasna-strona/pl/platnosc.webp" width="880" height="112" alt="Wiersz płatności za kurs z adresem kasia@example.com">
+<img src="/assets/blog/udemy-czy-wlasna-strona/pl/platnosc.webp" width="1152" height="250" alt="Wiersz płatności za kurs z adresem kasia@example.com">
 
 ## Czego Sellf nie zrobi?
 

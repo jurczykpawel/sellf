@@ -49,9 +49,9 @@ export const material = (page, title) => page.getByText(title, { exact: true }).
 export default {
   data: {
     pl: { name: 'Ogród na balkonie. Audiobook', shop: 'Sklep Hanny', slug: 'ogrod', price: 39, currency: 'PLN',
-      description: 'Czyta Hanna Nowak. 2 godziny.', chapter: 'Rozdział 1. Pierwsze donice', file: 'Cały audiobook, MP3', email: 'ola@example.com', buyer: 'Ola Lis' },
+      description: 'Czyta Hanna Nowak. 2 godziny.', chapter: 'Rozdział 1. Pierwsze donice', file: 'Cały audiobook', email: 'ola@example.com', buyer: 'Ola Lis' },
     en: { name: 'Balcony Gardening. Audiobook', shop: 'Hannah’s Shop', slug: 'garden', price: 15, currency: 'USD',
-      description: 'Read by Hannah Green. 2 hours.', chapter: 'Chapter 1. First Pots', file: 'Full audiobook, MP3', email: 'lucy@example.com', buyer: 'Lucy Smith' },
+      description: 'Read by Hannah Green. 2 hours.', chapter: 'Chapter 1. First Pots', file: 'Full audiobook', email: 'lucy@example.com', buyer: 'Lucy Smith' },
   },
   async seed(db, data) {
     await seedShop(db, data, [

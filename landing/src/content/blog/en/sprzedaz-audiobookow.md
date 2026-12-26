@@ -31,7 +31,7 @@ Suppose Hannah has written a guide called Balcony Gardening. A photo shows how m
 
 Hannah reads the book herself. For $15, her listener gets the entire recording and can start the first chapter without waiting for the download.
 
-<img class="phone" src="/assets/blog/sprzedaz-audiobookow/en/oferta.webp" width="440" height="420" alt="Balcony Gardening audiobook priced at $15">
+<img src="/assets/blog/sprzedaz-audiobookow/en/oferta.webp" class="phone" width="1056" height="1238" alt="Balcony Gardening audiobook priced at $15">
 
 1. Add a product in Sellf and set the price. Include the running time and the narrator’s name in the description.
 2. Save chapter one as an MP4 video with the book cover on screen. Upload it to Bunny.
@@ -39,7 +39,7 @@ Hannah reads the book herself. For $15, her listener gets the entire recording a
 4. Add another item. Choose **Download Link** and paste the [Google Drive link to the full book](/en/blog/sprzedaz-plikow-i-ebookow/).
 5. Save your product and make a test purchase. Open the email link on your phone. Can you download the book while signed out of your Google account?
 
-<img class="phone" src="/assets/blog/sprzedaz-audiobookow/en/materialy.webp" width="390" height="430" alt="First Pots chapter player and a download link for the complete MP3 audiobook">
+<img src="/assets/blog/sprzedaz-audiobookow/en/materialy.webp" class="phone" width="917" height="900" alt="First Pots chapter player and a download link for the complete MP3 audiobook">
 
 Sellf has no dedicated listening app. For a long trip, download the MP3 ahead of time. You can also [bundle the audiobook with the ebook](/en/blog/zestaw-produktow-taniej/) so listeners can look up the photos when they go shopping for pots.
 

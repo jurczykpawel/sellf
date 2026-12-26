@@ -32,7 +32,7 @@ Weźmy przykład. Hanna napisała poradnik „Ogród na balkonie”. W rozdziale
 
 Hanna sama czyta swój poradnik. Za 39 zł daje słuchaczce całą książkę i możliwość włączenia pierwszego rozdziału bez pobierania pliku.
 
-<img class="phone" src="/assets/blog/sprzedaz-audiobookow/pl/oferta.webp" width="440" height="420" alt="Ogród na balkonie. Audiobook w cenie 39 zł">
+<img src="/assets/blog/sprzedaz-audiobookow/pl/oferta.webp" class="phone" width="1056" height="1238" alt="Ogród na balkonie. Audiobook w cenie 39 zł">
 
 1. Dodaj produkt w Sellfie. Wpisz tytuł i cenę. W opisie podaj długość nagrania i napisz, kto czyta książkę.
 2. Zapisz pierwszy rozdział jako film MP4 z okładką na ekranie. Wgraj go do Bunny.
@@ -40,7 +40,7 @@ Hanna sama czyta swój poradnik. Za 39 zł daje słuchaczce całą książkę i 
 4. Dodaj drugi element. Wybierz **Link do pobrania** i wklej [link do pliku](/blog/sprzedaz-plikow-i-ebookow/) z całą książką z Dysku Google.
 5. Zapisz produkt i zrób zakup próbny. Otwórz link z maila na telefonie. Sprawdź też, czy da się pobrać plik bez logowania na Twoje konto Google.
 
-<img class="phone" src="/assets/blog/sprzedaz-audiobookow/pl/materialy.webp" width="390" height="430" alt="Odtwarzacz rozdziału Pierwsze donice i link do pobrania całego audiobooka w MP3">
+<img src="/assets/blog/sprzedaz-audiobookow/pl/materialy.webp" class="phone" width="917" height="900" alt="Odtwarzacz rozdziału Pierwsze donice i link do pobrania całego audiobooka w MP3">
 
 Sellf nie ma osobnej aplikacji do słuchania. Na dłuższą drogę lepiej pobrać MP3. Możesz też sprzedać [audiobook razem z e-bookiem](/blog/zestaw-produktow-taniej/). Wtedy słuchaczka zajrzy do zdjęć, gdy będzie wybierać donice.
 
