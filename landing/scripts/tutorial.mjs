@@ -42,7 +42,7 @@ try {
   for (const locale of locales) {
     // The panel caches a public product page by its slug for 60 s, and the next language reuses the slugs.
     await new Promise((done) => setTimeout(done, Math.max(0, filmed + 60_000 - Date.now())));
-    resetData();
+    await resetData();
     const owner = { email: 'marta@example.com', password: 'example-password-1' };
     // Right after a reset the auth service can still be restarting and answers 502.
     for (let attempt = 1; ; attempt++) {

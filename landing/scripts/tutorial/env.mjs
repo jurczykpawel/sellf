@@ -64,7 +64,16 @@ export function startStack() {
   };
 }
 
-export const resetData = () => supabase('db', 'reset');
+export async function resetData() {
+  supabase('db', 'reset');
+  // The reset restarts the services at once and they can swap addresses; the gateway keeps the old ones and answers 502 until it restarts.
+  execFileSync('docker', ['restart', `supabase_kong_${project}`]);
+  for (let i = 0; i < 60; i++) {
+    if (await fetch(`${process.env.SUPABASE_URL}/auth/v1/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) return;
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  throw new Error('The auth service did not come back after the database reset');
+}
 
 export async function startApp(env) {
   // A panel left on the port would answer the health check and then vanish in the middle of a film.
