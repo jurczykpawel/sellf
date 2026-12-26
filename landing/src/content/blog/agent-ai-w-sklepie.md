@@ -30,7 +30,7 @@ Weźmy Kasię. Ma gotowy PDF z przepisami i chce go sprzedać za 35 zł. W ponie
 
 > Przygotuj szkic: Zupy na zimę, 35 zł, 12 przepisów w PDF. Dodaj produkt jako nieaktywny szkic, niewidoczny na liście w sklepie. Napisz dwa zdania opisu. Nie publikuj.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/draft.webp" alt="Nieaktywny produkt Zupy na zimę na liście produktów Kasi" width="1440" height="130" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/pl/draft.webp" alt="Nieaktywny produkt Zupy na zimę na liście produktów Kasi" width="1128" height="146" loading="lazy"></figure>
 
 Kasia otwiera **Produkty**. Sprawdza cenę, walutę i opis. Jeśli agent obiecał przy każdym przepisie zdjęcie, a w środku są tylko trzy zdjęcia, Kasia poprawia opis. Jeszcze [dodaje plik do produktu](/blog/pierwszy-produkt-z-podpowiedziami/) i dopiero wtedy włącza sprzedaż.
 

@@ -29,7 +29,7 @@ Say Kate has a PDF of soup recipes ready to sell for $9. She sends her newslette
 
 > Prepare a draft: Winter Soups, $9, 12 recipes in a PDF. Create an inactive product and keep it off the storefront list. Write two sentences of description. Don’t publish it.
 
-<figure><img src="/assets/blog/agent-ai-w-sklepie/en/draft.webp" alt="Winter Soups marked inactive in Kate’s product list" width="1440" height="130" loading="lazy"></figure>
+<figure><img src="/assets/blog/agent-ai-w-sklepie/en/draft.webp" alt="Winter Soups marked inactive in Kate’s product list" width="1090" height="146" loading="lazy"></figure>
 
 Kate opens **Products** and checks the price, currency and description. If the agent promises a photo for every recipe and the book only has three, she edits that line. She [adds the file](/en/blog/pierwszy-produkt-z-podpowiedziami/) before putting the book on sale.
 

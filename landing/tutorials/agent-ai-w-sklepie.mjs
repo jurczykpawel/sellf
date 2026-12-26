@@ -1,5 +1,7 @@
 import { addItem, editProduct, nameShop, saveProduct, section } from './alternatywa-dla-kajabi.mjs';
 
+let key;
+
 async function createDraft(page, key, { name, slug, description, price, currency }) {
   const body = { name, slug, description, price, currency, is_active: false, is_listed: false, content_delivery_type: 'content' };
   const response = await page.request.post('/api/mcp', {
@@ -60,6 +62,12 @@ export default {
           for (let box = el.parentElement; box; box = box.parentElement) box.scrollTo({ top: 0, behavior: 'instant' });
         });
         await r.shot(this.shot.name, [r.page.getByPlaceholder(m('admin.apiKeys.keyNamePlaceholder')), preset.locator('..')], 34, 440);
+        await r.look(r.page.locator('label').filter({ hasText: m('admin.apiKeys.scopes.productsWrite') }));
+        const created = r.page.waitForResponse(res => res.url().endsWith('/api/v1/api-keys') && res.request().method() === 'POST');
+        await r.click(r.page.locator('button[form="api-key-form"]'));
+        const response = await created;
+        if (!response.ok()) throw new Error('Could not create recording key');
+        key = (await response.json()).data.key;
       },
     },
     {
@@ -68,11 +76,6 @@ export default {
         en: 'Here’s her request. Draft a product called Winter Soups. Nine dollars for twelve recipes in a PDF. Don’t publish it.',
       },
       async run(r, { data }) {
-        const created = r.page.waitForResponse(res => res.url().endsWith('/api/v1/api-keys') && res.request().method() === 'POST');
-        await r.click(r.page.locator('button[form="api-key-form"]'));
-        const response = await created;
-        if (!response.ok()) throw new Error('Could not create recording key');
-        const { key } = (await response.json()).data;
         await r.page.goto('about:blank');
         await r.page.setContent(`<body style="background:#ece9df;display:grid;place-items:center;margin:0"><main style="width:540px;padding:38px;background:#fffbea;color:#36322d;font:25px/1.5 Georgia;box-shadow:0 6px 25px #47351418">${data.note}</main></body>`);
         await r.look(r.page.locator('main'));
@@ -91,7 +94,7 @@ export default {
         const row = r.page.getByRole('row').filter({ has: r.page.getByText(data.name, { exact: true }) });
         await r.go(`/${locale}/dashboard/products`, row);
         await r.look(row.getByText(m('admin.products.inactive'), { exact: true }));
-        await r.shot(this.shot.name, [row], 8, 1000);
+        await r.shot(this.shot.name, [row.getByText(data.name, { exact: true }), row.getByText(m('admin.products.inactive'), { exact: true })], 16, 800);
         await editProduct(r, ctx);
         await r.look(r.page.locator('#price'));
         await section(r, m, 'delivery');
