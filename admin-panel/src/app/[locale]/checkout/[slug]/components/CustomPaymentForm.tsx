@@ -393,7 +393,7 @@ export default function CustomPaymentForm({
             return;
           }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
-          setErrorMessage(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : updateResponse.status === 429 ? 'tooManyAttempts' : 'detailsNotSaved'));
+          refuse(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : updateResponse.status === 429 ? 'tooManyAttempts' : 'detailsNotSaved'));
           setIsProcessing(false);
           return;
         }
@@ -404,7 +404,7 @@ export default function CustomPaymentForm({
       if (currentSessionEmail !== finalEmail) {
         const emailUpdate = await checkout.updateEmail(finalEmail);
         if (emailUpdate.type === 'error') {
-          setErrorMessage(emailUpdate.error.message || t('emailRequired', { defaultValue: 'Email is required' }));
+          refuse(emailUpdate.error.message || t('emailRequired', { defaultValue: 'Email is required' }));
           setIsProcessing(false);
           return;
         }
@@ -452,13 +452,13 @@ export default function CustomPaymentForm({
         },
       });
       if (billingAddressUpdate.type === 'error') {
-        setErrorMessage(billingAddressUpdate.error.message || t('paymentFailed'));
+        refuse(billingAddressUpdate.error.message || t('paymentFailed'));
         setIsProcessing(false);
         return;
       }
 
       if (currentCart.current.quantityInvalid || currentCart.current.cartSignature !== cartSignature) {
-        setErrorMessage(t('cartChanged'));
+        refuse(t('cartChanged'));
         setIsProcessing(false);
         return;
       }
@@ -467,12 +467,12 @@ export default function CustomPaymentForm({
 
       if (result.type === 'error') {
         onConfirmationChange?.(false);
-        setErrorMessage(result.error.message || t('paymentFailed'));
+        refuse(result.error.message || t('paymentFailed'));
         setIsProcessing(false);
       }
     } catch (err) {
       onConfirmationChange?.(false);
-      setErrorMessage(err instanceof Error ? err.message : t('unexpectedError'));
+      refuse(err instanceof Error ? err.message : t('unexpectedError'));
       setIsProcessing(false);
     } finally {
       submitting.current = false;
