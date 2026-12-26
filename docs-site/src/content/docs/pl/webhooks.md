@@ -339,7 +339,7 @@ stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym t
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
 Gość odzyskuje oryginalny nieodebrany zakup. Zapisany termin obowiązuje również przy
 późniejszym odebraniu, także po zmianie czasu dostępu w produkcie. Ponowienie zdarzenia nie przedłuża terminu.
-Wygrana usuwa również odwołanie licencji zapisanych jako cofnięte przez ten spór.
+Jeśli inny spór o tę płatność trwa lub sprzedawca go przegrał, `payment.statusAfter` pozostaje `disputed`, a licencje wstrzymane przez którykolwiek ze sporów wracają dopiero po wygraniu wszystkich.
 `licenseRestored` i `restoredLicenses` opisują faktycznie zmienione licencje, z tym samym
 tokenem i terminem. Ręczne cofnięcie lub zwrot blokują przywrócenie. Licencje cofnięte
 przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbiorca powinien używać flagi

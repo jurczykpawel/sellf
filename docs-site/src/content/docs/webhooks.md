@@ -453,7 +453,7 @@ expiry. `accessRestored: true` means an entitlement actually returned; a full re
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
 Guests recover their original unclaimed purchase. Its saved term also applies when it is
 claimed later, even if the product duration has changed. Repeated delivery never extends access.
-A win also removes revocation from licenses recorded as revoked by that dispute.
+If another dispute on the payment is open or lost, `payment.statusAfter` stays `disputed` and licenses suspended by any of these disputes return only after the seller wins them all.
 `licenseRestored` and `restoredLicenses` report the actual changed licenses, retaining
 their original expiry and token. A manual revocation or refund prevents restoration.
 Licenses already revoked before this tracking was introduced are not restored automatically. Receivers should use `accessRestored`
