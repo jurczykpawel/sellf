@@ -2720,5 +2720,6 @@
   "4ce886a7126cbbca7c557354da10ccc5fc858247": ["ui-upgrades.md"],
   "a3e232b2c599418e4922ca7efa9a0ae03c976af0": ["ui-upgrades.md"],
   "95b73eefdf0073ac6f4d5254444023bfdf012065": ["ui-upgrades.md"],
-  "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"]
+  "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"],
+  "dd704578a4a24932a4265004528275b9cf9fe596": ["none — focus stays in the edited checkout field; the documented fields, steps and messages are unchanged"]
 }
