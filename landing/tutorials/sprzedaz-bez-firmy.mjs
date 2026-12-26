@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 function controls(page, m) {
   const panel = page.getByRole('heading', { name: new RegExp(m('admin.dashboard.revenueGoal'), 'i') }).locator('../../..');
   const button = (key) => panel.getByRole('button', { name: m(key), exact: true });
@@ -19,6 +21,14 @@ export default {
       const added = await db.from('shop_config').insert(config);
       if (added.error) throw added.error;
     }
+    // Confirmed the way the panel does it, so the dashboard opens without the notice about mail templates.
+    const { data: owner, error: missing } = await db.rpc('find_user_id_by_email', { p_email: 'marta@example.com' });
+    if (missing || !owner) throw missing ?? new Error('Missing shop owner');
+    const templates = readFileSync(new URL('../../admin-panel/src/lib/auth/auth-email-templates.ts', import.meta.url), 'utf8');
+    const confirmed = await db.rpc('confirm_auth_email_templates', {
+      p_version: templates.match(/AUTH_EMAIL_TEMPLATES_VERSION = '([^']+)'/)[1], p_performed_by: owner,
+    });
+    if (confirmed.error) throw confirmed.error;
     const { data: product, error } = await db.from('products').insert({
       name, slug: 'balcony', price, currency, description: name, is_active: true,
     }).select('id').single();
