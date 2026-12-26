@@ -1,12 +1,21 @@
 # Traditional Bank Transfers
 
+Placement is counted per e-mail and NIP with `checkIdentityRateLimit()`, right before the order is written (a form that fails a check counts nothing): 10 an hour per identity and network, then 40 an hour per identity; 10 requests per 5 minutes per IP stays on top.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.
 The captcha-gated `/api/orders/bank-transfer` shares module and price validation with
 online checkout. `bank_transfer_order` serializes unpaid limits per normalized email,
 stores transfer instructions and the due date, consumes coupons, and holds event seats
-without expiry. `transfer_transaction_id` tracks early grants, including guest claims;
+without expiry. **Unpaid limit:** a guest may hold `bank_transfer_max_unpaid_per_email` unpaid orders per
+address and network (`metadata.event_ip`, none = one shared), and three times that (at least 10) per address;
+a signed-in buyer with a confirmed address is counted by `user_id` only. Orders past `payment_due_at` do not
+count. **Coupon:** after `payment_due_at` `release_overdue_transfer_coupons` (part of `transfer-reservations`,
+a failure counts as one job error) returns the use and logs `order.coupon_returned`; the order keeps its
+amount, and any later completion records the use again, past the limit (`_restore_coupon_redemption`).
+**Access:** `bank_transfer_grant_access_on_placement` is off by default (2026.12.6 also switched existing
+shops off); placed orders keep their `metadata.access_on_placement`. `transfer_transaction_id` tracks early grants, including guest claims;
 cancellation releases claims and seats while retaining prior or other purchase rights.
 Admin actions and API v1 `mark-paid`/`cancel` share `operateTransfer`; API keys require
 `payments:write`. Payment completion reuses offline fulfillment and leaves early access
@@ -26,9 +35,12 @@ control availability. Checkout shares buyer state across payment methods.
 `release_unpaid_transfer(id, now)` cancels with `cancel_reason='payment_window_expired'` (seat, coupon and
 placement access return) and sends `order.cancelled` + mail. The buyer's one-time "I have sent the transfer"
 (`POST /api/orders/bank-transfer/declare`, signed link only) calls `declare_transfer` (+72 h) and emits
-`order.transfer_declared`. An issued invoice (trigger `invoice_holds_transfer`, or `invoice-issued` via
-`operateTransfer` / `POST /api/v1/payments/:id/invoice-issued`) sets `invoice_hold_at` and clears the timer:
-"invoice issued, awaiting payment", no expiry, only cancellation releases it (`order.invoice_issued`).
+`order.transfer_declared`. An invoice issued by Sellf (trigger `invoice_holds_transfer`) sets `invoice_hold_at` and extends a timed
+reservation: `release_at` = the later of `release_at` and `payment_due_at`; then the order is cancelled like any
+reservation, the result carries `invoice_correction_required`, and only an `issuing` invoice delays it. Events
+report `reservation: timed` for it. A seller's `invoice-issued` mark (`operateTransfer` /
+`POST /api/v1/payments/:id/invoice-issued`), orders without a timed reservation and invoices from before
+2026.12.6 have no `release_at`: no expiry, only cancellation releases them (`order.invoice_issued`).
 A transfer received after cancellation is never auto-completed: the admin accepts it with
 `admin_bank_transfer_order(..., p_accept_cancelled => true)` and a reason (order price, coupon re-used even
 past its limit, seat re-taken or `oversold`), which emits `order.reopened` then `purchase.completed`.
@@ -36,12 +48,16 @@ Every `order.*` payload carries `payUrl` (`buildOrderPayLink`), `reservation`, t
 `customer.locale`. Mails go through `sendOrderNotice` (`transfer_placed | payment_reminder | order_cancelled`,
 once per order via `*_mail_sent_at`, failed deliveries retried by the cron); subjects switch on `mail_kind`
 in `supabase/config.toml`. **Online payment from the pay link** (`lib/orders/quick-pay.ts`,
-`POST /api/orders/[orderId]/pay`): unpaid → Stripe hosted Checkout for the saved amount (`settle`); cancelled →
-the same order only if its saved line price is still current, seats remain and the coupon is valid (`reopen`),
-otherwise the page links to a new checkout. One open attempt per order (`order_payment_attempts`, 30 min,
+`POST /api/orders/[orderId]/pay`): unpaid → Stripe hosted Checkout for the saved amount (`settle`); a cancelled
+order cannot be paid by the buyer (`order_cancelled`). One open attempt per order (`order_payment_attempts`, 30 min,
 idempotency `sellf-quickpay-<attempt>`); an open attempt blocks release. The Stripe webhook routes objects with
 `metadata.sellf_payment_attempt` to `handleQuickPayEvent`; completion keeps `payment_provider='bank_transfer'`,
 sets `settled_via='stripe'` and the PaymentIntent (refunds reconcile as for card orders). A payment arriving after
 an admin mark-paid becomes `duplicate` and is refunded automatically (`sellf-dup-refund-<attempt>`).
+A refund or dispute of a pay-link payment that is not stored yet (`pendingPaymentResult`: our marker and an attempt
+that is not `completed`/`duplicate`) is answered with 500, so Stripe redelivers it after the completion.
+A refused `placed`, `reminder` or `cancelled` notice is counted in `notice_mail_attempts`: the first retry is the next
+cron run, later ones wait as payment confirmations do (`notice_mail_retry_at`), and the 30th refusal keeps the claim for
+the administrator's manual retry. A change of the order status starts the count over.
 `transfer_mail_sent_at` records successful delivery for `fulfillment-resume`. Sellf does not send its own transactional emails: Auth magic
 links remain the email channel, and sellers may send messages from `order.placed`.

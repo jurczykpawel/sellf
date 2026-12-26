@@ -40,10 +40,10 @@ export class SupabaseWebhookQueue implements IWebhookDeliveryQueue {
     this.client = client ?? (createAdminClient() as SupabaseClientLike);
   }
 
-  async enqueue(input: { endpointId: string; eventType: string; payload: unknown; deliveryId: string; deliveryKey: string | null; maxAttempts?: number }): Promise<DueDelivery | null> {
+  async enqueue(input: { endpointId: string; eventType: string; payload: unknown; deliveryId: string; deliveryKey: string | null; maxAttempts?: number; hiddenPaths?: string[][] }): Promise<DueDelivery | null> {
     const { data, error } = await this.client.rpc('enqueue_webhook_delivery', {
       p_id: input.deliveryId, p_endpoint_id: input.endpointId, p_event_type: input.eventType,
-      p_payload: await storeBuyerPayload(input.eventType, { ...(input.payload as Record<string, unknown>), id: input.deliveryId }), p_delivery_key: input.deliveryKey,
+      p_payload: await storeBuyerPayload(input.eventType, { ...(input.payload as Record<string, unknown>), id: input.deliveryId }, input.hiddenPaths), p_delivery_key: input.deliveryKey,
       p_max_attempts: input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
     });
     if (error) throw new Error(`enqueue failed: ${error.message}`);

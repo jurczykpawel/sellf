@@ -9,6 +9,8 @@
  */
 
 import { createTranslator } from 'next-intl';
+import { headers } from 'next/headers';
+import { extractTrustedClientIp } from '@/lib/security/client-ip';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import { getRuntimeSupabaseUrl, getRuntimeSupabaseAnonKey } from '@/lib/config/runtime-env';
@@ -84,25 +86,31 @@ function getCacheTtl(result: RawSecurityAuditResult): number {
   return hasIssues ? CACHE_TTL_ISSUES_MS : CACHE_TTL_CLEAN_MS;
 }
 
+/** The demo panel hides the audit, so the action refuses there as writing actions do. */
+const DEMO_REFUSED = { mutating: true };
+
+function refusedAudit({ error, errorCode }: { error?: string; errorCode?: string }, locale: string): SecurityAuditResult {
+  const message = errorCode === 'DEMO_MODE' ? error : getAuditTranslator(locale)(errorCode === 'FORBIDDEN' ? 'forbidden' : errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed');
+  return { success: false, checks: [], timestamp: new Date().toISOString(), error: message };
+}
+
 /**
  * Returns cached audit result if fresh, otherwise runs a fresh audit.
  * TTL: 1h when issues exist (re-check after fix), 24h when all pass.
  */
 export async function getSecurityAudit(locale = 'en'): Promise<SecurityAuditResult> {
   locale = locale === 'pl' ? 'pl' : 'en';
-  const result = await withAdminClient(async () => {
+  const result = await withAdminClient(async ({ user }) => {
     const cached = cachedAudit;
     if (cached && (Date.now() - cached.cachedAt) < getCacheTtl(cached.result)) {
       return { success: true as const, data: cached.result };
     }
 
-    const audit = await executeAudit();
+    const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
-  });
+  }, DEMO_REFUSED);
 
-  if (!result.success) {
-    return { success: false, checks: [], timestamp: new Date().toISOString(), error: getAuditTranslator(locale)(result.errorCode === 'FORBIDDEN' ? 'forbidden' : result.errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed') };
-  }
+  if (!result.success) return refusedAudit(result, locale);
 
   return translateAudit(result.data!, locale);
 }
@@ -112,19 +120,17 @@ export async function getSecurityAudit(locale = 'en'): Promise<SecurityAuditResu
  */
 export async function runSecurityAudit(locale = 'en'): Promise<SecurityAuditResult> {
   locale = locale === 'pl' ? 'pl' : 'en';
-  const result = await withAdminClient(async () => {
-    const audit = await executeAudit();
+  const result = await withAdminClient(async ({ user }) => {
+    const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
-  });
+  }, DEMO_REFUSED);
 
-  if (!result.success) {
-    return { success: false, checks: [], timestamp: new Date().toISOString(), error: getAuditTranslator(locale)(result.errorCode === 'FORBIDDEN' ? 'forbidden' : result.errorCode === 'UNAUTHORIZED' ? 'unauthorized' : 'requestFailed') };
-  }
+  if (!result.success) return refusedAudit(result, locale);
 
   return translateAudit(result.data!, locale);
 }
 
-async function executeAudit(): Promise<RawSecurityAuditResult> {
+async function executeAudit(adminEmail: string | undefined): Promise<RawSecurityAuditResult> {
   const t: AuditMessageFactory = (key, values) => ({ key, values });
   const supabaseUrl = getRuntimeSupabaseUrl();
   const anonKey = getRuntimeSupabaseAnonKey();
@@ -147,6 +153,8 @@ async function executeAudit(): Promise<RawSecurityAuditResult> {
     { scope: 'platform', check: () => checkMCPEndpoint(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkServerHeaders(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkEmailAutoconfirm(supabaseUrl, anonKey, t) },
+    { scope: 'platform', check: () => checkAuthCaptcha(supabaseUrl, anonKey, t) },
+    { scope: 'platform', check: () => checkLoginCodeLength(adminEmail, t) },
     { scope: 'platform', check: () => checkProductCountLeak(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkRPCFunctionHints(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkAppEncryptionKey(t) },
@@ -331,6 +339,63 @@ async function checkEmailAutoconfirm(url: string, key: string, t: AuditMessageFa
     };
   } catch {
     return { id: 'email-autoconfirm', name: t('emailAutoconfirmName'), status: 'pass', message: t('emailAutoconfirmMessage4') };
+  }
+}
+
+/**
+ * One request that cannot send mail or create an account (unknown address, `create_user: false`),
+ * without a captcha token; the same probe as `scripts/verify-auth-captcha.sh`.
+ */
+async function checkAuthCaptcha(url: string, key: string, t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
+  const base = { id: 'auth-captcha', name: t('authCaptchaName') };
+  const unchecked: RawSecurityCheckResult = { ...base, status: 'warn', message: t('authCaptchaUnchecked') };
+  try {
+    const res = await fetch(`${url}/auth/v1/otp`, {
+      method: 'POST',
+      headers: { 'apikey': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'captcha-probe@invalid.example', create_user: false }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    // A refused key, a rate limit or a server error says nothing about the captcha setting.
+    if ([401, 403, 429].includes(res.status) || res.status >= 500) return unchecked;
+    const errorCode: unknown = (await res.json())?.error_code;
+    if (errorCode === 'captcha_failed') return { ...base, status: 'pass', message: t('authCaptchaOn') };
+    if (!res.ok && !errorCode) return unchecked;
+    return {
+      ...base,
+      status: 'warn',
+      message: t('authCaptchaOff'),
+      steps: [t('authCaptchaSteps1'), t('authCaptchaSteps2'), t('authCaptchaSteps3'), t('authCaptchaSteps4')],
+    };
+  } catch {
+    return unchecked;
+  }
+}
+
+/**
+ * Auth tells the code length only next to a new code. The code is asked for the signed-in administrator:
+ * no mail is sent and no account is made, and only their own unused sign-in link stops working.
+ * The code and its token go no further than this function.
+ */
+async function checkLoginCodeLength(adminEmail: string | undefined, t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
+  const base = { id: 'login-code-length', name: t('loginCodeLengthName') };
+  const unchecked: RawSecurityCheckResult = { ...base, status: 'warn', message: t('loginCodeLengthUnchecked') };
+  if (!adminEmail) return unchecked;
+  try {
+    const { createAdminClient } = await import('@/lib/supabase/admin');
+    const { data } = await createAdminClient().auth.admin.generateLink({ type: 'magiclink', email: adminEmail });
+    const length = data?.properties?.email_otp?.length;
+    if (!length) return unchecked;
+    if (length >= 10) return { ...base, status: 'pass', message: t('loginCodeLengthOk', { value0: length }) };
+    return {
+      ...base,
+      status: length >= 8 ? 'warn' : 'fail',
+      message: t('loginCodeLengthShort', { value0: length }),
+      steps: [t('loginCodeLengthSteps1'), t('loginCodeLengthSteps2'), t('loginCodeLengthSteps3')],
+    };
+  } catch {
+    return unchecked;
   }
 }
 
@@ -589,6 +654,16 @@ async function checkTrustedProxy(t: AuditMessageFactory): Promise<RawSecurityChe
       name: t('trustedProxyName'),
       status: 'pass',
       message: t('trustedProxyMessage'),
+    };
+  }
+
+  if (trusted && !extractTrustedClientIp(await headers())) {
+    return {
+      id: 'trusted-proxy',
+      name: t('trustedProxyName'),
+      status: 'warn',
+      message: t('trustedProxyNoAddress'),
+      fix: t('trustedProxyNoAddressFix'),
     };
   }
 

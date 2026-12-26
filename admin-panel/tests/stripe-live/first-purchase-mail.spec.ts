@@ -12,6 +12,7 @@ import { test, startNativeCheckout } from '../helpers/checkout-intent';
 import { supabaseAdmin as db, setAuthSession } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
 import { extractMagicLink, searchMessages, waitForEmail, openMagicLink } from '../helpers/mailpit';
+import { arriveAtProduct } from '../helpers/guest-details';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { declineLinkSignup } from '../helpers/stripe-link';
 
@@ -188,7 +189,11 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     }
     const mail = await waitForEmail(email, { timeout: 60000 });
     expect(await searchMessages(email), 'Exactly the first delivered message').toHaveLength(1);
-    if (kind !== 'coupon') {
+    if (kind === 'signed-in') {
+      // A link asked for with a typed address says nothing about what that address bought.
+      expect(mail.HTML).not.toContain(`First mail ${kind}`);
+      expect(mail.HTML).not.toContain('17.00');
+    } else if (kind !== 'coupon') {
       expect(mail.HTML).toContain(`First mail ${kind}`);
       expect(mail.HTML).toContain(kind === 'trial' ? locale === 'pl' ? '0,00\u00a0zł' : 'PLN\u00a00.00' : locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
     } else {
@@ -219,7 +224,7 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     }
     const link = extractMagicLink(mail.HTML || mail.Text || ''); expect(link).toBeTruthy();
     await openMagicLink(page, link!);
-    await expect(page).toHaveURL(new RegExp(`/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
+    await arriveAtProduct(page, slug);
     const userId = (await db.rpc('find_user_id_by_email', { p_email: email })).data as string;
     expect(userId).toBeTruthy(); buyerId = userId;
     await expect.poll(async () => (await rows('user_product_access', 'product_id', product.id)).some(access => access.user_id === userId), { timeout: 60000 }).toBe(true);
@@ -300,7 +305,7 @@ test('new guest subscription first mail confirms access after the invoice is boo
   await page.setViewportSize({ width: 390, height: 844 });
   await run(page, 'guest', 'pl');
 });
-test('signed-in subscription first requested mail retains receipt @J141', async ({ page }) => run(page, 'signed-in'));
+test('signed-in subscription first requested mail is a plain sign-in link @J141', async ({ page }) => run(page, 'signed-in'));
 test('trial subscription first mail confirms trial access @J142', async ({ page }) => run(page, 'trial'));
 test('full coupon first invitation redeems access @J143', async ({ page }) => run(page, 'coupon'));
 test('variant first mail identifies only selected plan @J144', async ({ page }) => run(page, 'variant'));

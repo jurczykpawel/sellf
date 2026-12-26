@@ -11,10 +11,8 @@ import { isSafeRedirectUrl, isRelativeOrHttpUrl } from '@/lib/validations/redire
 // ============================================
 
 export interface OtoRedirectParams {
-  purchaseReturn?: string;
   locale: string;
   otoProductSlug: string;
-  customerEmail?: string;
   couponCode?: string;
   baseUrl?: string;
   // Optional params from source product settings
@@ -28,9 +26,6 @@ export interface OtoRedirectParams {
   // which OtoDeclineButton reads via useSearchParams.
   downsellCouponCode?: string;
   downsellProductSlug?: string;
-  // Buyer's full name from the source checkout — forwarded so the upsell
-  // form pre-fills it instead of asking again.
-  customerName?: string;
 }
 
 // ============================================
@@ -69,9 +64,10 @@ export interface OtoRedirectResult {
  * Builds the OTO redirect URL with all required parameters
  *
  * Required params for OTO mode to work on checkout:
- * - email: Customer email for coupon validation
  * - coupon: OTO coupon code
  * - oto=1: Flag to enable OTO mode
+ *
+ * The buyer's e-mail and name never go in this address (see offer-prefill.ts).
  *
  * @returns URL string and validation info
  */
@@ -79,7 +75,6 @@ export function buildOtoRedirectUrl(params: OtoRedirectParams): OtoRedirectResul
   const {
     locale,
     otoProductSlug,
-    customerEmail,
     couponCode,
     baseUrl = getPublicBaseUrl(),
     hideBump,
@@ -90,24 +85,14 @@ export function buildOtoRedirectUrl(params: OtoRedirectParams): OtoRedirectResul
 
   const missingParams: string[] = [];
 
-  if (!customerEmail) missingParams.push('email');
   if (!couponCode) missingParams.push('coupon');
 
   const otoUrl = new URL(`/${locale}/checkout/${otoProductSlug}`, baseUrl);
 
-  // Always add email if available (needed for OTO coupon validation)
-  if (customerEmail) {
-    otoUrl.searchParams.set('email', customerEmail);
-  }
   if (couponCode) {
     otoUrl.searchParams.set('coupon', couponCode);
   }
   otoUrl.searchParams.set('oto', '1');
-  if (params.purchaseReturn) otoUrl.searchParams.set('purchase_return', params.purchaseReturn);
-
-  if (params.customerName && params.customerName.trim().length > 0) {
-    otoUrl.searchParams.set('name', params.customerName);
-  }
 
   // Handle hide_bump option from source product
   if (hideBump) {
@@ -146,7 +131,6 @@ export function validateOtoRedirectUrl(url: string): { valid: boolean; missingPa
     const urlObj = new URL(url);
     const missingParams: string[] = [];
 
-    if (!urlObj.searchParams.get('email')) missingParams.push('email');
     if (!urlObj.searchParams.get('coupon')) missingParams.push('coupon');
     if (urlObj.searchParams.get('oto') !== '1') missingParams.push('oto');
 
@@ -249,6 +233,14 @@ export function buildSuccessRedirectUrl(params: SuccessRedirectParams): SuccessR
   }
 }
 
+/** Whether the thank-you redirect of this product hands the buyer's details to another site. */
+export function forwardsBuyerDataOutside(product: { success_redirect_url?: unknown; pass_params_to_redirect?: unknown }): boolean {
+  if (!product.pass_params_to_redirect || typeof product.success_redirect_url !== 'string' || !product.success_redirect_url) return false;
+  const baseUrl = getPublicBaseUrl();
+  const { url } = buildSuccessRedirectUrl({ targetUrl: product.success_redirect_url, baseUrl, passParams: true });
+  return new URL(url, baseUrl).origin !== new URL(baseUrl).origin;
+}
+
 /**
  * Checks if a URL string contains hide_bump=true
  */
@@ -267,8 +259,6 @@ export interface DownsellRedirectParams {
   locale: string;
   downsellProductSlug: string;
   downsellCouponCode: string;
-  customerEmail?: string;
-  customerName?: string;
   baseUrl?: string;
 }
 
@@ -277,17 +267,11 @@ export function buildDownsellRedirectUrl(params: DownsellRedirectParams): string
     locale,
     downsellProductSlug,
     downsellCouponCode,
-    customerEmail,
-    customerName,
     baseUrl = getPublicBaseUrl(),
   } = params;
 
   const url = new URL(`/${locale}/checkout/${downsellProductSlug}`, baseUrl);
-  if (customerEmail) url.searchParams.set('email', customerEmail);
   url.searchParams.set('coupon', downsellCouponCode);
   url.searchParams.set('oto', '1');
-  if (customerName && customerName.trim().length > 0) {
-    url.searchParams.set('name', customerName);
-  }
   return url.toString();
 }

@@ -22,7 +22,7 @@ it('waits for explicit selection when a search returns a single partner and then
   await waitFor(() => expect(mocks.choices).toHaveBeenCalledWith(expect.objectContaining({ search: 'Anna' })));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(mocks.preview).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('option', { name: 'Anna' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Anna · anna' }));
   await waitFor(() => expect((screen.getByRole('button', { name: 'Reserve for payout' }) as HTMLButtonElement).disabled).toBe(false));
   expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ member_id: a.id }));
 });
@@ -33,7 +33,7 @@ it('keeps the preview when the already selected partner is selected again', asyn
   const reserve = () => screen.getByRole('button', { name: 'Reserve for payout' }) as HTMLButtonElement;
   await waitFor(() => expect(reserve().disabled).toBe(false));
   const picker = screen.getByRole('combobox', { name: 'Partner' }); fireEvent.focus(picker);
-  fireEvent.click(screen.getByRole('option', { name: 'Anna' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Anna · anna' }));
   await waitFor(() => expect(reserve().disabled).toBe(false));
 });
 

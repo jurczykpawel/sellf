@@ -36,6 +36,11 @@ export const storedCheckoutProfileSchema = z.preprocess(value => {
   }) };
 }, checkoutProfileSchema);
 
+/** A product given without payment. The SQL twin is `public.is_free_product`. */
+export function isFreeProduct(product: { event_mode?: boolean | null; price: number | null; allow_custom_price?: boolean | null; custom_price_min?: number | null }): boolean {
+  return !product.event_mode && (product.allow_custom_price ? product.custom_price_min === 0 : product.price === 0);
+}
+
 /** Embedded checkout does not collect profile module values. */
 interface CheckoutProductKind { price?: unknown; event_mode?: unknown; product_type?: unknown; allow_custom_price?: unknown; checkout_template?: unknown; is_bundle?: unknown; issue_license_on_purchase?: unknown }
 export function usesFreeProductForm(product: CheckoutProductKind): boolean {

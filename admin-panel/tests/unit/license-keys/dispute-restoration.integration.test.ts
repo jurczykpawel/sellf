@@ -18,7 +18,7 @@ import type Stripe from 'stripe';
 
 const h=vi.hoisted(()=>({pro:true,seller:'',requests:[] as Array<{body:string;headers:Record<string,string>}>}));
 vi.mock('@/lib/license/resolve',()=>({checkFeature:async()=>h.pro}));
-vi.mock('@/lib/rate-limiting',()=>({checkRateLimit:async()=>true}));
+vi.mock('@/lib/rate-limiting',()=>({checkRateLimit:async()=>true,hasRateLimitSlot:async()=>true,getRateLimitIdentifier:async()=>'ip:203.0.113.7',checkRateLimitForIdentifier:async()=>true}));
 vi.mock('@/lib/auth-server',()=>({requireAdminApiWithRequest:async()=>({user:{id:h.seller}})}));
 vi.mock('@/lib/validations/webhook',async original=>({...await original<typeof import('@/lib/validations/webhook')>(),validateWebhookUrlAsync:async()=>({valid:true})}));
 vi.mock('undici',async original=>({...await original<typeof import('undici')>(),fetch:async(_url:string,init:{body:string;headers:Record<string,string>})=>{

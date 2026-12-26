@@ -91,7 +91,7 @@ substitute its Site URL and breaks the email. Verify a real delivered email afte
 - **Local-First Development**: All work is currently focused on local development and testing.
 - **Strict Deployment**: No remote deployments (e.g., to "mikrus") are allowed without explicit user instruction after local verification.
 - **Production vs Local**: Configuration generation behaves differently (minification, obfuscation).
-- **First Run**: First user to register automatically becomes admin.
+- **First Run**: a shop without an admin gives the role at sign-in: to `SELLF_ADMIN_EMAIL`, or without it to the first confirmed account. The seeded `demo@sellf.app` is already admin.
 - **Guest Purchases**: Purchases made before registration are claimed after e-mail confirmation.
 - **Rate Limits**: Aggressive rate limiting on public functions; adjust if needed for testing.
 - **Caching**: 5-minute TTL on access checks; clear cache when testing access changes.

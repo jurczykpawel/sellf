@@ -114,6 +114,31 @@ describe('proxy CSP — analytics origins (Umami + sGTM)', () => {
     expect(directive(csp, 'frame-src')).not.toContain('example.com');
   });
 
+  it.each(['https://evil.example;script-src', 'https://a.example,b.example', 'https://a.example%3Bx', 'https://a.example%2Cx'])(
+    'leaves an address with a list separator in the host name out of the header: %s', async (url) => {
+      vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
+      vi.stubEnv('SUPABASE_ANON_KEY', 'anon-test-key');
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ umami_script_url: url, gtm_server_container_url: url }), { status: 200 })));
+
+      const { proxy } = await import('@/proxy');
+      const csp = (await proxy(makeRequest('/checkout/test'))).headers.get('Content-Security-Policy')!;
+
+      expect(csp).not.toContain('evil.example');
+      expect(csp).not.toContain('a.example');
+    });
+
+  it('keeps a plain http address and a host without a dot', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('SUPABASE_ANON_KEY', 'anon-test-key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ umami_script_url: 'http://umami:3000/script.js', gtm_server_container_url: 'https://sgtm' }), { status: 200 })));
+
+    const { proxy } = await import('@/proxy');
+    const connect = directive((await proxy(makeRequest('/checkout/test'))).headers.get('Content-Security-Policy'), 'connect-src');
+
+    expect(connect).toContain('http://umami:3000');
+    expect(connect).toContain('https://sgtm');
+  });
+
   it('does not fetch when Supabase env is absent (no network, empty origins)', async () => {
     vi.stubEnv('SUPABASE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');

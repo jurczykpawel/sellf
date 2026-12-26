@@ -33,7 +33,7 @@ saved readable by releases before 2026.12.2 are encrypted in place, value
 unchanged, by `encryptStoredWebhookSecrets` at server start (instrumentation) and
 at the start of every `runBusinessEvents` cycle (30 s worker, `/api/cron?job=business-events`),
 so rows written later by SQL (demo reset, manual fixes) are converted too. Each row is a
-compare-and-swap, so concurrent runs or rotations are safe. The
+write by id, only while `updated_at` is unchanged and the value still readable (the secret never enters a request URL), so concurrent runs or rotations are safe. The
 dispatcher signs readable values until then; an unreadable `enc:v1:` value fails
 the attempt with `Signing secret decryption failed` and sends nothing. Test
 fixtures may insert readable secrets directly.
@@ -70,3 +70,27 @@ writes are silent. Product routing is saved before cascading deletes; the worker
 internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
 
 History import (`import_history_items`) sets the transaction-local `sellf.import_batch`; while it is set, `access_business_event` captures nothing, so imported grants emit no `access.granted`/`access.revoked` webhooks. Imported orders are inserted already settled, so no order event fires either. Exception: an account the API creates for an e-mail with an earlier guest purchase claims it through `on_auth_user_created` (outside `sellf.import_batch`), which sends `access.granted` for that purchase. `complete_import_batch` records one `import.completed` per batch (deduplication key `import.completed:<batch>`, `product_id` NULL, actor = the completing admin via `sellf.event_context`); `revert_import_batch` deletes the batch's access with `sellf.import_batch` set, so it sends no `access.revoked`, and never withdraws an earlier `import.completed`.
+
+### What a delivery carries and who reads it
+
+- Field names in `PROTECTED_BUYER_KEYS` (`payload-customization.ts`) are encrypted at rest and `[REDACTED]` in the log view; a new private
+  link or token field goes on that list (`webhook-privacy/logs.test.ts` walks every sample event). Extra fields whose template reaches for one
+  are protected by path (`protectedFieldPaths`). Retries leave an entry that already carries its `id` as stored. The recipient's answer is
+  not stored for the narrower `ANSWER_FREE_KEYS` set.
+- `GET /webhooks/logs` returns `payload`/`response_body` only when `canReadBuyers(scopes)`.
+- Stored custom headers belong to their address: PATCH refuses a new `url` without `custom_headers`, and `stamp_webhook_url` clears unchanged ones.
+- `webhook_endpoints`, `webhook_logs`, `webhook_endpoint_products`, `stripe_configurations`: no grants for `authenticated`; panel code uses `createAdminClient()` after the admin check.
+- The 50-endpoint limit lives in `enforce_webhook_endpoint_quota`.
+- Selected-product endpoints get events of those products; product-less events reach only `all` endpoints, except `SHOP_WIDE_EVENTS`.
+- `waitlist.signup` carries `customer.emailConfirmed`; confirmation and repeats are the seller's automation's job.
+
+### Address check and test sends
+
+`WebhookDispatcher` starts its 5 s clock before `validateWebhookUrlAsync`, so a silent name server fails the attempt (408) instead of holding the queue. The validator logs a private address and never returns it. API keys get one shared reason for name lookup refusals: `urlRefusalFor` (save routes) and `deliveryErrorFor` (test and log routes); administrators see the distinct reasons. `testEndpoint` asks for `webhook-payload-customization` like `trigger()`: without it the plain envelope is sent with `omitCustomHeaders`.
+
+`invoice.payment_failed` delivery identity: invoice id, attempt count and subscription status.
+
+`subscription.created` is sent when a Stripe event carries `active`/`trialing` (`customer.subscription.created`, or `updated` with
+`previous_attributes.status = incomplete`), keyed by the subscription id. A guest subscription that never started
+(`neverStartedGuestSubscription` in `subscription-handlers.ts`) creates no account, row or event; `invoice.paid` is not gated by it.
+Tests: `tests/unit/unpaid-subscriptions/`.

@@ -98,6 +98,7 @@ pm2() { :; }
 PM2_BIN=pm2
 PM2_NAME=sellf-fixture
 ${block('# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== STEP 5: BACKUP =====')}
+start_app() { :; } # covered by upgrade-app-address.test.ts
 ${block('# ===== STEP 8: RUN MIGRATIONS =====', '# ===== STEP 9: START PM2 =====')}
 ${block('if [ "$HEALTH_OK" = "true" ]; then', '# ===== FIREWALL CHECK =====')}
 ${block('# ===== CLEANUP =====', '\n}\nmain "$@"')}

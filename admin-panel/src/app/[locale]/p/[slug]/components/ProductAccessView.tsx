@@ -131,6 +131,12 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
             }
             return;
           }
+          if (response.status === 429) {
+            if (!controller.signal.aborted) {
+              setError(t('contentBusy'));
+            }
+            return;
+          }
           throw new Error('Failed to fetch content');
         }
 

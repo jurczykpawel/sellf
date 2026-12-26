@@ -13,8 +13,12 @@ export interface SelectableEndpoint {
   product_filter_mode: 'all' | 'selected';
 }
 
+/** Events of the whole shop, which never carry a product: they reach every subscribed endpoint. */
+export const SHOP_WIDE_EVENTS = ['payout.reserved', 'payout.paid', 'payout.cancelled', 'import.completed'];
+
 /**
- * - No product context (account-level event): every candidate fires.
+ * - A shop-wide event: every candidate fires.
+ * - Without a product otherwise: only 'all' endpoints fire.
  * - With product context: 'all' endpoints always fire; 'selected' endpoints fire
  *   only when linked to at least one product in the event (membership resolved
  *   upstream into linkedEndpointIds).
@@ -22,9 +26,9 @@ export interface SelectableEndpoint {
 export function selectEligibleEndpoints<T extends SelectableEndpoint>(
   candidates: T[],
   linkedEndpointIds: Set<string>,
-  hasProductContext: boolean,
+  shopWide: boolean,
 ): string[] {
-  if (!hasProductContext) {
+  if (shopWide) {
     return candidates.map((c) => c.id);
   }
 
@@ -53,7 +57,7 @@ function normalizeProductIds(productIds?: string | string[]): string[] {
 /**
  * Resolve the endpoints that should receive an event, honouring per-product
  * scoping. Reads candidates (active + subscribed to the event), then — only
- * when the event carries product context — resolves which 'selected' endpoints
+ * when the event names products — resolves which 'selected' endpoints
  * are linked to any of the products before delegating to selectEligibleEndpoints.
  */
 export async function fetchEligibleEndpoints(
@@ -72,10 +76,10 @@ export async function fetchEligibleEndpoints(
   if (!candidates || candidates.length === 0) return [];
 
   const ids = normalizeProductIds(productIds);
-  const hasProductContext = ids.length > 0;
 
+  // selectedEndpointIds: links saved before a product was deleted.
   let linkedEndpointIds = new Set<string>(selectedEndpointIds);
-  if (hasProductContext && selectedEndpointIds === undefined) {
+  if (ids.length > 0 && selectedEndpointIds === undefined) {
     const selectedIds = candidates
       .filter((c: SelectableEndpoint) => c.product_filter_mode === 'selected')
       .map((c: SelectableEndpoint) => c.id);
@@ -90,7 +94,7 @@ export async function fetchEligibleEndpoints(
     }
   }
 
-  const eligibleIds = new Set(selectEligibleEndpoints(candidates, linkedEndpointIds, hasProductContext));
+  const eligibleIds = new Set(selectEligibleEndpoints(candidates, linkedEndpointIds, SHOP_WIDE_EVENTS.includes(event)));
   return candidates
     .filter((c: EligibleEndpoint) => eligibleIds.has(c.id))
     .map((c: any) => ({

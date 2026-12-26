@@ -41,14 +41,14 @@
                 {{ .Email }}
               </p>
               <p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Kliknij poniższy przycisk, aby ustawić nowe hasło. Link jest ważny przez 1 godzinę.
+                Kliknij poniższy przycisk, aby ustawić nowe hasło. Link jest ważny przez 30 minut.
               </p>
 
               <!-- Button -->
               <table role="presentation" style="width: 100%; border-collapse: collapse;">
                 <tr>
                   <td align="center">
-                    <a href="{{ .ConfirmationURL }}"
+                    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery"
                        style="display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #dc2626 0%, #f87171 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 12px; box-shadow: 0 4px 14px 0 rgba(220, 38, 38, 0.4);">
                       Zresetuj hasło
                     </a>

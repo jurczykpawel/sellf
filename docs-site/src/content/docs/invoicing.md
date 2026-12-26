@@ -67,3 +67,13 @@ Saved buyer company details from embedded Stripe Checkout are visible in **Payme
 When saving invoice settings, invalid account domains, missing API tokens and invalid description templates are explained next to the corresponding field. Focus moves to the first invalid field; rejected settings are not saved. A blank token retains the saved token only for the same account.
 
 With provider **Disabled**, you can clear the saved account domain without entering a token. Changing the domain discards the previous account token. Enabling another account requires a fresh token; saving the same domain with a blank token keeps the stored token.
+
+## Buyer details from an order without an account
+
+Anyone can type any e-mail address at checkout, so the name, company, tax ID and address of an order placed without an account do not go to the buyer's profile on their own. After the first sign-in the buyer sees them once and chooses:
+
+- **Confirm details**: they are saved in the profile and checkout suggests them at the next purchase.
+- **These aren't my details**: they are discarded. The purchase and product access stay.
+- **Decide later**: the request waits above the form on the **Profile** page. Until then checkout suggests nothing.
+
+The buyer then continues to the page the sign-in link pointed to. The details offered come from the latest paid order placed before the first sign-in, one proposal per account. Purchases, access and invoices of the order itself do not depend on this choice.

@@ -37,7 +37,7 @@ export async function handleChargeDispute(
   }
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
-  const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
+  const outcomeClosed = closed || ['won', 'lost', 'warning_closed', 'prevented'].includes(dispute.status);
   const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
     db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
   );

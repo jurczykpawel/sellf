@@ -40,7 +40,7 @@ function makeRecordingSupabase(orCalls: string[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.orCalls = [];
-  mocks.authenticate.mockResolvedValue({ supabase: makeRecordingSupabase(mocks.orCalls) });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], supabase: makeRecordingSupabase(mocks.orCalls) });
 });
 
 describe('GET /api/v1/coupons — search filter injection', () => {
@@ -55,9 +55,9 @@ describe('GET /api/v1/coupons — search filter injection', () => {
     const res = await GET(req);
     expect(res.status).toBe(200);
 
-    // Exactly one .or() was issued (the search one — status defaulted to 'all').
-    expect(mocks.orCalls).toHaveLength(1);
-    const orArg = mocks.orCalls[0];
+    // The list's own .or() and the search one (status defaulted to 'all').
+    expect(mocks.orCalls).toHaveLength(2);
+    const orArg = mocks.orCalls[1];
 
     // The whole value is wrapped in double quotes, so the comma/dots are inert as
     // filter syntax. Pre-fix the arg was `code.ilike.%x,price.gt.0%,name.ilike...`

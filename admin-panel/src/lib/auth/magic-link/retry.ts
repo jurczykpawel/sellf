@@ -228,9 +228,6 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       continue;
     }
     const result: { ok: true } | { ok: false; code: AuthMailRetryCode } = !purchaseReady ? { ok: false, code: deliveryCode } : await deliverMagicLink({ email: row.email, redirectTo: row.redirect_to, shouldCreateUser: true, transactionalOnly: row.kind === 'license', data: row.data });
-    // Purchase data (e.g. a license key) must not linger in the account once the mail was rendered.
-    const cleared = await db.rpc('prepare_event_mail', { p_email: row.email, p_data: { locale: row.data.locale === 'pl' ? 'pl' : 'en' } });
-    if (cleared.error) console.error('[auth-mail-retry] Account data cleanup failed');
     if (result.ok) {
       // A delivered post-payment link stays as a sent marker (with its order key) so neither a link in
       // the other page language nor a redelivered payment sends the buyer a second one (W336).

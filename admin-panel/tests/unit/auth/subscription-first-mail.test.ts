@@ -9,9 +9,17 @@ import { upsertUserProductAccess } from '@/app/api/webhooks/stripe/subscription-
 import recorded from '../../fixtures/stripe/subscription-first-mail.json';
 import { extractMagicLink, searchMessages, waitForEmail } from '../../helpers/mailpit';
 
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+/** The payment page names its paid order; this one stands for the verified order (address and language stored with it). */
+const paidOrder = vi.hoisted(() => ({ email: '', locale: 'pl' }));
+vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefBuyer: async () => ({ ...paidOrder }) }));
+const pageRequest = (email: string, locale = 'pl') => {
+  Object.assign(paidOrder, { email, locale });
+  return { paymentRef: 'cs_test_paid', captchaToken: 'ok', flow: 'post_checkout' as const, locale };
+};
+
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, hasRateLimitSlot: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
 const users: string[] = [], products: string[] = [];
 afterEach(async () => {
@@ -46,7 +54,7 @@ it.each(['pl', 'en'].flatMap(locale => [false, true].flatMap(confirmed => [false
     expect((await db.from('payment_transactions').update({ fulfillment_pending: false }).eq('id', tx.data!.id)).error).toBeNull();
   }) : null;
   // A link parked until the purchase is saved is reported as deferred, so the page says it is coming (U2 follow-up).
-  expect(await requestMagicLink({ flow: 'post_checkout', email, productSlug: product.data!.slug, locale, captchaToken: 'local-boundary' }))
+  expect(await requestMagicLink({ ...pageRequest(email, locale), productSlug: product.data!.slug }))
     .toEqual(finishing ? { ok: true } : { ok: true, deferred: true });
   if (finishing) {
     await finishing;
@@ -84,7 +92,7 @@ it('delivers a generic first link when purchase context is unavailable without c
   const user = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { purchase_product: 'Previous private workshop', purchase_amount: '999 PLN', event_online_url: 'https://example.com/previous' } }); expect(user.error).toBeNull(); const uid = user.data.user!.id; users.push(uid);
   const product = await db.from('products').insert({ name: 'Unpurchased workshop', slug: `generic-${crypto.randomUUID()}`, price: 17, currency: 'PLN', is_active: true }).select('id,slug').single(); expect(product.error).toBeNull(); products.push(product.data!.id);
   expect(await searchMessages(email)).toHaveLength(0);
-  expect(await requestMagicLink({ flow: 'post_checkout', email, productSlug: product.data!.slug, locale: 'pl', captchaToken: 'local-boundary' })).toEqual({ ok: true });
+  expect(await requestMagicLink({ ...pageRequest(email), productSlug: product.data!.slug })).toEqual({ ok: true });
   const mail = await waitForEmail(email);
   for (const text of ['Previous private workshop', '999 PLN', 'https://example.com/previous', 'Unpurchased workshop']) expect(mail.HTML).not.toContain(text);
   expect(extractMagicLink(mail.HTML!)).toBeTruthy();

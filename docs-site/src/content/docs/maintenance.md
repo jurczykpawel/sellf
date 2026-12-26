@@ -11,7 +11,7 @@ Maintenance mode puts the shop on a break. While it is on:
   with a `Retry-After` header, so search engines and browsers come back later;
 - no new payment can start: `/api/create-payment-intent`, `/api/embed/*`, `/api/orders/bank-transfer`,
   `/api/orders/{id}/pay`, free product claims, coupons and order bumps answer `503` with
-  `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`;
+  `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`. The rule reads the address after decoding it (`%69` counts as `i`), and an address that cannot be decoded is paused too;
 - nothing new is taken without a payment either: free access is not granted (also from the magic
   link or the payment return page), and lead forms (`/api/leads/*`), waitlist signups and free-product
   sign-up links answer `503`. A request the buyer made before the break still completes: the link

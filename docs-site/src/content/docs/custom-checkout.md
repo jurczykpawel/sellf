@@ -32,6 +32,33 @@ Profiles support the default checkout template and one-time products. Subscripti
 pay-what-you-want products, bundles and OTO are unsupported. Products issuing licenses cannot
 use quantities above one. Invalid combinations are rejected when saving.
 
+## Free products, pay what you want and order add-ons
+
+A product is free when it is not an event and either costs 0 without custom pricing, or is pay-what-you-want
+with a minimum of 0. Only such products can be claimed without payment: on the product page, by a PlayerStack
+lead form (price 0) and in embedded checkout (price 0). A fixed-amount coupon gives a product free when it covers
+both the price and the minimum.
+
+- A pay-what-you-want product is never sold below its minimum (without one: the smallest card payment of the
+  currency), also when the request carries no amount. A tip jar with price 0 and minimum 5 sells from 5.
+- Embedded checkout does not sell events or a pay-what-you-want product whose price is below the minimum. It
+  answers `422 STANDARD_CHECKOUT_REQUIRED` with the product page address.
+- An add-on without a special price costs the higher of its price and minimum. A special price you type,
+  including 0, is used as it is.
+- Visitors see an add-on only while both products are active, not archived and inside their sale window.
+- A link from an e-mail gives new free access only with the request saved by the free form. A visitor who opens
+  the address without it lands on the product page and claims there. A redirect product gives its address only
+  while access is active.
+- A product with required form fields is claimed only after they are filled. An account can try 20 coupon codes
+  an hour on free claims.
+
+## Tip jar: the supporters list
+
+The tip jar template shows the last supporters with the amount and the day of the payment. The
+checkout has a box, unchecked by default: **Show my first name in the supporters list**. Without
+it, the supporter appears under a neutral nickname. Payments made before this box existed are
+shown under a nickname too.
+
 ## Company lookup
 
 Set the GUS key once in **Settings → Integrations**. With the integration enabled,
@@ -89,6 +116,21 @@ Cart changes made while the card fields are loading wait for the payment form to
 
 A server-confirmed receipt follows the configured success URL even if the browser's session check is temporarily unavailable.
 
+## What the order records
+
+- The participant list and the quantity follow the cart that was paid. When the quantity changes after the list was saved and the buyer pays without saving it again, the order records the paid quantity and no list; an order with participants added later asks for that many people.
+- A participant gets an order add-on for the period the add-on was sold for, like the buyer.
+- A payment confirmed at Stripe without **Pay** on the shop's checkout still grants access. The order details then show **Paid without submitting the form: no terms acceptance or required answers**, and `missing_modules` contains `form`. Embedded checkout, subscriptions, bank transfers, imported orders and orders placed before 2026.12.6 are never flagged.
+- Answers to custom fields can be changed only while the order is unpaid.
+
+## Limited coupons and limited sale prices
+
+A coupon with a use limit and a sale price with a unit limit are held by one payment session when the buyer clicks **Pay**. Opening a checkout only checks them. The embedded checkout has no such step, so it holds them when it opens. A session with a coupon that has a total limit, or with a limited sale price, stays payable for 60 minutes, and its hold lasts as long. A coupon with only a per-person limit leaves the session as it is (typed card details stay) and is held for up to 60 minutes; a later payment counts the person's uses again, and one above the limit waits for your decision in **Payments**. Closing the session, removing the coupon or a completed payment frees the hold at once. One network can hold at most five uses of a coupon with a total limit at a time. A buyer's own hold never counts against them when they change the cart of the same checkout, or when the page comes back in the same tab after leaving during a payment. Another tab or browser waits until the hold ends (up to 60 minutes). When the embedded checkout opens again for the same e-mail, network and product, the earlier payment session is expired and its hold moves to the new one; a session that is already paid keeps its hold, and an opening without an e-mail takes nothing over.
+
+A buyer who asks for more units than are left at the sale price sees how many are left. When none are left, the checkout shows the regular price before payment. Unpaid bank transfers count as taken units until they are paid or cancelled. When a coupon is used up, the buyer is told before paying. A payment confirmed directly in Stripe without a hold, after the limit ran out, gives no access and waits for your decision in **Payments**.
+
+After five rejected attempts for one code, or 30 rejected codes in an hour from one network, the checkout stops checking codes for that visitor for a while. Every rejected code gets the same answer.
+
 ## Checkout recovery and validation
 
 While checkout initializes, its disabled button is accompanied by a loading message. If payment methods cannot be loaded, the disabled payment button is accompanied by a message asking the buyer to refresh the page. Missing required terms consent shows a persistent message, and the browser focuses the first invalid control. Accepting the terms clears that message.
@@ -112,6 +154,12 @@ Pausing a product keeps the buyer's purchase in **My products**, but stops acces
 Closing a sale window (`available_until`) prevents new purchases; buyers with valid access keep the product page, protected content, login wall and element gates. Anonymous visitors, buyers without access and expired grants cannot open the closed offer. Pausing and archiving retain the behavior described above.
 
 In the product list, **Escape** closes the **More actions** menu and returns focus to its button, including when an action inside the menu has focus. If the product stays in the results when the list refreshes, focus stays on its button. If the product disappears from the results, the menu closes. Focus moves to the results area if it was on the menu or its button.
+
+## Checking a gate token on your server
+
+The login wall snippet hides the page in the visitor's browser; for downloads and paid files, use element gating, which your server can verify.
+
+Your server sends the visitor's gate token to `POST /api/loginwall/verify` and acts only on `{"access": true}`. Send the address of the page that shows the gate in the `origin` field (for example `{"product": "slug", "origin": "https://your-site.example"}`): a token issued for another page is then refused. The browser check does this on its own. The limit is 120 checks a minute for each signed-in buyer, so one server can ask for all its buyers. Requests without a valid signed-in token share 120 a minute for each network. A `429` answer means the check was not made: answer your visitor with `503` ("try again in a moment"), not with a refusal. The examples in the gate snippet window do this; update a copy made earlier.
 
 ## Access from several purchases
 
@@ -138,6 +186,15 @@ Mixed-product element gates resolve each requested slug separately when at least
 Catalogue searches accept at most 100 Unicode characters after trimming and NFC normalization; longer input shows an error beside the search field. In standard checkout without a profile, the name field accepts at most 200 UTF-16 code units after trimming. Longer names show a field error and block payment. Pasting or importing a participant list immediately revalidates the participant fields when participant errors are already displayed. Partial imports before the first submission do not introduce errors or move focus.
 
 The refund request dialog supports keyboard focus containment, Escape to close, and focus return to its opening button.
+
+## Removing access from a subscriber
+
+In **Users → Manage access**, **Remove** on a product the person still pays for by subscription asks **Stop the payments too?** first. A subscription still charges while it is in a trial, active, past due, unpaid or paused and no end is scheduled.
+
+- **Stop payments and remove access** cancels every such subscription of this person to this product in Stripe at once, without a refund or proration, then removes the access. A trial ends without a charge. If Stripe does not answer, the access stays and you can try again.
+- **Remove access only** removes the access; Stripe keeps charging.
+
+**Also revoke the license** works as usual. When you leave it unticked and stop the payments, a subscription license runs to the end of the paid period. Access that comes from a bundle bought as a subscription is removed with one click: the payments belong to the bundle's own entry. The [API](/api/) removes access only.
 
 ## Cart updates before payment
 

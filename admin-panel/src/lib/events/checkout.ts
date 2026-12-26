@@ -39,7 +39,8 @@ export async function resolveEventCheckout(
     || (tier.seats_left !== null && tier.seats_left < input.quantity)) {
     return { success: false, status: 409, error: 'sold_out' };
   }
-  const limits = await db.rpc('event_hold_limits', { p_session_id: input.sessionId, p_email: input.email, p_ip: input.ip });
+  const limits = await db.rpc('event_hold_limits', { p_session_id: input.sessionId, p_email: input.email, p_ip: input.ip,
+    p_seats: input.quantity, p_exclude_transaction: replaced });
   if (limits.error) return { success: false, status: 503, error: 'Event availability unavailable' };
   if (limits.data !== true) return { success: false, status: 429, error: 'event_hold_limit' };
   return { success: true, price: tier.price, sessionId: session.id };

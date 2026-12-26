@@ -28,6 +28,8 @@ to the next footer such as `Co-Authored-By:`), New features (`feat`), Fixes (`fi
 Dependencies (`chore(deps)`), Maintenance. Only the Highlights are written by hand (replace the
 marker); `bun run release:notes --check /tmp/release-notes.md` must pass before `gh release create`.
 
+**Refresh the disposable e-mail domain list** before a release: copy `domains.json` of a newer commit of `github.com/unkn0w/disposable-email-domain-list` to `admin-panel/src/lib/services/disposable-email-domains.json`, review the diff and write the commit into the `.LICENSE` file beside it.
+
 **Before creating a release, always run tests:**
 
 - run admin-panel/scripts/run-stripe-live-e2e.sh before every release
@@ -69,11 +71,40 @@ release audit remains required.
 
 Triggered by: `release created` event or `workflow_dispatch`.
 
-Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck, lint, audits, secret scan) and
+Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck, lint, audits, key scan of tracked files, secret scan) and
 `migrations` (`lint:migrations --release` against the previous tag, `schema:check`) → `build` (archive and unsigned manifests) and `docker` (image and unsigned manifest).
 `sign-build` and `sign-image` sign artifacts in the release environment; separate
 `publish-build` and `publish-image` jobs verify and publish them. A failing migration
 gate stops both artifacts.
+
+Before opening the release PR, run the security review locally with
+`.github/security-scan-instructions.md` and keep its result outside the repository. It does not run
+in Actions: the logs of a public repository are public.
+
+`.github/scripts/scan_tracked_secrets.py` reads every tracked file with the rules of the public text guard
+(category `secret` only) and fails on a match, naming the file and the rule. A test value goes on its
+`ALLOWED` list as (path, rule). `verify-playerstack-bundle` clones the public playerstack repository
+over HTTPS, without a key. `deploy-docs.yml` builds in a job without secrets and publishes the artifact
+from a second job in the `docs` environment that has the Cloudflare token and runs no repository or docs-site code.
+
+# Public text guard
+
+`public-text-guard.yml` moderates issues, comments, pull request texts, review comments and discussions
+as they arrive; `public-text-guard-sweep.yml` reads reviews, review comments and commit comments of the
+last hour every 30 minutes. Both run `.github/scripts/public_text_guard_action.py`.
+
+- A redacted thread (pull request, review body, issue or discussion with other people's comments) gets
+  `needs-review`: clear its edit history by hand.
+- A match of a private pattern as the only finding leaves a private copy and nothing public. A failed
+  copy is then silent too: look for it in the moderation repository.
+- Three or more different e-mail or public IP addresses in one entry go to review.
+- Above 20 runs of one author in an hour (entries per author in a sweep) only the rules apply: keys are
+  still removed, a possible secret is labelled, nothing is sent to Jev.
+- A commit comment cannot be labelled; a doubtful one is only copied.
+- `PUBLIC_GUARD_TOKEN` needs write access to the public repository's issues, pull requests, discussions
+  and contents (deleting commit comments).
+- `.github/scripts/public_text_guard.py` is a copy of the maintainer's scanner: edit the original, then
+  `public-text-guard --sync`.
 
 The tar.gz contains: `.next/` (with `standalone/admin-panel/server.js`), `package.json`, `public/`, `supabase/migrations/`, `supabase/templates/`.
 
@@ -176,11 +207,13 @@ grep -x "version=${V#v}" sellf-build.manifest                        # signed ve
 
 # Docker image signing
 
-The `docker` job pushes `ghcr.io/<owner>/sellf` and exposes the pushed image's digest as a job
-output. The `latest` tag only moves on a real `release` event (`type=raw,value=latest,enable=${{
-github.event_name == 'release' }}`), never on a `workflow_dispatch` re-run of an old tag, and the
-same strict version gate as the tarball manifest runs before login/push, so a malformed or
-mismatched tag never reaches GHCR.
+The `docker` job runs only on the release tag, pushes `ghcr.io/<owner>/sellf` by digest without
+any tag and exposes that digest as a job output. The same strict version gate as the tarball
+manifest runs before login/push. `publish-image` names the image after the signature is verified
+(`docker buildx imagetools create` on the digest of the signed manifest): the version always,
+`<year>.<month>` for a stable release, `latest` only for a stable `release` event. Both sign jobs
+refuse a stable version whose commit is not in the history of `main`; `-rc.N` tags come from
+release branches and skip that check.
 
 The Docker job writes `sellf-image.manifest` from the verified pushed digest.
 `sign-image` (`needs: [build, docker]`) downloads that manifest on a fresh runner with
@@ -198,9 +231,9 @@ Line 2 is `image=`, never `sha256=` — that keeps this format disjoint from `se
 (line 2 `sha256=`), so a signed tarball manifest can never be replayed as an image manifest or vice
 versa. Signing uses OpenSSL Ed25519 over the exact manifest bytes, as for the tarball.
 Publication uses `admin-panel/scripts/ci/sign-manifest.sh verify` with the public key
-embedded in `upgrade.sh`. The release environment may initially read the repository-level
-secret; after environment protection is configured, move it into that environment and
-verify an RC before deleting the repository-level copy. No signing job executes repository
+embedded in `upgrade.sh`. `RELEASE_SIGNING_KEY` exists only as a secret of the `release`
+environment, and only a repository administrator creates, moves or deletes `v*` tags.
+No signing job executes repository
 scripts or installs dependencies.
 
 If the `docker` job fails, image signing and publication are skipped: the tarball release stays valid for PM2

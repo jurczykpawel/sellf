@@ -11,6 +11,7 @@ SELECT pg_temp.assert_true(has_function_privilege('service_role','public.mutate_
 SELECT pg_temp.assert_true((SELECT prosecdef AND proconfig @> ARRAY['search_path=""'] FROM pg_proc WHERE oid='public.mutate_product_offer(uuid,bigint,text,jsonb,bigint,uuid,text,uuid)'::regprocedure),'RPC settings');
 INSERT INTO public.api_keys(id,name,key_prefix,key_hash,admin_user_id,scopes)
  SELECT 'aaaaaaaa-1111-4111-a111-111111111111','Offer fixture','sf_test_tpl1','offer-lifecycle-fixture',id,'["products:write"]' FROM public.admin_users WHERE user_id='dddddddd-0000-4000-a000-000000000000';
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true TO PUBLIC;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 DO $$

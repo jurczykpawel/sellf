@@ -24,6 +24,7 @@ import {
 import { validateUUID } from '@/lib/validations/product';
 import {
   validateWebhookUrlForSave,
+  urlRefusalFor,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -138,7 +139,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check webhook exists
     const { data: existing, error: fetchError } = await adminClient
       .from('webhook_endpoints')
-      .select('id')
+      .select('id, url, custom_headers_encrypted')
       .eq('id', id)
       .single();
 
@@ -162,10 +163,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     // Validate and set URL if provided
     if (body.url !== undefined) {
-      const url = typeof body.url === 'string' ? body.url.trim() : body.url;
+      if (typeof body.url !== 'string') return apiError(request, 'INVALID_INPUT', 'URL must be a string');
+      const url = body.url.trim();
       const urlValidation = await validateWebhookUrlForSave(url);
       if (!urlValidation.valid) {
-        return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
+        const refusal = urlRefusalFor(urlValidation, auth.method);
+        return apiError(request, 'INVALID_INPUT', refusal.error || 'Invalid webhook URL', refusal.reason ? { url_reason: [refusal.reason] } : undefined);
+      }
+      // Stored headers (e.g. Authorization) were given for the stored address.
+      if (url !== existing.url && existing.custom_headers_encrypted && body.custom_headers === undefined) {
+        return apiError(request, 'INVALID_INPUT', 'Send custom_headers again (or null to remove them) when changing the URL', { custom_headers: ['required_on_url_change'] });
       }
       updates.url = url;
     }
@@ -238,9 +245,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INVALID_INPUT', 'Invalid custom headers', { custom_headers: ['invalid'] });
     }
 
-    // Payload customization (custom headers/fields/field selection) is a Pro feature.
+    // Payload customization (custom headers/fields/field selection) is a Pro feature; removing headers is not.
     const hasCustomization =
-      body.custom_headers !== undefined ||
+      body.custom_headers != null ||
       body.custom_payload_fields !== undefined ||
       body.payload_field_selection !== undefined;
     if (hasCustomization && !(await checkFeature(PAYLOAD_CUSTOMIZATION_FEATURE, { dataClient: adminClient }))) {

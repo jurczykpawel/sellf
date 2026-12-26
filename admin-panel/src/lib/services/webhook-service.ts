@@ -9,7 +9,7 @@ import { SupabaseWebhookQueue } from '@/lib/services/webhook-queue/supabase-queu
 import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import { computeNextRetry } from '@/lib/services/webhook-queue/retry-policy';
 import { fetchEligibleEndpoints } from '@/lib/webhooks/endpoint-selection';
-import { buildEndpointBody } from '@/lib/webhooks/payload-customization';
+import { buildEndpointBody, protectedFieldPaths } from '@/lib/webhooks/payload-customization';
 import { checkFeature } from '@/lib/license/resolve';
 import { EVENT_FEATURE_REQUIREMENTS } from '@/lib/license/features';
 import type { Feature } from '@/lib/license/features';
@@ -75,6 +75,7 @@ export class WebhookService {
       const delivery = await queue.enqueue({
         endpointId: endpoint.id, eventType: event, payload: body, deliveryId: id,
         deliveryKey: orderId ? `${endpoint.id}:${event}:${orderId}` : null,
+        hiddenPaths: protectedFieldPaths(endpoint.custom_payload_fields),
       });
       if (delivery) deliveries.push({ endpoint, delivery });
     }
@@ -117,7 +118,9 @@ export class WebhookService {
       endpoint.custom_headers_encrypted != null ||
       endpoint.custom_payload_fields != null ||
       endpoint.payload_field_selection != null;
-    const body: unknown = isCustomized
+    // The license rule of trigger().
+    const licensed = !isCustomized || await checkFeature('webhook-payload-customization', { dataClient: supabase });
+    const body: unknown = isCustomized && licensed
       ? buildEndpointBody(
           { event: eventType, timestamp, data: (mockData ?? {}) as Record<string, unknown> },
           endpoint,
@@ -128,9 +131,10 @@ export class WebhookService {
     const id = randomUUID();
     const payload = { ...(body as Record<string, unknown>), id };
     const queue = new SupabaseWebhookQueue(supabase);
-    const delivery = await queue.enqueue({ endpointId, eventType, payload, deliveryId: id, deliveryKey: null, maxAttempts: 1 });
+    const delivery = await queue.enqueue({ endpointId, eventType, payload, deliveryId: id, deliveryKey: null, maxAttempts: 1,
+      hiddenPaths: protectedFieldPaths(endpoint.custom_payload_fields) });
     if (!delivery) throw new Error('Test delivery unavailable');
-    const result = await WebhookDispatcher.dispatch(endpoint, eventType, payload, { attemptCount: 1, deliveryId: id, client: supabase });
+    const result = await WebhookDispatcher.dispatch(endpoint, eventType, payload, { attemptCount: 1, deliveryId: id, client: supabase, omitCustomHeaders: !licensed });
     if (result.ok) await queue.markDelivered(id, result);
     else await queue.markPermanentlyFailed(id, result);
     return { success: result.ok, status: result.httpStatus, error: result.errorMessage };
@@ -158,9 +162,11 @@ export class WebhookService {
       .single();
     if (endpointError || !endpoint) throw new Error('Endpoint not found');
 
-    const payload = { ...((await readBuyerPayload(log.payload) ?? {}) as Record<string, unknown>), id: logId };
+    const saved = (await readBuyerPayload(log.payload) ?? {}) as Record<string, unknown>;
+    const payload = { ...saved, id: logId };
+    // An entry that already carries its id stays as stored: it knows which extra fields are hidden.
     const { error: prepareError } = await supabase.from('webhook_logs')
-      .update({ payload: await storeBuyerPayload(log.event_type, payload), status: 'pending_retry', next_retry_at: 'now' })
+      .update({ ...(saved.id === logId ? {} : { payload: await storeBuyerPayload(log.event_type, payload) }), status: 'pending_retry', next_retry_at: 'now' })
       .eq('id', logId).eq('status', 'failed');
     if (prepareError) throw new Error(prepareError.code === 'PT409' ? 'Endpoint URL changed' : 'Could not prepare delivery');
     const { data: claims, error: claimError } = await supabase.rpc('claim_webhook_delivery', { p_id: logId });
@@ -233,6 +239,10 @@ export function deriveDeliveryReference(event: string, data: unknown): string {
   }
   if (event.startsWith('dispute.') && payload.dispute?.stripeDisputeId) {
     return `${payload.dispute.stripeDisputeId}:${payload.dispute.status}`;
+  }
+  // Stripe retries one invoice several times; each attempt is its own event for the receiver.
+  if (event === 'invoice.payment_failed' && payload.invoice?.stripeInvoiceId) {
+    return `${payload.invoice.stripeInvoiceId}:${payload.invoice.attemptCount}:${payload.subscription?.status}`;
   }
   return deriveOrderId(data);
 }

@@ -39,7 +39,15 @@ When a key already exists, **Generate key** asks for confirmation first, because
 
 Saving the new key and retiring the previous one happen in one transaction. A verifier should keep accepting `retired` keys and refresh JWKS when it encounters an unknown `kid`. This is a planned signing-key change.
 
-A changed key does not help if someone has stolen your private key: the old key keeps verifying licenses. Sellf does not yet offer cancelling a leaked key.
+A changed key alone does not help if someone has stolen your private key: the old key keeps verifying licenses until you revoke it (from 2026.12.6).
+
+**If your private key has leaked,** do these in order:
+
+1. **Make a new key** (**Generate key** or **Upload key**). The signing key cannot be revoked while it is the current one.
+2. **Revoke the old key** in **Retired keys** under the current key. The list shows how many valid licenses each key signed. A revoked key leaves the JWKS URL, licenses signed with it stop verifying, and it cannot be uploaded again. This cannot be undone. It works without a Pro license.
+3. **Send new licenses.** In the revocation window, **Send buyers new licenses** is selected by default. Sellf signs each valid license again with the current key within minutes (same product, buyer, expiry and domain; revoked and expired licenses get nothing), shows the new key in the buyer's account, emails it when buyer emails are on, and sends the [`license.reissued`](/webhooks/) webhook (Pro). The key list shows the progress. On hosting without a persistent process (Vercel, Netlify), schedule `/api/cron?job=license-reissue` every minute with `Authorization: Bearer <CRON_SECRET>`; without it no new license is signed. With many licenses the emails leave at the pace of the email rate limit in Supabase Auth; to send them faster, raise that limit for the time being. If you cleared the box, **Send new licenses** stays next to the revoked key. Applications can [exchange the old key themselves](/llms/license-integration.md). On Supabase Cloud, upload the `confirmation.html` and `magic-link.html` email templates again, so the mail says the previous key stopped working.
+
+An application that downloads the JWKS URL picks up the change at its next refresh (the URL is cached for 5 minutes). An application with the public keys written into its code must remove the revoked key itself, in an update.
 :::
 
 ### 2. Turn on licenses for a product
@@ -51,7 +59,7 @@ Open the product, go to the **License key** section and enable **Issue a license
 
 Note the product **slug**. Every key contains it, and your application should accept only keys for its own slug.
 
-To bind a license to the buyer's website, add the **License domain** field in the product's **Custom fields** section (**Add license domain**). The buyer types the domain at checkout and the key covers that domain and all its subdomains.
+To bind a license to the buyer's website, add the **License domain** field in the product's **Custom fields** section (**Add license domain**). The buyer types the domain at checkout and the key covers that domain and all its subdomains. A suffix that many owners share, such as `com.pl`, `co.uk` or `vercel.app`, is refused with an error at the field (from 2026.12.6); `mycompany.com.pl` or `myshop.vercel.app` are accepted. A key issued earlier for such a suffix covers only that exact address in Sellf; the sample code below does not know the list, so check for it yourself if you sold such keys.
 
 ### 3. How the key reaches the buyer
 
@@ -169,9 +177,11 @@ const SELLF_URL = process.env.SELLF_URL ?? 'https://your-sellf.example';
 const SELLF_SELLER_ID = process.env.SELLF_SELLER_ID ?? '';
 const CACHE_MS = 5 * 60_000;
 const FORCED_REFRESH_MS = 60_000;
+const EXCHANGE_MS = 60 * 60_000;
 
 let keyCache: { keys: SellfPublicKey[]; at: number } | null = null;
 let lastForcedRefresh = 0;
+let lastExchange = 0;
 const trustedKeys: SellfPublicKey[] = [];
 
 function isPublicKey(k: unknown): k is SellfPublicKey {
@@ -200,6 +210,26 @@ export async function getPublicKeys(opts: { force?: boolean } = {}): Promise<Sel
     }
   }
   return [...(keyCache?.keys ?? []), ...trustedKeys];
+}
+
+/**
+ * The seller revoked the key that signed this license (it leaked) and may have issued a new one.
+ * Returns the new license key, or null. Call it for `unknown_key` only; it asks at most once an hour.
+ * Save the returned key in place of the old one.
+ */
+export async function exchangeLicenseKey(token: string): Promise<string | null> {
+  if (Date.now() - lastExchange < EXCHANGE_MS) return null;
+  lastExchange = Date.now();
+  try {
+    const res = await fetch(`${SELLF_URL}/api/licenses/exchange`, {
+      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ license_key: token.trim() }),
+    });
+    const body = res.ok ? ((await res.json()) as { license_key?: unknown }) : null;
+    return typeof body?.license_key === 'string' ? body.license_key : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -277,7 +307,7 @@ export async function checkLicense(token: string, expect: { product: string; dom
 Usage:
 
 ```ts
-import { addTrustedKeys, checkLicense, handleLicenseWebhook } from './sellf-license';
+import { addTrustedKeys, checkLicense, exchangeLicenseKey, handleLicenseWebhook } from './sellf-license';
 
 // Optional, at startup: keys saved from an earlier run, so a restart during a Sellf outage still works.
 addTrustedKeys(loadSavedKeys());
@@ -288,6 +318,10 @@ if (result.valid) {
   enablePlan(result.claims.tier); // e.g. "pro"
 } else if (result.reason === 'keys_unavailable') {
   keepPreviousDecision(); // first start while Sellf is unreachable: your choice (see FAQ)
+} else if (result.reason === 'unknown_key') {
+  const replacement = await exchangeLicenseKey(licenseKeyFromSettings); // at most once an hour
+  if (replacement) saveLicenseKey(replacement); // then check the new key
+  else showLicenseError(result.reason);
 } else {
   showLicenseError(result.reason); // see "Common problems" below
 }
@@ -304,6 +338,7 @@ What the code does besides the signature check:
 
 - **New signing key.** A key with an unknown `kid` makes the code download the key list once more (at most once a minute) before rejecting it, so licenses signed right after a key rotation work at once.
 - **Wrong answers.** A response without the expected shape (`keys` with `kid`/`alg`/`pem`, `order_hashes` with 64-character hex hashes) is treated like an outage: the last good copy stays.
+- **Revoked signing key.** `unknown_key` after that refresh can mean the seller revoked a leaked key. `exchangeLicenseKey` asks Sellf for the new license key (at most once an hour); save it and check it again. An application with a saved, fixed key list (`addTrustedKeys`) keeps accepting the old key until that list is refreshed.
 - **Restarts.** The cache lives in memory. To survive a restart during a Sellf outage, save the last key list (it is public, so a plain file is fine) and load it with `addTrustedKeys` at startup.
 
 The browser's Web Crypto API expects a different signature encoding (raw `r||s`) than Sellf uses (DER). Verify on your server or in Node, not in browser JavaScript.
@@ -406,7 +441,8 @@ A key keeps a valid signature forever, so Sellf publishes a list of revoked orde
 - a full refund or order cancellation (partial refunds keep the license); when Stripe later fails or cancels that refund, the license is restored (`license.restored`),
 - a chargeback (dispute) or a bank inquiry; a won dispute or an inquiry closed without a chargeback can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
-- a subscription that ended unpaid, or whose paid period ended after cancellation.
+- a subscription that ended unpaid, or whose paid period ended after cancellation (also after the product was deleted),
+- removing access with its license, including access claimed for free (from 2026.12.6). When the buyer claims the product again, Sellf issues and emails a new key.
 
 **One license of an order with several licenses.** A key carries the order, not the single license, so revoking one license of such an order also disables the other licenses of that order. The panel warns you and shows how many other licenses are affected before you confirm.
 
@@ -436,7 +472,7 @@ webhooks) already ends with `&prefix=` set to the hash prefix of that license's 
 | Result | Usual cause | What to do |
 |---|---|---|
 | `malformed` | Key copied with extra text, cut in half, or not a Sellf key | Ask the buyer to copy the whole key again; trim spaces |
-| `unknown_key` | Wrong `SELLF_SELLER_ID`, or the key comes from a different store | Check the JWKS URL in **Settings → License** |
+| `unknown_key` | Wrong `SELLF_SELLER_ID`, the key comes from a different store, or the seller revoked the signing key | Check the JWKS URL in **Settings → License**; exchange the key (`exchangeLicenseKey`) |
 | `keys_unavailable` | First start, no saved keys, and Sellf unreachable | Save the key list and load it with `addTrustedKeys`; decide what the app does meanwhile |
 | `signature` | The key was edited, or it was signed by a different store | Issue a new key; check `SELLF_URL` |
 | `expired` | `exp` has passed | The buyer renews or buys again |
@@ -444,7 +480,7 @@ webhooks) already ends with `&prefix=` set to the hash prefix of that license's 
 | `wrong_domain` | The application runs on a different domain than the one in the key | Issue a key for the right domain |
 | `revoked` | Refund, chargeback, manual revocation or ended subscription | Expected; show the buyer how to buy again |
 | JWKS returns `{"keys": []}` | Wrong seller ID, or no signing key yet | Generate a key in Sellf; check the ID |
-| `429` from Sellf | More than 60 requests per minute | Cache keys and revocation results |
+| `429` from Sellf | More than 60 requests per minute to the key list or the revocation list, or more than 10 key exchanges | Cache keys and revocation results |
 
 ## FAQ
 
@@ -489,6 +525,9 @@ Build:
    "product" == SELLF_PRODUCT_SLUG and, if present, "domain" (subdomains allowed). The instance
    domain comes from this app's trusted configuration; a domain-bound key is rejected when it is
    not configured. On an unknown "kid", refresh the key list once (rate-limited) before rejecting.
+2b. Revoked signing key: when a "kid" is still unknown after that refresh, POST the saved token as
+   {"license_key": "..."} to {SELLF_URL}/api/licenses/exchange, at most once an hour. On 200 save the
+   returned "license_key" in place of the old one and verify it; on any other answer keep the old state.
 3. Revocation: SHA-256 of the "order" claim, send only the first 4 hex chars to
    GET {SELLF_URL}/api/licenses/revoked?seller={SELLF_SELLER_ID}&prefix=<4 hex>, revoked if the
    full hash is in "order_hashes".
@@ -512,7 +551,7 @@ Do not:
 - ask for, store or generate the seller's private signing key;
 - trust any claim before the signature is verified, or skip the "exp" check;
 - use a Sellf API key in this application;
-- send the token or the full order hash to Sellf, or write tokens to logs;
+- send the full order hash to Sellf, send the token anywhere but to the key exchange, or write tokens to logs;
 - clear the known revocation state before a successful refresh.
 
 Test it with automated tests that need no network: generate an EC P-256 key pair in the test,

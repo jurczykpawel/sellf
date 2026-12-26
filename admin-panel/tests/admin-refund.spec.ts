@@ -548,6 +548,9 @@ test.describe('Admin Refund API Tests', () => {
  * revokeTransactionAccess() service, which handles both user_product_access
  * and guest_purchases cleanup (including bump products).
  *
+ * The service reads the accounts that hold the order itself (buyer and whoever claimed it);
+ * that behaviour is tested in tests/unit/refund-state/order-state.test.ts.
+ *
  * The shared service is tested directly in:
  * - tests/unit/lib/services/access-revocation.test.ts
  * - tests/unit/security/refund-access-revocation.test.ts
@@ -566,7 +569,6 @@ test.describe('Admin Refund - Access Revocation Source Verification', () => {
 
     // Passes transaction context to revocation function
     expect(operationSource).toContain('transactionId: transaction.id');
-    expect(operationSource).toContain('userId: transaction.user_id');
     expect(operationSource).toContain('productId: transaction.product_id');
     expect(operationSource).toContain('sessionId: transaction.session_id');
 

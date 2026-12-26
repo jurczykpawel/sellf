@@ -269,6 +269,7 @@
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "showSupporterName": "Pokaż moje imię na liście wspierających",
     "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
     "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
     "invoiceSection": {
@@ -320,11 +321,13 @@
       "tooLong": "Maksymalnie {max} znaków.",
       "invalidEmail": "Wpisz poprawny adres e-mail, np. jan@firma.pl.",
       "invalidDomain": "Wpisz poprawną domenę, np. mojafirma.pl (bez ścieżki i spacji; końcówka tylko z liter).",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Wpisz własną domenę, np. mojafirma.com.pl.",
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
     "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
+      "payToday": "Płacisz dziś {amount}. Okres próbny tego produktu został już wykorzystany.",
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
       "after": "Po okresie próbnym",
@@ -399,6 +402,8 @@
     "verifying": "...",
     "invalidCoupon": "Nieprawidłowy kod kuponu",
     "verifyError": "Nie udało się zweryfikować kuponu",
+    "saleUnitsLeft": "{count, plural, one {W tej cenie została # sztuka} few {W tej cenie zostały # sztuki} many {W tej cenie zostało # sztuk} other {W tej cenie zostało # sztuki}}",
+    "saleSoldOut": "Sztuki w cenie promocyjnej się skończyły. Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "couponNoLongerAvailable": "Ten kod rabatowy nie jest już dostępny (został już wykorzystany). Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "couponRateLimited": "Zbyt wiele prób. Spróbuj ponownie najpóźniej za {minutes} min.",
     "couponNoReduction": "Kupon nie obniża ceny",
@@ -1077,7 +1082,10 @@
       "button": "Zaloguj się",
       "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę.",
       "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link.",
-      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}."
+      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}.",
+      "linkAccount": "Ten link loguje na konto {linkEmail}.",
+      "changePendingTitle": "Potwierdzenie przyjęte",
+      "changePendingDescription": "Został jeszcze jeden krok: otwórz link wysłany na drugi adres e-mail i potwierdź tam. Adres zmieni się po obu potwierdzeniach."
     },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
@@ -1144,11 +1152,14 @@
   },
   "authEmailTemplates": {
     "title": "Zaktualizuj szablony maili Supabase Auth",
-    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej dwa szablony i ich tematy. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
+    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej wszystkie szablony z listy poniżej razem z tematami. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
     "steps": "W Supabase otwórz Authentication → Email Templates. Dla każdego szablonu poniżej wklej treść pliku i temat, potem zapisz.",
     "templates": {
       "confirmation": "Confirm signup",
-      "magic_link": "Magic Link"
+      "magic_link": "Magic Link",
+      "email_change": "Change email address",
+      "recovery": "Reset password",
+      "invite": "Invite user"
     },
     "openFile": "Otwórz {file}",
     "subjectLabel": "Temat",
@@ -1616,6 +1627,7 @@
     "accessGrantedStatus": "Dostęp przyznany",
     "accessExpiredStatusLabel": "Dostęp wygasł",
     "redirectingToProductPage": "Przekierowanie do strony produktu...",
+    "contentBusy": "Dużo odsłon w krótkim czasie. Odczekaj minutę i odśwież stronę.",
     "accessDeniedOrExpired": "Odmowa dostępu lub wygasł",
     "failedToLoadContent": "Nie udało się załadować zawartości",
     "loadingTimeoutTitle": "Ładowanie trwa dłużej niż oczekiwano",
@@ -2547,6 +2559,8 @@
           "billingIntervalHelp": "Co ile czasu klient jest obciążany. Panel admina obsługuje miesiąc i rok; API oraz baza pozostają zgodne z okresami Stripe.",
           "trialDays": "Okres próbny (dni)",
           "trialDaysHelp": "Dni darmowego dostępu przed pierwszym pobraniem opłaty. Pozostaw puste, żeby wyłączyć.",
+          "paymentGraceDays": "Dostęp po nieudanej płatności (dni)",
+          "paymentGraceDaysHelp": "0 = dostęp kończy się od razu, gdy karta zostanie odrzucona. Udana płatność przywraca dostęp.",
           "interval": {
             "day": "Dzień",
             "week": "Tydzień",
@@ -2659,7 +2673,7 @@
         "issueLicense": "Wystaw licencję",
         "revokeLicense": "Odbierz też licencję",
         "licenseSettings": "Licencja z produktu: poziom {tier}, ważność: {days}.",
-        "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
+        "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 20 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseMailPendingRetry": "Licencja przyznana, ale poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseSigningKeyMissing": "Nic nie zmieniono: ten dostęp ma licencję, a w sklepie nie ma aktywnego klucza podpisującego licencje. Wygeneruj lub wgraj klucz w Ustawienia → Licencja → Klucz podpisujący licencje i przyznaj dostęp ponownie.",
         "accessChangedConflict": "Ten dostęp zmienił się w tym samym czasie w innym miejscu. Nic nie zapisano: zamknij i otwórz okno ponownie, potem spróbuj jeszcze raz.",
@@ -2672,6 +2686,11 @@
         "active": "Aktywny",
         "inactive": "Nieaktywny",
         "remove": "Usuń",
+        "endChargesQuestion": "Zakończyć też pobieranie opłat?",
+        "endChargesExplanation": "Ta osoba płaci subskrypcję. Po odebraniu dostępu Stripe będzie dalej pobierać opłaty, chyba że je zakończysz.",
+        "endChargesAndRemove": "Zakończ opłaty i odbierz dostęp",
+        "removeAccessOnly": "Odbierz tylko dostęp",
+        "endChargesFailed": "Nie udało się zakończyć opłat w Stripe. Dostęp bez zmian, spróbuj ponownie.",
         "granted": "Przyznany",
         "expires": "Wygasa",
         "duration": "Czas trwania",
@@ -2792,6 +2811,7 @@
         "license_revoked": "Licencja cofnięta (Pro)",
         "license_issued": "Licencja wydana (Pro)",
         "license_updated": "Licencja zmieniona (Pro)",
+        "license_reissued": "Nowy klucz licencji (Pro)",
         "license_expired": "Licencja wygasła (Pro)",
         "license_restored": "Licencja przywrócona (Pro)",
         "invoicing_issued": "Faktura wystawiona",
@@ -2839,7 +2859,7 @@
         "order_overdue": "Minął termin płatności zamówienia przelewem tradycyjnym. Zamówienie pozostaje nieopłacone.",
         "order_payment_reminder": "Minął czas przypomnienia o nieopłaconym zamówieniu przelewem. Zawiera link do zamówienia i czas zwolnienia rezerwacji.",
         "order_transfer_declared": "Kupujący zgłosił wysłanie przelewu (przed terminem rezerwacja jest przedłużana, po terminie nie). Sprawdź wyciąg.",
-        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę; zamówienie czeka na płatność bez terminu wygaśnięcia, do zapłaty lub anulowania.",
+        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę. Miejsce z automatyczną fakturą czeka do terminu płatności; pozostałe zamówienia z fakturą czekają do zapłaty lub anulowania.",
         "order_reopened": "Administrator przyjął przelew, który doszedł po anulowaniu; zamówienie zrealizowano po cenie z zamówienia.",
         "order_participants_needed": "Kupujący nie uzupełnił uczestników. Zawiera osobisty link i etap przypomnienia.",
         "order_participants_updated": "Kupujący uzupełnił listę uczestników po zapłacie (produkty z opcją „uzupełnię później”). Zawiera zamówienie, ilość i pełną listę; wysyłane raz na zamówienie.",
@@ -2868,6 +2888,7 @@
         "license_revoked": "Cofnięto podpisaną licencję produktu. Zawiera zamówienie, klienta, tier, domenę i URL listy CRL, by integracja mogła natychmiast odebrać dostęp. Tylko Pro.",
         "license_issued": "Zapisano licencję produktu (zakup, darmowy, ręcznie lub API). Zawiera licencję, zamówienie, klienta, plan, domenę i URL CRL i klucz do dostarczenia w licenseKey. Tylko Pro.",
         "license_updated": "Zmieniono termin ważności licencji produktu. Zawiera nowe expiresAt; nigdy token. Tylko Pro.",
+        "license_reissued": "Licencja dostała nowy klucz po unieważnieniu klucza podpisującego. Zawiera nowy licenseKey i previousKid. Tylko Pro.",
         "license_expired": "Aktywna licencja produktu minęła termin ważności. Wysyłane raz na licencję; nigdy token. Tylko Pro.",
         "license_restored": "Przywrócono wcześniej cofniętą licencję produktu. Token i termin pozostają bez zmian; odśwież CRL przed przyznaniem dostępu. Tylko Pro.",
         "invoicing_issued": "Wystawiono fakturę sprzedaży (np. w Fakturowni) do zamówienia. Zawiera numer, ID u dostawcy, link, zamówienie i kwotę w groszach.",
@@ -3033,6 +3054,8 @@
         "headerInvalid": "Podaj najwyżej 20 nagłówków o poprawnych nazwach HTTP i wartościach w jednym wierszu. Nazwy muszą być unikalne bez względu na wielkość liter i mieć do 64 znaków, a wartości do 2048 znaków. Nagłówki transportowe i X-Sellf są zastrzeżone.",
         "headersLabel": "Własne nagłówki",
         "headersConfigured": "Własne nagłówki skonfigurowane",
+        "headersAgain": "Adres się zmienił. Wpisz nagłówki ponownie albo je usuń: zapisane wartości trafiają tylko pod adres, dla którego je podano.",
+        "headersDeleteToMove": "Adres się zmienił. Usuń zapisane nagłówki, aby zapisać nowy adres.",
         "deleteHeaders": "Usuń",
         "addHeader": "+ Dodaj nagłówek",
         "headerNamePlaceholder": "Nazwa nagłówka",
@@ -3081,6 +3104,8 @@
       "createError": "Nie udało się utworzyć klucza API",
       "revokeSuccess": "Klucz API unieważniony pomyślnie",
       "revokeError": "Nie udało się unieważnić klucza API",
+      "scopesRequired": "Zaznacz co najmniej jedno uprawnienie",
+      "rotateOldKeyActive": "Stary klucz nadal działa. Unieważnij go na liście.",
       "rotateSuccess": "Klucz API zrotowany pomyślnie",
       "rotateError": "Nie udało się zrotować klucza API",
       "copied": "Skopiowano do schowka",
@@ -3136,10 +3161,10 @@
         "couponsWrite": "Tworzenie, aktualizacja i usuwanie kuponów",
         "analyticsRead": "Przeglądanie danych analitycznych",
         "paymentsRead": "Przeglądanie transakcji płatniczych",
-        "paymentsWrite": "Aktualizacja metadanych płatności",
+        "paymentsWrite": "Notatki do zamówień, księgowanie i anulowanie przelewów, udział współtwórcy",
         "paymentsRefund": "Realizacja zwrotów dla transakcji płatniczych",
-        "webhooksRead": "Przeglądanie konfiguracji webhooków",
-        "webhooksWrite": "Zarządzanie webhookami",
+        "webhooksRead": "Podgląd konfiguracji webhooków i statusu dostaw",
+        "webhooksWrite": "Zarządzanie webhookami, które wysyłają dane kupujących pod wskazany adres",
         "integrationsRead": "Podgląd konfiguracji integracji (bez sekretów)",
         "integrationsWrite": "Zarządzanie konfiguracją integracji",
         "refundRequestsRead": "Przeglądanie wniosków o zwrot",
@@ -3390,7 +3415,8 @@
         "reasons": { "productDeleted": "Produkt usunięty", "couponNotRedeemed": "Kod rabatowy nienaliczony", "priceChanged": "Cena zmieniła się w trakcie płatności", "bumpUnavailable": "Dodatek usunięty w trakcie płatności", "currencyChanged": "Waluta produktu zmieniona w trakcie płatności", "belowMinimum": "Kwota poniżej nowego minimum", "orderMismatch": "Szczegóły zamówienia niezgodne" },
         "openOrder": "Otwórz zamówienie #{number}", "decision": "Decyzja", "markResolved": "Oznacz jako rozstrzygnięte", "markResolvedOrder": "Oznacz jako rozstrzygnięte: zamówienie #{number}", "markResolvedPayment": "Oznacz jako rozstrzygnięte: płatność {payment}", "productDeleted": "Produkt usunięty", "allResolved": "Wszystkie płatności czekające na decyzję są rozstrzygnięte", "resolveFailed": "Nie udało się oznaczyć płatności jako rozstrzygniętej. Spróbuj ponownie.",
         "dispute": "Spór: {status}, {amount}, powód: {reason}, otwarty {date}",
-        "disputeStatuses": { "warning_needs_response": "zapytanie, wymaga odpowiedzi", "warning_under_review": "zapytanie w trakcie oceny", "warning_closed": "zapytanie zamknięte", "needs_response": "wymaga odpowiedzi", "under_review": "w trakcie oceny", "won": "wygrany", "lost": "przegrany", "prevented": "zapobiegnięty" },
+        "disputeStatuses": { "warning_needs_response": "zapytanie, wymaga odpowiedzi", "warning_under_review": "zapytanie w trakcie oceny", "warning_closed": "zapytanie zamknięte", "needs_response": "wymaga odpowiedzi", "under_review": "w trakcie oceny", "won": "wygrany", "lost": "przegrany", "prevented": "zapobiegnięty", "appeal_needs_response": "odwołanie, wymaga odpowiedzi", "appeal_under_review": "odwołanie w trakcie oceny" },
+        "refunded": "Zwrócono: {amount}",
         "disputeOpen": "Spór otwarty: zdecyduj po jego zamknięciu w Stripe"
       },
       "missingParticipants": {
@@ -3402,7 +3428,7 @@
       "orderDetails": {
         "title": "Dane z koszyka",
         "missing": "Dane z koszyka są niekompletne.",
-        "missingModules": {"buyer": "Nabywca: brak danych", "recipient": "Odbiorca: brak danych", "quantity": "Liczba sztuk: brak danych", "phone": "Telefon: brak danych", "participants": "Uczestnicy: do uzupełnienia przez kupującego"},
+        "missingModules": {"buyer": "Nabywca: brak danych", "recipient": "Odbiorca: brak danych", "quantity": "Liczba sztuk: brak danych", "phone": "Telefon: brak danych", "participants": "Uczestnicy: do uzupełnienia przez kupującego", "form": "Zapłacono z pominięciem formularza: brak zgody na regulamin i odpowiedzi na wymagane pola"},
         "buyer": "Nabywca",
         "recipient": "Odbiorca",
         "phone": "Telefon",
@@ -3851,7 +3877,7 @@
       "limitsSmtp": "Z własnym SMTP (Authentication → Emails → SMTP Settings): na start 30 maili na godzinę. Limit zmienisz w Authentication → Rate Limits; koszt wysyłki zależy od Twojego dostawcy poczty.",
       "limitsRecipient": "Jeden odbiorca dostaje kolejny mail najwcześniej 60 s po poprzednim (domyślnie; pole „Minimum interval per user” w Authentication → Rate Limits).",
       "limitsSelfHosted": "Supabase na własnym serwerze: GOTRUE_RATE_LIMIT_EMAIL_SENT (domyślnie 30 na godzinę) i GOTRUE_SMTP_MAX_FREQUENCY (domyślnie 1 min) w usłudze Auth.",
-      "limitsRetry": "Gdy limit Supabase odrzuci mail z linkiem po płatności albo z kluczem licencji, Sellf ponawia wysyłkę automatycznie (po ok. 2, 5, 15, 30, 60 i 120 minutach). Niezależnie od tego jeden adres dostaje od sklepu najwyżej 5 maili logowania na dobę; mail ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin), i wtedy wychodzi sam. Panel podaje godzinę wysyłki.",
+      "limitsRetry": "Gdy limit Supabase odrzuci mail z linkiem po płatności albo z kluczem licencji, Sellf ponawia wysyłkę automatycznie (po ok. 2, 5, 15, 30, 60 i 120 minutach). Niezależnie od tego jeden adres dostaje od sklepu najwyżej 20 maili logowania na dobę, w tym najwyżej 5 zamówionych z jednej sieci; mail ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin), i wtedy wychodzi sam. Panel podaje godzinę wysyłki.",
       "limitsAdvice": "Przy większym ruchu użyj Mailstack (maile do kupujących z webhooków, bez limitu Supabase; linki logowania nadal wysyła Supabase Auth) albo podnieś limity w Supabase.",
       "limitsDocs": "Limity w dokumentacji Supabase",
       "saved": "Zapisano ustawienie maili",
@@ -4341,6 +4367,7 @@
       "envValidDescription": "Klucz z SELLF_LICENSE_KEY jest ważny dla domeny {platformDomain}. Tier: {tier}. Wygasa: {expiry}.",
       "envInvalidTitle": "Licencja z env nie jest aktywna",
       "envInvalidExpired": "Klucz z SELLF_LICENSE_KEY wygasł ({expiry}). Wgraj nowy klucz lub odnów licencję.",
+      "envInvalidRevoked": "Klucz z SELLF_LICENSE_KEY został cofnięty. Wgraj nowy klucz albo skontaktuj się z wystawcą licencji.",
       "envInvalidDomain": "Klucz z SELLF_LICENSE_KEY jest wystawiony dla domeny {domain}, a ta instancja działa pod {platformDomain}. Klucz NIE zostanie zastosowany.",
       "envInvalidSignature": "Klucz z SELLF_LICENSE_KEY ma nieprawidłowy podpis kryptograficzny i NIE zostanie zastosowany.",
       "envInvalidFormat": "Klucz z SELLF_LICENSE_KEY ma nieprawidłowy format i NIE zostanie zastosowany.",
@@ -4350,6 +4377,7 @@
       "product": "Produkt",
       "platformDomain": "Domena platformy",
       "reasonExpired": "Wygasła ({expiry}). Wystaw nowy token lub odnów licencję.",
+      "reasonRevoked": "Cofnięta przez wystawcę. Wgraj nowy token albo skontaktuj się z wystawcą licencji.",
       "reasonDomainMismatch": "Wystawiona dla {domain}, a ta instancja działa na {platformDomain} — NIE zostanie zastosowana.",
       "reasonSignature": "Nieprawidłowy podpis kryptograficzny — NIE zostanie zastosowana.",
       "reasonFormat": "Nieprawidłowy format tokenu — NIE zostanie zastosowana.",
@@ -4367,6 +4395,7 @@
     "issuedLicenses": {
       "showAllLicenses": "Pokaż wszystkie licencje",
       "invalidDomain": "Podaj poprawną domenę, np. example.com.",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Podaj domenę jednego właściciela, np. example.com.",
       "searchTooLong": "Wyszukiwanie może mieć maksymalnie 254 znaki.",
       "invalidEmail": "Podaj poprawny adres e-mail, np. jan@example.com.",
       "refresh": "Odśwież listę licencji",
@@ -4400,7 +4429,7 @@
       "issuing": "Wystawianie...",
       "confirmIssue": "Wystawić i podpisać tę licencję?",
       "issuedAndCopied": "Licencja wystawiona i skopiowana do schowka",
-      "mailPendingAddressLimit": "Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres). Mail z kluczem wyślemy automatycznie {time}.",
+      "mailPendingAddressLimit": "Ten adres dostał już dziś 20 maili logowania od sklepu (dzienny limit na adres). Mail z kluczem wyślemy automatycznie {time}.",
       "mailPendingRetry": "Poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}.",
       "issueError": "Nie udało się wystawić licencji",
       "loadError": "Nie udało się pobrać licencji",
@@ -4530,6 +4559,28 @@
       "system": "System"
     },
     "licenseKeys": {
+      "keyRevoked": "Ten klucz został unieważniony i nie można go użyć ponownie. Wygeneruj albo wgraj inny klucz.",
+      "retired": {
+        "title": "Wycofane klucze",
+        "hint": "Nie podpisują już nowych licencji, ale nadal potwierdzają starsze. Unieważnij klucz, jeśli jego klucz prywatny wyciekł.",
+        "added": "dodany {date}",
+        "licenses": "{count, plural, one {# ważna licencja} few {# ważne licencje} many {# ważnych licencji} other {# ważnej licencji}}",
+        "revoke": "Unieważnij",
+        "confirmTitle": "Unieważnić klucz {kid}?",
+        "confirmStops": "{count, plural, =0 {Żadna ważna licencja nie jest podpisana tym kluczem.} one {Przestanie działać # licencja podpisana tym kluczem.} few {Przestaną działać # licencje podpisane tym kluczem.} many {Przestanie działać # licencji podpisanych tym kluczem.} other {Przestanie działać # licencji podpisanych tym kluczem.}}",
+        "confirmFinal": "Tego nie da się cofnąć. Kupujący, których to dotyczy, będą potrzebować nowych licencji.",
+        "confirm": "Unieważnij klucz",
+        "cancel": "Anuluj",
+        "success": "Klucz unieważniony",
+        "error": "Klucz nie został unieważniony",
+        "loadError": "Nie udało się wczytać wycofanych kluczy",
+        "revoked": "Unieważniony",
+        "progress": "Nowe licencje: {done} z {total}",
+        "send": "Wyślij nowe licencje",
+        "sendNew": "Wyślij kupującym nowe licencje ({count})",
+        "sendSuccess": "Nowe licencje wyjdą w ciągu kilku minut",
+        "sendError": "Nie udało się zlecić nowych licencji"
+      },
       "title": "Klucz podpisujący licencje",
       "subtitle": "Podpisuj klucze licencyjne wystawiane przy zakupie",
       "description": "Klienci weryfikują klucze offline przy użyciu Twojego klucza publicznego. Klucz prywatny pozostaje tajny — nigdy nie opuszcza serwera.",
@@ -4573,7 +4624,8 @@
         "deliveryPayloadLabel": "Payload webhooka (fragment):",
         "generateOwnKeyLabel": "Wygeneruj własny klucz (terminal):",
         "verifyTitle": "Weryfikacja licencji",
-        "verifyBody": "Tokeny licencyjne to dwa segmenty base64url połączone kropką: payloadBase64url.podpisBase64url. Payload to obiekt JSON (LicenseClaims). Weryfikujesz podpis ECDSA P-256 / SHA-256, potem sprawdzasz datę wygaśnięcia.",
+        "verifyBody": "Tokeny licencyjne to dwa segmenty base64url połączone kropką: payloadBase64url.podpisBase64url. Payload to obiekt JSON (LicenseClaims). Sprawdź cztery rzeczy: podpis ECDSA P-256 / SHA-256, datę ważności, produkt i domenę oraz listę cofniętych licencji.",
+        "verifyGuideLink": "Pełny poradnik integracji",
         "verifyKidTitle": "Dobieranie właściwego klucza publicznego (kid)",
         "verifyKidBody": "Każdy token zawiera pole kid. Porównaj je z kluczami z Adresu JWKS, żeby wybrać właściwy klucz publiczny. Lista zawiera też klucze wycofane, więc licencje podpisane przed zmianą klucza dalej przechodzą weryfikację.",
         "verifyJwksLabel": "Pobieranie kluczy publicznych z JWKS:",
@@ -4582,7 +4634,7 @@
         "copyCode": "Kopiuj",
         "rotationTitle": "Zmiana klucza",
         "rotationBody": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Poprzedni klucz jest wycofany, nie unieważniony: Adres JWKS dalej go publikuje ze statusem \"retired\", więc licencje nim podpisane dalej przechodzą weryfikację. Weryfikator wybiera klucz po kid i nie wymaga zmian.",
-        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym.",
+        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym: unieważnij też stary klucz w sekcji Wycofane klucze i wyślij stamtąd kupującym nowe licencje.",
         "close": "Zamknij"
       },
       "proRequired": "Podpisywanie licencji wymaga licencji Pro.",
@@ -4628,7 +4680,7 @@
         "tax_rates": "Stawki VAT przy płatności",
         "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
         "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
-        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+        "tax_settings": "Status Stripe Tax w Ustawieniach i kraj sprzedawcy, gdy kupujący podaje numer VAT (tylko odczyt)"
       }
     },
     "wizard": {
@@ -5226,7 +5278,7 @@
           "Logujesz się do Vercel i dodajesz integrację Supabase",
           "Wklejasz 5 wartości Stripe + sekretów (jednolinijkowe komendy w guide)",
           "Klikasz deploy, czekasz ~3 min na build",
-          "Rejestracja (pierwszy user = admin) → klik 'Zarejestruj webhook' w adminie"
+          "Rejestracja adresem z SELLF_ADMIN_EMAIL → klik 'Utwórz webhook' w adminie"
         ],
         "footnote": "Vercel Hobby jest oficjalnie do użytku prywatnego (przy małych sklepach rzadko ktoś się czepia). Przy większej skali komercyjnej → VPS albo Vercel Pro ($20/mies).",
         "ctaLabel": "Deploy na Vercel"
@@ -5243,7 +5295,7 @@
           "Logujesz się do Netlify, forkujesz repo",
           "Tworzysz projekt Supabase ręcznie (Netlify nie ma integracji)",
           "Wklejasz 10 zmiennych env w Netlify (pełną listę masz w przewodniku)",
-          "Rejestrujesz się (pierwszy user = admin) → 'Zarejestruj webhook' w panelu"
+          "Rejestrujesz się adresem z SELLF_ADMIN_EMAIL → 'Utwórz webhook' w panelu"
         ],
         "footnote": "Netlify free: 100 GB transferu, 300 minut buildu na miesiąc. Spokojnie starczy na start.",
         "ctaLabel": "Deploy na Netlify"
@@ -5259,8 +5311,8 @@
           "Dodatkowo VPS (1GB+) i domena w Cloudflare — tylko ta ścieżka tego wymaga",
           "Wybierasz: A) edytujesz jeden plik env + 1 komenda, B) 3 komendy z OAuth (bez paste'owania kluczy)",
           "DNS, Caddy, cert Let's Encrypt, PM2 — wszystko samo, build ~3 min",
-          "Otwierasz live URL, rejestrujesz się — pierwsza rejestracja = admin",
-          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Register webhook"
+          "Otwierasz live URL, rejestrujesz się adresem z SELLF_ADMIN_EMAIL — to konto jest adminem",
+          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Utwórz webhook"
         ],
         "footnote": "Złoty środek: VPS za ~$5/mies + Supabase Cloud na darmowym planie. Do $25-45/mies dochodzisz dopiero jak faktycznie złapiesz limity.",
         "ctaLabel": "Przewodnik self-host"
@@ -5306,7 +5358,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "vercel.com/deployments",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się (pierwszy user staje się adminem), wchodzisz w Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), wchodzisz w Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5338,7 +5390,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "app.netlify.com/sites/twoj-sklep",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się (pierwszy user = admin), Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5358,13 +5410,13 @@
           {
             "title": "Build leci ~3 minuty, masz live URL",
             "url": "root@vps:~ ▸ output",
-            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — pierwsza osoba która się zarejestruje zostaje adminem.",
+            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — rejestrujesz się adresem z SELLF_ADMIN_EMAIL i to konto jest adminem.",
             "visual": "terminal-deploy"
           },
           {
             "title": "(Opcjonalnie) Stripe — dwie karty w panelu",
             "url": "https://sellf.example.com/dashboard/settings",
-            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Register webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
+            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Utwórz webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
             "visual": "admin-webhook"
           }
         ]
@@ -5574,6 +5626,7 @@
       "privacy": "Prywatność",
       "terms": "Warunki",
       "cookiePreferences": "Preferencje ciasteczek",
+      "cookieSettings": "Ustawienia cookies",
       "copyright": "© {year} Sellf. Dostępny kod źródłowy, self-hosted",
       "sellfPro": "Sellf Pro",
       "llmsTxt": "llms.txt (dla agentów AI)"
@@ -5707,7 +5760,7 @@
       "urlPlaceholder": "https://twoj-kurs.example/modul-4",
       "unlockedHighlight": "Witaj z powrotem — Twój dostęp aktywny do 31.12.2026.",
       "unlockedSubtle": "Bez wpisywania karty. Sellf pamięta Twój zakup.",
-      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Premium content jest chroniony.",
+      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie, zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Snippet chowa stronę w przeglądarce odwiedzającego; do pobierania plików i płatnych materiałów użyj blokowania elementów, które Twój serwer może zweryfikować.",
       "endCta": "Chcesz tak zablokować swój premium content? Postaw u siebie →",
       "endCtaLink": "Postaw Sellfa"
     },
@@ -5972,6 +6025,21 @@
       "serverHeadersSteps2": "Przeładuj nginx: sudo nginx -s reload",
       "serverHeadersSteps3": "W Cloudflare wybierz Rules → Transform Rules → Modify response header → usuń \"Server\" i \"Via\".",
       "serverHeadersMessage4": "Nie udało się sprawdzić nagłówków.",
+      "authCaptchaName": "CAPTCHA w Supabase Auth",
+      "authCaptchaOn": "Supabase Auth odrzuca prośbę o mail logowania bez captchy.",
+      "authCaptchaOff": "Supabase Auth przyjmuje prośby o mail logowania bez captchy. Każdy, kto ma klucz publiczny, może zlecić wysyłkę maila z pominięciem captchy i limitów sklepu.",
+      "authCaptchaUnchecked": "Nie udało się sprawdzić captchy w Supabase Auth. Uruchom audyt ponownie za kilka minut.",
+      "authCaptchaSteps1": "Supabase Cloud: Authentication → Attack Protection → włącz „Enable CAPTCHA protection”, wybierz Turnstile albo hCaptcha, wklej klucz tajny (secret) i zapisz.",
+      "authCaptchaSteps2": "Własny serwer: ustaw GOTRUE_SECURITY_CAPTCHA_ENABLED=true, GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile (albo hcaptcha) i GOTRUE_SECURITY_CAPTCHA_SECRET, potem zrestartuj usługę Auth.",
+      "authCaptchaSteps3": "Auth przyjmuje Turnstile albo hCaptcha, nie ALTCHA. Wystarczy darmowe konto po sam klucz tajny: logowanie przez sklep działa bez zmian, także z ALTCHA.",
+      "authCaptchaSteps4": "Uruchom ten audyt ponownie.",
+      "loginCodeLengthName": "Długość kodu logowania",
+      "loginCodeLengthOk": "Linki logowania powstają z kodu o liczbie cyfr: {value0}.",
+      "loginCodeLengthShort": "Linki logowania powstają z kodu o liczbie cyfr: {value0}. Tak krótki kod można zgadnąć; ustaw 10 cyfr.",
+      "loginCodeLengthUnchecked": "Nie udało się sprawdzić długości kodu logowania. Uruchom audyt ponownie za kilka minut.",
+      "loginCodeLengthSteps1": "Supabase Cloud: Authentication → Sign In / Providers → Email → ustaw „Email OTP length” na 10 i zapisz.",
+      "loginCodeLengthSteps2": "Własny serwer: ustaw GOTRUE_MAILER_OTP_LENGTH=10 i zrestartuj usługę Auth.",
+      "loginCodeLengthSteps3": "Uruchom ten audyt ponownie.",
       "emailAutoconfirmName": "Potwierdzanie adresu e-mail",
       "emailAutoconfirmMessage": "Ustawienia uwierzytelniania nie są publicznie dostępne — prawidłowo.",
       "emailAutoconfirmMessage2": "Potwierdzanie adresu e-mail jest wyłączone. Nowe konta mogą się logować bez potwierdzenia adresu.",
@@ -6052,6 +6120,8 @@
       "trustedProxyMessage2": "TRUSTED_PROXY=true — aplikacja odczytuje zaufany adres IP z ostatniego elementu X-Forwarded-For. Limity dotyczą konkretnych klientów zamiast wspólnej grupy \"unknown\".",
       "trustedProxyMessage3": "TRUSTED_PROXY nie ma wartości \"true\" w produkcji. Wszystkie żądania za proxy trafiają do wspólnej grupy \"unknown\" — jeden klient może wyczerpać limit dla wszystkich, a limity na adres IP nie działają. Kontrola przy uruchomieniu (startup-assertions.ts) powinna odrzucić taką konfigurację; działająca aplikacja oznacza jej pominięcie.",
       "trustedProxyFix": "Dodaj TRUSTED_PROXY=true do .env.local każdej instancji działającej za Caddy / nginx / Cloudflare. Ustawiaj tę wartość tylko za reverse proxy — przy bezpośrednim dostępie do Node klient mógłby sfałszować X-Forwarded-For.",
+      "trustedProxyNoAddress": "Serwer nie widzi adresów klientów: to żądanie nie niosło żadnego, więc odwiedzających rozróżniają tylko nagłówki przeglądarki.",
+      "trustedProxyNoAddressFix": "Ustaw w pośredniku nagłówek X-Forwarded-For lub X-Real-IP albo wpisz w CLIENT_IP_HEADER nazwę nagłówka, w którym przekazuje adres klienta.",
       "trustedProxySteps1": "Sprawdź, czy instalacja jest dostępna wyłącznie przez reverse proxy (Caddy/nginx/Cloudflare), bez bezpośredniego dostępu do portu Node.",
       "trustedProxySteps2": "Połącz się z serwerem przez SSH i otwórz .env.local właściwej instancji.",
       "trustedProxySteps3": "Dodaj: TRUSTED_PROXY=true",
@@ -6145,14 +6215,20 @@
     "default": "wsparł projekt"
   },
   "tipJar": {
+    "anonymous": {
+      "n0": "Tajemniczy fan",
+      "n1": "Tajemniczy dobroczyńca",
+      "n2": "Tajemniczy patron",
+      "n3": "Sekretny fan",
+      "n4": "Anonimowy mecenas"
+    },
     "about": "O autorze",
     "recentSupporters": "Ostatni mecenasi",
     "noSupportersYet": "Bądź pierwszym wspierającym",
     "supportersCount": "{count, plural, one {# osoba wsparła} few {# osoby wsparły} many {# osób wsparło} other {# osób wsparło}}",
     "timeAgo": {
-      "justNow": "przed chwilą",
-      "minutesAgo": "{minutes} min temu",
-      "hoursAgo": "{hours} h temu",
+      "today": "dzisiaj",
+      "yesterday": "wczoraj",
       "daysAgo": "{days} dni temu"
     }
   },
@@ -6756,7 +6832,7 @@
     "sold": "Sprzedane",
     "held": "Zarezerwowane",
     "remaining": "Wolne",
-    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione" },
+    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione", "disputed": "W sporze" },
     "seatsLeft": "{count, plural, one {Zostało # miejsce} few {Zostały # miejsca} many {Zostało # miejsc} other {Zostało # miejsca}} w tej cenie",
     "until": "Ta cena do",
     "next": "Potem",
@@ -6812,12 +6888,12 @@
       "bank_transfer_title_template": "Szablon tytułu przelewu",
       "bank_transfer_due_days": "Termin płatności (dni)",
       "bank_transfer_max_unpaid_per_email": "Limit nieopłaconych zamówień na e-mail",
-      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy bez faktury)",
+      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy)",
       "reservation_reminder_hours": "Przypomnienie o płatności po (godzin)",
       "reservation_release_hours": "Zwolnienie miejsca i ceny po (godzin)",
       "declared_hold_hours": "Przedłużenie po „Wysłałem przelew” (godzin)",
-      "reservationHelp": "Dotyczy wydarzeń. Po wystawieniu faktury zamówienie czeka na płatność bez terminu; zwalnia je tylko anulowanie (potem wystaw korektę). O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
-      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane.",
+      "reservationHelp": "Dotyczy wydarzeń. Faktura wystawiona automatycznie trzyma miejsce do terminu płatności, potem zamówienie jest anulowane (wystaw korektę). Faktura oznaczona przez Ciebie nie ma terminu. O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
+      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane; z fakturą miejsce czeka do terminu płatności.",
       "quickPayHelp": "Wolisz zapłacić teraz kartą lub inną metodą online? Zamówienie zostanie potwierdzone od razu.",
       "quickPayButton": "Zapłać online {amount}",
       "quickPayAmountChanged": "Kwota się zmieniła. Sprawdź nową kwotę i kliknij ponownie, aby zapłacić.",
@@ -6835,6 +6911,10 @@
       "declaredLate": "Daliśmy znać sprzedawcy. Jeśli przelew dojdzie po anulowaniu, sprzedawca może go przyjąć.",
       "declaredAfterDeadline": "po terminie rezerwacji",
       "lifecycle": "Rezerwacja",
+      "accessAfterPayment": "Dostęp otrzymasz po zaksięgowaniu wpłaty.",
+      "invoiceHoldTimedAdmin": "Faktura wystawiona, czeka na płatność do terminu",
+      "grantAccessHelp": "Po włączeniu kupujący dostaje produkt przed zapłatą.",
+      "maxUnpaidHelp": "Liczony dla adresu e-mail i sieci razem: łącznie na jeden adres mieści się trzy razy tyle (nie mniej niż 10). Zalogowanemu kupującemu z potwierdzonym adresem liczą się tylko zamówienia z jego konta. Zamówienia po terminie płatności się nie liczą.",
       "invoiceHoldAdmin": "Faktura wystawiona, czeka na płatność (bez wygasania)",
       "releaseAt": "Automatyczne zwolnienie {date}",
       "reminderAt": "przypomnienie {date}",
@@ -7131,7 +7211,7 @@
         },
         "reservation": {
           "title": "Rezerwacja miejsc",
-          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Po wystawieniu faktury zamówienie czeka bez terminu."
+          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Z automatyczną fakturą czeka do terminu płatności."
         },
         "save": {
           "title": "Zapisz ustawienia",
@@ -7165,7 +7245,7 @@
         },
         "invoice": {
           "title": "Faktura wystawiona",
-          "body": "Po wystawieniu faktury zamówienie czeka na płatność bez terminu. Zwolni je dopiero anulowanie, po którym wystawiasz korektę."
+          "body": "Automatyczna faktura trzyma miejsce na wydarzeniu do terminu płatności, potem zamówienie jest anulowane. Faktura oznaczona przez Ciebie nie ma terminu: zwalnia ją tylko anulowanie. Po anulowaniu wystawiasz korektę."
         }
       }
     },
@@ -7274,5 +7354,32 @@
         }
       }
     }
+  },
+  "guestDetails": {
+    "title": "Potwierdź swoje dane",
+    "intro": "To Twoje pierwsze logowanie. Ze względów bezpieczeństwa prosimy o potwierdzenie danych podanych w zamówieniu z {date}.",
+    "after": "Po potwierdzeniu zapiszemy je w Twoim profilu i podpowiemy przy następnych zakupach.",
+    "confirm": "Potwierdzam dane",
+    "reject": "To nie moje dane",
+    "later": "Zdecyduję później",
+    "waitingTitle": "Dane z zamówienia czekają na potwierdzenie",
+    "waitingIntro": "Podano je w zamówieniu z {date}, jeszcze przed Twoim pierwszym logowaniem. Ze względów bezpieczeństwa zapiszemy je dopiero po potwierdzeniu.",
+    "fields": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "taxId": "NIP",
+      "address": "Adres"
+    },
+    "confirmed": {
+      "title": "Dane zapisane w profilu.",
+      "text": "Możesz je zmienić w profilu."
+    },
+    "rejected": {
+      "title": "Nie zapisaliśmy tych danych.",
+      "text": "Zakup zostaje na Twoim koncie. Swoje dane możesz wpisać w profilu."
+    },
+    "openProfile": "Otwórz profil",
+    "close": "Zamknij",
+    "error": "Nie udało się zapisać decyzji. Spróbuj ponownie."
   }
 }

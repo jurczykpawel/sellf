@@ -6,14 +6,14 @@ import { checkRateLimit } from '@/lib/rate-limiting';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: NextRequest) {
   try {
-    // SECURITY: Reject non-JSON Content-Type to prevent blind CSRF via text/plain forms
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    // Only the JSON media type: a plain form post is not one.
+    if (!isJsonContentType(request)) {
       return NextResponse.json(
         { error: 'Content-Type must be application/json' },
         { status: 415 }

@@ -5,7 +5,7 @@
  * @see src/app/api/webhooks/stripe/dispute-handlers.ts
  */
 import type Stripe from 'stripe';
-import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
+import { isForeignStripeMarker, isOwnStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
 interface PaymentResult { processed: boolean; message: string }
@@ -19,7 +19,17 @@ export async function pendingPaymentResult(
   if (payment.metadata?.product_id) candidates.add(payment.metadata.product_id);
   const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
   for (const session of sessions.data) if (session.metadata?.product_id) candidates.add(session.metadata.product_id);
-  if (await isForeignStripeMarker(readStripeInstanceMarker(payment) ?? readStripeInstanceMarker(sessions.data[0]))) return OTHER_INSTALLATION;
+  const marker = readStripeInstanceMarker(payment) ?? readStripeInstanceMarker(sessions.data[0]);
+  if (await isForeignStripeMarker(marker)) return OTHER_INSTALLATION;
+  // Our pay-link payment of a transfer order names its attempt, not a product.
+  const attemptId = payment.metadata?.sellf_payment_attempt;
+  if (attemptId && marker && await isOwnStripeMarker(marker)) {
+    const attempt = await db.from('order_payment_attempts').select('status').eq('id', attemptId).maybeSingle();
+    if (attempt.error) throw new Error('Payment attempt unavailable');
+    if (attempt.data && !['completed', 'duplicate'].includes(attempt.data.status)) {
+      return { processed: false, message: 'Local payment awaiting storage' };
+    }
+  }
   if (!candidates.size) {
     const payments = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: paymentIntentId }, limit: 1 });
     for (const item of payments.data) {

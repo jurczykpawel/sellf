@@ -102,7 +102,7 @@ export function buildLicenseIssuedWebhookData(row: RevokedLicenseRow, origin: st
   return buildLicenseRevokeWebhookData(row, origin);
 }
 
-/** license.issued and license.updated after delivery enrichment; only the signed receiver gets this representation. */
+/** license.issued, license.updated and license.reissued after delivery enrichment; only the signed receiver gets this representation. */
 export interface LicenseIssuedDeliveryData extends LicenseIssuedWebhookData {
   customer: BuyerWebhookCustomer & { userId: string | null };
   licenseKey: string;

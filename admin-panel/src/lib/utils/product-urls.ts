@@ -14,8 +14,13 @@
 
 const SAFE_SLUG = /^[a-zA-Z0-9_-]+$/;
 
+/** Whether a value taken from a request has the shape of a product address. */
+export function isSafeSlug(value: unknown): value is string {
+  return typeof value === 'string' && SAFE_SLUG.test(value);
+}
+
 function assertSafeSlug(value: string, name: string): void {
-  if (!SAFE_SLUG.test(value)) {
+  if (!isSafeSlug(value)) {
     throw new Error(`Invalid ${name}: "${value}"`);
   }
 }

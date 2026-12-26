@@ -1,69 +1,38 @@
 #!/bin/bash
-set -e
+# Installs a release into a source checkout and (re)starts it with PM2.
+# Usage: scripts/deploy.sh [vYYYY.M.patch]   (without an argument: the latest stable release)
+# Installations made from the release archive update with the signed updater instead:
+# admin-panel/scripts/upgrade.sh, or the update button in the panel.
+set -euo pipefail
 
-echo "🚀 Deploying Sellf..."
+# The checkout below replaces this file, so bash reads all of it first.
+main() {
+  local tag="${1:-}" pattern='^v[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
+  cd "$(dirname "${BASH_SOURCE[0]}")/.."
+  command -v pm2 > /dev/null || { echo "PM2 is not installed. Install with: npm install -g pm2" >&2; exit 1; }
 
-# Colors for output
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-RED='\033[0;31m'
-NC='\033[0m' # No Color
+  if [ -z "$tag" ]; then
+    tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' \
+      | grep -E '^v[0-9]{4}\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+  fi
+  [[ "$tag" =~ $pattern ]] || { echo "Not a release tag: ${tag:-<none found>}" >&2; exit 1; }
 
-# Check if PM2 is installed
-if ! command -v pm2 &> /dev/null; then
-    echo -e "${RED}❌ PM2 is not installed. Install with: npm install -g pm2${NC}"
-    exit 1
-fi
+  echo "Deploying Sellf $tag..."
+  git fetch origin "refs/tags/$tag:refs/tags/$tag"
+  git checkout --detach "refs/tags/$tag"
+  (cd admin-panel && bun install --frozen-lockfile && bun run build)
 
-# Pull latest changes
-echo -e "${YELLOW}📥 Pulling latest changes from git...${NC}"
-git pull origin main || {
-    echo -e "${RED}❌ Git pull failed. Please resolve conflicts manually.${NC}"
-    exit 1
+  if [ -f ecosystem.config.js ]; then
+    # Your own PM2 configuration.
+    if pm2 describe sellf-admin > /dev/null 2>&1; then pm2 reload ecosystem.config.js; else pm2 start ecosystem.config.js; fi
+  elif pm2 describe sellf-admin > /dev/null 2>&1; then
+    pm2 restart sellf-admin
+  else
+    # Behind a reverse proxy: listen on this machine only.
+    pm2 start bun --name sellf-admin --cwd "$PWD/admin-panel" -- run start -H 127.0.0.1
+  fi
+  pm2 save
+  echo "Deployment of $tag complete. Logs: pm2 logs sellf-admin"
 }
 
-# Navigate to admin-panel
-cd admin-panel
-
-# Install dependencies
-echo -e "${YELLOW}📦 Installing dependencies...${NC}"
-bun install || {
-    echo -e "${RED}❌ bun install failed${NC}"
-    exit 1
-}
-
-# Build application
-echo -e "${YELLOW}🔨 Building application...${NC}"
-bun run build || {
-    echo -e "${RED}❌ Build failed${NC}"
-    exit 1
-}
-
-# Go back to root
-cd ..
-
-# Check if PM2 is already running
-if pm2 list | grep -q "sellf-admin"; then
-    echo -e "${YELLOW}🔄 Reloading PM2 (zero-downtime)...${NC}"
-    pm2 reload ecosystem.config.js || {
-        echo -e "${RED}❌ PM2 reload failed${NC}"
-        exit 1
-    }
-else
-    echo -e "${YELLOW}🚀 Starting PM2...${NC}"
-    pm2 start ecosystem.config.js || {
-        echo -e "${RED}❌ PM2 start failed${NC}"
-        exit 1
-    }
-fi
-
-# Save PM2 process list
-pm2 save
-
-echo -e "${GREEN}✅ Deployment complete!${NC}"
-echo ""
-echo "Useful commands:"
-echo "  pm2 list          - List all processes"
-echo "  pm2 monit         - Monitor in real-time"
-echo "  pm2 logs          - View logs"
-echo "  pm2 restart all   - Restart all processes"
+main "$@"

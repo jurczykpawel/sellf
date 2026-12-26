@@ -22,8 +22,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export interface RevocationTarget {
   /** payment_transactions.id — used to look up bump products in payment_line_items */
   transactionId: string;
-  /** User UUID (null for guest-only purchases) */
-  userId: string | null;
   /** Main product UUID (null once the product was permanently deleted — its access went with it) */
   productId: string | null;
   /** Stripe checkout session_id or payment intent ID — used for guest_purchases cleanup */
@@ -92,18 +90,6 @@ export async function revokeTransactionAccess(
     };
   }
 
-  if (target.userId !== null && !UUID_PATTERN.test(target.userId)) {
-    return {
-      success: false,
-      mainProductRevoked: false,
-      mainGuestRevoked: false,
-      bumpProductsRevoked: 0,
-      bumpGuestPurchasesRevoked: 0,
-      bundleComponentsRevoked: 0,
-      warnings: [`Invalid userId: ${target.userId}`],
-    };
-  }
-
   // --- 1. Query bump product IDs from payment_line_items (single query, reused below) ---
   const { data: bumpLineItems, error: bumpQueryError } = await supabase
     .from('payment_line_items')
@@ -120,21 +106,38 @@ export async function revokeTransactionAccess(
     .filter((id): id is string => id !== null);
 
   // --- 2. End access not retained through another source (main + bumps) ---
-  if (target.userId) {
+  // The accounts that hold this order now, read after its status was stored: the buyer and whoever
+  // claimed its guest purchase.
+  const claims = () => supabase.from('guest_purchases').select('claimed_by_user_id');
+  const reads = await Promise.all([
+    supabase.from('payment_transactions').select('user_id').eq('id', target.transactionId),
+    claims().eq('transaction_id', target.transactionId),
+    ...(target.sessionId ? [claims().eq('session_id', target.sessionId)] : []),
+  ]);
+  const accounts = new Set<string>();
+  for (const { data, error } of reads) {
+    if (error) warnings.push(`Failed to read the order accounts: ${error.message}`);
+    for (const row of (data ?? []) as Array<{ user_id?: string | null; claimed_by_user_id?: string | null }>) {
+      const account = row.user_id ?? row.claimed_by_user_id;
+      if (account) accounts.add(account);
+    }
+  }
+
+  for (const userId of accounts) {
     if (target.productId) {
       const { data: revoked, error: mainRevokeError } = await supabase
-        .rpc('revoke_order_product_access', { p_transaction_id: target.transactionId, p_user_id: target.userId, p_product_id: target.productId });
+        .rpc('revoke_order_product_access', { p_transaction_id: target.transactionId, p_user_id: userId, p_product_id: target.productId });
 
       if (mainRevokeError) {
         warnings.push(`Failed to revoke main product access: ${mainRevokeError.message}`);
       } else {
-        mainProductRevoked = revoked === true;
+        mainProductRevoked ||= revoked === true;
       }
     }
 
     for (const productId of bumpProductIds) {
       const { data: revoked, error } = await supabase.rpc('revoke_order_product_access', {
-        p_transaction_id: target.transactionId, p_user_id: target.userId, p_product_id: productId,
+        p_transaction_id: target.transactionId, p_user_id: userId, p_product_id: productId,
       });
       if (error) warnings.push(`Failed to revoke bump product access: ${error.message}`);
       else if (revoked === true) bumpProductsRevoked++;
@@ -142,11 +145,11 @@ export async function revokeTransactionAccess(
 
     // Bundle components granted by this order (runs before the guest claim rows go away).
     const { data: componentsRevoked, error: componentRevokeError } = await supabase
-      .rpc('revoke_order_bundle_components', { p_transaction_id: target.transactionId, p_user_id: target.userId });
+      .rpc('revoke_order_bundle_components', { p_transaction_id: target.transactionId, p_user_id: userId });
     if (componentRevokeError) {
       warnings.push(`Failed to revoke bundle component access: ${componentRevokeError.message}`);
     } else {
-      bundleComponentsRevoked = typeof componentsRevoked === 'number' ? componentsRevoked : 0;
+      bundleComponentsRevoked += typeof componentsRevoked === 'number' ? componentsRevoked : 0;
     }
   }
 

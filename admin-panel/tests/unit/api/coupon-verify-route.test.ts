@@ -5,10 +5,11 @@ const rateLimiting = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   checkRateLimitForIdentifier: vi.fn(),
   getRateLimitIdentifier: vi.fn(),
+  hasRateLimitSlot: vi.fn(),
 }));
 vi.mock('@/lib/rate-limiting', () => rateLimiting);
 
-const userClient = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const userClient = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), auth: { getUser: async () => ({ data: { user: null } }) } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => userClient }));
 
 const serviceClient = vi.hoisted(() => ({ rpc: vi.fn() }));
@@ -29,6 +30,7 @@ function request(body: unknown): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks();
   rateLimiting.checkRateLimit.mockResolvedValue(true);
+  rateLimiting.hasRateLimitSlot.mockResolvedValue(true);
   rateLimiting.checkRateLimitForIdentifier.mockResolvedValue(true);
   rateLimiting.getRateLimitIdentifier.mockResolvedValue('ip:203.0.113.7');
   const productQuery = {
@@ -90,7 +92,7 @@ describe('POST /api/coupons/verify', () => {
   // W148-11/W148-9: refreshing a checkout link re-verifies the same valid code; that must not
   // lock the buyer out (a 429 made the second tab load at full price). Only rejected answers
   // count toward the per-code budget; the per-client budget still caps every attempt.
-  it('keeps answering a valid code when the per-code budget of rejected attempts is spent @J311', async () => {
+  it('spends no attempt on a valid code @J311', async () => {
     rateLimiting.checkRateLimitForIdentifier.mockResolvedValue(false);
     serviceClient.rpc.mockResolvedValue({ data: { valid: true, id: 'c1', code: 'SPRING' }, error: null });
     const res = await POST(request({ code: 'spring', productId: PRODUCT_ID }));

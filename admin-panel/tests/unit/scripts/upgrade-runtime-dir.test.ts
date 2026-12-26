@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { mkdtempSync, writeFileSync, readFileSync, chmodSync } from 'fs';
-import { tmpdir } from 'os';
+import { tmpdir, userInfo } from 'os';
 import path from 'path';
 
 const execFileAsync = promisify(execFile);
@@ -12,9 +12,8 @@ const SCRIPT_SOURCE = readFileSync(SCRIPT_PATH, 'utf8');
 /**
  * L16 — lock/log/progress files used to live directly under the
  * world-writable /tmp with a predictable name. upgrade.sh now prefers a
- * private /run/sellf (only root can create anything under /run at all,
- * matching this script's own root assumption), falling back to /tmp only
- * if /run/sellf can't be created. Extract that resolution verbatim and
+ * private /run/sellf (only root can create anything under /run at all),
+ * falls back to /tmp for root, and uses a 0700 home directory otherwise. Extract that resolution verbatim and
  * run it for real against a faked `mkdir` so both branches are proven,
  * not just read.
  */
@@ -77,21 +76,20 @@ describe('upgrade.sh runtime dir resolution (extracted verbatim from scripts/upg
     expect(stdout.trim()).toBe('/tmp');
   });
 
-  it('falls back to /tmp when not running as root, even if mkdir would have succeeded', async () => {
-    // Regression guard: `mkdir -p` succeeds as a no-op against a directory
-    // that already exists regardless of who owns it, so without the uid
-    // check a non-root process could "succeed" against a stale root-owned
-    // /run/sellf left behind by an earlier run, then fail on every actual
-    // read/write inside it.
+  it('uses a private directory in the account home, not $HOME, without root', async () => {
     const binDir = mkdtempSync(path.join(tmpdir(), 'sellf-fake-bin-'));
     fakeBin(binDir, 'id', 0, '1000');
-    fakeBin(binDir, 'mkdir', 0); // would succeed if it were ever called
+    fakeBin(binDir, 'mkdir', 0);
+    fakeBin(binDir, 'chmod', 0);
+    // The ownership check needs an existing directory; only its test is replaced here.
+    const harness = readFileSync(path.join(workDir, 'harness.sh'), 'utf8').replace('[ ! -O "$RUNTIME_DIR" ]', 'false');
+    writeFileSync(path.join(binDir, 'harness.sh'), harness);
 
-    const { stdout } = await execFileAsync('bash', [path.join(workDir, 'harness.sh')], {
-      env: { PATH: `${binDir}:${process.env.PATH}` },
+    const { stdout } = await execFileAsync('bash', [path.join(binDir, 'harness.sh')], {
+      env: { PATH: `${binDir}:${process.env.PATH}`, HOME: '/somewhere-else' } as unknown as NodeJS.ProcessEnv,
     });
 
-    expect(stdout.trim()).toBe('/tmp');
+    expect(stdout.trim()).toBe(path.join(userInfo().homedir, '.sellf-upgrade'));
   });
 
   it('uses the resolved RUNTIME_DIR for the progress, log, and lock file paths', () => {

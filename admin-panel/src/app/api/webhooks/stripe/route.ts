@@ -31,8 +31,8 @@ import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
-import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { getOrderStatusAfterRefund, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
+import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier, hasRateLimitSlot, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
@@ -122,7 +122,7 @@ async function handleChargeRefunded(
   if (!transaction || transaction.status === 'pending') {
     // A payment held for reconciliation (or for a deleted product) has no completed order and never will by itself.
     const fullyRefunded = currentCharge.refunded || currentCharge.amount_refunded >= currentCharge.amount;
-    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, fullyRefunded);
+    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, currentCharge.amount_refunded, fullyRefunded);
     if (resolved) return resolved;
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
@@ -188,7 +188,7 @@ async function processRefundForTransaction(
   // Determine if this is a full or partial refund
   const isFullRefund = charge.amount_refunded >= charge.amount;
   const previousRefundedAmount = transaction.refunded_amount || 0;
-  const nextStatus = getPaymentRefundStatus(charge.amount_refunded, charge.amount);
+  const nextStatus = await getOrderStatusAfterRefund(supabase, transaction, charge.amount_refunded, charge.amount);
   const refundedAt = new Date().toISOString();
   let latestRefund = eventRefund ?? charge.refunds?.data
     ?.filter((refund) => refund.created <= eventCreated)
@@ -222,6 +222,7 @@ async function processRefundForTransaction(
       updated_at: new Date().toISOString(),
     })
     .eq('id', transaction.id)
+    .eq('status', transaction.status)
     .eq('refunded_amount', previousRefundedAmount);
   const matchRefund = transaction.refund_id
     ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
@@ -243,7 +244,6 @@ async function processRefundForTransaction(
     // session_id already fetched in initial query — no re-fetch needed
     const revocation = await revokeTransactionAccess(supabase, {
       transactionId: transaction.id,
-      userId: transaction.user_id,
       productId: transaction.product_id,
       sessionId: transaction.session_id,
     });
@@ -307,28 +307,36 @@ async function processRefundForTransaction(
 export async function POST(request: NextRequest) {
   let event: Stripe.Event;
 
-  // SECURITY: Get raw body for signature verification
-  // The body must not be parsed/modified before verification
-  let body: string;
-  try {
-    body = await readBodyWithByteLimit(request, STRIPE_WEBHOOK_MAX_BODY_BYTES);
-  } catch (err) {
-    if (err instanceof ApiPayloadTooLargeError) {
-      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
-    }
-    throw err;
-  }
-
-  // Get Stripe signature header
+  // What Stripe cannot have sent is turned away before the body is read.
   const headersList = await headers();
   const signature = headersList.get('stripe-signature');
 
-  if (!signature) {
-    console.error('[Stripe Webhook] Missing stripe-signature header');
+  if (!signature || !/(^|,)t=/.test(signature) || !/(^|,)v1=/.test(signature)) {
+    console.error('[Stripe Webhook] Missing or malformed stripe-signature header');
     return NextResponse.json(
       { error: 'Missing signature' },
       { status: 400 }
     );
+  }
+
+  // Failed verifications are counted per network, apart from the limit of genuine events. A network
+  // that used them up can be shared with Stripe, so its signatures are still checked: with a lower body
+  // ceiling, and a refusal is neither logged nor counted. An unreadable counter counts as used up.
+  const source = await getRateLimitIdentifier();
+  const failuresUsedUp = await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source).then((free) => !free, () => true);
+  const refused = () => NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+
+  // SECURITY: Get raw body for signature verification
+  // The body must not be parsed/modified before verification
+  let body: string;
+  try {
+    body = await readBodyWithByteLimit(request, failuresUsedUp ? 512 * 1024 : STRIPE_WEBHOOK_MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof ApiPayloadTooLargeError) {
+      if (failuresUsedUp) return refused();
+      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    }
+    throw err;
   }
 
   // SECURITY: Verify webhook signature BEFORE rate limiting.
@@ -338,8 +346,10 @@ export async function POST(request: NextRequest) {
   try {
     event = await verifyWebhookSignature(body, signature);
   } catch (err) {
+    if (failuresUsedUp) return refused();
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[Stripe Webhook] Signature verification failed:', message);
+    await checkRateLimitForIdentifier('stripe_webhook_invalid', 30, 1, source);
     return NextResponse.json(
       { error: 'Invalid signature' },
       { status: 400 }

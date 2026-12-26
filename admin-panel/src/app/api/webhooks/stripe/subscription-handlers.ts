@@ -16,6 +16,7 @@ import type { createAdminClient, createPlatformClient } from '@/lib/supabase/adm
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
+import { validateUUID } from '@/lib/validations/product';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
@@ -135,6 +136,15 @@ async function findOrCreatePasswordlessUser(
   return created.user.id;
 }
 
+/** The account a signed-in checkout was started from; null for a guest or a deleted account. */
+async function signedInBuyer(platformClient: PlatformClient, sub: Stripe.Subscription): Promise<{ id: string; email: string } | null> {
+  const id = sub.metadata?.user_id;
+  if (!id || !validateUUID(id).isValid) return null;
+  const { data, error } = await platformClient.auth.admin.getUserById(id);
+  if (error && error.status !== 404) throw new Error('Buyer account unavailable', { cause: error });
+  return data.user?.email ? { id: data.user.id, email: data.user.email } : null;
+}
+
 async function ensureStripeCustomerMapping(
   supabase: AdminClient,
   userId: string,
@@ -146,7 +156,8 @@ async function ensureStripeCustomerMapping(
       stripe_customer_id: stripeCustomerId,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'user_id' }
+    // An account keeps the Stripe customer it already has.
+    { onConflict: 'user_id', ignoreDuplicates: true }
   );
   if (!error) return;
   // The Stripe customer is unique per account: it may already belong to another account.
@@ -174,6 +185,8 @@ interface SubscriptionContext {
    * delivery). `null` for first webhook events.
    */
   priorStatus: string | null;
+  /** The stored price, kept when an ending event arrives with another one; null otherwise. */
+  keptPriceId: string | null;
 }
 
 type SubscriptionContextResult =
@@ -283,7 +296,9 @@ async function resolveSubscriptionContext(
   supabase: AdminClient,
   platformClient: PlatformClient,
   sub: Stripe.Subscription,
-  email: string
+  email: string,
+  // The event only ends a subscription: a stored one ends whatever its price or metadata now say.
+  endOnly = false,
 ): Promise<SubscriptionContextResult> {
   email = normalizePurchaseEmail(email);
   // The first webhook for a given stripe_subscription_id stores the
@@ -304,11 +319,12 @@ async function resolveSubscriptionContext(
     return { ok: false, reason: 'Subscription item is missing a Stripe price id' };
   }
 
+  const ending = endOnly && !!existingSub?.product_id && TERMINAL_STATUSES.has(sub.status);
   let productId: string;
   if (existingSub?.product_id) {
     // Binding exists. Trust it; metadata is informational only.
     productId = existingSub.product_id;
-    if (metaProductId && metaProductId !== productId) {
+    if (!ending && metaProductId && metaProductId !== productId) {
       console.error(
         '[resolveSubscriptionContext] metadata_product_mismatch | sub=%s | bound_product=%s | metadata_product=%s',
         sub.id,
@@ -323,7 +339,7 @@ async function resolveSubscriptionContext(
 
     // If the bound stripe_price_id has changed, the new price must still
     // belong to the same Sellf product (admin rolled the product price).
-    if (existingSub.stripe_price_id && existingSub.stripe_price_id !== subPriceId) {
+    if (!ending && existingSub.stripe_price_id && existingSub.stripe_price_id !== subPriceId) {
       const { data: priceOwner } = await supabase
         .from('products')
         .select('id')
@@ -365,7 +381,9 @@ async function resolveSubscriptionContext(
   // buyer-chosen amounts also accepts ad-hoc prices on its own Stripe Product.
   const isCustomAmountPrice =
     fetched.binding.allow_custom_price && subPriceId !== product.stripe_price_id;
-  if (!existingSub && !isCustomAmountPrice) {
+  // A price this shop made for this product: the checkout was opened while it applied.
+  const ownPrice = (itemPrice(sub) as { metadata?: Record<string, string> } | undefined)?.metadata?.sellf_product_id === productId;
+  if (!existingSub && !ownPrice && !isCustomAmountPrice) {
     if (product.stripe_price_id && product.stripe_price_id !== subPriceId) {
       console.error(
         '[resolveSubscriptionContext] price_id_mismatch | sub=%s | sub_price=%s | product=%s | product_price=%s',
@@ -385,7 +403,7 @@ async function resolveSubscriptionContext(
   // place, the historical pricing terms are immutable — comparing them
   // against the current (mutable) product would reject legitimate
   // subsequent webhooks for subscriptions whose product has since been edited.
-  if (!existingSub) {
+  if (!existingSub && !ownPrice) {
     const priceCheck = isCustomAmountPrice
       ? validateCustomStripePriceMatchesProduct(sub, product, fetched.binding)
       : validateStripePriceMatchesProduct(sub, product);
@@ -404,17 +422,56 @@ async function resolveSubscriptionContext(
   // points at a different mailbox (Stripe-side email edit) must not move
   // the subscription to a freshly-materialized user — same rationale as
   // product_id and stripe_price_id pinning above.
-  const userId = existingSub?.user_id
-    ? existingSub.user_id
-    : await findOrCreatePasswordlessUser(platformClient, email);
+  // A signed-in checkout names its account in server-written metadata, so that account and its own
+  // address are used; the Stripe e-mail decides only for guests.
+  const buyer = await signedInBuyer(platformClient, sub);
+  if (buyer && (!existingSub?.user_id || existingSub.user_id === buyer.id)) email = normalizePurchaseEmail(buyer.email);
+  const userId = existingSub?.user_id ?? buyer?.id ?? await findOrCreatePasswordlessUser(platformClient, email);
   if (!userId) return { ok: false, reason: DEMO_MODE_ERROR };
   const stripeCustomerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
-  await ensureStripeCustomerMapping(supabase, userId, stripeCustomerId);
+  // Only a purchase made by the account itself links a Stripe customer to it.
+  if (buyer?.id === userId) await ensureStripeCustomerMapping(supabase, userId, stripeCustomerId);
   const priorStatus = existingSub?.status ?? null;
   return {
     ok: true,
-    ctx: { userId, productId, product, email, stripeCustomerId, priorStatus },
+    ctx: { userId, productId, product, email, stripeCustomerId, priorStatus, keptPriceId: ending ? existingSub!.stripe_price_id : null },
   };
+}
+
+/**
+ * A guest's subscription that never started (unpaid, or ended with no paid invoice and no trial)
+ * gets no account, row or seller event. Not for invoice.paid: a paid invoice is the start.
+ */
+async function neverStartedGuestSubscription(
+  sub: Stripe.Subscription, supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe,
+): Promise<boolean> {
+  if (sub.status !== 'incomplete' && sub.status !== 'incomplete_expired' && sub.status !== 'canceled') return false;
+  const stored = await supabase.from('subscriptions').select('id').eq('stripe_subscription_id', sub.id).maybeSingle();
+  if (stored.error) throw new Error('Stored subscription unavailable');
+  if (stored.data || await signedInBuyer(platformClient, sub)) return false;
+  if (sub.status !== 'canceled') return true;
+  if (sub.trial_end) return false;
+  return !(await stripe.invoices.list({ subscription: sub.id, status: 'paid', limit: 1 })).data.length;
+}
+
+const neverStarted = (sub: Stripe.Subscription): HandlerResult => ({ processed: true, message: `Subscription never started: ${sub.id}` });
+
+/** An expired checkout leaves no buyer-typed fields behind; false when it must be retried. */
+async function removeExpiredCheckoutFields(supabase: AdminClient, sub: Stripe.Subscription, productId: string): Promise<boolean> {
+  if (sub.status !== 'incomplete_expired') return true;
+  const { error } = await supabase.from('subscription_checkout_fields').delete()
+    .eq('product_id', productId).eq('reference', sub.metadata.sf_attr_ref ?? sub.id);
+  return !error;
+}
+
+/** Sent once per subscription, when it starts working: the delivery key drops repeats and the parallel event. */
+async function announceSubscriptionCreated(supabase: AdminClient, ctx: SubscriptionContext, sub: Stripe.Subscription): Promise<void> {
+  const payload = buildSubscriptionCreatedPayload({
+    customer: customerSummary(ctx.userId, ctx.email),
+    product: ctx.product,
+    subscription: sub,
+  });
+  await WebhookService.trigger('subscription.created', payload, supabase, payload.product.id, sub.id);
 }
 
 async function upsertSubscriptionRow(
@@ -433,14 +490,14 @@ async function upsertSubscriptionRow(
         stripe_subscription_id: sub.id,
         product_summary: {
           id: ctx.product.id, name: ctx.product.name, slug: ctx.product.slug,
-          currency: ctx.product.currency,
+          currency: itemPrice(sub)?.currency?.toUpperCase() ?? ctx.product.currency,
           recurring_price: itemPrice(sub)?.unit_amount != null
-            ? fromMinorUnits(itemPrice(sub)!.unit_amount!, ctx.product.currency) : ctx.product.recurring_price ?? null,
+            ? fromMinorUnits(itemPrice(sub)!.unit_amount!, itemPrice(sub)!.currency ?? ctx.product.currency) : ctx.product.recurring_price ?? null,
           billing_interval: ctx.product.billing_interval ?? null,
           billing_interval_count: ctx.product.billing_interval_count ?? null,
         },
         // per-sub binding survives product-level price rollover.
-        stripe_price_id: subPriceId,
+        stripe_price_id: ctx.keptPriceId ?? subPriceId,
         status: sub.status,
         current_period_start: periodStart(sub),
         current_period_end: periodEnd(sub),
@@ -503,7 +560,8 @@ async function endedMeanwhile(supabase: AdminClient, subscriptionRowId: string, 
 /**
  * Subscription events can be delivered out of order. Once the stored row is in
  * a terminal state, an event snapshot claiming otherwise may be older than the
- * one that ended it, so the live Stripe state decides.
+ * one that ended it, so the live Stripe state decides. The same for `incomplete`
+ * over a row that already left it: Stripe never returns a subscription there.
  */
 async function currentSubscriptionState(
   sub: Stripe.Subscription,
@@ -512,7 +570,8 @@ async function currentSubscriptionState(
 ): Promise<Stripe.Subscription> {
   const storedTerminal =
     priorStatus !== null && TERMINAL_STATUSES.has(priorStatus as Stripe.Subscription.Status);
-  if (!storedTerminal || TERMINAL_STATUSES.has(sub.status)) return sub;
+  const leftIncomplete = sub.status === 'incomplete' && priorStatus !== null && priorStatus !== 'incomplete';
+  if (!leftIncomplete && (!storedTerminal || TERMINAL_STATUSES.has(sub.status))) return sub;
   return stripe.subscriptions.retrieve(sub.id);
 }
 
@@ -522,14 +581,9 @@ interface AccessMutationResult {
 }
 
 /**
- * Revoke or relink `user_product_access` when a specific subscription
- * leaves the access lifecycle. If the access row is currently linked
- * to that subscription:
- *   - relink to a sibling subscription on the same (user, product) that
- *     is still trialing/active (most-recently-paid first), or
- *   - expire at the paid deadline, or delete when no paid deadline is available.
- * If the access row points at a different subscription, it is left
- * untouched.
+ * The subscription leaves the access lifecycle. If the access row is linked to it,
+ * the database decides what follows (release_subscription_access): another running
+ * subscription, any other source of the access, the paid deadline, or removal.
  *
  * Returns `{ ok: false }` on any DB error so callers can decide whether
  * to escalate (force a Stripe retry) or log and continue.
@@ -556,58 +610,12 @@ export async function revokeUserProductAccessForSubscription(
     return { ok: true };
   }
 
-  const { data: siblings, error: siblingErr } = await supabase
-    .from('subscriptions')
-    .select('id, status, current_period_end')
-    .eq('user_id', userId)
-    .eq('product_id', productId)
-    .neq('id', subscriptionRowId)
-    .in('status', ['active', 'trialing'])
-    .order('current_period_end', { ascending: false })
-    .limit(1);
-  if (siblingErr) {
-    console.error('[revokeUserProductAccess] sibling lookup error:', siblingErr);
-    return { ok: false, reason: 'sibling lookup failed' };
-  }
-  const sibling = siblings?.[0];
-
-  if (sibling) {
-    const { error: relinkErr } = await supabase
-      .from('user_product_access')
-      .update({ subscription_id: sibling.id, access_expires_at: null, expiry_notified_at: null })
-      .eq('id', accessRow.id);
-    if (relinkErr) {
-      console.error('[revokeUserProductAccess] relink error:', relinkErr);
-      return { ok: false, reason: 'relink failed' };
-    }
-    return { ok: true };
-  }
-
-  // A component of a bundle granted by hand ends with the bundle too: the database recomputes its end from
-  // every source instead of this handler writing the paid deadline or deleting the row.
-  const released = await supabase.rpc('release_subscription_bundle_component', {
-    p_access_id: accessRow.id, p_subscription_id: subscriptionRowId,
+  const { error } = await supabase.rpc('release_subscription_access', {
+    p_access_id: accessRow.id, p_subscription_id: subscriptionRowId, p_paid_until: paidExpiresAt,
   });
-  if (released.error) {
-    console.error('[revokeUserProductAccess] bundle release error:', released.error);
-    return { ok: false, reason: 'bundle release failed' };
-  }
-  if (released.data) return { ok: true };
-
-  if (paidExpiresAt) {
-    const { error } = await supabase.from('user_product_access').update({ access_expires_at: paidExpiresAt })
-      .eq('id', accessRow.id).eq('subscription_id', subscriptionRowId)
-      .or(`access_expires_at.is.null,access_expires_at.gt.${paidExpiresAt}`);
-    return error ? { ok: false, reason: 'access expiry failed' } : { ok: true };
-  }
-
-  const { error: deleteErr } = await supabase
-    .from('user_product_access')
-    .delete()
-    .eq('id', accessRow.id);
-  if (deleteErr) {
-    console.error('[revokeUserProductAccess] delete error:', deleteErr);
-    return { ok: false, reason: 'delete failed' };
+  if (error) {
+    console.error('[revokeUserProductAccess] release error:', error);
+    return { ok: false, reason: 'access release failed' };
   }
   return { ok: true };
 }
@@ -693,6 +701,29 @@ function customerEmailFromInvoiceOrSub(
   return null;
 }
 
+/**
+ * The buyer's address for an update or deletion. Stripe may no longer have the customer or its address
+ * (a deleted customer ends its subscriptions): an end of a stored subscription then uses the stored account.
+ */
+async function buyerEmail(
+  sub: Stripe.Subscription, supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe,
+): Promise<{ email: string } | { failure: string }> {
+  let email = customerEmailFromInvoiceOrSub(undefined, sub);
+  if (email) return { email };
+  const customer = await stripe.customers.retrieve(typeof sub.customer === 'string' ? sub.customer : sub.customer.id);
+  email = customer.deleted ? null : customer.email ?? null;
+  if (email) return { email };
+  if (TERMINAL_STATUSES.has(sub.status)) {
+    const stored = await supabase.from('subscriptions').select('user_id').eq('stripe_subscription_id', sub.id).maybeSingle();
+    if (stored.error) return { failure: 'Stored subscription unavailable' };
+    if (stored.data?.user_id) {
+      const { data } = await platformClient.auth.admin.getUserById(stored.data.user_id);
+      if (data.user?.email) return { email: data.user.email };
+    }
+  }
+  return { failure: customer.deleted ? 'Customer is deleted' : 'No email on customer' };
+}
+
 // ---------------------------------------------------------------------------
 // customer.subscription.created
 // ---------------------------------------------------------------------------
@@ -703,6 +734,7 @@ export async function handleSubscriptionCreated(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(undefined, sub);
   if (!email) {
     const customer = await stripe.customers.retrieve(
@@ -732,12 +764,7 @@ export async function handleSubscriptionCreated(
     }
   }
 
-  const payload = buildSubscriptionCreatedPayload({
-    customer: customerSummary(ctx.userId, ctx.email),
-    product: ctx.product,
-    subscription: current,
-  });
-  await WebhookService.trigger('subscription.created', payload, supabase, payload.product.id);
+  if (STATUSES_GRANTING_ACCESS.has(sub.status)) await announceSubscriptionCreated(supabase, ctx, current);
 
   return { processed: true, message: `Subscription created: ${sub.id}` };
 }
@@ -753,30 +780,32 @@ export async function handleSubscriptionUpdated(
   stripe: Stripe,
   previousAttributes?: Partial<Stripe.Subscription>
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) {
+    const productId = productIdFromSubscription(sub);
+    return !productId || await removeExpiredCheckoutFields(supabase, sub, productId)
+      ? neverStarted(sub) : { processed: false, message: 'Checkout fields cleanup unavailable' };
   }
-  if (!email) return { processed: false, message: 'No email on customer' };
+  const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
+  if ('failure' in buyer) return { processed: false, message: buyer.failure };
+  const email = buyer.email;
 
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email, true);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
   const current = await currentSubscriptionState(sub, ctx.priorStatus, stripe);
   const subscriptionRowId = await upsertSubscriptionRow(supabase, ctx, current);
-  if (current.status === 'incomplete_expired') {
-    const cleanup = await supabase.from('subscription_checkout_fields').delete()
-      .eq('product_id', ctx.productId).eq('reference', current.metadata.sf_attr_ref ?? current.id);
-    if (cleanup.error) return { processed: false, message: 'Checkout fields cleanup unavailable' };
+  if (!await removeExpiredCheckoutFields(supabase, current, ctx.productId)) {
+    return { processed: false, message: 'Checkout fields cleanup unavailable' };
   }
   // A cancellation handled meanwhile has the last word: this older snapshot changes nothing.
   if (subscriptionRowId && await endedMeanwhile(supabase, subscriptionRowId, current)) {
     return { processed: true, message: `Subscription already ended, older update ignored: ${sub.id}` };
+  }
+
+  if (subscriptionRowId && isUnpaid(current)
+    && !await applyUnpaidGrace(supabase, stripe, await stripe.subscriptions.retrieve(current.id), subscriptionRowId)) {
+    return { processed: false, message: 'Payment grace unavailable' };
   }
 
   // Mirror the create-event grant for transitions like incomplete -> active,
@@ -819,6 +848,10 @@ export async function handleSubscriptionUpdated(
   const canceled = current.status === 'canceled'
     ? await applyCanceledSubscription(current, supabase, stripe, subscriptionRowId, ctx) : null;
   if (canceled && !canceled.processed) return canceled;
+
+  if (previousAttributes?.status === 'incomplete' && STATUSES_GRANTING_ACCESS.has(sub.status)) {
+    await announceSubscriptionCreated(supabase, ctx, current);
+  }
 
   const payload = buildSubscriptionUpdatedPayload({
     customer: customerSummary(ctx.userId, ctx.email),
@@ -869,7 +902,9 @@ async function applyCanceledSubscription(
     if (orders.length) {
       // 'license.updated' is captured by the database when expiry changes.
       const licenses = await supabase.from('issued_licenses').update({ expires_at: expiresAt })
-        .eq('product_id', ctx.productId).in('order_id', orders).is('revoked_at', null)
+        .eq('product_id', ctx.productId).in('order_id', orders)
+        // A licence suspended by a dispute gets the end too, so it cannot come back without one.
+        .or('revoked_at.is.null,revoked_by_dispute_id.not.is.null')
         .or(`expires_at.is.null,expires_at.gt.${expiresAt}`);
       if (licenses.error) return { processed: false, message: 'Subscription license expiry failed' };
     }
@@ -900,17 +935,12 @@ export async function handleSubscriptionDeleted(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
+  const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
+  if ('failure' in buyer) return { processed: false, message: buyer.failure };
+  const email = buyer.email;
 
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email, true);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
@@ -1007,6 +1037,7 @@ export async function handleInvoiceUpcoming(
   }
 
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(invoice, sub);
   if (!email) {
     if (!invoice.customer) return { processed: false, message: 'No customer on upcoming invoice' };
@@ -1274,6 +1305,7 @@ export async function handleInvoicePaymentFailed(
   }
 
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (await neverStartedGuestSubscription(sub, supabase, platformClient, stripe)) return neverStarted(sub);
   let email = customerEmailFromInvoiceOrSub(invoice, sub);
   if (!email) {
     const customer = await stripe.customers.retrieve(
@@ -1288,7 +1320,10 @@ export async function handleInvoicePaymentFailed(
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
-  await upsertSubscriptionRow(supabase, ctx, sub);
+  const subscriptionRowId = await upsertSubscriptionRow(supabase, ctx, sub);
+  if (subscriptionRowId && !await applyUnpaidGrace(supabase, stripe, sub, subscriptionRowId)) {
+    return { processed: false, message: 'Payment grace unavailable' };
+  }
 
   const payload = buildInvoicePaymentFailedPayload({
     customer: customerSummary(ctx.userId, ctx.email),
@@ -1338,6 +1373,24 @@ export function extractSubscriptionId(invoice: Stripe.Invoice): string | null {
     return id ? [id] : [];
   }));
   return lineIds.size === 1 ? [...lineIds][0] : null;
+}
+
+const isUnpaid = (sub: Stripe.Subscription) => sub.status === 'past_due' || sub.status === 'paused';
+
+/**
+ * An unpaid renewal keeps access for the product's grace days, counted from the last paid period.
+ * Stripe's live state decides: an older event must not cut a subscription paid meanwhile.
+ */
+async function applyUnpaidGrace(supabase: AdminClient, stripe: Stripe, sub: Stripe.Subscription, rowId: string): Promise<boolean> {
+  if (!isUnpaid(sub)) return true;
+  // Stripe moves the current period forward at the renewal attempt, so paid invoices tell what was paid.
+  const invoices = await stripe.invoices.list({ subscription: sub.id, status: 'paid', limit: 10 });
+  const paidEnds = invoices.data.flatMap(invoice => getPaidInvoicePeriod(invoice, sub.id)?.end ?? []);
+  const paidUntil = paidEnds.length ? new Date(Math.max(...paidEnds) * 1000).toISOString() : periodStart(sub);
+  if (!paidUntil) return true;
+  const { error } = await supabase.rpc('apply_subscription_payment_grace', { p_subscription_id: rowId, p_paid_until: paidUntil });
+  if (error) console.error('[applyUnpaidGrace] error:', error);
+  return !error;
 }
 
 /** Resolve a cancellation deadline only from an invoice whose payment is confirmed. */

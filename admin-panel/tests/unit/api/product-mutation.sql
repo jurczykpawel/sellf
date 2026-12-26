@@ -5,6 +5,7 @@ BEGIN
 END;
 $$;
 
+GRANT EXECUTE ON FUNCTION pg_temp.reject_product_audit() TO service_role;
 SET LOCAL ROLE service_role;
 
 DO $$

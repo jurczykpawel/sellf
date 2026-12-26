@@ -9,7 +9,7 @@ vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: mocks.captcha }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ collect_terms_of_service: mocks.collect }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: mocks.event }));
 vi.mock('@/lib/events/checkout', () => ({ resolveEventCheckout: vi.fn() }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true, validateTemporalAvailability: vi.fn() } }));
@@ -60,7 +60,8 @@ describe('public bank transfer endpoint', () => {
       p_lines: [expect.objectContaining({ quantity: 2, unit_price: 100, total_price: 200, vat_rate: 23, tax_behavior: 'exclusive' })],
     }));
     expect((await response.json()).amount).toBe(24600);
-    expect(mocks.identity).toHaveBeenCalledTimes(2);
+    // E-mail and NIP, each counted for the network and in total.
+    expect(mocks.identity).toHaveBeenCalledTimes(4);
   });
   it('schedules automatic invoicing after the response and includes an order link token', async () => {
     const response = await POST(request(body));
@@ -154,4 +155,15 @@ describe('order size', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'Order placement failed' });
   });
+});
+
+it('refuses a shared domain ending as the license domain before placing the order', async () => {
+  const fields = product.custom_checkout_fields;
+  try {
+    Object.assign(product, { custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] });
+    const response = await POST(request({ ...body, customFieldValues: { _sellf_license_domain: 'com.pl' } }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).fieldErrors).toEqual({ _sellf_license_domain: 'shared_domain' });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
+  } finally { product.custom_checkout_fields = fields; }
 });

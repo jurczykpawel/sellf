@@ -36,7 +36,7 @@ function validateUserSortColumn(sortBy: string | null): string {
   if (!sortBy || typeof sortBy !== 'string') {
     return 'user_created_at';
   }
-  return USER_SORT_COLUMNS[sortBy] || 'user_created_at';
+  return Object.hasOwn(USER_SORT_COLUMNS, sortBy) ? USER_SORT_COLUMNS[sortBy] : 'user_created_at';
 }
 
 export async function OPTIONS(request: NextRequest) {

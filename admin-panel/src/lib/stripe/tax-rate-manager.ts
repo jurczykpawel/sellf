@@ -11,7 +11,12 @@
  */
 
 import { getStripeServer } from '@/lib/stripe/server';
-import { getShopConfig, updateShopConfig } from '@/lib/actions/shop-config';
+import { revalidateTag } from 'next/cache';
+import { getShopConfig } from '@/lib/actions/shop-config';
+import { isDemoMode } from '@/lib/demo-guard';
+import { publicCacheKey } from '@/lib/public-cache';
+import { cacheDel } from '@/lib/redis/cache';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 // ===== TYPES =====
 
@@ -33,6 +38,32 @@ function buildCacheKey(percentage: number, inclusive: boolean): string {
 // Prevents duplicate Stripe API calls when multiple line items share the same tax rate
 // within a single checkout request. Map is keyed by cacheKey, value is the pending promise.
 const inFlightRequests = new Map<string, Promise<string>>();
+
+// ===== CACHE WRITE =====
+
+/** One write at a time, so two rates resolved together do not overwrite each other. */
+let saving: Promise<void> = Promise.resolve();
+
+/** Written with the service role: a buyer's checkout creates rates too. A failure never stops it. */
+function rememberTaxRate(cacheKey: string, taxRateId: string): Promise<void> {
+  if (isDemoMode()) return Promise.resolve();
+  return (saving = saving.then(async () => {
+    try {
+      const admin = createAdminClient();
+      const { data: config, error: readError } = await admin.from('shop_config').select('id,stripe_tax_rate_cache').maybeSingle();
+      if (readError) throw new Error(readError.message);
+      const stripe_tax_rate_cache = { ...(config?.stripe_tax_rate_cache as Record<string, string> | null), [cacheKey]: taxRateId };
+      const { error } = config
+        ? await admin.from('shop_config').update({ stripe_tax_rate_cache, updated_at: new Date().toISOString() }).eq('id', config.id)
+        : await admin.from('shop_config').insert({ stripe_tax_rate_cache });
+      if (error) throw new Error(error.message);
+      await cacheDel(publicCacheKey(['shop-config']));
+      revalidateTag('shop-config', { expire: 0 });
+    } catch (error) {
+      console.error('[tax-rate] Could not remember the Stripe tax rate:', error instanceof Error ? error.message : error);
+    }
+  }));
+}
 
 // ===== GET OR CREATE =====
 
@@ -92,9 +123,7 @@ async function _resolveStripeTaxRate(
     description: `${displayName} ${percentage}% (${inclusive ? 'inclusive' : 'exclusive'})`,
   });
 
-  // Update cache
-  const updatedCache = { ...cache, [cacheKey]: taxRate.id };
-  await updateShopConfig({ stripe_tax_rate_cache: updatedCache });
+  await rememberTaxRate(cacheKey, taxRate.id);
 
   return taxRate.id;
 }

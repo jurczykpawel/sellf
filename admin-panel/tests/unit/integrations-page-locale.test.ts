@@ -11,7 +11,8 @@ vi.mock('next-intl/server', () => ({ getTranslations: async () => createTranslat
 vi.mock('@/lib/auth-server', () => ({ verifyAdminAccess: vi.fn() }));
 vi.mock('@/lib/actions/integrations', () => ({ getIntegrationsConfig: async () => ({ success: true, data: null }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createPlatformClient: () => ({}) }));
-vi.mock('@/lib/license/features', () => ({ resolveCurrentTier: async () => 'free', hasFeature: () => false }));
+vi.mock('@/lib/license/features', () => ({ hasFeature: () => false }));
+vi.mock('@/lib/license/resolve', () => ({ resolveCurrentTier: async () => 'free' }));
 vi.mock('@/components/IntegrationsForm', () => ({ default: () => null }));
 it.each(['pl', 'en'])('renders the integrations heading in %s', async locale => {
   state.locale = locale;

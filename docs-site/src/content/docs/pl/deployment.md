@@ -15,11 +15,13 @@ Ta strona pokazuje wszystkie wspierane sposoby na postawienie Sellfa online, w k
 
 ## 👋 Pierwszy raz? Zacznij tu
 
-**[QUICK-START.md](/pl/quick-start/)** — Przewodnik klik-po-kliku używający tylko przeglądarki. Bez terminala. Wdraża na Vercel + Supabase + Stripe w ~20 minut. **To najprostsza ścieżka dla osób nietechnicznych.**
+**[QUICK-START.md](/pl/quick-start/)** — Przewodnik klik-po-kliku w przeglądarce, z jednym krokiem w terminalu dla bazy (kopiuj-wklej). Wdraża na Vercel + Supabase + Stripe w ~20 minut. **To najprostsza ścieżka dla osób nietechnicznych.**
 
 ## Konfiguracja Supabase (używana przez wszystkie przewodniki wdrożenia)
 
 **[SUPABASE-SETUP.md](/pl/supabase-setup/)** — Wyjaśnia trzy sposoby konfiguracji bazy danych której Sellf używa (tylko przeglądarka, kopiuj-wklej, albo przez skrypt). Przeczytaj jeśli nie jesteś pewien którą opcję Supabase wybrać w którymś z poniższych przewodników.
+
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
 
 ## Aktualizacja z 2026.10.6 lub starszej
 
@@ -43,6 +45,10 @@ Na 2026.10.6 komunikat „No sellf-build.manifest asset found in latest release�
 jest spodziewany, gdy najnowsze wydanie wymaga aktualizatora 2. Stary aktualizator
 zatrzymuje się przed zmianą kodu i bazy. Użyj wskazanej wyżej paczki 2026.11.0,
 zamiast ponawiać tę samą aktualizację z panelu.
+
+## Weryfikacja wydania
+
+Każde wydanie na GitHubie ma paczkę `sellf-build.tar.gz` i podpisane manifesty. Aktualizator (`upgrade.sh`, także przycisk w panelu) sprawdza podpis kluczem z zainstalowanej wersji i sumę archiwum przed rozpakowaniem, odmawia starszej wersji, a wydania z brakującym lub złym podpisem nie instaluje. Obraz kontenera sprawdzisz przed wdrożeniem poleceniem `scripts/verify-image.sh <wersja>`: weryfikuje podpisany manifest i wypisuje linię `SELLF_IMAGE` z adresem po digest. Ręczne polecenia `openssl` są w [wersji angielskiej](/deployment/#verifying-a-release-build).
 
 ## Pozostałe przewodniki wdrożenia
 

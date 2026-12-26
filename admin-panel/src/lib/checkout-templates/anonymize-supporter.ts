@@ -35,19 +35,23 @@ function hashSeed(seed: string): number {
   return h;
 }
 
+/** Which stand-in name an entry gets; the page translates it (`tipJar.anonymous.n<alias>`). */
+export function anonymousAlias(seed: string): number {
+  return hashSeed(seed) % ANONYMOUS_FALLBACKS.length;
+}
+
+/** The public first name, or null when the text is not a usable name. */
+export function supporterFirstName(customerName: string | null | undefined): string | null {
+  const trimmed = customerName?.trim() ?? '';
+  if (LOOKS_LIKE_EMAIL.test(trimmed) || !HAS_LETTER.test(trimmed)) return null;
+  // Cap length so an aggressive-but-letter-containing fake name like
+  // "A".repeat(500) can't blow up the UI.
+  return (trimmed.match(FIRST_WORD)?.[0] ?? trimmed).slice(0, 30);
+}
+
 export function anonymizeSupporterName(
   customerName: string | null | undefined,
   seed: string,
 ): string {
-  const fallback = ANONYMOUS_FALLBACKS[hashSeed(seed) % ANONYMOUS_FALLBACKS.length];
-  if (!customerName) return fallback;
-  const trimmed = customerName.trim();
-  if (trimmed.length === 0) return fallback;
-  if (LOOKS_LIKE_EMAIL.test(trimmed)) return fallback;
-  if (!HAS_LETTER.test(trimmed)) return fallback;
-  const match = trimmed.match(FIRST_WORD);
-  const firstWord = match ? match[0] : trimmed;
-  // Cap length so an aggressive-but-letter-containing fake name like
-  // "A".repeat(500) can't blow up the UI.
-  return firstWord.slice(0, 30);
+  return supporterFirstName(customerName) ?? ANONYMOUS_FALLBACKS[anonymousAlias(seed)];
 }

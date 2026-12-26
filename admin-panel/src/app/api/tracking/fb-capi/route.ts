@@ -5,12 +5,14 @@ import { checkRateLimit } from '@/lib/rate-limiting';
 import { getClientIp } from '@/lib/security/client-ip';
 import {
   sha256,
+  generatePurchaseEventId,
   logTrackingEvent,
   dispatchTrackingEvent,
   type ConversionTrackingMode,
   type TrackingEvent,
 } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
+import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { isValidFbEventName } from '@/lib/tracking/types';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -48,26 +50,33 @@ function sanitizeValue(val: unknown): number | undefined {
  * body is client-supplied (see sendToCAPI in lib/tracking/client.ts, which
  * sends the Stripe checkout session id or payment intent id as-is), so it
  * is checked against payment_transactions rather than trusted outright.
+ * The amount, currency and product of the event come from that row.
  */
-async function hasCompletedTransactionForOrder(
-  supabase: ReturnType<typeof createAdminClient>,
-  orderId: string
-): Promise<boolean> {
-  const { data: bySession } = await supabase
-    .from('payment_transactions')
-    .select('id')
-    .eq('session_id', orderId)
-    .eq('status', 'completed')
-    .maybeSingle();
-  if (bySession) return true;
+async function findCompletedOrder(supabase: ReturnType<typeof createAdminClient>, orderId: string) {
+  for (const column of ['session_id', 'stripe_payment_intent_id'] as const) {
+    const { data } = await supabase
+      .from('payment_transactions')
+      .select('amount, currency, product_id, products(name)')
+      .eq(column, orderId)
+      .eq('status', 'completed')
+      .maybeSingle();
+    if (data) return data;
+  }
+  return null;
+}
 
-  const { data: byIntent } = await supabase
-    .from('payment_transactions')
+/** Whether this order's Purchase already reached a destination from the buyer's browser. */
+async function wasPurchaseSent(supabase: ReturnType<typeof createAdminClient>, orderId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('tracking_logs')
     .select('id')
-    .eq('stripe_payment_intent_id', orderId)
-    .eq('status', 'completed')
+    .eq('order_id', orderId)
+    .eq('event_name', 'Purchase')
+    .eq('source', 'client_proxy')
+    .eq('status', 'success')
+    .limit(1)
     .maybeSingle();
-  return !!byIntent;
+  return !!data;
 }
 
 interface FbCapiConfigRow extends CapiTokenColumns {
@@ -96,16 +105,7 @@ export async function POST(request: NextRequest) {
     // Rate limiting: 30 requests per minute per IP
     const rateLimitOk = await checkRateLimit('fb_capi', 30, 1);
     if (!rateLimitOk) {
-      logTrackingEvent({
-        eventName: 'unknown',
-        eventId: 'rate_limited',
-        source: 'client_proxy',
-        status: 'failed',
-        errorMessage: 'Rate limited',
-      }).catch((err) => {
-        console.warn('[fb-capi] Non-critical error:', err);
-      });
-
+      // No log row: refused requests must not grow the log at the caller's own rate.
       return NextResponse.json(
         { error: 'Too many tracking requests. Please try again later.' },
         { status: 429 }
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
     const body = await readJsonBody<Record<string, unknown>>(request);
 
     const eventName = sanitizeString(body.event_name, 100);
-    const eventId = sanitizeString(body.event_id, 200);
+    let eventId = sanitizeString(body.event_id, 200);
 
     if (!eventName || !eventId) {
       logTrackingEvent({
@@ -159,17 +159,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const value = sanitizeValue(body.value);
-    const currency = sanitizeString(body.currency, 10);
+    let value = sanitizeValue(body.value);
+    let currency = sanitizeString(body.currency, 10);
     const orderId = sanitizeString(body.order_id, 200);
-    const contentName = sanitizeString(body.content_name, 200);
+    let contentName = sanitizeString(body.content_name, 200);
     const eventSourceUrl = sanitizeUrl(body.event_source_url);
     // A caller that never sends the flag (or sends a non-boolean) is treated as
     // not consented, same as an explicit `false`. The configured
     // conversion_tracking_mode (strict/limited/permissive) — not this default —
     // decides what happens next for events without consent.
     const bodyConsent = body.has_consent === true;
-    const contentIds = Array.isArray(body.content_ids)
+    let contentIds: string[] = Array.isArray(body.content_ids)
       ? body.content_ids
           .filter((id: unknown): id is string => typeof id === 'string')
           .slice(0, 50)
@@ -187,14 +187,24 @@ export async function POST(request: NextRequest) {
     const supabase = createAdminClient();
 
     if (eventName === 'Purchase') {
-      const verified = orderId ? await hasCompletedTransactionForOrder(supabase, orderId) : false;
-      if (!verified) {
+      const order = orderId ? await findCompletedOrder(supabase, orderId) : null;
+      let refusal = 'unmatched_order';
+      if (order && orderId) {
+        value = fromMinorUnits(order.amount, order.currency);
+        currency = order.currency.toUpperCase();
+        contentIds = order.product_id ? [order.product_id] : [];
+        contentName = (Array.isArray(order.products) ? order.products[0] : order.products)?.name;
+        // The same id as the webhook's event, so Meta counts the two once.
+        eventId = generatePurchaseEventId(orderId);
+        refusal = (await wasPurchaseSent(supabase, orderId)) ? 'duplicate_order' : '';
+      }
+      if (refusal) {
         logTrackingEvent({
           eventName,
           eventId,
           source: 'client_proxy',
           status: 'skipped',
-          skipReason: 'unmatched_order',
+          skipReason: refusal,
           orderId,
           customerEmail: userEmail,
           value,
@@ -206,8 +216,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: false,
           skipped: true,
-          reason: 'unmatched_order',
-          message: 'Event skipped: unmatched_order',
+          reason: refusal,
+          message: `Event skipped: ${refusal}`,
         });
       }
     }
@@ -239,7 +249,7 @@ export async function POST(request: NextRequest) {
     }
 
     // The consent cookie the server can read (Sellf banner, or the external system's own cookie) wins over
-    // the body; the body is only the fallback for callers without one. Same rule as the order's stored consent.
+    // the body; without one the body counts only with the seller's consent system. Same rule as the order's stored consent.
     const hasConsent = resolveRequestConsent(storedConfig, request.headers.get('cookie'), bodyConsent ? 'marketing' : 'none') === 'marketing';
 
     if (!storedConfig) {

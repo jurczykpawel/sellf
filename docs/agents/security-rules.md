@@ -22,7 +22,14 @@ Two layers, each responsible for different callers:
 - **Application (`src/lib/rate-limiting.ts`, `check_application_rate_limit`)** — the only layer that
   can tell storefront visitors apart. Keys: `user:<id>` for signed-in users, otherwise the client IP
   from `extractTrustedClientIp()` (forwarded headers are trusted only with `TRUSTED_PROXY=true`, which
-  production requires). Routes that call database functions for anonymous visitors apply their limits
+  production requires). **Where the address comes from:** with `CLIENT_IP_HEADER` set, only that header;
+  without it the last `X-Forwarded-For` entry; `X-Real-IP`
+  only when there is no `X-Forwarded-For`. A port is cut off. A value that is not an IP address counts
+  as no address. `rateLimitSource()` counts IPv6 per /64 and a NAT64 address as its IPv4. With no address
+  the key is a header fingerprint (`fp:`), and production also counts all `fp:` requests of an action in
+  one shared limit 20 times higher. A timed-out Upstash answer (also when reading a limit) is counted by the database.
+  The Stripe webhook verifies the signature even after a network used up its 30 failures a minute (body up to
+  512 KB), because that network can be shared with Stripe. Routes that call database functions for anonymous visitors apply their limits
   here and then call the function with the service client.
 - **Database (`check_rate_limit()` inside SECURITY DEFINER functions)** — guards direct PostgREST RPC use:
   - no request JWT (triggers fired by the auth server, cron) or `service_role` → not counted
@@ -115,8 +122,13 @@ GRANT SELECT ON public.my_table TO authenticated;
 GRANT ALL ON public.my_table TO service_role;
 ```
 
+Grant `authenticated` columns, not the table, where a row holds more than its owner's pages show
+(`payment_transactions`, `api_keys` without `key_hash`, `profiles` UPDATE): a new column then stays
+closed until granted. A write that needs a licence, a scope or an audit entry is service-role only.
+
 #### 2. Admin checks in RLS policies: use `(select public.is_admin())`
 
+Read `auth.uid()`/`auth.jwt()` in a policy as `(select …)`; `security-advisor-live.test.ts` enforces it.
 NEVER use inline `EXISTS (SELECT 1 FROM admin_users ...)` in CREATE POLICY.
 The `is_admin()` function is SECURITY DEFINER — it works for anon without granting
 access to `admin_users` table. The `(select ...)` wrapper enables Postgres initPlan
@@ -202,6 +214,16 @@ MUST have execute privileges revoked from anon and authenticated.
 REVOKE EXECUTE ON FUNCTION public.clone_schema FROM anon, authenticated, PUBLIC;
 GRANT EXECUTE ON FUNCTION public.clone_schema TO service_role;
 ```
+
+The database owner's functions get no EXECUTE for PUBLIC, and `anon` gets no UPDATE on new sequences. Give
+every new function an explicit GRANT to the roles that call it, including a function used in a policy, CHECK,
+column default or invoker trigger (it runs as the writing role). Still write the REVOKE: `lint:migrations`
+requires `REVOKE … FROM PUBLIC` (plus `anon`, `authenticated` unless granted) in the file that creates a
+function for the first time or drops and creates it.
+
+On the public demo, `demo_reset_data()` adds restrictive policies that refuse the demo administrator's writes
+on every table with an administrator policy, and revokes the administrator functions that write. A new
+SECURITY DEFINER function that writes for an administrator goes on that REVOKE list.
 
 #### 8. Function/policy ordering in migrations
 

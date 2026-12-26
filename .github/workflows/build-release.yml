@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Block on stale release-batch/security Dependabot PRs
         env:
@@ -48,6 +49,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Bun
@@ -101,6 +103,9 @@ jobs:
         # Remove once a fixed picomatch ships.
         run: bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
 
+      - name: Scan tracked files for keys
+        run: python3 .github/scripts/scan_tracked_secrets.py
+
       - name: Scan for leaked secrets
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
@@ -117,6 +122,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Bun
@@ -149,22 +155,14 @@ jobs:
     steps:
       - name: Checkout sellf
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.3
           no-cache: true
-
-      - name: Install SSH deploy key (read-only to playerstack)
-        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.PLAYERSTACK_DEPLOY_KEY }}
-
-      - name: Trust github.com host key
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts
 
       - name: Extract pinned playerstack commit SHA from sellf
         id: pin
@@ -183,9 +181,10 @@ jobs:
       - name: Clone playerstack repo at pinned SHA
         env:
           PLAYERSTACK_SHA: ${{ steps.pin.outputs.ps_sha }}
+          GIT_TERMINAL_PROMPT: '0'
         run: |
           set -euo pipefail
-          git clone --no-checkout git@github.com:jurczykpawel/playerstack.git /tmp/playerstack
+          git clone --no-checkout https://github.com/jurczykpawel/playerstack.git /tmp/playerstack
           cd /tmp/playerstack
           git checkout --detach "$PLAYERSTACK_SHA"
           echo "checked out: $(git rev-parse HEAD)"
@@ -267,6 +266,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -456,6 +457,7 @@ jobs:
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "${RELEASE_SIGNING_KEY:-}" ]; then
@@ -470,6 +472,14 @@ jobs:
           if [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ] && [ "${DISPATCH_VERSION#v}" != "$VERSION" ]; then
             echo "::error::Dispatch version must match the release tag"
             exit 1
+          fi
+          if [[ "$VERSION" != *-rc.* ]]; then
+            # Release candidates are built on release branches; a stable release is on main.
+            compare="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)"
+            if [ "$compare" != identical ] && [ "$compare" != behind ]; then
+              echo "::error::The commit of a stable release tag must be in the history of main"
+              exit 1
+            fi
           fi
           [ -f sellf-build.v2.manifest ]
           for manifest in sellf-build*.manifest; do
@@ -569,8 +579,20 @@ jobs:
             ### Installation
 
             ```bash
-            # Download and extract
-            curl -L https://github.com/${{ github.repository }}/releases/download/${{ needs.build.outputs.version }}/sellf-build.tar.gz | tar -xz -C ~/sellf-admin
+            # Download, check the signature and the checksum, then extract
+            (
+              set -e
+              cd "$(mktemp -d)"
+              for f in sellf-build.tar.gz sellf-build.v2.manifest sellf-build.v2.manifest.sig; do
+                curl -fsSLO "https://github.com/${{ github.repository }}/releases/download/${{ needs.build.outputs.version }}/$f"
+              done
+              curl -fsSLO https://raw.githubusercontent.com/${{ github.repository }}/main/admin-panel/scripts/release-signing-key.pub.pem
+              openssl pkeyutl -verify -pubin -inkey release-signing-key.pub.pem -rawin \
+                -in sellf-build.v2.manifest -sigfile sellf-build.v2.manifest.sig
+              grep -qx "sha256=$(sha256sum sellf-build.tar.gz | awk '{print $1}')" sellf-build.v2.manifest
+              mkdir -p ~/sellf-admin
+              tar -xzf sellf-build.tar.gz -C ~/sellf-admin
+            )
 
             # Configure environment
             cd ~/sellf-admin
@@ -617,6 +639,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Get version
         id: version
@@ -632,9 +656,9 @@ jobs:
           fi
           echo "PRERELEASE=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
-      # Same strict gate as the tarball manifest (build job): an unmarked RC
-      # or a tag differing from admin-panel/package.json must
-      # never reach GHCR — checked before login/push, not after.
+      # Same strict gate as the tarball manifest (build job): an unmarked RC,
+      # a tag differing from admin-panel/package.json or a run from anything
+      # but that release tag must never reach GHCR — checked before login/push.
       - name: Validate release version
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
@@ -655,6 +679,10 @@ jobs:
             echo "::error::release tag $RELEASE_VERSION does not match admin-panel/package.json version $PACKAGE_VERSION"
             exit 1
           fi
+          if [ "${GITHUB_REF_TYPE:-}" != tag ] || [ "${GITHUB_REF_NAME#v}" != "$MANIFEST_VERSION" ]; then
+            echo "::error::Run this workflow on the release tag v$MANIFEST_VERSION"
+            exit 1
+          fi
 
       - name: Docker meta
         id: meta
@@ -663,10 +691,9 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/sellf
           flavor: |
             latest=false
+          # Labels only: publish-image names the image after its signature is checked.
           tags: |
             type=semver,pattern={{version}},value=${{ steps.version.outputs.VERSION }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.VERSION }},enable=${{ steps.version.outputs.PRERELEASE != 'true' && !contains(steps.version.outputs.VERSION, '-rc.') }}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(steps.version.outputs.VERSION, '-rc.') }}
 
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -683,8 +710,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          # By digest, without a tag: nothing that can be pulled by name before signing.
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/sellf,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           no-cache: true
 
@@ -727,6 +754,7 @@ jobs:
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "${RELEASE_SIGNING_KEY:-}" ]; then
@@ -741,6 +769,14 @@ jobs:
           if [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ] && [ "${DISPATCH_VERSION#v}" != "$VERSION" ]; then
             echo "::error::Dispatch version must match the release tag"
             exit 1
+          fi
+          if [[ "$VERSION" != *-rc.* ]]; then
+            # Release candidates are built on release branches; a stable release is on main.
+            compare="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)"
+            if [ "$compare" != identical ] && [ "$compare" != behind ]; then
+              echo "::error::The commit of a stable release tag must be in the history of main"
+              exit 1
+            fi
           fi
           manifest=sellf-image.manifest
           cat "$manifest"
@@ -774,6 +810,7 @@ jobs:
     needs: [docker, sign-image, publish-build]
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -797,3 +834,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ needs.docker.outputs.version }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The only place that names the image: the digest of the signed manifest.
+      - name: Tag the signed image
+        env:
+          RELEASE_VERSION: ${{ needs.docker.outputs.version }}
+          PRERELEASE: ${{ (github.event_name == 'release' && github.event.release.prerelease == true) || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION#v}"
+          grep -qx "version=$VERSION" sellf-image.manifest
+          IMAGE="$(sed -n 's/^image=//p' sellf-image.manifest)"
+          REPOSITORY="${IMAGE%@*}"
+          tags=(-t "$REPOSITORY:$VERSION")
+          if [ "$PRERELEASE" != true ] && [[ "$VERSION" != *-rc.* ]]; then
+            tags+=(-t "$REPOSITORY:${VERSION%.*}")
+            if [ "$GITHUB_EVENT_NAME" = release ]; then tags+=(-t "$REPOSITORY:latest"); fi
+          fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE"

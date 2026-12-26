@@ -55,7 +55,7 @@ export async function runBusinessEvents(db = createAdminClient()): Promise<{ pro
           : event.event_type === 'license.restored'
           ? buildLicenseRestoreWebhookData(row, origin, event.created_at)
           : buildLicenseRevokeWebhookData(row, origin);
-        payload = { ...licensePayload, ...(data.disputeId && { dispute: { stripeDisputeId: data.disputeId } }) };
+        payload = { ...licensePayload, ...(data.previousKid && { previousKid: data.previousKid }), ...(data.disputeId && { dispute: { stripeDisputeId: data.disputeId } }) };
       }
       // A bank transfer refund: the same refund.issued payload as a Stripe refund.
       if (event.event_type === 'refund.issued') payload = await buildTransferRefundIssuedPayload(db, data as Parameters<typeof buildTransferRefundIssuedPayload>[1]);

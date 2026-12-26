@@ -29,28 +29,24 @@ describe('tutorial_progress row level security', () => {
     for (const id of ids) await admin.auth.admin.deleteUser(id);
   });
 
-  it('lets a user record and read only their own seen tutorials', async () => {
+  it('lets a user read only their own seen tutorials, recorded by the server', async () => {
+    expect((await admin.from('tutorial_progress').insert({ user_id: ids[0], tutorial_id: 'storefront-templates' })).error).toBeNull();
+    expect((await admin.from('tutorial_progress').insert({ user_id: ids[1], tutorial_id: 'offer-page' })).error).toBeNull();
     const a = await signedIn(emails[0]);
     const b = await signedIn(emails[1]);
-    expect((await a.from('tutorial_progress').insert({ user_id: ids[0], tutorial_id: 'storefront-templates' })).error).toBeNull();
-    expect((await b.from('tutorial_progress').insert({ user_id: ids[1], tutorial_id: 'offer-page' })).error).toBeNull();
-    const seenByA = await a.from('tutorial_progress').select('tutorial_id');
-    expect(seenByA.data).toEqual([{ tutorial_id: 'storefront-templates' }]);
-    const seenByB = await b.from('tutorial_progress').select('tutorial_id');
-    expect(seenByB.data).toEqual([{ tutorial_id: 'offer-page' }]);
+    expect((await a.from('tutorial_progress').select('tutorial_id')).data).toEqual([{ tutorial_id: 'storefront-templates' }]);
+    expect((await b.from('tutorial_progress').select('tutorial_id')).data).toEqual([{ tutorial_id: 'offer-page' }]);
   });
 
-  it('rejects a row written on behalf of another user', async () => {
+  it('accepts no row written by a signed-in user, own or another\'s', async () => {
     const a = await signedIn(emails[0]);
-    const { error } = await a.from('tutorial_progress').insert({ user_id: ids[1], tutorial_id: 'events' });
-    expect(error).not.toBeNull();
-    const { data } = await admin.from('tutorial_progress').select('tutorial_id').eq('user_id', ids[1]);
-    expect(data).toEqual([{ tutorial_id: 'offer-page' }]);
+    for (const user_id of ids) {
+      expect((await a.from('tutorial_progress').insert({ user_id, tutorial_id: 'events' })).error?.code).toBe('42501');
+    }
   });
 
   it('keeps the same tutorial recorded once per user', async () => {
-    const a = await signedIn(emails[0]);
-    const again = await a.from('tutorial_progress').insert({ user_id: ids[0], tutorial_id: 'storefront-templates' });
+    const again = await admin.from('tutorial_progress').insert({ user_id: ids[0], tutorial_id: 'storefront-templates' });
     expect(again.error?.code).toBe('23505');
   });
 

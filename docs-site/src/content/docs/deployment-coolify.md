@@ -122,7 +122,7 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
    GOTRUE_MAILER_TEMPLATES_RECOVERY=https://<your-sellf-domain>/auth-email-templates/recovery.html
    GOTRUE_MAILER_TEMPLATES_INVITE=https://<your-sellf-domain>/auth-email-templates/invite.html
    GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE=https://<your-sellf-domain>/auth-email-templates/email-change.html
-   GOTRUE_URI_ALLOW_LIST=https://<your-sellf-domain>/*
+   GOTRUE_URI_ALLOW_LIST=https://<your-sellf-domain>/auth/callback**,https://<your-sellf-domain>/pl/auth/callback**
    ```
    (These templates ship with Sellf and are served as static files by the
    Sellf container itself — see [full-stack.md](/full-stack/#part-2--magic-link-email-templates)
@@ -132,6 +132,8 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
 5. Coolify's Supabase template can lag a couple of months behind upstream
    Supabase releases — that's Coolify's own template, maintained by the
    Coolify team, not something Sellf controls.
+
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
 
 ## Step 3 — Deploy Sellf
 
@@ -149,6 +151,8 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
    # rather than a public one:
    # PUBLIC_SUPABASE_URL=<a public URL that reaches the same Supabase gateway>
    SITE_URL=https://<your-coolify-app-domain>
+   # recommended: only this address can become admin
+   SELLF_ADMIN_EMAIL=you@example.com
    CHECKOUT_BINDING_SECRET=<openssl rand -base64 32>
    APP_ENCRYPTION_KEY=<openssl rand -base64 32>
    LOGINWALL_SECRET=<openssl rand -hex 32>
@@ -173,10 +177,10 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
 
 After deploy, your app is at `https://<your-coolify-app-domain>`.
 
-1. Open the URL → sign up with your email → click the magic link from your inbox. **The first registered user automatically becomes admin.**
+1. Open the URL → sign up with your email → click the magic link from your inbox. **With `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.**
 2. In the admin, go to **Settings → Payments** (or `/dashboard/settings`).
 3. **API keys card:** paste your Stripe Publishable Key and Secret Key. Saved encrypted to your Supabase DB.
-4. **Stripe Webhook card:** click **Register webhook**. Sellf calls Stripe for you — creates the endpoint pointing at `https://<your-domain>/api/webhooks/stripe`, subscribes to all the events it needs, and stores the signing secret encrypted in `stripe_configurations`. No Stripe Dashboard hopping, no env var dance.
+4. **Webhook Endpoint section:** click **Create Webhook**. Sellf calls Stripe for you — creates the endpoint pointing at `https://<your-domain>/api/webhooks/stripe`, subscribes to all the events it needs, and stores the signing secret encrypted in `stripe_configurations`. No Stripe Dashboard hopping, no env var dance.
 
 > **Env-config alt:** If you'd rather keep secrets in Coolify env vars (e.g. for CI-driven redeploys), use the legacy flow — create the webhook manually at https://dashboard.stripe.com/test/webhooks, paste the `whsec_…` into Coolify's `STRIPE_WEBHOOK_SECRET`, restart. Same outcome.
 

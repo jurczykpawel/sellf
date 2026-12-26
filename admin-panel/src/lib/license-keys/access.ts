@@ -20,6 +20,9 @@ export const accessLicenseSchema = z.object({
   revoke_license: z.boolean().default(true),
   license: licenseRequestSchema.pick({ domain: true, customFieldValues: true, locale: true }).optional(),
 });
+/** The order id of the license a free claim issues; it has no link to the access row. */
+export const freeClaimOrderId = (userId: string, productId: string): string => `free_${userId}_${productId}`;
+
 export function canManageAccessLicense(scopes: string[]): boolean {
   return hasScope(scopes, API_SCOPES.LICENSES_WRITE);
 }
@@ -80,12 +83,10 @@ export function grantAccessConflict(error: { code?: string } | null | undefined)
 interface GrantLicenseRenewal { id: string; previous_key: string; license_key: string; kid: string; expires_at: string | null; order_id?: string }
 
 /**
- * The grant's active license signed to end with the access (same issue time and claims; the product's
- * validity counted from issuance still caps it). A later end re-signs it under the same order. An earlier
- * end replaces it under the next order identity, so the old key, which still verifies offline until its
- * own end, goes on the revocation list. Null when it has no active license or already ends then.
+ * The grant's active license and the end it should carry for this access end (same issue time; the product's
+ * validity counted from issuance still caps it). Null when it has no active license or already ends then.
  */
-async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null | typeof LICENSE_SIGNING_KEY_MISSING> {
+export async function grantLicenseChange(admin: AdminClient, accessId: string, accessExpiresAt: string | null) {
   const { data: license, error } = await admin.from('issued_licenses').select('id,license_key,expires_at,seller_id,products(license_duration_days)')
     .eq('access_grant_id', accessId).is('revoked_at', null).maybeSingle();
   if (error) throw new Error('Access license unavailable');
@@ -95,6 +96,18 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
   const exp = licenseExpiry(claims.iat, license.products?.license_duration_days ?? null, accessExpiresAt);
   const expiresAt = exp === null ? null : new Date(exp * 1000).toISOString();
   if (exp === claims.exp && (license.expires_at === null ? expiresAt === null : expiresAt !== null && Date.parse(license.expires_at) === Date.parse(expiresAt))) return null;
+  return { license, claims, exp, expiresAt };
+}
+
+/**
+ * The grant's active license signed to end with the access (other claims kept). A later end re-signs it under
+ * the same order. An earlier end replaces it under the next order identity, so the old key, which still
+ * verifies offline until its own end, goes on the revocation list. Null when there is nothing to change.
+ */
+async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null | typeof LICENSE_SIGNING_KEY_MISSING> {
+  const change = await grantLicenseChange(admin, accessId, accessExpiresAt);
+  if (!change) return null;
+  const { license, claims, exp, expiresAt } = change;
   const key = license.seller_id ? await loadActiveSellerKey(admin, license.seller_id) : null;
   if (!key) return LICENSE_SIGNING_KEY_MISSING;
   const shortened = exp !== null && (claims.exp === null || exp < claims.exp);
@@ -123,14 +136,14 @@ async function mailChangedGrantLicense(admin: AdminClient, accessId: string, cha
  * Change the end of a manual grant. The license the grant carries ends with the access, saved in the same
  * transaction (mutate_access): re-signed on a later end (license.updated), replaced on an earlier one
  * (license.revoked + license.issued); the new key is mailed to the buyer after the commit in both cases. Without an
- * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING).
+ * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING). `keepLicense` changes the access alone.
  */
 export async function updateGrantAccess(
   admin: AdminClient,
-  input: { userId: string; accessId: string; values: { access_expires_at: string | null; access_duration_days?: number | null }; actor: EventActor; audit?: Record<string, Json> },
+  input: { userId: string; accessId: string; values: { access_expires_at: string | null; access_duration_days?: number | null }; actor: EventActor; audit?: Record<string, Json>; keepLicense?: boolean },
 ) {
   const change = async () => {
-    const renewal = await renewGrantLicense(admin, input.accessId, input.values.access_expires_at);
+    const renewal = input.keepLicense ? null : await renewGrantLicense(admin, input.accessId, input.values.access_expires_at);
     if (renewal === LICENSE_SIGNING_KEY_MISSING) return { data: null, error: { code: LICENSE_SIGNING_KEY_MISSING, message: LICENSE_SIGNING_KEY_MISSING_MESSAGE } };
     const values = { ...input.values, ...(renewal ? { grant_license: { ...renewal } } : {}) };
     const { data, error } = input.audit

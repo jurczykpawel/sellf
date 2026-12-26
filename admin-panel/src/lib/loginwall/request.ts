@@ -14,9 +14,10 @@ export async function rateLimitGuard(
   action: string,
   maxRequests: number,
   windowMinutes: number,
+  userId?: string,
 ): Promise<NextResponse | null> {
-  const allowed = await checkRateLimit(action, maxRequests, windowMinutes);
-  return allowed ? null : NextResponse.json({ error: 'Rate limited' }, { status: 429 });
+  const allowed = await checkRateLimit(action, maxRequests, windowMinutes, userId);
+  return allowed ? null : NextResponse.json({ error: 'Rate limited' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 }
 
 export function parseCustomerRedirect(raw: string): URL | null {

@@ -143,7 +143,7 @@ describe('Payment status page.tsx — source verification', () => {
     // (OtoOfferInfo + OtoOfferSection). page.tsx must use Next's redirect()
     // helper so the buyer never sees a separate offer page.
     expect(pageSource).toContain("import { redirect } from 'next/navigation'");
-    expect(pageSource).toMatch(/redirect\(otoRedirect\.url\)/);
+    expect(pageSource).toMatch(/redirect\(ticket \? .*otoRedirect\.url\)/);
     expect(pageSource).not.toContain('otoOfferInfo');
     expect(pageSource).not.toContain('OtoOfferInfo');
   });
@@ -157,7 +157,7 @@ describe('Payment status page.tsx — source verification', () => {
     expect(pageSource).toMatch(
       /isSuccessfulPayment\s*=\s*\(accessGranted\s*&&\s*paymentStatus\s*===\s*'completed'\)\s*\|\|\s*paymentStatus\s*===\s*'magic_link_sent'/,
     );
-    expect(pageSource).toContain('product.success_redirect_url');
+    expect(pageSource).toContain('delivery?.success_redirect_url');
     expect(pageSource).toContain('buildSuccessRedirectUrl');
   });
 

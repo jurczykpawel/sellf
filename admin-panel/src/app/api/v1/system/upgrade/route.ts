@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await authenticate(request, [API_SCOPES.SYSTEM_WRITE]);
 
-    const upgrade = getUpgradeCapability();
+    const upgrade = await getUpgradeCapability({ fresh: true });
     if (upgrade.mode !== 'in-place') {
       return jsonResponse({ error: { code: 'MANUAL_UPGRADE_REQUIRED', message: 'Use the deployment upgrade instructions for this runtime.' }, data: { upgrade } }, request, 409);
     }

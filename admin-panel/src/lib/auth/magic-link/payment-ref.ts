@@ -11,6 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { defaultLocale } from '@/lib/locales';
 import type { Locale } from '@/lib/locales';
+import { orderDeviceBinding } from './device-binding';
 import { PAYMENT_REF_PATTERN } from './types';
 // A refunded or disputed order never offers the link (mapVerifiedPaymentToStatus), so only a paid one is read.
 const PAID_SESSION_STATES = ['paid'];
@@ -25,8 +26,8 @@ export async function buyerOrderLocale(verified: { metadata?: Record<string, unk
   }
 }
 
-/** The buyer's address and order language when the order is a paid guest purchase of this product (the page offers the link); otherwise null. */
-export async function resolvePaymentRefBuyer(paymentRef: string, productSlug: string): Promise<{ email: string; locale: Locale } | null> {
+/** The buyer's address, order language and order device hash when the order is a paid guest purchase of this product (the page offers the link); otherwise null. */
+export async function resolvePaymentRefBuyer(paymentRef: string, productSlug: string): Promise<{ email: string; locale: Locale; deviceBinding?: string } | null> {
   if (!PAYMENT_REF_PATTERN.test(paymentRef)) return null;
   try {
     const result = paymentRef.startsWith('pi_') ? await verifyPaymentIntent(paymentRef, null) : await verifyPaymentSession(paymentRef, null);
@@ -38,7 +39,9 @@ export async function resolvePaymentRefBuyer(paymentRef: string, productSlug: st
     const productId = result.metadata?.product_id;
     if (typeof productId !== 'string') return null;
     const { data } = await createAdminClient().from('products').select('slug').eq('id', productId).maybeSingle();
-    return data?.slug === productSlug ? { email: result.customer_email, locale: await buyerOrderLocale(result) } : null;
+    if (data?.slug !== productSlug) return null;
+    const deviceBinding = orderDeviceBinding(result.metadata);
+    return { email: result.customer_email, locale: await buyerOrderLocale(result), ...(deviceBinding ? { deviceBinding } : {}) };
   } catch (error) {
     console.error('[magic-link] Paid order lookup failed:', error instanceof Error ? error.message : 'Unknown error');
     return null;

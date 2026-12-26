@@ -1,5 +1,3 @@
-'use server';
-
 /**
  * Centralized admin authentication helper for server actions.
  *
@@ -18,7 +16,12 @@
  *
  * @see /lib/auth-server.ts — requireAdminApi (throws on failure, for API routes)
  * @see /lib/demo-guard.ts — isDemoMode (checked before auth)
+ *
+ * Not a `'use server'` module: the wrappers take a function and hand it the service-role client, so
+ * they must not be callable from the browser. The action modules that use them carry the directive.
  */
+
+import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';

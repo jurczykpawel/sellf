@@ -183,21 +183,22 @@ const modeFixSql = () => {
   return fix[1];
 };
 /** A row as 12.1 left it: the CHECK of 12.2 is lifted for the insert, then the fix block runs. */
-const upgradeWithRow = async (row: { mode: string; key_prefix: string; sentinel: boolean; active?: boolean; secret?: string }) => {
+const upgradeWithRow = async (row: { mode: string; key_prefix: string; sentinel: boolean; active?: boolean; secret?: string; key_last_4?: string }) => {
   const key = await encryptSecret(`${row.key_prefix}w432b${stamp}`);
   const secret = row.secret ? await encryptSecret(row.secret) : null;
   const enc = row.sentinel ? { encryptedKey: 'env_config_sentinel', iv: 'env_config_sentinel', tag: 'env_config_sentinel' } : key;
   psql(`ALTER TABLE public.stripe_configurations DROP CONSTRAINT IF EXISTS stripe_configurations_mode_matches_key;
 INSERT INTO public.stripe_configurations(mode, encrypted_key, encryption_iv, encryption_tag, key_last_4, key_prefix, is_active,
   webhook_endpoint_id, webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag)
-VALUES (${lit(row.mode)}, ${lit(enc.encryptedKey)}, ${lit(enc.iv)}, ${lit(enc.tag)}, 'w432', ${lit(row.key_prefix)}, ${row.active ?? true},
+VALUES (${lit(row.mode)}, ${lit(enc.encryptedKey)}, ${lit(enc.iv)}, ${lit(enc.tag)}, ${lit(row.key_last_4 ?? 'w432')}, ${lit(row.key_prefix)}, ${row.active ?? true},
   ${secret ? lit(`we_w432b_${stamp}`) : 'NULL'}, ${lit(secret?.encryptedKey ?? null)}, ${lit(secret?.iv ?? null)}, ${lit(secret?.tag ?? null)});
 ${modeFixSql()}`);
 };
 
 describe('W432b: a configuration row has the mode of its key', () => {
   it('V2: the 12.1 sentinel of an sk_test_ env key on a production build (mode=live) verifies webhooks after the upgrade', async () => {
-    await upgradeWithRow({ mode: 'live', key_prefix: 'sk_test_', sentinel: true, secret: webhookSecret });
+    // A sentinel row names the env key it was saved with.
+    await upgradeWithRow({ mode: 'live', key_prefix: 'sk_test_', key_last_4: `sk_test_w432b_env_key_${stamp}`.slice(-4), sentinel: true, secret: webhookSecret });
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('STRIPE_SECRET_KEY', `sk_test_w432b_env_key_${stamp}`);
     invalidateStripeCache();

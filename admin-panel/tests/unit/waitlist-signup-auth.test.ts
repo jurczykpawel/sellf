@@ -15,7 +15,9 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/services/webhook-service', () => ({
   WebhookService: { trigger: vi.fn().mockResolvedValue(undefined) },
 }));
+vi.mock('@/lib/security/identity-rate-limit', () => ({ checkIdentityRateLimit: async () => true }));
 vi.mock('@/lib/rate-limiting', () => ({
+  getRateLimitIdentifier: async () => 'ip:203.0.113.7',
   checkRateLimit: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('@/lib/captcha/verify', () => ({
@@ -265,5 +267,5 @@ describe('POST /api/waitlist/signup — anonymous user', () => {
 it.each(['pl', 'en'])('passes the waitlist page language %s to delivery', async locale => {
   vi.mocked(createClient).mockResolvedValue(buildSupabase({ userEmail: 'authed@example.com', product: { enable_waitlist: true } }) as never);
   expect((await POST(buildRequest({ productId: VALID_PRODUCT_ID, locale }))).status).toBe(200);
-  expect(WebhookService.trigger).toHaveBeenCalledWith('waitlist.signup', expect.objectContaining({ customer: { email: 'authed@example.com', locale } }), undefined, VALID_PRODUCT_ID);
+  expect(WebhookService.trigger).toHaveBeenCalledWith('waitlist.signup', expect.objectContaining({ customer: { email: 'authed@example.com', locale, emailConfirmed: true } }), undefined, VALID_PRODUCT_ID);
 });

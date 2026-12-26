@@ -56,7 +56,8 @@ const APP_COMMAND = process.env.PW_PRODUCTION === '1' ? 'start' : process.env.PW
 const FX_STUB_BASE_URL = `http://127.0.0.1:${FX_STUB_PORT}/v1`;
 // Reserved test domains (https://example.com/… webhook addresses) resolve inside the server process,
 // so the address check on save never waits on public DNS — see tests/helpers/test-dns.cjs.
-const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs'";
+// Calls to the reserved invoicing account fixture.fakturownia.pl are answered by tests/helpers/fakturownia-mock.mjs.
+const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs --import=./tests/helpers/fakturownia-mock.mjs'";
 
 // Visual test projects run a subset of tests at different viewports with screenshots
 const VISUAL_TESTS = [

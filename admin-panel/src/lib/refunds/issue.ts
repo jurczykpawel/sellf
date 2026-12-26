@@ -24,10 +24,10 @@ import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
-import { remainingRefundableAmount } from '@/lib/refunds/flow';
+import { REFUND_NOTE_MAX_LENGTH, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { takeRateLimitSlot } from '@/lib/rate-limiting';
-import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { getOrderStatusAfterRefund, getPaymentRefundStatus, isRecordedRefund, refundMethod, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventActor } from '@/lib/services/business-events';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
@@ -62,6 +62,8 @@ export interface IssueRefundInput {
   actor: EventActor;
   /** Required when source is refund_request. */
   refundRequestId?: string;
+  /** The request status the approval was decided on (recorded refunds). */
+  refundRequestStatus?: string;
   idempotencyKey?: string | null;
   /** Recorded refunds (bank transfer, paid outside Sellf): the seller confirms the money was sent back. */
   bankTransferSent?: boolean;
@@ -90,7 +92,9 @@ export type IssueRefundResult =
       accessRevocationFailed: boolean;
       subscriptionCancelFailed: boolean;
     }
-  | { ok: false; error: IssueRefundError; status?: string; remaining?: number; retryAfterSeconds?: number };
+  | { ok: false; error: IssueRefundError; status?: string; remaining?: number; retryAfterSeconds?: number;
+      /** A refund of this request already exists in Stripe. */
+      refundExists?: boolean };
 
 /** RATE_LIMITS.ADMIN_REFUND (API) or RATE_LIMITS.PANEL_REFUND (panel), @see src/lib/rate-limiting.ts. */
 export interface RefundRateLimit { actionType: string; maxRequests: number; windowMinutes: number }
@@ -133,31 +137,30 @@ export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundR
   if (error || !transaction) return { ok: false, error: 'not_found' };
   const tag = requestTag(input);
   const method = refundMethod(transaction);
-  return isRecordedRefund(method)
-    ? recordRefund(input, transaction, tag, method)
-    : refundThroughStripe(input, transaction, tag);
+  // The order keeps a shorter note than an answer to a refund request, and it must fit before money moves.
+  const fitted = input.note ? { ...input, note: Array.from(input.note).slice(0, REFUND_NOTE_MAX_LENGTH).join('') } : input;
+  if (!isRecordedRefund(method)) return refundThroughStripe(fitted, transaction, tag);
+  return recordRefund(fitted, transaction, tag, method, input.note);
 }
 
 // ===== RECORDED (bank transfer, paid outside Sellf) =====
 
-async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag, method: RefundMethod): Promise<IssueRefundResult> {
+async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag, method: RefundMethod, response: string | null | undefined): Promise<IssueRefundResult> {
   if (!input.bankTransferSent && method !== 'stripe') return { ok: false, error: unconfirmedRefundError(method) };
-  // record_transfer_refund decides; only a request it would record as a new refund counts against the limit.
-  const remaining = remainingRefundableAmount(transaction);
-  const refused = !isRefundablePaymentStatus(transaction.status) || remaining <= 0 || (input.amount ?? remaining) > remaining;
-  if (!refused) {
-    let prior = input.db.from('transfer_refunds').select('id').eq('transaction_id', transaction.id).eq('request_tag', tag.tag);
-    if (tag.windowSeconds !== null) prior = prior.gte('created_at', new Date(Date.now() - tag.windowSeconds * 1e3).toISOString());
-    const { data: repeats } = await prior.limit(1);
-    const limited = repeats?.length ? null : await refusedByLimit(input);
-    if (limited) return limited;
-  }
   // No amount = everything still refundable, decided under the order's lock, so a repeat is recognized first.
-  const { data, error } = await input.db.rpc('record_transfer_refund', {
+  const record = (hasSlot: boolean) => input.db.rpc('record_transfer_refund', {
     p_transaction_id: transaction.id, p_amount: input.amount ?? undefined, p_admin_id: input.adminId, p_actor: { ...input.actor },
     p_source: input.source, p_request_tag: tag.tag, p_window_seconds: tag.windowSeconds ?? undefined,
     p_reason: input.reason ?? undefined, p_note: input.note ?? undefined, p_refund_request_id: input.refundRequestId,
+    p_request_status: input.refundRequestStatus, p_response: response ?? undefined, p_has_slot: hasSlot,
   });
+  let { data, error } = await record(!input.limitNewRefunds);
+  // Only a new refund needs a slot of the hourly limit; record_transfer_refund says when this one is new.
+  if ((data as unknown as TransferRefundResult | null)?.error === 'limit_required') {
+    const limited = await refusedByLimit(input);
+    if (limited) return limited;
+    ({ data, error } = await record(true));
+  }
   if (error || !data) throw new Error('Could not record the transfer refund');
   const result = data as unknown as TransferRefundResult;
   if (!result.success) {
@@ -227,7 +230,7 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     }
     if (repeated) {
       const { refund, totalRefunded } = repeated;
-      if (input.amount != null && refund.amount !== input.amount) return { ok: false, error: 'idempotency_conflict' };
+      if (input.amount != null && refund.amount !== input.amount) return { ok: false, error: 'idempotency_conflict', refundExists: true };
       const paymentStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
       return {
         ok: true, method: 'stripe', replayed: true, refund: refundSummary(refund, refund.amount),
@@ -278,7 +281,7 @@ async function recordStripeRefund(
   const refunded = refund.amount ?? refundAmount;
   const totalRefunded = alreadyRefunded + refunded;
   const isFullRefund = totalRefunded >= transaction.amount;
-  const nextStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
+  const nextStatus = await getOrderStatusAfterRefund(input.db, transaction, totalRefunded, transaction.amount);
   const refundedAt = new Date().toISOString();
 
   // Optimistic lock: the charge.refunded webhook or a concurrent refund may have recorded it already.
@@ -295,6 +298,7 @@ async function recordStripeRefund(
       updated_at: refundedAt,
     })
     .eq('id', transaction.id)
+    .eq('status', transaction.status)
     .eq('refunded_amount', alreadyRefunded)
     .select('id');
   if (updateError) console.error('[refund] Order update failed after the Stripe refund:', updateError.message);
@@ -319,25 +323,31 @@ async function recordStripeRefund(
   const accessRevocationFailed = isFullRefund && !await revokeRefundedAccess(input, transaction);
 
   // Receivers hear about it once, from the writer that recorded it (the webhook otherwise).
+  // The money is already back, so a failure here never turns the refund into an error: the notification stays
+  // unconfirmed and the Stripe delivery of the same refund sends it.
   if (recorded) {
-    await emitRefundIssuedWebhook({
-      supabaseClient: input.db,
-      transaction,
-      stripeRefundId: refund.id,
-      refundAmount: refunded,
-      refundCurrency: refund.currency,
-      refundReason: refund.reason || input.reason || null,
-      refundStatus: refund.status,
-      previousRefundedAmount: alreadyRefunded,
-      totalRefunded,
-      isFullRefund,
-      statusBefore: transaction.status,
-      statusAfter: nextStatus,
-      refundedAt,
-      initiatedByAdminId: input.adminId,
-      ...(input.refundRequestId ? { refundRequestId: input.refundRequestId } : {}),
-      source: input.source,
-    });
+    try {
+      await emitRefundIssuedWebhook({
+        supabaseClient: input.db,
+        transaction,
+        stripeRefundId: refund.id,
+        refundAmount: refunded,
+        refundCurrency: refund.currency,
+        refundReason: refund.reason || input.reason || null,
+        refundStatus: refund.status,
+        previousRefundedAmount: alreadyRefunded,
+        totalRefunded,
+        isFullRefund,
+        statusBefore: transaction.status,
+        statusAfter: nextStatus,
+        refundedAt,
+        initiatedByAdminId: input.adminId,
+        ...(input.refundRequestId ? { refundRequestId: input.refundRequestId } : {}),
+        source: input.source,
+      });
+    } catch (error) {
+      console.error('[refund] Notification failed after the Stripe refund:', error);
+    }
   }
 
   const subscriptionCancelFailed = isFullRefund && !await cancelRefundedSubscription(input, stripe, transaction);
@@ -353,7 +363,7 @@ async function recordStripeRefund(
 /** Ends the access of a fully refunded order (idempotent); false when part of it could not be ended. */
 async function revokeRefundedAccess(input: IssueRefundInput, transaction: PaymentRow): Promise<boolean> {
   const revocation = await revokeTransactionAccess(input.db, {
-    transactionId: transaction.id, userId: transaction.user_id, productId: transaction.product_id, sessionId: transaction.session_id,
+    transactionId: transaction.id, productId: transaction.product_id, sessionId: transaction.session_id,
   });
   if (!revocation.success) console.error('[refund] Revocation warnings:', revocation.warnings);
   return revocation.success;

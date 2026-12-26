@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 400,
-        "content": "## Get a Telegram alert about pending Sellf refund requests\n\n### How it works\nEvery 15 minutes this workflow asks the [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products REST API for refund requests with status `pending`. If there are any, you get one Telegram message listing each request - customer, product, amount - with a nudge to handle them in the admin panel. No pending refunds, no message: silence means all clear. Refund response time is a trust signal (and in the EU a legal clock) - this keeps it short.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**).\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL, the API key and your Telegram chat id.\n3. Connect your Telegram bot credentials on **Send to Telegram**.\n4. Activate.\n\n### Customization tips\nChange the polling interval on **Every 15 Minutes** (hourly is plenty for small shops). Add a filter in **Format Alert** to only alert above a certain amount, or swap Telegram for Slack/Discord via an incoming-webhook HTTP node."
+        "content": "## Get a Telegram alert about pending Sellf refund requests\n\n### How it works\nEvery 15 minutes this workflow asks the [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products REST API for refund requests with status `pending`. If there are any, you get one Telegram message listing each request - customer, product, amount - with a nudge to handle them in the admin panel. No pending refunds, no message: silence means all clear. Refund response time is a trust signal (and in the EU a legal clock) - this keeps it short.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with `refund-requests:read` and `users:read`.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL and your Telegram chat id. On **Get Pending Refunds** select a Header Auth credential: Name `Authorization`, Value `Bearer <API key>`.\n3. Connect your Telegram bot credentials on **Send to Telegram**.\n4. Activate.\n\n### Customization tips\nChange the polling interval on **Every 15 Minutes** (hourly is plenty for small shops). Add a filter in **Format Alert** to only alert above a certain amount, or swap Telegram for Slack/Discord via an incoming-webhook HTTP node."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Get Pending Refunds): Name Authorization, Value Bearer <API key>."
     },
     {
       "id": "http-1",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/refund-requests?status=pending",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -144,7 +131,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const response = $input.first().json;\nconst refunds = response.data || response.refund_requests || [];\n\nif (!Array.isArray(refunds) || refunds.length === 0) return [];\n\nconst lines = refunds.map(r =>\n  `\\u2022 ${r.customer_email || r.email || 'N/A'} - ${r.product_name || r.product || 'N/A'} (${r.amount ? r.amount/100 : '?'} ${String(r.currency || '').toUpperCase()})`\n).join('\\n');\n\nconst msg = `\\u26A0\\uFE0F *Pending refund requests: ${refunds.length}*\\n\\n${lines}\\n\\n\\u{1F449} Handle them in the Sellf admin panel`;\n\nreturn [{ json: { message: msg, count: refunds.length } }];"
+        "jsCode": "const response = $input.first().json;\nconst refunds = response.data || response.refund_requests || [];\n\nif (!Array.isArray(refunds) || refunds.length === 0) return [];\n\n// Telegram reads the message as HTML, so every value from the API is encoded.\nconst text = (v) => String(v).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n\n// One Telegram message holds 4096 characters: list at most 20 requests and count the rest.\nconst lines = [];\nlet length = 0;\nfor (const r of refunds.slice(0, 20)) {\n  const line = `\\u2022 ${text(r.customer_email || r.email || 'N/A')} - ${text(r.product_name || r.product || 'N/A')} (${text(r.amount ? r.amount/100 : '?')} ${text(String(r.currency || '').toUpperCase())})`;\n  length += line.length + 1;\n  if (length > 3500) break;\n  lines.push(line);\n}\nif (refunds.length > lines.length) lines.push(`+${refunds.length - lines.length}`);\n\nconst msg = `\\u26A0\\uFE0F <b>Pending refund requests: ${refunds.length}</b>\\n\\n${lines.join('\\n')}\\n\\n\\u{1F449} Handle them in the Sellf admin panel`;\n\nreturn [{ json: { message: msg, count: refunds.length } }];"
       },
       "notes": "Returns nothing when the list is empty - so no empty pings."
     },
@@ -163,7 +150,7 @@
         "chatId": "={{ $('Configuration (EDIT ME)').item.json.telegramChatId }}",
         "text": "={{ $json.message }}",
         "additionalFields": {
-          "parse_mode": "Markdown"
+          "parse_mode": "HTML"
         }
       },
       "notes": "Connect your Telegram bot credentials. Prefer Slack/Discord? Swap for an HTTP node posting to an incoming webhook."

@@ -22,8 +22,35 @@ then every retired key, so licenses signed before the change keep verifying offl
 active key signs. Each JWKS entry is a standard EC P-256 JWK (`kty`, `crv`, `x`, `y`, `kid`,
 `alg: ES256`, `use: sig`) plus `pem` (same key, SPKI PEM — used by `sdk.ts` and the docs' verifiers)
 and `status` (`active` | `retired`). The token itself is not a JWS (DER signature over the base64url
-payload), so JOSE JWT verifiers do not apply. Cancelling a leaked key (and re-signing live
-licenses) is not built yet — a retired key still verifies.
+payload), so JOSE JWT verifiers do not apply.
+
+**Revoking a leaked key:** `revokeSellerLicenseKey` → service-role-only `revoke_seller_license_key()`, under the
+same per-seller lock as a key change. It takes a retired key only (the signing key is replaced first), sets
+`revoked_at` and writes `audit_log` in one transaction. A revoked key is left out of `seller_license_public_keys`
+(JWKS), and `replace_seller_license_key` refuses to save it again (`PT410` → `KEY_REVOKED`). No Pro license is
+needed; demo mode refuses. The revocation itself does not change `issued_licenses` rows.
+Panel: `RetiredLicenseKeys.tsx`. Tests: `tests/unit/integration-secrets/`.
+
+**New licenses after a revocation** (`reissue_requested_at` on the key: the checkbox of the revoke window,
+default on, or `request_license_reissue()` later; both write `audit_log`). Invariants:
+- The work list is a query (`licenses_due_reissue`), not a queue: licenses of such a key that are neither revoked
+  nor expired, of a seller with an active key. A restart continues; a license restored by a won dispute joins it.
+- `runLicenseReissue` (`license-keys/reissue.ts`, every minute in production, 25 per batch, no Pro license
+  needed) signs the same claims with the new `kid`. `reissue_license()` saves it only while the row still holds
+  the old token and is valid, under the seller's key lock, and records in one transaction the SHA-256 of the
+  old token (`license_reissues`, service role only) and the `license.reissued` event (+ `previousKid`; the new
+  key is added at delivery).
+- The mail goes through `sendLicenseMail({ replaced })`, keyed by order, product and `kid`; `mailed_at` is set
+  once the mail channel took it (sent, queued or left to the webhook), otherwise the next run repeats it.
+  `.Data.license_replaced` adds the "previous key stopped working" sentence to both templates.
+- The pace is the mailer's (`mailNewKeys`): a queued mail ends the run, and while any license mail waits with
+  `rate_limited` no new one starts (signing goes on). One address at its daily limit holds nobody else back.
+- `POST /api/licenses/exchange` `{license_key}` returns the current key for the hash of a replaced token.
+  The whole token is the credential (the holder of a leaked key can sign the same claims, not reproduce the
+  token). Every refusal is the same 404; 10/min per network, 8 KB, `no-store`, the token is never logged.
+- Entry points: the in-process timer and `/api/cron?job=license-reissue` (deployments without a persistent
+  process). They may overlap: the database saves a token once and `claim_license_mail` sends a mail once.
+- A planned key change (no revocation) signs nothing again. Tests: `tests/unit/license-reissue/`.
 
 **Custody (both supported):** `managed` — Sellf generates the keypair; `byok` — the
 seller uploads their own private key. Private keys are encrypted at rest with
@@ -45,7 +72,7 @@ are revoked together; partial refunds keep them active. The issuance trigger ser
 transaction and records delayed fulfillment as already revoked. Free grants retain their
 `free_<user>_<product>` reference and have no payment transaction. A manual grant whose end changes
 re-signs (later end, same order) or replaces (earlier end, next order) its license; `updateGrantAccess` mails the
-new key after the commit, a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
+new key after the commit (for an API key without `licenses:write` it changes the access only, `keepLicense`), a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
 (`customer.subscription.deleted` revokes the licenses of the subscription's invoices; a cancellation
 at period end keeps them valid until then; a subscription ending `unpaid`/`incomplete_expired` revokes them as `expired`) and **manually** via `DELETE /api/admin/licenses/:id`.
 All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` / `order_cancelled` /
@@ -79,3 +106,14 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status
   notification and verify the original token signature and expiry. CRL order-level manual
   revocations also prevent a dispute from unblocking another license on the same order.
+
+**License domain.** A new key cannot be bound to a suffix many owners share (`com.pl`, `co.uk`, `vercel.app`;
+Public Suffix List with its private section, `tldts`, server code only, because `domain.ts` also reaches the
+buyer's browser). The check runs before payment; a paid order saved before the rule still gets its license.
+`domainMatches` accepts only the exact address for a license already bound to such a suffix.
+
+**Free claims.** Removing access with `revoke_license` also revokes `free_<user>_<product>`. A claim made after
+that revocation (the access row is younger than `revoked_at`) gets a new license bound to the new grant
+(`access_<id>`, `license_requested = true`); a license revoked on its own, with the access kept, stays revoked.
+An ended subscription stays on the list after its product is deleted (`product_id IS NOT DISTINCT FROM`).
+Tests: `tests/unit/license-revocation/`.

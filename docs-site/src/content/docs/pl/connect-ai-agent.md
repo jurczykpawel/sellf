@@ -27,6 +27,8 @@ W przykładach zastąp `https://sellf.example.com` adresem swojego Sellf, a `sf_
 
 `/api/mcp` pokazuje jedno narzędzie na każdą dozwoloną operację. Przy kluczu z pełnym zakresem to około 100 narzędzi i mniej więcej 190 KB definicji, co zajmuje dużo kontekstu modelu w czacie. **`/api/mcp?mode=compact`** wystawia tylko dwa narzędzia: `search_operations` (wyszukuje operacje po słowach i zwraca ich schematy wejścia) i `call_operation` (`{"operationId": "...", "params": {...}}`). Tryb skrócony wybierz dla szerokich kluczy i klientów czatowych; klucz z wąskim zakresem dobrze działa w trybie domyślnym.
 
+Jedno żądanie do `/api/mcp` przenosi najwyżej **20 wiadomości JSON-RPC** i **1 MB**. Większa paczka dostaje HTTP 400 (kod `-32600`), zanim ruszy którekolwiek narzędzie, a większa treść HTTP 413. Pojedyncze wywołania i małe paczki działają jak dotąd.
+
 ## Claude Code
 
 ```sh

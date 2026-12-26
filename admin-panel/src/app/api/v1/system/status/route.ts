@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     const activeApiKeys = activeApiKeysResult.count;
 
     const response = {
-      upgrade: getUpgradeCapability(),
+      upgrade: await getUpgradeCapability(),
       status: databaseHealthy ? 'healthy' : 'degraded',
       timestamp: now.toISOString(),
       version: {

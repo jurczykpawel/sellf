@@ -82,6 +82,8 @@ export interface ApiOperation {
   description?: string;
   /** API-key scope the route checks. Absent only together with `auth`. */
   scope?: ApiScope;
+  /** A second scope the route also checks: the key needs both. */
+  extraScope?: ApiScope;
   /** `session`: admin panel only (no API key); `public`: no authentication. */
   auth?: 'session' | 'public';
   query?: AnyObject;
@@ -144,7 +146,7 @@ const templateRead = z.object({
   validation: validationResultSchema, unusedSlots: z.array(z.string()), effectiveTokens: z.array(z.object({}).loose()),
 });
 const offerRead = z.object({
-  productId: uuid, productName: z.string(), productSlug: z.string(), revision: revisionSchema,
+  productId: uuid, productName: z.string().optional().describe('Only with products:read or a session'), productSlug: z.string().optional().describe('Only with products:read or a session'), revision: revisionSchema,
   draft: offerConfigSchema.nullable(), published: offerConfigSchema.nullable(), validation: validationResultSchema,
 });
 const historyResult = z.object({ history: z.array(z.object({ revision: revisionSchema }).loose()) });
@@ -205,7 +207,8 @@ const PRODUCTS: ApiOperation[] = [
   },
   {
     operationId: 'get_product_deletion_impact', method: 'GET', path: '/products/{id}/deletion-impact', tag: 'Products', scope: S.PRODUCTS_READ,
-    summary: 'What deleting a product would affect', response: ProductDeletionImpactDTO,
+    summary: 'What deleting a product would affect', description: 'The counts need products:write. A key with products:read alone gets hasHistory only.',
+    response: z.union([ProductDeletionImpactDTO, ProductDeletionImpactDTO.pick({ hasHistory: true })]),
   },
   {
     operationId: 'restore_product', method: 'POST', path: '/products/{id}/restore', tag: 'Products', scope: S.PRODUCTS_WRITE, noBody: true,
@@ -214,15 +217,15 @@ const PRODUCTS: ApiOperation[] = [
   {
     operationId: 'get_product_cocreator', method: 'GET', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_READ,
     summary: 'Read the co-creator of a product and their share', response: cocreatorResponseSchema,
-    description: 'A co-creator earns a fixed share (percent of the net line amount or a fixed amount) of every one-time purchase, with or without a coupon, added to any partner commission. Payouts of co-creator shares wait until that person accepts the creator terms.',
+    description: 'A co-creator earns a fixed share (percent of the net line amount or a fixed amount) of every one-time purchase, with or without a coupon, added to any partner commission. Payouts of co-creator shares wait until that person accepts the creator terms. The e-mail is null for a key without users:read or payments:read.',
   },
   {
-    operationId: 'set_product_cocreator', method: 'PUT', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_WRITE,
+    operationId: 'set_product_cocreator', method: 'PUT', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_WRITE, extraScope: S.PAYMENTS_WRITE,
     summary: 'Assign a co-creator to a product or change their share', body: cocreatorPutSchema, response: cocreatorResponseSchema,
     description: 'One person per product, one-time products only. The person needs an account (e-mail). Only purchases after the change earn the new share; earlier purchases keep what they had. 404 when no account has this e-mail; 400 without partner program settings.',
   },
   {
-    operationId: 'delete_product_cocreator', method: 'DELETE', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204],
+    operationId: 'delete_product_cocreator', method: 'DELETE', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_WRITE, extraScope: S.PAYMENTS_WRITE, envelope: 'empty', status: [204],
     summary: 'Remove the co-creator from future purchases', description: 'Shares already earned stay and follow refunds as before.',
   },
 ];
@@ -261,7 +264,7 @@ const TEMPLATES: ApiOperation[] = [
   template('get_template_licenses', 'GET', 'licenses', 'Status of private template license keys', { scope: S.TEMPLATES_READ, response: z.object({ statuses: z.array(templateLicenseStatusSchema) }) }),
   template('save_template_license', 'POST', 'licenses', 'Save a private template license key', {
     scope: S.TEMPLATES_WRITE, body: templateCredentialInputSchema, response: templateLicenseStatusSchema,
-    description: 'Saving a key does not grant activation rights by itself; the key is verified separately.', mcpExclude: true,
+    description: 'Saving a key does not grant activation rights by itself; the key is verified separately. Replacing a key whose state is valid also needs templates:activate (403 otherwise).', mcpExclude: true,
   }),
 ];
 
@@ -344,7 +347,7 @@ const REFUNDS: ApiOperation[] = [
   { operationId: 'list_refund_requests', method: 'GET', path: '/refund-requests', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, envelope: 'list', summary: 'List refund requests',
     query: z.object({ ...page, status: z.string().optional(), user_id: uuid.optional(), product_id: uuid.optional() }),
     response: refundRequestListItemSchema },
-  { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request' },
+  { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request', description: 'E-mails and order ids are null for a key without users:read or payments:read.' },
   { operationId: 'review_refund_request', method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
@@ -386,7 +389,7 @@ const USERS: ApiOperation[] = [
     query: z.object({ product_id: uuid, revoke_license: z.enum(['true', 'false']).optional() }) },
   { operationId: 'get_user_access', method: 'GET', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_READ, summary: 'Get one access entry' },
   { operationId: 'update_user_access', method: 'PATCH', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, summary: 'Extend or change an access entry',
-    description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued).',
+    description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued). A key without licenses:write changes the access only; license_warning then says the license was not changed.',
     bodyHint: 'One of: extend_days, access_expires_at (ISO date), access_duration_days',
     errors: { 409: 'Nothing changed: LICENSE_SIGNING_KEY_MISSING (the grant license must be signed and no signing key is active) or CONFLICT (the same access changed at the same time; read it again and repeat)' } },
   { operationId: 'revoke_user_access', method: 'DELETE', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke one access entry',
@@ -394,10 +397,10 @@ const USERS: ApiOperation[] = [
 ];
 
 const LICENSES: ApiOperation[] = [
-  { operationId: 'list_licenses', method: 'GET', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_READ, envelope: 'list', summary: 'List issued licenses',
+  { operationId: 'list_licenses', method: 'GET', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_READ, envelope: 'list', summary: 'List issued licenses', description: 'E-mail and order are null for a key without users:read or payments:read.',
     query: z.object({ ...page, product_id: uuid.optional(), email: z.string().optional(), status: z.enum(['active', 'expired', 'revoked']).optional(), source: z.enum(['purchase', 'manual', 'api']).optional() }) },
   { operationId: 'issue_license', method: 'POST', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_WRITE, status: [201], summary: 'Issue a license key', description: 'Emits license.issued; the buyer gets the key by mail unless sendEmail is false.', body: licenseRequestSchema },
-  { operationId: 'get_license', method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token' },
+  { operationId: 'get_license', method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token', description: 'E-mail, order and token are null for a key without users:read or payments:read.' },
   { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'Emits license.revoked.' },
 ];
 
@@ -435,19 +438,19 @@ const WEBHOOKS: ApiOperation[] = [
     description: 'The signing secret is masked (`whsec_…a1b2`, prefix and last 4 characters); the full value is returned only when the endpoint is created and when its secret is rotated.',
     query: z.object({ ...page, status: z.enum(['all', 'active', 'inactive']).optional() }) },
   { operationId: 'create_webhook', method: 'POST', path: '/webhooks', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, status: [201], summary: 'Create a webhook endpoint',
-    description: 'The response carries the full signing secret (`secret`) once; store it now. Later reads return it masked (`whsec_…a1b2`). If you lose it, rotate the secret. Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url (send credentials in custom_headers).', bodyHint: 'url (https, required), events[] (required), description?, is_active?, product_filter_mode?, product_ids?, custom_payload_fields?' },
+    description: 'The response carries the full signing secret (`secret`) once; store it now. Later reads return it masked (`whsec_…a1b2`). If you lose it, rotate the secret. At most 50 webhooks: the next one is refused with 409. Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url (send credentials in custom_headers). custom_payload_fields is a JSON object of at most 16 KB, 50 fields, 5 levels and 100 {{placeholders}}.', bodyHint: 'url (https, required), events[] (required), description?, is_active?, product_filter_mode?, product_ids?, custom_payload_fields?' },
   { operationId: 'get_webhook', method: 'GET', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_READ, summary: 'Get a webhook endpoint', description: 'The signing secret is masked (`whsec_…a1b2`, prefix and last 4 characters); the full value is returned only when the endpoint is created and when its secret is rotated.' },
-  { operationId: 'update_webhook', method: 'PATCH', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Update a webhook endpoint', description: 'Endpoint fields and product scope are updated together. An invalid update preserves the previous settings. The response returns the signing secret masked (`whsec_…a1b2`). Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url.', bodyHint: 'Any of: url, events[], description, is_active, product_filter_mode + product_ids, custom_payload_fields' },
+  { operationId: 'update_webhook', method: 'PATCH', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Update a webhook endpoint', description: 'Endpoint fields and product scope are updated together. An invalid update preserves the previous settings. A webhook with stored custom headers takes a new url only together with custom_headers (values, or null to remove them; removing needs no license), else 400 details.custom_headers required_on_url_change. The response returns the signing secret masked (`whsec_…a1b2`). Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url. custom_payload_fields is a JSON object of at most 16 KB, 50 fields, 5 levels and 100 {{placeholders}}.', bodyHint: 'Any of: url, events[], description, is_active, product_filter_mode + product_ids, custom_payload_fields' },
   { operationId: 'delete_webhook', method: 'DELETE', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a webhook endpoint' },
   { operationId: 'rotate_webhook_secret', method: 'POST', path: '/webhooks/{id}/rotate-secret', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, noBody: true, summary: 'Replace the signing secret of an endpoint', description: 'The old secret stops working immediately. The response carries the new full secret (`secret`) once; later reads return it masked (`whsec_…a1b2`). Each successful call replaces the secret again.' },
   { operationId: 'test_webhook', method: 'POST', path: '/webhooks/{id}/test', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Send a test delivery', bodyHint: 'event_type? (default: first subscribed event)' },
-  { operationId: 'list_webhook_logs', method: 'GET', path: '/webhooks/logs', tag: 'Webhooks', scope: S.WEBHOOKS_READ, envelope: 'list', summary: 'List webhook delivery logs',
+  { operationId: 'list_webhook_logs', method: 'GET', path: '/webhooks/logs', tag: 'Webhooks', scope: S.WEBHOOKS_READ, envelope: 'list', summary: 'List webhook delivery logs', description: 'payload and response_body are null for a key without users:read or payments:read. Private buyer links and tokens show as [REDACTED].',
     query: z.object({ ...page, endpoint_id: uuid.optional(), status: z.string().optional(), event_type: z.string().optional() }) },
   { operationId: 'retry_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/retry', tag: 'Webhooks', auth: 'session', mcpExclude: true, noBody: true, description: 'Admin panel session required; API keys are not accepted. Returns 409 when the endpoint URL changed after the delivery or event was created.', summary: 'Retry a failed delivery now' },
   { operationId: 'force_retry_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/force-retry', tag: 'Webhooks', auth: 'session', mcpExclude: true, noBody: true, description: 'Admin panel session required; API keys are not accepted. Returns 409 when the endpoint URL changed after the delivery or event was created.', summary: 'Run a pending retry on the next worker tick' },
   { operationId: 'cancel_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/cancel', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, noBody: true, summary: 'Cancel a pending retry (marks it permanently failed)' },
   { operationId: 'replay_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/replay', tag: 'Webhooks', auth: 'session', mcpExclude: true, noBody: true, description: 'Admin panel session required; API keys are not accepted. Returns 409 when the endpoint URL changed after the delivery or event was created.', summary: 'Replay a permanently failed delivery' },
-  { operationId: 'archive_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/archive', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, noBody: true, summary: 'Archive a delivery log entry' },
+  { operationId: 'archive_webhook_log', method: 'POST', path: '/webhooks/logs/{logId}/archive', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, noBody: true, description: 'Only failed and permanently_failed deliveries; any other status returns 409.', summary: 'Archive a delivery log entry' },
   { operationId: 'list_abandoned_webhook_events', method: 'GET', path: '/webhooks/events', tag: 'Webhooks', scope: S.WEBHOOKS_READ, summary: 'List business events whose hand-off to delivery failed',
     query: z.object({ status: z.literal('abandoned').optional(), limit }) },
   { operationId: 'retry_webhook_event', method: 'POST', path: '/webhooks/events/{eventId}/retry', tag: 'Webhooks', auth: 'session', mcpExclude: true, noBody: true, description: 'Admin panel session required; API keys are not accepted. Returns 409 unless the event is abandoned. Each resulting delivery retains the event creation time and is closed if its endpoint URL changed later.', summary: 'Retry an abandoned business event' },
@@ -490,7 +493,7 @@ const SETTINGS: ApiOperation[] = [
   { operationId: 'update_checkout_settings', method: 'PATCH', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_WRITE, summary: 'Change checkout settings', body: checkoutSettingsSchema, response: checkoutSettingsSchema },
   { operationId: 'get_integrations', method: 'GET', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_READ, summary: 'Read tracking and consent integrations (no secrets)', response: integrationsResponse },
   { operationId: 'update_integrations', method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations', body: integrationsBody,
-    description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does.' },
+    description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does. Setting umami_script_url, umami_website_id, gtm_container_id, gtm_server_container_url, facebook_pixel_id, ga4_measurement_id, google_ads_conversion_id or external_consent needs a key with full access (403 otherwise); null is always accepted.' },
 ];
 
 const SYSTEM: ApiOperation[] = [

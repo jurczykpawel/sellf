@@ -12,14 +12,14 @@ import {
 import { DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
-import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
+import { isFreeProduct, requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { attributionRequestContext, storeFreeCheckoutAttribution } from '@/lib/attribution/store';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, checkout_template, is_bundle, issue_license_on_purchase, product_type' as const;
+  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, product_type' as const;
 
 type FreeEmbedProduct = {
   id: string;
@@ -37,6 +37,7 @@ type FreeEmbedProduct = {
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
   allow_custom_price?: boolean;
+  custom_price_min?: number | null;
   product_type?: string;
 };
 
@@ -84,18 +85,17 @@ export async function POST(request: Request) {
   }
 
   if (parsed.value.honeypot) {
-    // Always log the hit so operators can see ongoing abuse, even after
-    // the bucket is exhausted. The response is identical on both paths
-    // to avoid leaking rate-limit state to bots.
-    await logEmbedFreeAccessEvent(adminClient, {
-      productId: product?.id ?? null,
-      productSlug: parsed.value.productSlug,
-      origin,
-      email: parsed.value.email,
-      status: 'bot_filtered',
-    });
-
-    await checkRateLimit('embed_free_access_honeypot', 20, 300);
+    // Bot hits are logged up to the network's limit, so a script cannot grow the log without end.
+    // The response is identical on both paths to avoid leaking rate-limit state to bots.
+    if (await checkRateLimit('embed_free_access_honeypot', 20, 300)) {
+      await logEmbedFreeAccessEvent(adminClient, {
+        productId: product?.id ?? null,
+        productSlug: parsed.value.productSlug,
+        origin,
+        email: parsed.value.email,
+        status: 'bot_filtered',
+      });
+    }
 
     return embedJson(
       {
@@ -117,7 +117,8 @@ export async function POST(request: Request) {
     return embedJson({ error: 'Product is not available' }, 404, origin, allowedOrigins);
   }
 
-  if (requiresStandardCheckout(product.checkout_profile, product)) {
+  // A paid minimum and an event go to the product page, where the buyer chooses and pays.
+  if (!isFreeProduct(product) || requiresStandardCheckout(product.checkout_profile, product)) {
     await logEmbedFreeAccessEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, status: 'standard_checkout_required' });
     return embedJson({ error: 'This product requires the standard checkout.', code: 'STANDARD_CHECKOUT_REQUIRED',
       productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}` }, 422, origin, allowedOrigins);
@@ -139,8 +140,8 @@ export async function POST(request: Request) {
     status: result.ok ? 'magic_link_sent' : 'failed',
   });
   if (result.ok && parsed.value.attribution) {
-    await storeFreeCheckoutAttribution(adminClient, product.slug, parsed.value.email,
-      parsed.value.attribution, await attributionRequestContext(request.headers));
+    await storeFreeCheckoutAttribution(adminClient, product.slug, result.grantRequestId,
+      parsed.value.attribution, await attributionRequestContext(request.headers, 'seller'));
   }
 
   if (!result.ok) {

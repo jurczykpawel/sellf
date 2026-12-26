@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ allowed: true, tx: {} as unknown, licenses: [] as unknown[], reads: [] as string[] }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => m.allowed ? fn({ dataClient: { from(table: string) {
- m.reads.push(table); const q = { select: () => q, eq: () => q, ilike: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: table === 'payment_transactions' ? m.tx : m.licenses[0] ?? null, error: null }) }; return q;
+ m.reads.push(table); const q = { select: () => q, eq: () => q, in: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: table === 'payment_transactions' ? m.tx : m.licenses[0] ?? null, error: null }) }; return q;
 } } }) : { success: false } }));
 import { getPaymentDetailSections } from '@/lib/actions/payment-details';
 /** The license section of the dialog's single request; the request's own refusal when it fails. */

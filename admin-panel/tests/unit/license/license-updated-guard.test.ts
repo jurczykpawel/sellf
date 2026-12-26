@@ -1,7 +1,7 @@
 /**
  * license.updated reports changes to an issued license, including expiry deadlines.
  * Any new code that changes issued_licenses besides issuance, revocation/restoration and the
- * expiry marker must emit license.updated, or this guard fails.
+ * expiry marker must emit license.updated (license.reissued for a new token), or this guard fails.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -33,7 +33,7 @@ function sourceFiles(dir: string): string[] {
 
 it('every SQL function that changes an issued license emits a license event', () => {
   const offenders = [...latestSqlFunctions()]
-    .filter(([name, body]) => /UPDATE\s+public\.issued_licenses/i.test(body) && !ALLOWED_SQL.has(name) && !body.includes('license.updated'))
+    .filter(([name, body]) => /UPDATE\s+public\.issued_licenses/i.test(body) && !ALLOWED_SQL.has(name) && !body.includes('license.updated') && !body.includes('license.reissued'))
     .map(([name]) => name);
   expect(offenders).toEqual([]);
 });

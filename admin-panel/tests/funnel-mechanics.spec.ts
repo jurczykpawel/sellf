@@ -236,7 +236,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     const { data: tx } = await supabaseAdmin
       .from('payment_transactions')
       .insert({
-        session_id: `cs_test_decline_${stamp}`,
+        session_id: `cs_test_decline${stamp}`,
         product_id: source!.id,
         customer_email: email,
         amount: 49.99,
@@ -329,7 +329,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     const { data: txA } = await supabaseAdmin
       .from('payment_transactions')
       .insert({
-        session_id: `cs_test_chain_a_${stamp}`,
+        session_id: `cs_test_chaina${stamp}`,
         product_id: a!.id,
         customer_email: email,
         amount: 10,
@@ -354,7 +354,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     const { data: txB } = await supabaseAdmin
       .from('payment_transactions')
       .insert({
-        session_id: `cs_test_chain_b_${stamp}`,
+        session_id: `cs_test_chainb${stamp}`,
         product_id: b!.id,
         customer_email: email,
         amount: 20,

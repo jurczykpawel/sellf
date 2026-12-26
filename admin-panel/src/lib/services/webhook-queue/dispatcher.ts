@@ -46,6 +46,8 @@ interface DispatchOptions {
   deliveryId?: string;
   timeoutMs?: number;
   extraHeaders?: Record<string, string>;
+  /** Send without the endpoint's own headers (no license for payload customization). */
+  omitCustomHeaders?: boolean;
 }
 
 export class WebhookDispatcher {
@@ -78,27 +80,31 @@ export class WebhookDispatcher {
         };
       }
       const signature = signWebhookPayload(secret, payloadString);
-      const guard = await validateWebhookUrlAsync(endpoint.url);
-      if (!guard.valid) {
-        return {
-          ok: false,
-          httpStatus: 0,
-          responseBody: null,
-          errorMessage: `Webhook URL rejected: ${guard.error || 'failed validation'}`,
-          durationMs: Date.now() - startTime,
-        };
-      }
-
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
       try {
+        // The 5 s cover the address check too: a silent name server must not hold the queue.
+        const guard = await Promise.race([
+          validateWebhookUrlAsync(endpoint.url),
+          new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(controller.signal.reason))),
+        ]);
+        if (!guard.valid) {
+          return {
+            ok: false,
+            httpStatus: 0,
+            responseBody: null,
+            errorMessage: `Webhook URL rejected: ${guard.error || 'failed validation'}`,
+            durationMs: Date.now() - startTime,
+          };
+        }
+
         // Per-endpoint custom headers are stored encrypted; decrypt them here so
         // they apply on every attempt (first send AND retries). A decryption
         // failure must not silently drop the configured headers, so we abort the
         // attempt (the surrounding `finally` still clears the timeout).
         let customHeaders: Record<string, string> = {};
-        if (endpoint.custom_headers_encrypted) {
+        if (endpoint.custom_headers_encrypted && !options.omitCustomHeaders) {
           try {
             customHeaders = await decryptHeaderMap(endpoint.custom_headers_encrypted);
           } catch {
@@ -168,11 +174,16 @@ export class WebhookDispatcher {
           durationMs: Date.now() - startTime,
         };
       }
+      const known = transportFailure(error);
+      const cause = (error as Error & { cause?: { message?: string; code?: string } }).cause;
+      if (!known) console.error('[webhooks] Delivery failed:', error.message, cause?.message ?? '');
       return {
         ok: false,
         httpStatus: 0,
         responseBody: null,
-        errorMessage: transportFailure(error) ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message),
+        // Any other error text may name the address or repeat the body.
+        errorMessage: known ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable'
+          : `The connection to the endpoint failed${cause?.code ? ` (${cause.code})` : ''}.`),
         durationMs: Date.now() - startTime,
       };
     }

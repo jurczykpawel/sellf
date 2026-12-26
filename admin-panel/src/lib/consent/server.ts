@@ -18,7 +18,11 @@ export function trustedRequestConsent(config: ConsentModeConfig | null | undefin
   return categories ? consentFromCategories(categories) : null;
 }
 
-/** Trusted cookie first, else the browser's declaration, else no consent. */
+/**
+ * Trusted cookie first. The page's declaration counts only with the seller's consent system: the Sellf
+ * banner always leaves its cookie, so without one there is no consent.
+ */
 export function resolveRequestConsent(config: ConsentModeConfig | null | undefined, cookieHeader: string | null, declared: unknown): ConsentLevel {
-  return trustedRequestConsent(config, cookieHeader) ?? (isConsentLevel(declared) ? declared : 'none');
+  return trustedRequestConsent(config, cookieHeader)
+    ?? (config?.consent_provider === 'external' && isConsentLevel(declared) ? declared : 'none');
 }

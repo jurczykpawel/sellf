@@ -74,22 +74,25 @@ export function validateProfile(data: ProfileInput): ValidationResult {
  * argument, so a column not part of the profile shape can't ride along
  * (defense in depth on top of validateProfile's format checks above).
  */
+/** One line of at most `max` characters; the database refuses control characters and over 500 too. */
+const line = (max: number) => z.string().max(max).regex(/^[^\u0000-\u001f\u007f]*$/).nullable().optional();
+
 export const ProfileUpdateDTO = z
   .object({
-    first_name: z.string().nullable().optional(),
-    last_name: z.string().nullable().optional(),
-    full_name: z.string().nullable().optional(),
-    display_name: z.string().nullable().optional(),
-    company_name: z.string().nullable().optional(),
-    tax_id: z.string().nullable().optional(),
-    address_line1: z.string().nullable().optional(),
-    address_line2: z.string().nullable().optional(),
-    city: z.string().nullable().optional(),
-    state: z.string().nullable().optional(),
-    zip_code: z.string().nullable().optional(),
-    country: z.string().nullable().optional(),
-    preferred_language: z.string().nullable().optional(),
-    timezone: z.string().nullable().optional(),
+    first_name: line(100),
+    last_name: line(100),
+    full_name: line(201), // first and last name with a space
+    display_name: line(200),
+    company_name: line(200),
+    tax_id: line(200),
+    address_line1: line(300), // checkout stores up to 300
+    address_line2: line(300),
+    city: line(200),
+    state: line(200),
+    zip_code: line(20),
+    country: line(200),
+    preferred_language: line(200),
+    timezone: line(200),
   })
   // Unknown keys are dropped: the profile form submits the whole row it loaded.
   .strip();

@@ -10,14 +10,23 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { deviceBindingFromRequest } from '@/lib/auth/magic-link/device-binding';
+import { deviceLinkMatch, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import { buyerOrderLocale } from '@/lib/auth/magic-link/payment-ref';
+import { sealOfferTicket } from '@/lib/payment/offer-prefill';
 import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
+import { isStripeReference } from '@/lib/payment/stripe-reference';
+import { checkRateLimit } from '@/lib/rate-limiting';
 import { PaymentStatus } from './types';
+
+/** How long after payment an order without a device hash still forwards the buyer's details. */
+const FIRST_RETURN_MS = 60 * 60 * 1000;
+/** How long after payment the page sends the sign-in link by itself: the sent marker is kept this long. */
+const AUTO_SEND_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface PageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -46,9 +55,26 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     redirect('/login');
   }
 
-  const verification = session_id
-    ? await verifyPaymentSession(session_id, user)
-    : payment_intent ? await verifyPaymentIntent(payment_intent, user) : null;
+  // Only a well-formed id reaches Stripe, 120 times a minute per address (the page refreshes every 3 s).
+  // Over the limit a paying buyer sees "processing" and the page keeps refreshing, never an error.
+  const validReference = isStripeReference(session_id || payment_intent);
+  if (validReference && !(await checkRateLimit('payment_status_page', 120, 1))) {
+    return (
+      <PaymentStatusView
+        product={{ id: '', name: '', slug: resolvedParams.slug, description: '', icon: '', price: 0, currency: '' }}
+        accessGranted={false}
+        errorMessage=""
+        paymentStatus="processing"
+        autoRefresh
+      />
+    );
+  }
+
+  const verification = isStripePayment && !validReference
+    ? { status: undefined, error: 'Invalid session ID', error_code: 'INVALID_SESSION' as const, metadata: undefined }
+    : session_id
+      ? await verifyPaymentSession(session_id, user)
+      : payment_intent ? await verifyPaymentIntent(payment_intent, user) : null;
   const verifiedProductId = verification && !verification.error && (
     ('payment_status' in verification && verification.status === 'complete' && ['paid', 'refunded', 'disputed', 'no_payment_required'].includes(verification.payment_status ?? '')) || verification.status === 'succeeded'
   ) ? verification.metadata?.product_id : null;
@@ -56,13 +82,24 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Paid receipts use the verified order's product; the public catalogue keeps its visibility rules.
   let productQuery = productClient
     .from('products')
-    .select('id, name, slug, description, icon, price, currency, allow_custom_price, custom_price_min, success_redirect_url, pass_params_to_redirect')
+    .select('id, name, slug, description, icon, price, currency, allow_custom_price, custom_price_min')
     .eq('slug', resolvedParams.slug);
   if (typeof verifiedProductId === 'string') productQuery = productQuery.eq('id', verifiedProductId);
   const { data: product, error: productError } = await productQuery.single();
 
   if (productError || !product) {
     redirect('/');
+  }
+
+  // Opened without a payment, the page shows access the visitor holds; a new claim is made on the product page.
+  let claimRefused = false;
+  if (!isStripePayment && user) {
+    const { data: held } = await supabase.from('user_product_access').select('access_expires_at')
+      .eq('user_id', user.id).eq('product_id', product.id).maybeSingle();
+    if (!held || (held.access_expires_at && new Date(held.access_expires_at) <= new Date())) {
+      if (!(await isMaintenanceActive())) redirect(`/${resolvedParams.locale}/p/${encodeURIComponent(resolvedParams.slug)}`);
+      claimRefused = true;
+    }
   }
 
   // Verify payment with Stripe and determine status
@@ -132,28 +169,22 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
 
       customerEmail = user.email || '';
 
-      const adminClient = createAdminClient();
-      const freeAccessResult = await grantFreeProductAccess(supabase, adminClient, {
+      // With access held this gives nothing new and only returns the follow-up offer.
+      const freeAccessResult = claimRefused ? null : await grantFreeProductAccess(supabase, createAdminClient(), {
         product: { id: product.id, slug: resolvedParams.slug },
         user: { id: user.id, email: customerEmail },
         locale: resolvedParams.locale === 'pl' ? 'pl' : 'en',
       });
 
-      if (freeAccessResult.accessGranted) {
+      if (freeAccessResult?.accessGranted) {
         accessGranted = true;
         paymentStatus = 'completed';
         if (freeAccessResult.otoInfo) {
           otoInfo = freeAccessResult.otoInfo as unknown as OtoInfo;
         }
-      } else if (freeAccessResult.maintenance) {
-        paymentStatus = 'failed';
-        errorMessage = t('freeAccessMaintenance');
-      } else if (freeAccessResult.error?.includes('not be free or active')) {
-        paymentStatus = 'expired';
-        errorMessage = 'Your access has expired. Please purchase again.';
       } else {
         paymentStatus = 'failed';
-        errorMessage = 'Failed to grant access to free product';
+        errorMessage = claimRefused ? t('freeAccessMaintenance') : 'Failed to grant access to free product';
       }
     }
   } catch (err) {
@@ -162,19 +193,35 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     errorMessage = 'An error occurred while verifying payment status';
   }
 
+  // The after-purchase address is read only once the payment or the access is confirmed.
+  const { data: delivery } = accessGranted || paymentStatus === 'magic_link_sent'
+    ? await createAdminClient().from('products').select('success_redirect_url, pass_params_to_redirect').eq('id', product.id).single()
+    : { data: null };
+
   // The URL carries the order id and travels in links and history (verify-payment shows such a caller no
   // buyer details): the first return from payment sends the sign-in link, later visits only offer the
   // resend, and a visitor who is not signed in sees a masked address (E3-B10, C-U7).
   const linkAlreadySent = paymentStatus === 'magic_link_sent' && !!customerEmail && !!paidAt
     && await wasPostCheckoutMailSent(customerEmail, product.slug, paidAt);
+  const autoSend = !linkAlreadySent && !!paidAt && Date.now() - paidAt.getTime() <= AUTO_SEND_MS;
   const isSignedInBuyer = !!user?.email && !!customerEmail && user.email.toLowerCase() === customerEmail.toLowerCase();
   const maskShownEmail = !isSignedInBuyer && !!customerEmail;
-  // Only the genuine first return forwards the buyer's address and name into the offer or thank-you
-  // URL; once a link for this purchase was attempted in any state (sent, queued, refused), a visitor
-  // who is not the signed-in buyer may be replaying the URL.
-  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && !(paidAt
-    ? await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt)
-    : true));
+  // The buyer's address and name go on to the offer or thank-you URL only in the buyer's own browser:
+  // signed in, or holding the device cookie saved with the order. An order without that hash (embed on a
+  // seller's page, older orders) forwards on the first return, within 60 minutes of payment: once a link
+  // for this purchase was attempted in any state (sent, queued, refused), a visitor may be replaying the URL.
+  const orderColumn = session_id ? 'session_id' : 'stripe_payment_intent_id';
+  const { data: order } = isStripePayment && customerEmail && !isSignedInBuyer
+    ? await createAdminClient().from('payment_transactions').select('created_at')
+      .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
+    : { data: null };
+  const orderedAt = order?.created_at ? new Date(order.created_at) : paidAt;
+  const binding = orderDeviceBinding(verification?.metadata);
+  const isFirstReturn = async () => !!paidAt && !!orderedAt && Date.now() - orderedAt.getTime() <= FIRST_RETURN_MS
+    && !(await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt));
+  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && (binding
+    ? deviceLinkMatch(binding, await headers()) === 'bound'
+    : await isFirstReturn()));
   const forwardedEmail = forwardBuyerDetails ? customerEmail || undefined : undefined;
 
   // Calculate Funnel/OTO Redirect URL.
@@ -214,14 +261,14 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       }
     }
 
-    // Pull the buyer's full name from the source transaction so the upsell
-    // checkout pre-fills it. Profile lookup would also work for logged-in
-    // users, but reading from payment metadata covers guests too.
+    // Pull the signed-in buyer's full name from the source transaction so the upsell
+    // checkout pre-fills it. Buyers do not read order metadata themselves.
     let customerName: string | undefined;
-    if (forwardBuyerDetails && (session_id || payment_intent)) {
-      const txQuery = supabase
+    if (user && forwardBuyerDetails && (session_id || payment_intent)) {
+      const txQuery = createAdminClient()
         .from('payment_transactions')
         .select('metadata')
+        .eq('user_id', user.id)
         .limit(1);
       const { data: txRow } = session_id
         ? await txQuery.eq('session_id', session_id).maybeSingle()
@@ -240,15 +287,12 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       const otoRedirect = buildOtoRedirectUrl({
         locale: resolvedParams.locale,
         otoProductSlug: otoInfo.oto_product_slug!,
-        customerEmail: forwardedEmail,
-        customerName,
         couponCode: otoInfo.coupon_code,
         baseUrl: getPublicBaseUrl(),
-        hideBump: hasHideBumpParam(product.success_redirect_url),
-        passParams: product.pass_params_to_redirect || false,
+        hideBump: hasHideBumpParam(delivery?.success_redirect_url),
+        passParams: delivery?.pass_params_to_redirect || false,
         sourceProductId: product.id,
         sessionId: session_id,
-        purchaseReturn: `/${resolvedParams.locale}/p/${product.slug}/payment-status?${new URLSearchParams({ ...(session_id ? { session_id } : {}), ...(payment_intent ? { payment_intent } : {}), offer_declined: '1' })}`,
         downsellCouponCode: otoInfo.downsell_code,
         downsellProductSlug: otoInfo.downsell_product_slug,
       });
@@ -262,10 +306,11 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       // verify-payment confirmed the Stripe session/intent, so no additional
       // captcha check is needed here — still per-email rate limited, since this
       // page can be reloaded any number of times with the same session_id.
-      if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent && verification) {
+      if (paymentStatus === 'magic_link_sent' && customerEmail && autoSend && verification) {
         const buyerLocale = await buyerOrderLocale(verification);
         const magicResult = await sendTrustedMagicLink({
-          deviceBinding: deviceBindingFromRequest(await headers()),
+          deviceBinding: orderDeviceBinding(verification.metadata),
+          visitorRequest: true,
           retry: 'post_checkout',
           email: customerEmail,
           data: await purchaseEventMail(customerEmail, product.id, purchaseSessionId, payment_intent, buyerLocale),
@@ -282,7 +327,23 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         }
       }
 
-      redirect(otoRedirect.url);
+      // The buyer's data and the way back reach the offer checkout in a cookie, not in its address.
+      const offer = new URL(otoRedirect.url);
+      const lasts = (until?: string) => Math.max(60, Math.round((until ? new Date(until).getTime() - Date.now() : 15 * 60_000) / 1000));
+      const ticket = sealOfferTicket({
+        to: `${offer.pathname}${offer.search}`,
+        offers: [
+          { slug: otoInfo.oto_product_slug, maxAge: lasts(otoInfo.expires_at) },
+          ...(otoInfo.downsell_product_slug ? [{ slug: otoInfo.downsell_product_slug, maxAge: lasts(otoInfo.downsell_expires_at) }] : []),
+        ],
+        buyer: {
+          email: forwardedEmail,
+          name: customerName,
+          back: `/${resolvedParams.locale}/p/${product.slug}/payment-status?${new URLSearchParams({ ...(session_id ? { session_id } : {}), ...(payment_intent ? { payment_intent } : {}), offer_declined: '1' })}`,
+        },
+      });
+
+      redirect(ticket ? new URL(`/api/oto/continue?t=${ticket}`, getPublicBaseUrl()).toString() : otoRedirect.url);
     }
   }
 
@@ -304,13 +365,13 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       const overrideRedirectUrl = resolvedSearchParams.success_url
         ? resolveSafeRedirectPath(resolvedSearchParams.success_url)
         : null;
-      const targetUrl = overrideRedirectUrl || product.success_redirect_url;
+      const targetUrl = overrideRedirectUrl || delivery?.success_redirect_url;
 
       if (targetUrl) {
         const redirectResult = buildSuccessRedirectUrl({
           targetUrl,
           baseUrl: getPublicBaseUrl(),
-          passParams: product.pass_params_to_redirect || false,
+          passParams: delivery?.pass_params_to_redirect || false,
           customerEmail: forwardedEmail,
           productId: product.id,
           sessionId: session_id,
@@ -330,7 +391,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       errorMessage={errorMessage}
       customerEmail={maskShownEmail ? maskEmail(customerEmail) : customerEmail}
       customerEmailMasked={maskShownEmail}
-      autoSendMagicLink={!linkAlreadySent}
+      autoSendMagicLink={autoSend}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}

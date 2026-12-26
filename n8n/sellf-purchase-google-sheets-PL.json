@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Loguj każdą sprzedaż Sellfa do arkusza Google\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` (styl Stripe, ochrona przed replay), odpowiada od razu i dopisuje jeden porządny wiersz na sprzedaż: data, klient, produkt, kwota, bump, kupon, id Stripe. Wiersze są dopasowywane po id sesji Stripe, więc ponowiona dostawa aktualizuje zamiast dublować.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, URL arkusza i nazwę zakładki.\n3. Utwórz wiersz nagłówkowy: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Podłącz konto Google w **Append Sale Row**.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nDołóż kolumny w **Format Row Data** (payload niesie też dane fakturowe i custom fields). Podmień Sheets na Airtable, Baserow albo bazę danych."
+        "content": "## Loguj każdą sprzedaż Sellfa do arkusza Google\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` (styl Stripe, ochrona przed replay), odpowiada od razu i dopisuje jeden porządny wiersz na sprzedaż: data, klient, produkt, kwota, bump, kupon, id Stripe. Powtórzona dostawa jest pomijana, więc nie powstaje drugi wiersz.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, URL arkusza i nazwę zakładki.\n3. Utwórz wiersz nagłówkowy: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Podłącz konto Google w **Append Sale Row**.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nDołóż kolumny w **Format Row Data** (payload niesie też dane fakturowe i custom fields). Podmień Sheets na Airtable, Baserow albo bazę danych.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -62,7 +62,7 @@
         "color": 7,
         "width": 520,
         "height": 220,
-        "content": "## Log sprzedaży\nJeden wiersz na sprzedaż, dopasowany po id sesji Stripe - ponowione dostawy nigdy nie dublują."
+        "content": "## Log sprzedaży\nJeden wiersz na sprzedaż, dopasowany po id sesji Stripe - powtórzone dostawy są pomijane."
       }
     },
     {
@@ -150,7 +150,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -268,7 +268,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\nconst ts = new Date(body.timestamp || Date.now()).toISOString();\n\nreturn [{\n  json: {\n    date: ts.split('T')[0],\n    time: ts.split('T')[1].split('.')[0],\n    email: d.customer.email,\n    name: [d.customer.firstName, d.customer.lastName].filter(Boolean).join(' ') || '-',\n    product: d.product.name,\n    product_id: d.product.id,\n    amount: d.order.amount / 100,\n    currency: String(d.order.currency || '').toUpperCase(),\n    bump: (d.bumpProduct && d.bumpProduct.name) || '-',\n    coupon: d.order.couponId || '-',\n    guest: d.order.isGuest ? 'Yes' : 'No',\n    stripe_session: d.order.sessionId,\n    payment_intent: d.order.paymentIntentId\n  }\n}];"
+        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\nconst ts = new Date(body.timestamp || Date.now()).toISOString();\n\n// Buyer text that a spreadsheet would read as a formula gets an apostrophe, which marks it as text.\nconst cell = (v) => (typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(v) ? `'${v}` : v);\n\nreturn [{\n  json: {\n    date: ts.split('T')[0],\n    time: ts.split('T')[1].split('.')[0],\n    email: cell(d.customer.email),\n    name: cell([d.customer.firstName, d.customer.lastName].filter(Boolean).join(' ')) || '-',\n    product: cell(d.product.name),\n    product_id: d.product.id,\n    amount: d.order.amount / 100,\n    currency: String(d.order.currency || '').toUpperCase(),\n    bump: cell(d.bumpProduct && d.bumpProduct.name) || '-',\n    coupon: cell(d.order.couponId) || '-',\n    guest: d.order.isGuest ? 'Yes' : 'No',\n    stripe_session: d.order.sessionId,\n    payment_intent: d.order.paymentIntentId\n  }\n}];"
       }
     },
     {
@@ -300,9 +300,30 @@
           ],
           "schema": []
         },
-        "options": {}
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
       },
-      "notes": "Upserts by stripe_session so a retried webhook delivery updates the row instead of duplicating it."
+      "notes": "Jeden wiersz na zamówienie, dopasowany po stripe_session. Powtórzone dostawy odrzuca Skip Repeated Deliveries."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "f0409e2e-a7c1-528b-8e02-1748897a3989",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
     }
   ],
   "connections": {
@@ -361,7 +382,7 @@
       "main": [
         [
           {
-            "node": "Is Purchase?",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -389,10 +410,23 @@
           }
         ]
       ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Is Purchase?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

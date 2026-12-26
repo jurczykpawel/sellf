@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. Podepnij **Log Error** do Slacka albo maila. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji."
+        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Odrzucone żądanie kończy bieg błędem na węźle wysyłającym i **Retry** wysyła je ponownie; odpowiedź bez numeru faktury trafia do **Log Error** i taką fakturę wystawiasz ręcznie.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. O nieudanych biegach powiadomi Cię Error Workflow w n8n. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -78,7 +78,7 @@
         "color": 7,
         "width": 820,
         "height": 540,
-        "content": "## Wysyłka i log wyniku\nTworzy fakturę i zapisuje wynik - albo błąd, żeby nic nie padło po cichu."
+        "content": "## Wysyłka i log wyniku\nTworzy fakturę i zapisuje wynik; odrzucone żądanie kończy bieg błędem."
       }
     },
     {
@@ -178,7 +178,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -385,13 +385,13 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
         }
-      }
+      },
+      "notes": "Odrzucone żądanie kończy bieg błędem na tym węźle: usuń przyczynę (np. token) i kliknij Retry, które wyśle je ponownie."
     },
     {
       "id": "if-success",
@@ -494,7 +494,40 @@
         },
         "options": {}
       },
-      "notes": "Connect to Slack, email or a sheet so a failed invoice never goes unnoticed."
+      "notes": "Tu trafia odpowiedź 2xx bez faktury. O odrzuconych żądaniach (status spoza 2xx) powiadomi Cię Error Workflow w n8n."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "6a3afba8-3697-5641-ac64-bb3c1333b3fd",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "16a5e7e4-171d-5ab2-9a06-dd3863fa7c21",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Odpowiedź 2xx bez faktury. Retry nie wysyła jej ponownie: po usunięciu przyczyny wystaw fakturę ręcznie."
     }
   ],
   "connections": {
@@ -553,7 +586,7 @@
       "main": [
         [
           {
-            "node": "Is Purchase?",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -632,10 +665,34 @@
           }
         ]
       ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Is Purchase?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

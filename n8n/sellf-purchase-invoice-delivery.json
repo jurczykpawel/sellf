@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 460,
-        "content": "## Send a thank-you email with an invoice for every Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header and splits buyers in two: B2B buyers (invoice requested + NIP) first get a Fakturownia VAT invoice created, then the thank-you email; consumers get the thank-you email right away. One workflow covers the whole post-purchase moment: confirmation, order summary and paperwork.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Fakturownia grab your account name (subdomain) and API token.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, Fakturownia account + token, VAT rate and your sender address.\n4. Connect SMTP credentials on **Send Thank-you Email** and make the copy yours.\n5. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nUsing iFirma or wFirma instead? Grab the matching Sellf template and splice its build/send pair in place of the Fakturownia node. Sellf delivers the product itself - this email is your personal thank-you on top, not the delivery."
+        "content": "## Send a thank-you email with an invoice for every Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header and splits buyers in two: everyone gets the thank-you email right away, and B2B buyers (invoice requested + NIP) also get a Fakturownia VAT invoice. When Fakturownia refuses the request, **Retry** sends the invoice only, without a second email. One workflow covers the whole post-purchase moment: confirmation, order summary and paperwork.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Fakturownia grab your account name (subdomain) and API token.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, Fakturownia account, VAT rate and your sender address. On **Create Fakturownia Invoice** select a Header Auth credential: Name `Authorization`, Value `Bearer <Fakturownia API token>`.\n4. Connect SMTP credentials on **Send Thank-you Email** and make the copy yours.\n5. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nUsing iFirma or wFirma instead? Grab the matching Sellf template and splice its build/send pair in place of the Fakturownia node. Sellf delivers the product itself - this email is your personal thank-you on top, not the delivery.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -62,7 +62,7 @@
         "color": 7,
         "width": 1120,
         "height": 540,
-        "content": "## Invoice & Thank-you\nB2B buyers get the invoice created first; everyone gets the thank-you email."
+        "content": "## Invoice & Thank-you\nEveryone gets the thank-you email, then B2B buyers get the invoice."
       }
     },
     {
@@ -126,12 +126,6 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "fakturowniaApiToken",
-              "value": "paste-your-fakturownia-api-token",
-              "type": "string"
-            },
-            {
               "id": "a4",
               "name": "vatRate",
               "value": 23,
@@ -150,7 +144,7 @@
           "stripBinary": false
         }
       },
-      "notes": "webhookSecret from Sellf admin -> Settings -> Webhooks. fakturowniaAccount = your panel subdomain."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Create Fakturownia Invoice): Name Authorization, Value Bearer <Fakturownia API token>."
     },
     {
       "id": "verify-1",
@@ -162,7 +156,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -333,10 +327,10 @@
       "typeVersion": 2,
       "position": [
         1700,
-        240
+        400
       ],
       "parameters": {
-        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst d = $input.first().json;\nconst today = new Date().toISOString().split('T')[0];\n\nconst buyerName = d.invoiceCompany\n  || ((d.firstName || '') + ' ' + (d.lastName || '')).trim()\n  || d.email;\n\nconst invoice = {\n  api_token: config.fakturowniaApiToken,\n  invoice: {\n    kind: 'vat',\n    number: null,\n    sell_date: today,\n    issue_date: today,\n    payment_to: today,\n    payment_type: 'card',\n    status: 'paid',\n    currency: d.currency || 'PLN',\n    buyer_name: buyerName,\n    buyer_tax_no: d.invoiceNip,\n    buyer_street: d.invoiceAddress || '',\n    buyer_city: d.invoiceCity || '',\n    buyer_post_code: d.invoicePostalCode || '',\n    buyer_country: d.invoiceCountry || 'PL',\n    buyer_email: d.email,\n    positions: [{\n      name: d.productName,\n      quantity: 1,\n      total_price_gross: d.amount,\n      tax: Number(config.vatRate)\n    }]\n  }\n};\n\nreturn [{ json: {\n  _url: `https://${config.fakturowniaAccount}.fakturownia.pl/invoices.json`,\n  _body: JSON.stringify(invoice),\n} }];"
+        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst d = $input.first().json;\nconst today = new Date().toISOString().split('T')[0];\n\nconst buyerName = d.invoiceCompany\n  || ((d.firstName || '') + ' ' + (d.lastName || '')).trim()\n  || d.email;\n\nconst invoice = {\n  invoice: {\n    kind: 'vat',\n    number: null,\n    sell_date: today,\n    issue_date: today,\n    payment_to: today,\n    payment_type: 'card',\n    status: 'paid',\n    currency: d.currency || 'PLN',\n    buyer_name: buyerName,\n    buyer_tax_no: d.invoiceNip,\n    buyer_street: d.invoiceAddress || '',\n    buyer_city: d.invoiceCity || '',\n    buyer_post_code: d.invoicePostalCode || '',\n    buyer_country: d.invoiceCountry || 'PL',\n    buyer_email: d.email,\n    positions: [{\n      name: d.productName,\n      quantity: 1,\n      total_price_gross: d.amount,\n      tax: Number(config.vatRate)\n    }]\n  }\n};\n\nreturn [{ json: {\n  _url: `https://${config.fakturowniaAccount}.fakturownia.pl/invoices.json`,\n  _body: JSON.stringify(invoice),\n} }];"
       }
     },
     {
@@ -346,7 +340,7 @@
       "typeVersion": 4.2,
       "position": [
         2000,
-        240
+        400
       ],
       "parameters": {
         "method": "POST",
@@ -366,14 +360,15 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "The api_token travels in the body - Fakturownia's scheme. neverError: failures land in Log Error instead of killing the run."
+      "notes": "The token travels in the Header Auth credential. A refused request fails the run at this node: fix the cause (e.g. the token) and click Retry, which sends it again."
     },
     {
       "id": "email-1",
@@ -381,18 +376,51 @@
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        2300,
-        400
+        1400,
+        160
       ],
       "parameters": {
         "fromEmail": "={{ $('Configuration (EDIT ME)').item.json.fromEmail }}",
         "toEmail": "={{ $('Extract Purchase Data').item.json.email }}",
         "subject": "={{ 'Thank you for your purchase: ' + $('Extract Purchase Data').item.json.productName }}",
         "emailType": "html",
-        "html": "={{ '<h2>Thank you for your purchase!</h2><p>Hi' + ($('Extract Purchase Data').item.json.firstName ? ' ' + $('Extract Purchase Data').item.json.firstName : '') + ',</p><p>Your purchase of <strong>' + $('Extract Purchase Data').item.json.productName + '</strong> is confirmed (' + $('Extract Purchase Data').item.json.amount + ' ' + $('Extract Purchase Data').item.json.currency + ').</p><p>You will find the product in your Sellf account. If you requested an invoice, it is on its way separately.</p><p>Enjoy!</p>' }}",
+        "html": "={{ (() => { const d = $('Extract Purchase Data').item.json; const text = (v) => String(v).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]); return '<h2>Thank you for your purchase!</h2><p>Hi' + (d.firstName ? ' ' + text(d.firstName) : '') + ',</p><p>Your purchase of <strong>' + text(d.productName) + '</strong> is confirmed (' + d.amount + ' ' + text(d.currency) + ').</p><p>You will find the product in your Sellf account. If you requested an invoice, it is on its way separately.</p><p>Enjoy!</p>'; })() }}",
         "options": {}
       },
       "notes": "Connect SMTP credentials and rewrite the copy in your voice. Sellf handles product delivery - this is the personal touch."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "19067c64-26f1-525e-bf54-c0dde617220d",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Runs each delivery once. Resending it from Sellf does nothing: if a later step failed, open the failed run in n8n and click Retry."
+    },
+    {
+      "parameters": {
+        "jsCode": "// A refused request already failed the sending node. This is an accepted one that returned no invoice.\nconst invoice = $input.first().json;\nif (!invoice.id) throw new Error(`Invoice not created: ${JSON.stringify(invoice).slice(0, 500)}`);\nreturn $input.all();"
+      },
+      "id": "635aee53-255f-5716-85a7-e9438e8f6858",
+      "name": "Fail Rejected Invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        400
+      ],
+      "notes": "An accepted request that returned no invoice. Retry does not send it again: issue it by hand."
     }
   ],
   "connections": {
@@ -451,7 +479,7 @@
       "main": [
         [
           {
-            "node": "Is Purchase?",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -473,6 +501,11 @@
       "main": [
         [
           {
+            "node": "Send Thank-you Email",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Needs Invoice?",
             "type": "main",
             "index": 0
@@ -485,13 +518,6 @@
         [
           {
             "node": "Build Fakturownia Payload",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send Thank-you Email",
             "type": "main",
             "index": 0
           }
@@ -513,7 +539,18 @@
       "main": [
         [
           {
-            "node": "Send Thank-you Email",
+            "node": "Fail Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Is Purchase?",
             "type": "main",
             "index": 0
           }
@@ -522,7 +559,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

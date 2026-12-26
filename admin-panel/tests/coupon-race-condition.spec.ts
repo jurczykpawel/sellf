@@ -71,7 +71,8 @@ test.describe('Coupon Race Condition Security', () => {
     // bucket (/api/coupons/verify → checkRateLimit('coupon_verify', 30/h)). The
     // latter is per-IP/fingerprint and survives across runs without a DB reset.
     await supabaseAdmin.from('rate_limits').delete().in('function_name', ['verify_coupon', 'global_verify_coupon']);
-    await supabaseAdmin.from('application_rate_limits').delete().eq('action_type', 'coupon_verify');
+    // "Pay" has its own bucket of 5 a minute per source, which an earlier spec may have used up.
+    await supabaseAdmin.from('application_rate_limits').delete().in('action_type', ['coupon_verify', 'update_payment_metadata']);
   });
 
   test.afterAll(async () => {
@@ -81,10 +82,9 @@ test.describe('Coupon Race Condition Security', () => {
     if (productId) await deleteOwnedProduct(supabaseAdmin, productId);
   });
 
-  test('SECURITY: Prevent race condition in coupon usage limit', async ({ request }) => {
-    // This test demonstrates the TOCTOU vulnerability:
-    // Two concurrent requests can both verify the coupon successfully
-    // and both proceed to use it, exceeding the usage_limit_global
+  test('SECURITY: Prevent race condition in coupon usage limit', async ({ request, baseURL }) => {
+    // Concurrent buyers may all verify and open a checkout; only one of them may get through "Pay"
+    // with a coupon limited to one use.
 
     const verifyAndUseCoupon = async (email: string) => {
       // Step 1: Verify coupon
@@ -114,14 +114,22 @@ test.describe('Coupon Race Condition Security', () => {
         }
       });
 
-      return checkoutResponse.ok()
+      if (!checkoutResponse.ok()) return { success: false, reason: await checkoutResponse.text() };
+
+      // Step 3: "Pay" holds the use; opening a checkout holds nothing.
+      const { clientSecret, bindingToken } = await checkoutResponse.json();
+      const payResponse = await request.post('/api/update-payment-metadata', {
+        headers: { Origin: baseURL! }, // the route refuses a session write without the site's own origin
+        data: { clientSecret, bindingToken, productId, email, firstName: 'Race', lastName: 'Buyer', termsAccepted: true }
+      });
+
+      return payResponse.ok()
         ? { success: true }
-        : { success: false, reason: await checkoutResponse.text() };
+        : { success: false, reason: await payResponse.text() };
     };
 
     // Launch 10 concurrent requests with different emails
-    // EXPECTED BEHAVIOR: Only 1 should succeed (usage_limit_global = 1)
-    // With reservation system: Only 1 verify should succeed
+    // EXPECTED BEHAVIOR: exactly the limit (usage_limit_global = 1) gets through "Pay"
 
     const results = await Promise.all([
       verifyAndUseCoupon('user1@example.com'),
@@ -147,10 +155,13 @@ test.describe('Coupon Race Condition Security', () => {
 
     // CRITICAL: Should be at most 1 success
     // If > 1, race condition vulnerability exists
-    expect(successCount).toBeLessThanOrEqual(1);
+    expect(successCount).toBe(1);
 
-    // Verify remaining requests were properly rejected
+    // Verify remaining requests were properly rejected, by the coupon itself among others
     expect(failureCount).toBeGreaterThanOrEqual(9);
+    const reasons = results.flatMap(r => r.reason ? [r.reason] : []);
+    console.log(`   - Refused by the coupon: ${reasons.filter(r => r.includes('coupon_unavailable')).length}, by the rate limit: ${reasons.filter(r => r.includes('Too many')).length}`);
+    expect(reasons.some(reason => reason.includes('coupon_unavailable'))).toBe(true);
   });
 
   test('SECURITY: Repeated storefront checks by one buyer stay valid and hold no slot', async ({ request }) => {

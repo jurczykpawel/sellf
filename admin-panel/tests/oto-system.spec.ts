@@ -41,7 +41,7 @@ async function createTestTransaction(productId: string, email: string) {
   const { data, error } = await supabaseAdmin
     .from('payment_transactions')
     .insert({
-      session_id: `cs_test_${timestamp}_${Math.random().toString(36).slice(2)}`,
+      session_id: `cs_test_${timestamp}${Math.random().toString(36).slice(2)}`,
       product_id: productId,
       customer_email: email,
       amount: 49.99,
@@ -147,7 +147,7 @@ test.describe('OTO (One-Time Offer) System', () => {
     const { data: transaction, error: txError } = await supabaseAdmin
       .from('payment_transactions')
       .insert({
-        session_id: `cs_test_oto_${timestamp}`,
+        session_id: `cs_test_oto${timestamp}`,
         product_id: sourceProductId,
         customer_email: testEmail,
         amount: 49.99,
@@ -307,7 +307,7 @@ test.describe('OTO (One-Time Offer) System', () => {
     const { data: transaction, error: txError } = await supabaseAdmin
       .from('payment_transactions')
       .insert({
-        session_id: `cs_test_no_oto_${timestamp}`,
+        session_id: `cs_test_nooto${timestamp}`,
         product_id: product!.id,
         customer_email: `no-oto-${timestamp}@example.com`,
         amount: 29.99,
@@ -1420,7 +1420,7 @@ test.describe('OTO Payment Completion with Coupon (bug regression)', () => {
     // Fix applied: create-payment-intent now stores coupon_id in metadata so that
     // verify-payment.ts can pass it as coupon_id_param to the DB function.
 
-    const piId = `pi_test_security_null_coupon_${Date.now()}`;
+    const piId = `pi_securitynullcoupon${Date.now()}`;
     const discountedCents = Math.round((199.99 - OTO_FIXED_DISCOUNT) * 100); // 14999
 
     const { error } = await supabaseAdmin.rpc(
@@ -1454,7 +1454,7 @@ test.describe('OTO Payment Completion with Coupon (bug regression)', () => {
     // This test verifies that the DB function itself handles discounted OTO payments correctly
     // when coupon_id_param is provided. This is what SHOULD happen after the fix.
 
-    const piId = `pi_test_correct_coupon_${Date.now()}`;
+    const piId = `pi_correctcoupon${Date.now()}`;
     const discountedCents = Math.round((199.99 - OTO_FIXED_DISCOUNT) * 100); // 14999
 
     // The DB security system requires a pre-existing reservation before a coupon can be consumed.

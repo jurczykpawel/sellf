@@ -43,22 +43,28 @@
                 <table role="presentation" style="width: 100%; border-collapse: collapse;">
                   <tr>
                     <td style="padding: 8px 0;">
-                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Nowy adres email</p>
+                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Obecny adres email</p>
                       <p style="margin: 4px 0 0 0; color: #ffffff; font-size: 16px; font-weight: 500;">{{ .Email }}</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0;">
+                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Nowy adres email</p>
+                      <p style="margin: 4px 0 0 0; color: #ffffff; font-size: 16px; font-weight: 500;">{{ .NewEmail }}</p>
                     </td>
                   </tr>
                 </table>
               </div>
 
               <p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Aby potwierdzić zmianę, kliknij poniższy przycisk. Link jest ważny przez 24 godziny.
+                Aby potwierdzić zmianę, kliknij poniższy przycisk. Link jest ważny przez 30 minut.
               </p>
 
               <!-- Button -->
               <table role="presentation" style="width: 100%; border-collapse: collapse;">
                 <tr>
                   <td align="center">
-                    <a href="{{ .ConfirmationURL }}"
+                    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email_change"
                        style="display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #0078BB 0%, #2090D0 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 12px; box-shadow: 0 4px 14px 0 rgba(0,120,187,0.4);">
                       Potwierdź nowy email
                     </a>

@@ -32,6 +32,7 @@ interface UserAccess {
   product_slug: string;
   has_grant_license?: boolean;
   license_pending?: boolean;
+  charges_subscription?: boolean;
 }
 
 const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
@@ -60,6 +61,22 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
   const definitions = validateCustomFieldDefinitions(selectedProduct?.custom_checkout_fields ?? []);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Product whose removal asks whether to end the subscription charges too.
+  const [asking, setAsking] = useState<string | null>(null);
+  const [endFailed, setEndFailed] = useState(false);
+  const focusQuestion = useCallback((element: HTMLDivElement | null) => element?.focus(), []);
+  const keepAccess = useCallback((productId: string) => {
+    document.querySelector<HTMLButtonElement>(`[data-remove="${productId}"] button`)?.focus();
+    setAsking(null);
+    setEndFailed(false);
+  }, []);
+  // The window itself does not close on Escape while the question is open.
+  useEffect(() => {
+    if (!isOpen || !asking) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') keepAccess(asking); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, asking, keepAccess]);
 
   const loadUserAccess = useCallback(async () => {
     try {
@@ -85,6 +102,8 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
     setError(null);
     setNotice(null);
     setRevokeLicenses({});
+    setAsking(null);
+    setEndFailed(false);
   }
 
   const fetchUserAccess = useCallback(() => {
@@ -178,21 +197,27 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
     }
   };
 
-  const handleRemoveAccess = async (productId: string) => {
+  const handleRemoveAccess = async (productId: string, endSubscription = false) => {
     try {
       setActionLoading(productId);
       setError(null);
+      setEndFailed(false);
 
-      const response = await fetch(`/api/users/${user.id}/access?product_id=${productId}&revoke_license=${revokeLicenses[productId] !== false}`, {
+      const response = await fetch(`/api/users/${user.id}/access?product_id=${productId}&revoke_license=${revokeLicenses[productId] !== false}${endSubscription ? '&end_subscription=true' : ''}`, {
         method: 'DELETE'
       });
 
       if (!response.ok) {
         const errorData = await response.json();
+        if (errorData.error_code === 'SUBSCRIPTION_CANCEL_FAILED') {
+          setEndFailed(true);
+          return;
+        }
         throw new Error(errorData.error?.message || errorData.error || t('removeAccessError'));
       }
 
       // Refresh user access
+      setAsking(null);
       await fetchUserAccess();
       onAccessChange();
     } catch (err) {
@@ -216,7 +241,7 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <BaseModal isOpen={isOpen} onClose={onClose} size="lg" closeOnBackdropClick={false}>
+    <BaseModal isOpen={isOpen} onClose={onClose} size="lg" closeOnBackdropClick={false} closeOnEscape={!asking}>
       <ModalHeader
         title={t('title')}
         subtitle={t('subtitle', { email: user.email })}
@@ -264,15 +289,17 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
                               }`}>
                                 {access.product_is_active ? t('active') : t('inactive')}
                               </span>
-                              <Button
-                                onClick={() => handleRemoveAccess(access.product_id)}
-                                disabled={actionLoading === access.product_id}
-                                loading={actionLoading === access.product_id}
-                                variant="danger"
-                                size="sm"
-                              >
-                                {t('remove')}
-                              </Button>
+                              <span data-remove={access.product_id}>
+                                <Button
+                                  onClick={() => access.charges_subscription ? setAsking(access.product_id) : handleRemoveAccess(access.product_id)}
+                                  disabled={actionLoading === access.product_id}
+                                  loading={actionLoading === access.product_id && asking !== access.product_id}
+                                  variant="danger"
+                                  size="sm"
+                                >
+                                  {t('remove')}
+                                </Button>
+                              </span>
                             </div>
                           </div>
                           {access.has_grant_license && (
@@ -294,6 +321,18 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
                               </span>
                             )}
                           </p>
+                          {asking === access.product_id && (
+                            <div ref={focusQuestion} tabIndex={-1} role="group" aria-labelledby={`end-charges-${access.id}`} className="mt-3 p-3 border-2 border-sf-border-medium bg-sf-base">
+                              <p id={`end-charges-${access.id}`} className="text-sm font-semibold text-sf-heading">{t('endChargesQuestion')}</p>
+                              <p className="mt-1 text-sm text-sf-body">{t('endChargesExplanation')}</p>
+                              {endFailed && <p role="alert" className="mt-2 text-sm text-sf-danger">{t('endChargesFailed')}</p>}
+                              <div className="mt-3 flex flex-col sm:flex-row sm:flex-wrap gap-2">
+                                <Button onClick={() => handleRemoveAccess(access.product_id, true)} loading={actionLoading === access.product_id} size="sm">{t('endChargesAndRemove')}</Button>
+                                <Button onClick={() => handleRemoveAccess(access.product_id)} disabled={actionLoading === access.product_id} variant="secondary" size="sm">{t('removeAccessOnly')}</Button>
+                                <Button onClick={() => keepAccess(access.product_id)} disabled={actionLoading === access.product_id} variant="ghost" size="sm">{tCommon('cancel')}</Button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

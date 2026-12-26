@@ -245,6 +245,14 @@ rejestr zwrotów aktualizują webhooki Stripe. Spór nadal zawiesza dostęp od r
 Subskrypcje zakończone **bez zapłaty** (`unpaid` albo `incomplete_expired`) zachowują
 `access.revoked` / `license.revoked` z `revocationReason: "expired"`.
 
+Koniec subskrypcji zabiera tylko to, co dała ta subskrypcja: dostęp z innej trwającej subskrypcji, osobnego zakupu,
+zestawu albo od administratora zostaje. Zdarzenia kończące działają na zapisanego kupującego także po zmianie ceny
+w Stripe i po usunięciu klienta w Stripe.
+
+Gdy odbierzesz dostęp ręcznie (panel albo API), trwająca subskrypcja już go nie przywraca: odnowienie, anulowanie
+i wznowienie zostawiają go odebranym, dopóki nie nadasz dostępu ponownie. Subskrypcja kupiona później działa
+normalnie. Sama subskrypcja nadal pobiera opłaty w Stripe. Gdy odbierasz dostęp w panelu, **Usuń** pyta, czy [zakończyć też opłaty](/pl/custom-checkout/#odbieranie-dostępu-subskrybentowi); po odebraniu go przez API anuluj subskrypcję w Stripe, jeśli kupujący ma przestać płacić.
+
 ## Spory płatnicze
 
 Podpisane `dispute.created` i `dispute.closed` działają dla wszystkich produktów,
@@ -267,7 +275,12 @@ anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a 
 już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Zapytanie banku
 (`warning_needs_response`, `warning_under_review`) zawiesza dostęp tak jak spór; gdy kończy się bez chargebacku, `dispute.closed`
 ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystko, co niżej opisano dla `won`
-(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony). Zapytanie, które przeszło w chargeback, zostawia dostęp
+(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony).
+`prevented` liczy się jako zamknięty spór przegrany przez Ciebie, a `appeal_needs_response` i
+`appeal_under_review` jako spór otwarty. Subskrypcja ze sporną albo w całości zwróconą płatnością nie otwiera nowego
+dostępu, także po potwierdzeniu adresu e-mail; wygrany spór go otwiera. Przywrócona licencja anulowanej subskrypcji
+kończy się razem z opłaconym okresem.
+Zapytanie, które przeszło w chargeback, zostawia dostęp
 zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
@@ -323,6 +336,14 @@ na listę cofniętych, więc stary klucz przestaje działać, gdy weryfikator od
 z krótszym terminem i kolejnym zamówieniem nadania (`access_<nadanie>.<n>`) przychodzi jako
 `license.issued` z nowym `licenseKey`.
 
+## `license.reissued` — Pro
+
+Przychodzi raz dla każdej licencji podpisanej od nowa po tym, jak sprzedawca unieważnił jej klucz
+podpisujący i wybrał wysyłkę nowych licencji. Dane jak w `license.updated`, z `licenseKey` (nowy klucz
+do przekazania, dokładany przy wysyłce) i `previousKid`, czyli identyfikatorem unieważnionego klucza.
+Stary klucz nie przechodzi już weryfikacji. Przy wyłączonych mailach do kupujących przekaż nowy klucz
+z tego webhooka.
+
 ## `license.revoked` / `license.restored` — Pro
 
 Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
@@ -367,6 +388,12 @@ Endpoint może wysyłać tylko wybrane sekcje `data` i dodawać własne pola naj
   `{{amount}}` i `{{currency}}` to zapłacona kwota). Ścieżka z kropkami czyta tekst lub liczbę wprost
   z `data`, na przykład `{{refund.amount}}` albo `{{customer.locale}}`. Podstawienie bez wartości daje
   pusty tekst.
+
+Limity dodatkowych pól, sprawdzane przy ich zapisie: obiekt JSON do **16 KB**, **50 pól**, **5 poziomów** zagnieżdżenia i **100** wystąpień `{{…}}`. Błąd mówi, który limit przekroczono. Wcześniej zapisane endpointy działają dalej, a zmiana innych ich ustawień nie sprawdza pól ponownie.
+
+## Szablony n8n
+
+Gotowe workflowy z katalogu `n8n/` przyjmują dostawę tylko z sekretem Twojego endpointu i wykonują każdą dostawę raz, więc ponowienie lub Replay z Sellfa nic w nich nie zrobi. Gdy krok w n8n się nie uda, otwórz nieudany bieg w n8n i kliknij **Retry**; **Retry** wysyła ponownie odrzucone żądanie faktury. Fakturę przyjętą bez wystawienia albo z błędnymi danymi kupującego wystaw w programie księgowym. Klucze API trafiają do poświadczeń n8n Header Auth. Aby te zasady działały w zaimportowanym wcześniej workflow, zaimportuj szablon ponownie (n8n 1.64.0 lub nowszy); `n8n/README.md` wymienia ustawienia do uzupełnienia.
 
 ## Automatyczne ponowienia
 
@@ -559,7 +586,7 @@ dla oczekującego grantu nie zostały jeszcze nadane. `null` końca nadanego dos
 
 Każde zdarzenie przelewu `order.*` ma w `data.order` dodatkowo: `status`, `payUrl` (podpisany link do strony
 zamówienia: stan, dane przelewu, przycisk „Wysłałem przelew”, ważny do `payUrlExpiresAt`), `reservation`
-(`timed` — rezerwacja czasowa, `invoice` — faktura wystawiona, czeka na płatność bez wygasania, `none`),
+(`timed` — rezerwacja czasowa, `invoice` — faktura wystawiona, czeka na płatność bez wygasania (miejsce z automatyczną fakturą to `timed` do terminu płatności), `none`),
 `reminderAt`, `releaseAt`, `invoiceHoldAt`, `transferDeclaredAt`, `transferDeclaredNote`, `cancelReason`,
 `cancelReasonText`, `reopenedAt`, a `data.customer.locale` podaje język kupującego (`pl`/`en`). Z tych pól integrator wystawia
 u siebie proformę, fakturę lub własny mail (n8n, Listmonk). Każde zdarzenie jest dostarczane raz na zamówienie.
@@ -569,7 +596,7 @@ u siebie proformę, fakturę lub własny mail (n8n, Listmonk). Każde zdarzenie 
 | `order.placed` | Złożenie zamówienia na przelew. | Potwierdzenie z `payUrl`; `releaseAt` to termin rezerwacji wydarzenia. |
 | `order.payment_reminder` | Minął `reminderAt` (domyślnie 24 h) bez wpłaty i bez faktury. | Przypomnienie „zapłać do `releaseAt`” z linkiem. |
 | `order.transfer_declared` | Kupujący kliknął „Wysłałem przelew” (raz). | Sprawdzenie wyciągu; `releaseAt` jest już przedłużone (domyślnie o 72 h). Zgłoszenie w chwili terminu rezerwacji lub później go nie przedłuża: `releaseAt` zostaje na terminie (`releaseAt <= transferDeclaredAt`), a zamówienie jest anulowane o czasie. Jeśli w chwili wysłania zdarzenia zamówienie jest już anulowane (cron zdążył je anulować albo zdarzenie wysłało odzyskiwanie), `releaseAt` ma wartość `null` i spóźnienia nie da się odczytać z treści — zgłoszenie dla anulowanego zamówienia traktuj jako spóźnione. |
-| `order.invoice_issued` | Dla nieopłaconego zamówienia wystawiono fakturę (w Sellf albo `POST /api/v1/payments/:id/invoice-issued`). | Status „faktura wystawiona, czeka na płatność”: `reservation = invoice`, `releaseAt = null`, brak wygasania. |
+| `order.invoice_issued` | Dla nieopłaconego zamówienia wystawiono fakturę (w Sellf albo `POST /api/v1/payments/:id/invoice-issued`). | Status „faktura wystawiona, czeka na płatność”. Miejsce na wydarzeniu z automatyczną fakturą: `reservation = timed`, `releaseAt` = termin płatności. W pozostałych przypadkach `reservation = invoice`, `releaseAt = null`, brak wygasania. |
 | `order.cancelled` | Anulowanie: `cancelReason = payment_window_expired` (automatycznie po `releaseAt`) albo `admin` z tekstem administratora w `cancelReasonText`. `reservation = none`, `reminderAt`/`releaseAt` mają wartość `null`. `customer.userId` jest taki sam jak w `seats.released`. | Informacja dla kupującego, korekta faktury; `lateTransferPolicy = admin_decision`: kupujący nie może już opłacić zamówienia (`payUrl` pokazuje je jako anulowane), spóźniony przelew może przyjąć tylko administrator. |
 | `order.overdue` | Minął termin płatności zamówienia bez rezerwacji czasowej. | Ponaglenie. |
 | `order.reopened` | Administrator przyjął przelew, który doszedł po anulowaniu (po cenie z zamówienia, także ponad limit miejsc). | Powiązanie wpłaty: `previousStatus = cancelled`; zaraz po nim `purchase.completed`. |
@@ -857,6 +884,35 @@ Formularz wymaga co najmniej jednego zdarzenia i przyjmuje opis do 500 znaków. 
 
 Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu. Tam umieszczaj dane logowania: adres endpointu z nazwą użytkownika lub hasłem (`https://user:pass@…`) jest odrzucany przy zapisie z **400** `INVALID_INPUT` i `error.details.url_reason: ["credentials_in_url"]` (endpointy zapisane wcześniej nadal dostają zdarzenia), a spacje wokół adresu są usuwane.
 
-Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
+Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego, linki do płatności i listy uczestników, linki do wydarzeń online (`event_online_url`) oraz linki do faktur (`viewUrl`, `hostedInvoiceUrl`, `invoicePdfUrl`) są szyfrowane i zastępowane przez `[REDACTED]`, także w starszych logach. Tak samo działa pole dodatkowe, którego wzór sięga po którąś z tych wartości, np. `{{order.payUrl}}`. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`; `payload` i `response_body` mają wartość `null`, gdy klucz nie ma też `users:read` albo `payments:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
 
 Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 znaków, wartość do 2048 znaków. Nazwy muszą być unikalne bez względu na wielkość liter (`Authorization` i `authorization` to duplikat). Panel pokazuje błąd przy polach nagłówków; API v1 POST/PATCH zwraca `INVALID_INPUT` ze szczegółem `custom_headers`. Limity obowiązują wyłącznie przy zapisie nowych wartości nagłówków. Wcześniej zapisane konfiguracje nadal są używane do dostaw; edycja innych pól bez przesłania `custom_headers` zachowuje je bez ponownej walidacji.
+
+## Sprawdzanie adresu i wysyłka próbna
+
+Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wskazujący na nazwę prywatną lub bezużyteczną jest odrzucany; administrator w panelu widzi powód, a klucz API dostaje jeden wspólny: „Hostname could not be resolved to a public address”. Wewnętrzne adresy IP trafiają tylko do logu serwera.
+
+**Wyślij test** stosuje personalizację (pola i własne nagłówki) na tej samej zasadzie licencji co prawdziwe dostawy; bez tej licencji test wysyła zwykłe zdarzenie.
+
+## Nieudane płatności subskrypcji
+
+`invoice.payment_failed` wychodzi przy każdej próbie: o tożsamości wysyłki decydują faktura, `attemptCount` i status
+subskrypcji, więc ponowne dostarczenie tej samej próby przez Stripe daje jedną wysyłkę. Dostęp w Sellf kończy się
+według ustawienia produktu `payment_grace_days`.
+
+## Kiedy wychodzi zdarzenie o nowej subskrypcji
+
+`subscription.created` oznacza, że subskrypcja działa: wychodzi raz, gdy po raz pierwszy ma status `active` albo `trialing` (przy okresie próbnym od razu, bez niego po pierwszej płatności). Późniejszy powrót z `past_due` wysyła tylko `subscription.updated`.
+
+Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji. Gość może otworzyć z jednej sieci 30 nieopłaconych subskrypcji „zapłać, ile chcesz” na godzinę; następna dostaje `429`.
+
+## Zmiana adresu, limity i zakres produktów
+
+- **Własne nagłówki są przypisane do adresu.** `PATCH`, który zmienia `url` (także samą ścieżkę) webhooka z zapisanymi nagłówkami, musi podać `custom_headers` od nowa albo `custom_headers: null`, żeby je usunąć (usunięcie nie wymaga licencji Pro). Inaczej zwraca `400 INVALID_INPUT` z `details.custom_headers: ["required_on_url_change"]`.
+- Sklep mieści najwyżej 50 webhooków; kolejny dostaje `409`.
+- Webhook ograniczony do wybranych produktów dostaje tylko zdarzenia tych produktów. Zdarzenia bez produktu trafiają do webhooków dla wszystkich produktów. Zdarzenia całego sklepu (`payout.reserved`, `payout.paid`, `payout.cancelled`, `import.completed`) docierają do każdego zasubskrybowanego webhooka.
+- Archiwizować można tylko dostawy `failed` i `permanently_failed`.
+
+## Zapisy na listę oczekujących i niepotwierdzone adresy
+
+`waitlist.signup` wychodzi przy każdym zapisie. `data.customer.emailConfirmed` ma wartość `true` tylko wtedy, gdy zalogowany kupujący zapisuje adres swojego konta. Każdy może wpisać dowolny adres, więc decyduje Twoja automatyzacja: przy `false` najpierw wyślij prośbę o potwierdzenie (double opt-in) i dodaj adres do listy dopiero po kliknięciu, a przy `true` dodaj go od razu. W n8n lub Make to jeden warunek na `data.customer.emailConfirmed` za wyzwalaczem webhooka. Tam też usuwaj powtórzone zapisy.

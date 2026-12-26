@@ -1,5 +1,6 @@
 'use server';
 /** Session admin preview. @see query.ts */
+import { memberEmails } from '@/lib/affiliates/member-emails';
 import { getAffiliateLivemode } from '@/lib/stripe/affiliate-mode';
 import { z } from 'zod';
 import { AFFILIATE_PROGRAM_DEFAULTS } from '@/lib/affiliates/program-defaults';
@@ -25,14 +26,16 @@ export async function getPayoutChoices(input: unknown): Promise<ActionResponse<P
     const { search, member_id, commission_search } = parsed.data;
     const livemode = member_id ? await getAffiliateLivemode() : undefined;
     const [members, program, payouts, commissions, selectedMember] = await Promise.all([
-      dataClient.from('affiliate_memberships').select('id,display_name,code,status').ilike('display_name', `%${search.replace(/[\\%_]/g, '\\$&')}%`).order('display_name').limit(100),
+      dataClient.from('affiliate_memberships').select('id,display_name,code,status,user_id').ilike('display_name', `%${search.replace(/[\\%_]/g, '\\$&')}%`).order('display_name').limit(100),
       dataClient.from('affiliate_programs').select('thresholds').maybeSingle(),
       member_id ? dataClient.from('affiliate_payouts').select(payoutProjection).eq('member_id', member_id).eq('livemode', livemode).order('created_at', { ascending: false }).limit(100) : Promise.resolve({ data: [], error: null }),
       member_id ? dataClient.from('affiliate_commissions').select('id,version::text,currency,paid_at,line:payment_line_items!inner(product:products!payment_line_items_product_id_fkey!inner(name))').eq('member_id', member_id).ilike('line.product.name', `%${commission_search.replace(/[\\%_]/g, '\\$&')}%`).order('paid_at', { ascending: false }).limit(100) : Promise.resolve({ data: [], error: null }),
-      member_id ? dataClient.from('affiliate_memberships').select('id,display_name,code,status').eq('id', member_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+      member_id ? dataClient.from('affiliate_memberships').select('id,display_name,code,status,user_id').eq('id', member_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     ]);
     if (members.error || program.error || payouts.error || commissions.error || selectedMember.error) return { success: false, error: 'unavailable', errorCode: '422' };
     const rows = commissions.data as unknown as { id: string; version: string; currency: string; paid_at: string; line: { product: { name: string } } }[];
-    return { success: true, data: { programConfigured: program.data !== null, members: selectedMember.data && !members.data.some(m => m.id === member_id) ? [...members.data.slice(0, 99), selectedMember.data as MemberChoice] : members.data, currencies: Object.keys(program.data?.thresholds ?? AFFILIATE_PROGRAM_DEFAULTS.thresholds), payouts: payouts.data as unknown as PayoutInfo[], commissions: rows.map(c => ({ id: c.id, version: c.version, currency: c.currency, paid_at: c.paid_at, product_name: c.line.product.name })) } };
+    const listed = selectedMember.data && !members.data.some(m => m.id === member_id) ? [...members.data.slice(0, 99), selectedMember.data] : members.data;
+    const choices: MemberChoice[] = (await memberEmails(dataClient, listed)).map(({ id, display_name, code, status, email }) => ({ id, display_name, code, status, email }));
+    return { success: true, data: { programConfigured: program.data !== null, members: choices, currencies: Object.keys(program.data?.thresholds ?? AFFILIATE_PROGRAM_DEFAULTS.thresholds), payouts: payouts.data as unknown as PayoutInfo[], commissions: rows.map(c => ({ id: c.id, version: c.version, currency: c.currency, paid_at: c.paid_at, product_name: c.line.product.name })) } };
   });
 }

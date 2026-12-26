@@ -85,12 +85,17 @@ export interface PaymentLicenseDetail {
   revoked: 'dispute' | 'other' | null;
 }
 async function loadLicense(dataClient: DataClient, transactionId: string): Promise<ActionResponse<PaymentLicenseDetail | null>> {
-  const tx = await dataClient.from('payment_transactions').select('product_id,customer_email,product:products(issue_license_on_purchase)').eq('id', transactionId).maybeSingle();
+  const tx = await dataClient.from('payment_transactions').select('id,session_id,stripe_payment_intent_id,stripe_invoice_id,product_id,customer_email,product:products(issue_license_on_purchase)').eq('id', transactionId).maybeSingle();
   if (tx.error) return { success: false, error: 'License details unavailable' };
-  const row = tx.data as unknown as { product_id: string; customer_email: string | null; product: { issue_license_on_purchase: boolean } | null } | null;
+  const row = tx.data as unknown as { id: string; session_id: string | null; stripe_payment_intent_id: string | null; stripe_invoice_id: string | null; product_id: string; customer_email: string | null; product: { issue_license_on_purchase: boolean } | null } | null;
   if (!row?.product?.issue_license_on_purchase || !row.customer_email) return { success: true, data: null };
-  const license = await dataClient.from('issued_licenses').select('id,revoked_at,revoked_by_dispute_id').eq('product_id', row.product_id)
-    .ilike('email', row.customer_email.replace(/[\\%_]/g, '\\$&')).order('issued_at', { ascending: false }).limit(1).maybeSingle();
+  const latest = () => dataClient.from('issued_licenses').select('id,revoked_at,revoked_by_dispute_id').eq('product_id', row.product_id)
+    .order('issued_at', { ascending: false }).limit(1);
+  // The order references of SQL license_order_references.
+  const references = [row.id, row.session_id, row.stripe_payment_intent_id, row.stripe_invoice_id].filter((value): value is string => !!value);
+  let license = await latest().in('order_id', references).maybeSingle();
+  // Older licenses carry another reference; issued_licenses stores the address in lower case.
+  if (!license.error && !license.data) license = await latest().eq('email', row.customer_email.toLowerCase()).maybeSingle();
   if (license.error) return { success: false, error: 'License details unavailable' };
   const revoked = !license.data?.revoked_at ? null : license.data.revoked_by_dispute_id ? 'dispute' : 'other';
   return { success: true, data: { productId: row.product_id, email: row.customer_email, licenseId: license.data?.id ?? null, revoked } };

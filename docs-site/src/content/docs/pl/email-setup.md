@@ -36,7 +36,7 @@ Sekrety wpisuj bezpośrednio w dashboardzie, nigdy na czacie z AI. Nazwy pól sp
 
 Po włączeniu własnego SMTP początkowy limit wynosi **30 wiadomości na godzinę**. Sprawdź **Authentication → Rate Limits** i dopasuj go do ruchu sklepu oraz limitów dostawcy. Na tej samej stronie **Authentication → Rate Limits** jest pole **Minimum interval per user**; domyślny odstęp między linkami Supabase dla tej samej osoby to 60 sekund. Sellf stosuje dodatkowe limity żądań, więc nie wysyłaj wielu próśb testowych pod rząd. Zobacz [limity Auth](https://supabase.com/docs/guides/auth/rate-limits).
 
-Gdy limit zablokuje link logowania po płatności albo mail z kluczem licencji (darmowy produkt lub dostęp przyznany w panelu/API), Sellf zachowuje wiadomość i sam ponawia wysyłkę (po około 2, 5, 15, 30, 60 i 120 minutach) w procesie aplikacji; `/api/cron?job=auth-mail-retry` z Twoim `CRON_SECRET` uruchamia to samo z zewnętrznego harmonogramu. Strona płatności informuje kupującego, że link jest w drodze; przyznanie w panelu lub API pokazuje mail z kluczem jako oczekujący (`email_pending`). Niezależnie od tego Sellf wysyła na jeden adres najwyżej 5 maili logowania na dobę. Mail po zakupie lub z kluczem ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin od pierwszego maila), i wtedy wychodzi sam; panel podaje powód i godzinę wysyłki (`email_pending_reason: "address_limit"`, `email_retry_at`).
+Gdy limit zablokuje link logowania po płatności albo mail z kluczem licencji (darmowy produkt lub dostęp przyznany w panelu/API), Sellf zachowuje wiadomość i sam ponawia wysyłkę (po około 2, 5, 15, 30, 60 i 120 minutach) w procesie aplikacji; `/api/cron?job=auth-mail-retry` z Twoim `CRON_SECRET` uruchamia to samo z zewnętrznego harmonogramu. Strona płatności informuje kupującego, że link jest w drodze; przyznanie w panelu lub API pokazuje mail z kluczem jako oczekujący (`email_pending`). Niezależnie od tego Sellf liczy maile logowania na skrzynkę i sieć: jeden adres dostaje najwyżej 20 na dobę, a z jednej sieci można zamówić najwyżej 5 z nich. Mail po zakupie lub z kluczem ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin od pierwszego maila), i wtedy wychodzi sam; panel podaje powód i godzinę wysyłki (`email_pending_reason: "address_limit"`, `email_retry_at`).
 
 ### Supabase / GoTrue na własnym serwerze
 
@@ -57,9 +57,25 @@ Użyj rzeczywistego hosta i portu dostawcy. Oficjalny stos Docker przyjmuje w `.
 
 W Supabase Cloud otwórz **Authentication → Sign In / Providers → Email**, włącz **Confirm Email** i zapisz. Zakupy gościa trafiają na konto po potwierdzeniu adresu, którego użyto przy zakupie.
 
-Dla lokalnego CLI ustaw `enable_confirmations = true` w sekcji `[auth.email]` pliku `supabase/config.toml`, następnie uruchom `supabase stop` i `supabase start`. Dla powiązanego projektu Cloud przejrzyj konfigurację i zastosuj `supabase config push --project-ref <project-ref>`. `supabase db push` stosuje migracje bazy, nie konfigurację Auth. W Dockerze ustaw `GOTRUE_MAILER_AUTOCONFIRM=false` i odtwórz usługę Auth.
+Dla lokalnego CLI ustaw `enable_confirmations = true` w sekcji `[auth.email]` pliku `supabase/config.toml`, następnie uruchom `supabase stop` i `supabase start`. Dla powiązanego projektu Cloud najpierw ustaw w `supabase/config.toml` `site_url` na adres sklepu, w `additional_redirect_urls` zamień `shop.example.invalid` na swoją domenę (tylko wpisy `/auth/callback**` i `/pl/auth/callback**`) i usuń wpisy localhost; potem zastosuj `supabase config push --project-ref <project-ref>`. `supabase db push` stosuje migracje bazy, nie konfigurację Auth. W Dockerze ustaw `GOTRUE_MAILER_AUTOCONFIRM=false` i odtwórz usługę Auth.
 
 Wgraj oba szablony Sellfa: **Confirm sign up** (`confirmation.html`, `type=signup`) i **Magic link** (`magic-link.html`, `type=magiclink`). Nowy adres logujący się magic linkiem otrzymuje szablon confirmation. Oba linki muszą prowadzić przez `/auth/callback` z `RedirectTo`, `TokenHash` i właściwym `type`. Przetestuj nowy adres: przed kliknięciem linku brak dostępu do zakupów gościa, po kliknięciu zakupy pojawiają się na koncie. Rejestracja hasłem również wymaga linku; Google/GitHub potwierdzają adres w swoim procesie logowania.
+
+## Ustawienia bezpieczeństwa logowania w Supabase Auth
+
+Każdy sklep potrzebuje tych trzech ustawień. Działający sklep ma stare wartości, dopóki ich nie zmienisz: aktualizacja tego nie zrobi. Kod 6-cyfrowy jest za krótki na publiczne logowanie.
+
+| Ustawienie | Wartość | Supabase Cloud (panel) | Auth na własnym serwerze |
+|------------|---------|------------------------|--------------------------|
+| Kod, z którego powstaje link | 10 cyfr | Authentication → Sign In / Providers → Email → **Email OTP length** | `GOTRUE_MAILER_OTP_LENGTH=10` |
+| Ważność linku i kodu | 1800 sekund (30 minut) | ta sama strona → **Email OTP expiration** | `GOTRUE_MAILER_OTP_EXP=1800` |
+| CAPTCHA w Auth | Turnstile albo hCaptcha | Authentication → Attack Protection → **Enable CAPTCHA protection** | `GOTRUE_SECURITY_CAPTCHA_ENABLED=true`, `GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile`, `GOTRUE_SECURITY_CAPTCHA_SECRET=<klucz tajny>` |
+
+W oficjalnym stosie Docker Supabase dodaj zmienne w `environment:` usługi `auth` i utwórz ją ponownie. Przy Supabase CLI pierwsze dwa ustawienia są w `supabase/config.toml` (`otp_length`, `otp_expiry`), a CAPTCHA to sekcja `[auth.captcha]`.
+
+Auth przyjmuje Turnstile albo hCaptcha, nie ALTCHA. Wystarczy darmowe konto po sam klucz tajny: CAPTCHA sklepu (ALTCHA albo Turnstile) i logowanie działają bez zmian, bo serwer woła Auth kluczem serwisowym. Tryb demo loguje hasłem prosto z przeglądarki, więc tam zostaw CAPTCHA w Auth wyłączoną.
+
+Szablony maili mówią o ważności 30 minut; wklej aktualne (punkt 5). Potem otwórz w sklepie **Ustawienia → Bezpieczeństwo**: audyt pokazuje długość kodu i to, czy Auth wymaga CAPTCHA. Ważności nie potrafi odczytać, więc sprawdź ją w Supabase. Żeby zmierzyć długość, audyt tworzy nowy kod logowania dla Twojego konta i go nie wysyła, więc zamówiony i jeszcze nieużyty link logowania przestaje działać.
 
 ## 3. Wybierz dostawcę poczty
 
@@ -86,15 +102,15 @@ Poczekaj na propagację DNS, a potem użyj przycisku weryfikacji domeny u dostaw
 
 ## 5. Wgraj szablony Sellfa
 
-Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. Tekst szablonów jest po polsku; możesz dostosować go do sklepu.
+Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. `magic-link.html` i `confirmation.html` mają tekst po polsku i po angielsku, pozostałe trzy tylko po polsku; możesz dostosować go do sklepu.
 
 ### Dashboard
 
 Otwórz **Authentication → Emails → Templates** ([układ menu](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [dokumentacja Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates)). Dla każdego szablonu wklej **cały plik HTML** do edytora treści, ustaw temat i zapisz.
 
-Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie oba pliki HTML i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Tematy od 2026.12.0 biorą nazwę produktu z `.Data.purchase_product_subject`: Supabase Auth zapisałby w temacie znaki `& + ' " < >` jako encje HTML (`A&#43;B`), więc Sellf podaje tę nazwę ze znakami-odpowiednikami (`＆ ＋ ‹ ›`, a cudzysłowy jako parę typograficzną: `'C'` → `‘C’`, `"D"` → `“D”`); treść maila pokazuje dokładną nazwę.
+Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie te dwa pliki HTML (`confirmation.html`, `magic-link.html`) i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Tematy od 2026.12.0 biorą nazwę produktu z `.Data.purchase_product_subject`: Supabase Auth zapisałby w temacie znaki `& + ' " < >` jako encje HTML (`A&#43;B`), więc Sellf podaje tę nazwę ze znakami-odpowiednikami (`＆ ＋ ‹ ›`, a cudzysłowy jako parę typograficzną: `'C'` → `‘C’`, `"D"` → `“D”`); treść maila pokazuje dokładną nazwę.
 
-Sellf nie może odczytać Twoich szablonów Supabase Auth, dlatego po aktualizacji, która je zmieniła (od 2026.12.1, dla szablonów z 2026.12.0), **Panel** administratora pokazuje **Zaktualizuj szablony maili Supabase Auth**: linki do obu plików HTML udostępnianych przez Twój sklep (`/auth-email-templates/confirmation.html`, `/auth-email-templates/magic-link.html`), ich tematy z przyciskiem kopiowania i link do tej instrukcji. Po wklejeniu kliknij **Szablony są zaktualizowane**; panel potwierdzi zapis, a komunikat zniknie do czasu, gdy kolejne wydanie znów zmieni szablony, a potwierdzenie trafi do dziennika audytu.
+Sellf nie może odczytać Twoich szablonów Supabase Auth, dlatego po aktualizacji, która je zmieniła (2026.12.6 znów je zmienia), **Panel** administratora pokazuje **Zaktualizuj szablony maili Supabase Auth**: linki do pięciu plików HTML udostępnianych przez Twój sklep (`/auth-email-templates/<plik>`, nazwy w tabeli niżej), ich tematy z przyciskiem kopiowania i link do tej instrukcji. Po wklejeniu kliknij **Szablony są zaktualizowane**; panel potwierdzi zapis, a komunikat zniknie do czasu, gdy kolejne wydanie znów zmieni szablony. Potwierdzenie trafi do dziennika audytu.
 
 | Plik | Szablon uwierzytelniania | Pole Management API |
 |---|---|---|
@@ -139,14 +155,14 @@ Możesz zmienić kolory, widoczny tekst, tematy i logo; dla nowego obrazka użyj
 
 Szablony **magic-link i confirmation** Sellfa używają `{{ .RedirectTo }}` i `{{ .TokenHash }}`. Nie zmieniaj pisowni, wielkości liter, nawiasów, parametrów `token_hash`, `type` ani separatorów `&`. `RedirectTo` zawiera już ścieżkę callback i parametry przekazane przez Sellfa. Nie zastępuj go `{{ .SiteURL }}` ani domyślnym `{{ .ConfirmationURL }}`.
 
-Dostarczone pliki **invite, recovery i email-change** obecnie używają `{{ .ConfirmationURL }}`. Te linki również zachowaj bez zmian; samo wgranie plików nie potwierdza działania tych osobnych procesów. Przetestuj każdy włączony proces, zanim zaczniesz na nim polegać. [Supabase opisuje znaczenie zmiennych](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
+Pliki **invite, recovery i email-change** używają `{{ .SiteURL }}/auth/callback` z `TokenHash` i swoim `type`, więc samo otwarcie linku z maila niczego nie zużywa: trzeba nacisnąć przycisk. Nie zmieniaj tych linków i ustaw poprawny **Site URL**. Mail o zmianie adresu pokazuje obecny adres (`{{ .Email }}`) i nowy (`{{ .NewEmail }}`); przy włączonym podwójnym potwierdzeniu adres zmienia się po potwierdzeniu z obu skrzynek. Przetestuj każdy włączony proces. [Supabase opisuje znaczenie zmiennych](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
 
 ## 6. Ustaw adres sklepu i dozwolone przekierowania
 
 W Supabase Cloud otwórz **Authentication → URL Configuration**:
 
 1. Ustaw **Site URL** na publiczny adres sklepu, np. `https://twoj-sklep.pl`.
-2. Dodaj `https://twoj-sklep.pl/**` w **Redirect URLs** i zapisz.
+2. Dodaj w **Redirect URLs** `https://twoj-sklep.pl/auth/callback**` i `https://twoj-sklep.pl/pl/auth/callback**`, usuń szersze wpisy sklepu, np. `https://twoj-sklep.pl/**`, i zapisz.
 3. Ustaw zmienną środowiskową Sellfa `SITE_URL` na ten sam adres.
 
 Wpis na liście dopuszcza ścieżki callback i parametry generowane przez Sellfa. Dodaj każdą domenę sklepu, której faktycznie używasz; nie dopuszczaj dowolnych domen. Supabase wyjaśnia [Site URL i działanie wildcardów](https://supabase.com/docs/guides/auth/redirect-urls).
@@ -161,7 +177,7 @@ Brakuje `/auth/callback` i początku parametrów zapytania. Najpierw sprawdź li
 
 **Sellf ≥ 2026.10.3 buduje linki z `SITE_URL` w czasie działania aplikacji.** Ustaw tę zmienną w uruchomionej instancji; gotowy release nie zna domeny Twojego sklepu. Nie zastępuje to ustawień Site URL i Redirect URLs w Supabase.
 
-Dla Auth na własnym serwerze ustaw `GOTRUE_SITE_URL=https://twoj-sklep.pl` i `GOTRUE_URI_ALLOW_LIST=https://twoj-sklep.pl/**` (lub odpowiednie zmienne `.env` mapowane przez Twój stos). Zobacz [konfigurację Auth](https://supabase.com/docs/guides/self-hosting/auth/config).
+Dla Auth na własnym serwerze ustaw `GOTRUE_SITE_URL=https://twoj-sklep.pl` i `GOTRUE_URI_ALLOW_LIST=https://twoj-sklep.pl/auth/callback**,https://twoj-sklep.pl/pl/auth/callback**` (lub odpowiednie zmienne `.env` mapowane przez Twój stos). Zobacz [konfigurację Auth](https://supabase.com/docs/guides/self-hosting/auth/config).
 
 ## 7. Przetestuj logowanie od początku do końca
 
@@ -189,7 +205,7 @@ Sprawdź aktualną oficjalną dokumentację Supabase i dostawcy. Przeprowadź mn
 
 Wgraj wszystkie pięć szablonów z mojej wersji Sellfa przez dashboard lub Management API albo ustaw adresy szablonów self-hosted. Zachowaj wszystkie dostarczone linki uwierzytelniające, szczególnie TokenHash i RedirectTo w magic-link/confirmation; zmieniaj tylko wygląd i widoczny tekst.
 
-Ustaw Site URL w Supabase, dopuść https://DOMENA-MOJEGO-SKLEPU/** w Redirect URLs i sprawdź SITE_URL Sellfa (od ≥ 2026.10.3 odczytywany w czasie działania). Zdiagnozuj linki bez /auth/callback.
+Ustaw Site URL w Supabase, dopuść w Redirect URLs tylko https://DOMENA-MOJEGO-SKLEPU/auth/callback** i https://DOMENA-MOJEGO-SKLEPU/pl/auth/callback** i sprawdź SITE_URL Sellfa (od ≥ 2026.10.3 odczytywany w czasie działania). Zdiagnozuj linki bez /auth/callback.
 
 Przeprowadź rzeczywisty test logowania ze sklepu, sprawdzenie nadawcy/domeny i uwierzytelnienia DNS oraz test spam score na jednorazowym koncie. Pozostałe włączone procesy przetestuj osobno. Podaj zweryfikowane wyniki i to, co zostało nieprzetestowane; nie ogłaszaj sukcesu na podstawie samych ustawień.
 ```

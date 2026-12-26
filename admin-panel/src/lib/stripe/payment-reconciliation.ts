@@ -60,6 +60,8 @@ export interface PaymentToReconcile {
   currency: string;
   customerEmail: string;
   reason: PaymentReconciliationReason;
+  /** Minor units returned in Stripe while the payment had no order. */
+  refundedAmount: number;
   /** Completed order of the payment, null for a deleted product (deep link `?order=`). */
   orderNumber: number | null;
   recordedAt: string;
@@ -96,6 +98,8 @@ interface ReconciliationDetails {
   context: 'payment_reconciliation';
   resolution?: 'refunded' | 'resolved';
   resolved_at?: string;
+  /** Minor units returned to the buyer (record_held_payment_refund). */
+  refunded_amount?: number;
   /** Administrator who marked the payment decided. */
   resolved_by?: string;
 }
@@ -178,24 +182,23 @@ export async function recordedHeldPaymentDisputes(db: Db, paymentIntentId: strin
 
 /**
  * A refund for a payment without an order (held, or for a deleted product): nothing was granted, so there is
- * nothing to revoke. Returns the acknowledged result when such a record exists (a full refund resolves it), or null
- * when the payment has no record. Throws when the database cannot be read or written.
+ * nothing to revoke. Returns the result when such a record exists (the returned amount is written to it; a full
+ * refund resolves it), or null when the payment has no record. Throws when the database cannot be read or written.
  */
 export async function resolveRefundedPaymentWithoutOrder(
-  db: Db, paymentIntentId: string, fullyRefunded: boolean,
-): Promise<{ processed: true; message: string } | null> {
-  const { data, error } = await db.from('admin_actions').select('id, details')
+  db: Db, paymentIntentId: string, refunded: number, fullyRefunded: boolean,
+): Promise<{ processed: boolean; message: string } | null> {
+  const { data, error } = await db.from('admin_actions').select('details')
     .eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntentId).maybeSingle();
   if (error) throw new Error('Reconciliation record unavailable');
   const details = data?.details as unknown as ReconciliationDetails | undefined;
   if (!data || !details || details.order_number != null) return null;
-  if (!fullyRefunded) return { processed: true, message: 'Partial refund of a payment without an order' };
-  if (details.resolution !== 'refunded') {
-    const resolved: ReconciliationDetails = { ...details, resolution: 'refunded', resolved_at: new Date().toISOString() };
-    const update = await db.from('admin_actions').update({ details: { ...resolved } }).eq('id', data.id);
-    if (update.error) throw new Error('Reconciliation record unavailable');
-  }
-  return { processed: true, message: 'Refunded payment without an order; reconciliation resolved' };
+  const recorded = await db.rpc('record_held_payment_refund', { p_payment_id: paymentIntentId, p_refunded: refunded, p_full: fullyRefunded });
+  if (recorded.error) throw new Error('Reconciliation record unavailable');
+  // An order was saved meanwhile: Stripe redelivers and the refund goes to the order.
+  if (!recorded.data) return { processed: false, message: 'Payment order saved meanwhile; retry required' };
+  return { processed: true, message: fullyRefunded ? 'Refunded payment without an order; reconciliation resolved'
+    : 'Partial refund of a payment without an order recorded' };
 }
 
 /**
@@ -227,7 +230,7 @@ export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Pr
       id: row.id, paymentId: row.target_id, sessionId: details.session_id, productId: details.product_id,
       productName: names.get(details.product_id) ?? null,
       amount: details.amount, currency: details.currency, customerEmail: details.customer_email,
-      reason: details.reason, orderNumber: details.order_number ?? null, recordedAt: row.created_at,
+      refundedAmount: details.refunded_amount ?? 0, reason: details.reason, orderNumber: details.order_number ?? null, recordedAt: row.created_at,
       disputes: Object.values(details.disputes ?? {}).sort((a, b) => a.created.localeCompare(b.created)),
       disputeOpen: details.dispute_open === true && details.order_number == null,
     };

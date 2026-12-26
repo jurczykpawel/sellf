@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import type { Product } from '@/types';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { TaxMode } from '@/lib/actions/shop-config';
-import type { BundleComponentSummary } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
+import type { BundleContents } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
 
 // Canonical list of checkout templates. Mirrored in:
 //   - supabase/migrations/<ts>_add_checkout_template_to_products.sql (CHECK)
@@ -29,7 +29,7 @@ export interface CheckoutTemplateProps {
    * Resolved bundle components when `product.is_bundle`; empty/absent otherwise.
    * Threaded down to ProductShowcase to render the "This bundle includes:" block.
    */
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
 }
 
 export interface CheckoutTemplate {

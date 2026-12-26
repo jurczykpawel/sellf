@@ -16,12 +16,12 @@ Import whichever file matches your preference (n8n → Workflows → Import from
 | Workflow | Files | What it does |
 |---|---|---|
 | **Webhook starter** | `sellf-webhooks-handler` | Verify + route every event type to its own lane - the base to build on |
-| **Sales log** | `sellf-purchase-google-sheets` | Every sale becomes a Google Sheets row, deduplicated by Stripe session |
-| **Waitlist → Listmonk** | `sellf-waitlist-collection` | Pre-launch signups land on a Listmonk list with product attributes |
+| **Sales log** | `sellf-purchase-google-sheets` | Every sale becomes a Google Sheets row |
+| **Waitlist → Listmonk** | `sellf-waitlist-collection` | Pre-launch signups land on a double opt-in Listmonk list with product attributes |
 | **Lead nurture** | `sellf-lead-nurture` | Free-product leads join Listmonk, then get a follow-up email after 3 days |
 | **Daily sales report** | `sellf-daily-sales-report` | Revenue/orders/users/top products on Telegram every morning |
 | **Refund alerts** | `sellf-refund-alert` | Pending refund requests ping Telegram every 15 minutes |
-| **Webhook monitor** | `sellf-failed-webhooks-monitor` | Failed deliveries: Telegram alert + automatic retry via the Sellf API |
+| **Webhook monitor** | `sellf-failed-webhooks-monitor` | Alert on deliveries that failed: each one is reported once on Telegram, you replay it in the panel |
 | **Purchase → iFirma** | `sellf-purchase-ifirma` | B2B purchases become paid iFirma VAT invoices (HMAC-SHA1 request auth) |
 | **Purchase → Fakturownia** | `sellf-purchase-fakturownia` | B2B purchases become paid Fakturownia VAT invoices |
 | **Purchase → wFirma** | `sellf-purchase-wfirma` | B2B purchases become paid wFirma invoices (gross→net conversion) |
@@ -33,9 +33,54 @@ Import whichever file matches your preference (n8n → Workflows → Import from
 
 1. **Sellf webhook endpoint** (webhook-triggered workflows): Sellf admin → **Settings → Webhooks** →
    Add endpoint with the workflow's Production URL → copy the signing secret into `Configuration (EDIT ME)`.
+   A request is refused (401) until the real secret is there.
    Use the endpoint's **Send test** button to prove the pipeline end to end.
-2. **Sellf API key** (API-calling workflows): Sellf admin → **Settings → API keys**.
+2. **API keys** live in n8n **Header Auth** credentials, selected on the HTTP nodes named in each
+   workflow's note. Credentials are not part of a workflow export.
+
+   | Service | Header name | Header value |
+   |---|---|---|
+   | Sellf (Admin → **Settings → API keys**) | `Authorization` | `Bearer <API key>` |
+   | wFirma | `Authorization` | `Bearer <API token>` |
+   | Fakturownia | `Authorization` | `Bearer <API token>` |
+   | Listmonk | `Authorization` | `token <api user>:<api token>` |
+
 3. Fill in the rest of `Configuration (EDIT ME)` per the workflow's yellow overview note.
+
+The webhook secret (and the iFirma key) stay in `Configuration (EDIT ME)`, because a Code node reads them.
+An export holds them, so **remove them before you share it**. The webhook workflows therefore save only
+failed runs, and the data of a failed run holds these secrets too.
+
+### Repeated deliveries and Retry
+
+Each webhook workflow runs a delivery once: `Skip Repeated Deliveries` keeps the signed delivery id of
+earlier runs (up to 10,000). Sending the same delivery again from Sellf (retry or replay) is answered
+with 200 and does nothing. When a step in n8n fails, open the failed run in n8n and click **Retry**:
+it continues from the node that failed, with the data that run already had. A credential you fixed in
+the meantime is used.
+
+- **Refused invoice request** (wrong token, rejected data, service down): the sending node fails, and
+  Retry sends the same invoice again. The thank-you email is not sent a second time. When the data itself
+  is wrong (e.g. the buyer's tax id), issue the invoice in your accounting service.
+- **Accepted request without an invoice** (2xx with no invoice number; iFirma answers a rejection this
+  way): the run ends in `Log Error` or `Fail Rejected Invoice`, and you issue the invoice by hand. For
+  refused requests set an n8n Error Workflow, because they do not reach `Log Error`.
+- **Listmonk refused the address** (any status other than 2xx and 409): the run fails and names the
+  address. Add it in Listmonk; Retry does not send it again.
+- **Waitlist stopped on a single opt-in list.** Retry reuses the list settings read by that run. Change
+  the list, then add the address in Listmonk.
+
+### Updating a workflow you imported earlier
+
+Import the new file again; an imported workflow does not change by itself. Then:
+
+- create the Header Auth credentials above and select them on the HTTP nodes,
+- paste the webhook secret again and point the Sellf endpoint at the new Production URL,
+- deactivate the old workflow, so that one event is not handled twice,
+- win-back: the coupon now works for the buyer's address only, once, for `couponValidDays` days (14 by default),
+- waitlist: the list must be double opt-in; to use a single opt-in list on purpose, set `allowSingleOptIn: true`.
+
+`Skip Repeated Deliveries` uses Remove Duplicates version 2, which needs **n8n 1.64.0 or newer**.
 
 ### KSeF (Polish e-invoicing)
 

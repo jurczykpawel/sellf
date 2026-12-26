@@ -121,7 +121,9 @@ let _cspOriginsExpiresAt = 0
 function originOf(url?: string | null): string | null {
   if (!url) return null
   try {
-    return new URL(url).origin
+    const { origin, hostname } = new URL(url)
+    // In the header these would start another source list or directive.
+    return /[;,\s]/.test(hostname) ? null : origin
   } catch {
     return null
   }
@@ -231,6 +233,16 @@ async function isPublicFile(pathname: string): Promise<boolean> {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isTemplateAuthorApi = pathname.startsWith('/api/v1/templates/') || /^\/api\/v1\/products\/[^/]+\/offer\//.test(pathname);
+
+  // Only the sign-in callback takes a one-time token. Elsewhere it would sit in the address of a page
+  // whose scripts report it, so it leaves the address before anything renders.
+  if (request.nextUrl.searchParams.has('token_hash') && !/^(\/(en|pl))?\/auth\/callback\/?$/.test(pathname)
+    && (request.method === 'GET' || request.method === 'HEAD')) {
+    const clean = new URL(request.url)
+    clean.searchParams.delete('token_hash')
+    clean.searchParams.delete('type')
+    return addSecurityHeaders(NextResponse.redirect(clean, 307))
+  }
 
   // A direct SSR page, outside intl/session layouts. No scripts may execute.
   if (pathname.startsWith('/template-preview/')) {
@@ -499,5 +511,7 @@ export const config = {
      * - api (handled by the matcher above)
      */
     '/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Any address carrying a sign-in token, image endings included, so it can be taken out.
+    { source: '/:path*', has: [{ type: 'query', key: 'token_hash' }] },
   ],
 }

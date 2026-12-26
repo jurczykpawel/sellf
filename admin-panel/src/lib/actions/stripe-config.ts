@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Database } from '@/types/database'
 import { requireAdminApi } from '@/lib/auth-server'
 import { withAdminAuth } from '@/lib/actions/admin-auth'
 import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption'
@@ -13,7 +14,7 @@ import { getStripeMode, invalidateStripeCache, stripeKeyMode } from '@/lib/strip
 import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal, getStripeConfigReadability } from '@/lib/stripe/internal-config'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import type {
-  StripeConfiguration,
+  StripeConfigSummary,
   StripeMode,
   StripeKeyPrefix,
   KeyFormatValidationResult,
@@ -35,8 +36,10 @@ import {
   findExistingWebhookEndpoint,
   buildWebhookParams,
   getWebhookRegistrationStatus,
+  webhookSecretMatchesEnvKey,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
+import { webhookSecretUsable } from '@/lib/stripe/webhook-secret-key'
 import {
   STRIPE_KEY_PERMISSIONS,
   STRIPE_KEY_PERMISSIONS_VERSION,
@@ -89,6 +92,8 @@ export async function validateStripeKeyFormat(apiKey: string): Promise<KeyFormat
  * Tests connection to Stripe API and retrieves account info
  */
 export async function testStripeKeyConnection(apiKey: string): Promise<TestConnectionResponse> {
+  // The demo admin login is public, so the demo checks no key for anybody.
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -97,6 +102,9 @@ export async function testStripeKeyConnection(apiKey: string): Promise<TestConne
       return { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' }
     }
     await requireAdminApi(supabase)
+    if (!(await checkRateLimit('stripe_key_test', 20, 10, user.id))) {
+      return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
+    }
 
     // Validate format first
     const formatValidation = await validateStripeKeyFormat(apiKey)
@@ -231,6 +239,7 @@ export async function verifyStripeKeyPermissions(
   apiKey: string,
   confirmedWrites: readonly string[] = []
 ): Promise<VerifyPermissionsResponse> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -239,6 +248,9 @@ export async function verifyStripeKeyPermissions(
       return { success: false, error: 'Unauthorized' }
     }
     await requireAdminApi(supabase)
+    if (!(await checkRateLimit('stripe_key_verify', 20, 10, user.id))) {
+      return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
+    }
 
     const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
     if (!confirmed.success) {
@@ -263,6 +275,7 @@ export async function validateStripeKey(
   expectedMode?: StripeMode,
   confirmedWrites: readonly string[] = []
 ): Promise<ValidateKeyResponse> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Step 1: Format validation
   const formatValidation = await validateStripeKeyFormat(apiKey)
 
@@ -443,7 +456,7 @@ async function readActiveStripeSource() {
   const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envKey ? 'env' : 'none'
   const { data: row, error } = await createAdminClient()
     .from('stripe_configurations')
-    .select('encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
+    .select('id, encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
     .eq('mode', mode)
     .eq('is_active', true)
     .maybeSingle()
@@ -475,6 +488,10 @@ async function recheckEnvKey(confirmedWrites: readonly string[], userId: string)
   }
   const result = await checkStripeKeyPermissions(envKey, confirmedWrites)
   if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
+  // With the same key the webhook stays; another key has to find the endpoint in its own account.
+  const seenEndpointId = row && !webhookSecretMatchesEnvKey(row, envKey)
+    ? (await webhookCarryEvidence(mode, envKey)).seenEndpointId
+    : row?.webhook_endpoint_id
   const { data, error } = await createAdminClient().rpc('replace_stripe_configuration', {
     p_mode: mode,
     p_encrypted_key: ENV_CONFIG_SENTINEL,
@@ -484,7 +501,7 @@ async function recheckEnvKey(confirmedWrites: readonly string[], userId: string)
     p_key_prefix: envKey.slice(0, 8),
     p_permissions_verified: result.allGranted,
     p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
-    p_seen_endpoint_id: row?.webhook_endpoint_id ?? undefined,
+    p_seen_endpoint_id: seenEndpointId ?? undefined,
     p_webhook_secret_readable: true,
     p_performed_by: userId,
   })
@@ -566,6 +583,9 @@ export async function deleteStripeConfig(id: string): Promise<DeleteConfigRespon
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Platform admin only — sellers cannot delete Stripe configurations
   return withAdminAuth(async () => {
+    if (!configIdSchema.safeParse(id).success) {
+      return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
+    }
     const dataClient = createAdminClient();
     const { error } = await dataClient.from('stripe_configurations').delete().eq('id', id)
 
@@ -577,6 +597,9 @@ export async function deleteStripeConfig(id: string): Promise<DeleteConfigRespon
         errorCode: 'DATABASE_ERROR',
       }
     }
+
+    // The next payment must not use the client built from the deleted key.
+    invalidateStripeCache()
 
     revalidatePath('/dashboard/settings')
 
@@ -633,13 +656,14 @@ export async function getStripeKeySource(): Promise<StripeKeySourceInfo> {
 /**
  * Lists all Stripe configurations (active and inactive)
  */
-export async function listStripeConfigs(): Promise<ActionResponse<StripeConfiguration[]>> {
+export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigSummary[]>> {
   // Platform admin only — sellers don't manage platform Stripe keys
   return withAdminAuth(async () => {
     const dataClient = createAdminClient();
     const { data, error } = await dataClient
       .from('stripe_configurations')
-      .select('*')
+      // Only what the panel shows: the encrypted key and webhook secret stay on the server.
+      .select('id, mode, is_active, key_prefix, key_last_4, permissions_verified, permissions_registry_version, account_id, created_at, expires_at')
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -651,7 +675,7 @@ export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigur
       }
     }
 
-    return { success: true, data: data as StripeConfiguration[] }
+    return { success: true, data: data as StripeConfigSummary[] }
   })
 }
 
@@ -666,7 +690,10 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     try { await requireAdminApi(supabase) } catch { return { status: 'not_registered', endpointId: null } }
 
     const { envKey, activeSource, row } = await readActiveStripeSource()
-    const stored = { status: getWebhookRegistrationStatus(row), endpointId: row?.webhook_endpoint_id ?? null }
+    // A registration made with another env key does not count: its secret is not used.
+    const otherKey = !!row && activeSource === 'env' && !!envKey && !await webhookSecretUsable(row, envKey)
+    const registered = otherKey ? null : row
+    const stored = { status: getWebhookRegistrationStatus(registered), endpointId: registered?.webhook_endpoint_id ?? null }
     if (stored.endpointId || activeSource !== 'env' || !envKey) return stored
 
     const siteUrl = getCanonicalOriginOrNull()
@@ -674,7 +701,7 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     if (!siteUrl || !process.env.STRIPE_WEBHOOK_SECRET) return stored
     const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, timeout: 15_000 })
     const { data } = await stripe.webhookEndpoints.list({ limit: 100 })
-    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled'), `${siteUrl}/api/webhooks/stripe`)
+    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled' && !(otherKey && e.id === row?.webhook_endpoint_id)), `${siteUrl}/api/webhooks/stripe`)
     return found ? { status: 'registered', endpointId: found.id } : stored
   } catch (error) {
     console.error('[getWebhookRegistrationInfo] Error:', error)
@@ -727,7 +754,7 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     const signingSecret = created.secret
 
     // Persist to DB
-    const update: Record<string, string | null> = { webhook_endpoint_id: endpointId }
+    const update: Database['public']['Tables']['stripe_configurations']['Update'] = { webhook_endpoint_id: endpointId }
 
     if (signingSecret) {
       const encrypted = await encryptSecret(signingSecret)
@@ -737,18 +764,22 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     }
 
     // UPDATE this mode's active row (DB-config installs); the other mode's row has its own account
-    const { count: activeCount } = await supabase
+    const db = createAdminClient()
+    const { data: active } = await db
       .from('stripe_configurations')
-      .select('*', { count: 'exact', head: true })
+      .select('id, encryption_iv')
       .eq('mode', mode)
       .eq('is_active', true)
+      .maybeSingle()
 
-    if (activeCount && activeCount > 0) {
-      const { error: dbError } = await supabase
+    if (active) {
+      // A sentinel row names the env key this webhook was registered with.
+      const { error: dbError } = await db
         .from('stripe_configurations')
-        .update(update)
-        .eq('mode', mode)
-        .eq('is_active', true)
+        .update(active.encryption_iv === ENV_CONFIG_SENTINEL
+          ? { ...update, key_last_4: apiKey.slice(-4), key_prefix: apiKey.slice(0, 8) }
+          : update)
+        .eq('id', active.id)
       if (dbError) {
         console.error('[createStripeWebhookEndpoint] DB update failed:', dbError)
         return { success: false, error: 'Failed to save webhook registration', errorCode: 'DATABASE_ERROR' }
@@ -758,7 +789,7 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
       // Sentinel uses placeholder encryption fields that intentionally fail decryption so
       // getDecryptedStripeKeyInternal returns null → dbConfigured stays false → activeSource stays 'env'.
       const envKey = process.env.STRIPE_SECRET_KEY ?? ''
-      const { error: dbError } = await supabase
+      const { error: dbError } = await db
         .from('stripe_configurations')
         .insert({
           ...update,

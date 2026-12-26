@@ -14,11 +14,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock Supabase client before importing the module
 // withAdminAuth calls: supabase.auth.getUser() → supabase.from('admin_users').select().eq().single()
+// The audit reads the address of the admin's own request.
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.1' }) }));
+
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: 'test-admin-user-id' } },
+        data: { user: { id: 'test-admin-user-id', email: 'admin@shop.test' } },
         error: null,
       }),
     },
@@ -45,7 +48,8 @@ vi.mock('@/lib/supabase/admin', () => ({
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
-    return { from: vi.fn(() => query) };
+    const generateLink = async () => ({ data: { properties: { email_otp: '0123456789' } }, error: null });
+    return { from: vi.fn(() => query), auth: { admin: { generateLink } } };
   }),
 }));
 
@@ -99,7 +103,7 @@ describe('Security Audit', () => {
       const result = await runSecurityAudit();
 
       expect(result.success).toBe(true);
-      expect(result.checks).toHaveLength(18);
+      expect(result.checks).toHaveLength(20);
       expect(result.timestamp).toBeTruthy();
       expect(result.checks.every(c => c.id && c.name && c.status && c.message)).toBe(true);
     });
@@ -315,6 +319,9 @@ describe('Security Audit', () => {
       delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
 
       global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/auth/v1/otp')) {
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error_code: 'captcha_failed' }) });
+        }
         if (url.includes('/graphql/v1')) {
           return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
         }
@@ -403,6 +410,20 @@ describe('Security Audit', () => {
       expect(check?.status).toBe('warn');
       expect(check?.message).toContain('ALTCHA is configured and active');
       expect(check?.fix).toContain('Remove CLOUDFLARE_TURNSTILE_SITE_KEY');
+    });
+  });
+
+  describe('demo mode', () => {
+    it('refuses both reads before anything is asked, also with a cached result', async () => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 404, headers: new Headers({}), json: () => Promise.resolve({}) });
+      expect((await runSecurityAudit()).success).toBe(true);
+      process.env.DEMO_MODE = 'true';
+      vi.mocked(global.fetch).mockClear();
+
+      for (const result of [await getSecurityAudit(), await runSecurityAudit()]) {
+        expect(result).toMatchObject({ success: false, checks: [], error: 'This action is disabled in demo mode' });
+      }
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 

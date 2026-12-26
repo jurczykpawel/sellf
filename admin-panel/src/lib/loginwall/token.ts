@@ -59,6 +59,8 @@ export interface GatePayload {
   auth: boolean;
   req: string[];
   owned: string[];
+  /** Origin of the page the token was issued for; absent in tokens issued before 2026.12.6. */
+  aud?: string;
   exp: number;
   nonce: string;
 }
@@ -68,13 +70,14 @@ export interface SignGateOptions {
   authenticated: boolean;
   requested: string[];
   owned: string[];
+  audience?: string;
   secret: string;
   ttlSeconds?: number;
   now?: Date;
 }
 
 export type GateVerifyResult =
-  | { valid: true; uid: string; auth: boolean; req: string[]; owned: string[] }
+  | { valid: true; uid: string; auth: boolean; req: string[]; owned: string[]; aud?: string }
   | { valid: false; reason: VerifyFailureReason };
 
 export function signGateToken(opts: SignGateOptions): { token: string; expiresAt: Date } {
@@ -87,6 +90,7 @@ export function signGateToken(opts: SignGateOptions): { token: string; expiresAt
     auth: opts.authenticated,
     req: opts.requested,
     owned: opts.owned,
+    aud: opts.audience,
     exp: Math.floor(expiresAt.getTime() / 1000),
     nonce: randomBytes(8).toString('hex'),
   };
@@ -106,6 +110,7 @@ function isGatePayload(value: unknown): value is GatePayload {
     v.req.every((s) => typeof s === 'string') &&
     Array.isArray(v.owned) &&
     v.owned.every((s) => typeof s === 'string') &&
+    (v.aud === undefined || typeof v.aud === 'string') &&
     typeof v.exp === 'number' &&
     typeof v.nonce === 'string'
   );
@@ -155,5 +160,5 @@ export function verifyGateToken(token: string, opts: { secret: string; now?: Dat
     return { valid: false, reason: 'expired' };
   }
 
-  return { valid: true, uid: payload.uid, auth: payload.auth, req: payload.req, owned: payload.owned };
+  return { valid: true, uid: payload.uid, auth: payload.auth, req: payload.req, owned: payload.owned, aud: payload.aud };
 }

@@ -50,6 +50,6 @@ describe('webhook delivery transport details (W429-8, W429-10)', () => {
   it('still hides an unknown error of an event with buyer data', async () => {
     sent.failure = new Error('boom with buyer@example.com');
     expect((await WebhookDispatcher.dispatch(endpoint, 'purchase.completed', {}, { attemptCount: 1 })).errorMessage).toBe('Delivery unavailable');
-    expect((await WebhookDispatcher.dispatch(endpoint, 'product.updated', {}, { attemptCount: 1 })).errorMessage).toBe('boom with buyer@example.com');
+    expect((await WebhookDispatcher.dispatch(endpoint, 'product.updated', {}, { attemptCount: 1 })).errorMessage).toBe('The connection to the endpoint failed.');
   });
 });

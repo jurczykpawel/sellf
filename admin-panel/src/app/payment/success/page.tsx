@@ -3,9 +3,9 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
+import { createPublicClient } from '@/lib/supabase/server';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
-import { paymentStatusUrl, productUrl } from '@/lib/utils/product-urls';
+import { isSafeSlug, paymentStatusUrl, productUrl } from '@/lib/utils/product-urls';
 
 interface PaymentSuccessPageProps {
   searchParams: Promise<{
@@ -22,6 +22,12 @@ interface PaymentSuccessPageProps {
 async function PaymentSuccessPage({ searchParams }: PaymentSuccessPageProps) {
   const params = await searchParams;
   const locale = params.locale === 'pl' || params.locale === 'en' ? params.locale : await getLocale();
+
+  // A repeated parameter arrives as a list, and the URL helpers accept only the shape of a product address.
+  if ((params.product !== undefined && !isSafeSlug(params.product))
+    || (params.success_url !== undefined && typeof params.success_url !== 'string')) {
+    redirect(`/${locale}`);
+  }
 
   // Handle legacy PaymentIntent flow
   const paymentIntent = params.payment_intent;
@@ -47,17 +53,9 @@ async function PaymentSuccessPage({ searchParams }: PaymentSuccessPageProps) {
   // LEGACY FLOW: If we have payment_intent, use the Payment Intent flow
   if (paymentIntent && redirectStatus === 'succeeded') {
     let resolvedSlug = productSlug;
-    if (!resolvedSlug && productId && /^[0-9a-f-]{36}$/i.test(productId)) {
-      try {
-        const response = await fetch(
-          `${getPublicBaseUrl()}/api/products/${productId}`,
-          { signal: AbortSignal.timeout(5000) }
-        );
-        const data = await response.json();
-        resolvedSlug = data.product?.slug;
-      } catch (error) {
-        console.error('Failed to fetch product:', error);
-      }
+    if (!resolvedSlug && typeof productId === 'string' && /^[0-9a-f-]{36}$/i.test(productId)) {
+      const { data } = await createPublicClient().from('products').select('slug').eq('id', productId).maybeSingle();
+      resolvedSlug = data?.slug;
     }
     if (resolvedSlug) {
       const base = `/${locale}${paymentStatusUrl(resolvedSlug)}`;

@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({ emit: vi.fn(), user: vi.fn(), from: vi.fn(), trigg
 vi.mock('@/lib/services/free-access-events', () => ({ emitFreeAccessLead: m.emit }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: m.user }, from: m.from }) }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: m.trigger } }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -29,6 +29,7 @@ import { GET as leadChallenge } from '@/app/api/leads/challenge/route';
 const PRODUCT = { id: '11111111-1111-4111-8111-111111111111', slug: 'free-course' };
 const USER = { id: 'user-1', email: 'buyer@example.com' };
 let dir = '';
+let server: ReturnType<typeof adminClient>;
 
 function maintenanceOn() {
   writeFileSync(path.join(dir, 'MAINTENANCE'), 'Upgrade in progress');
@@ -36,9 +37,7 @@ function maintenanceOn() {
 
 function userClient(savedRequest: string | null) {
   return {
-    rpc: vi.fn(async (name: string) => name === 'free_grant_context'
-      ? { data: savedRequest ? [{ request_id: savedRequest, custom_field_values: {} }] : [], error: null }
-      : { data: true, error: null }),
+    rpc: vi.fn(async () => ({ data: savedRequest ? [{ request_id: savedRequest, custom_field_values: {} }] : [], error: null })),
   };
 }
 
@@ -57,12 +56,13 @@ function adminClient(existingAccess: { access_expires_at: string | null } | null
   };
   return {
     from: vi.fn(chain),
-    rpc: vi.fn(async (name: string) => name === 'prepare_free_grant' ? { data: 'request-new', error: null } : { data: null, error: null }),
+    rpc: vi.fn(async (name: string): Promise<{ data: unknown; error: unknown }> => name === 'prepare_free_grant' ? { data: 'request-new', error: null }
+      : { data: name === 'grant_free_for_user' ? true : null, error: null }),
   };
 }
 
-const grantCalls = (client: ReturnType<typeof userClient>) =>
-  client.rpc.mock.calls.filter(([name]) => name === 'grant_free_product_access' || name === 'grant_free_with_context');
+const grantCalls = (server: ReturnType<typeof adminClient>) =>
+  (server.rpc.mock.calls as unknown as [string, Record<string, unknown>][]).filter(([name]) => name === 'grant_free_for_user');
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'sellf-free-maintenance-'));
@@ -85,9 +85,9 @@ describe('free grants during maintenance @J655', () => {
   it('refuses a new free grant without a request recorded before the break, and never calls the grant', async () => {
     maintenanceOn();
     const client = userClient(null);
-    const result = await grantFreeProductAccess(client as never, adminClient() as never, { product: PRODUCT, user: USER });
+    const result = await grantFreeProductAccess(client as never, (server = adminClient()) as never, { product: PRODUCT, user: USER });
     expect(result).toMatchObject({ accessGranted: false, maintenance: true });
-    expect(grantCalls(client)).toHaveLength(0);
+    expect(grantCalls(server)).toHaveLength(0);
     expect(m.emit).not.toHaveBeenCalled();
   });
 
@@ -98,15 +98,16 @@ describe('free grants during maintenance @J655', () => {
     const result = await grantFreeProductAccess(client as never, admin as never, { product: PRODUCT, user: USER, customFieldValues: {} });
     expect(result).toMatchObject({ accessGranted: false, maintenance: true });
     expect(admin.rpc).not.toHaveBeenCalledWith('prepare_free_grant', expect.anything());
-    expect(grantCalls(client)).toHaveLength(0);
+    expect(grantCalls(admin)).toHaveLength(0);
   });
 
   it('completes a free-product request recorded before the break', async () => {
     maintenanceOn();
     const client = userClient('request-before-break');
-    const result = await grantFreeProductAccess(client as never, adminClient() as never, { product: PRODUCT, user: USER, grantRequestId: 'request-before-break' });
+    const admin = adminClient();
+    const result = await grantFreeProductAccess(client as never, admin as never, { product: PRODUCT, user: USER, grantRequestId: 'request-before-break' });
     expect(result.accessGranted).toBe(true);
-    expect(grantCalls(client)).toEqual([['grant_free_with_context', expect.objectContaining({ p_request_id: 'request-before-break' })]]);
+    expect(grantCalls(admin)).toEqual([['grant_free_for_user', expect.objectContaining({ p_request_id: 'request-before-break' })]]);
   });
 
   it('completes a submission the caller verified (lead confirmation token)', async () => {
@@ -118,14 +119,13 @@ describe('free grants during maintenance @J655', () => {
     // The server records the verified submission as a saved request (service role), so the database,
     // which refuses new free grants during maintenance, sees a completion and lets it through.
     expect(admin.rpc).toHaveBeenCalledWith('prepare_free_grant', { p_email: USER.email, p_product_id: PRODUCT.id, p_values: {} });
-    expect(grantCalls(client)).toEqual([['grant_free_with_context', expect.objectContaining({ p_request_id: 'request-new' })]]);
+    expect(grantCalls(admin)).toEqual([['grant_free_for_user', expect.objectContaining({ p_request_id: 'request-new' })]]);
   });
 
   it('reports maintenance (not "not free") when the database refuses the grant', async () => {
-    const client = { rpc: vi.fn(async (name: string) => name === 'free_grant_context'
-      ? { data: [], error: null }
-      : { data: null, error: { code: '55000', message: 'Down for maintenance' } }) };
-    const result = await grantFreeProductAccess(client as never, adminClient() as never, { product: PRODUCT, user: USER });
+    const admin = adminClient();
+    admin.rpc.mockResolvedValue({ data: null, error: { code: '55000', message: 'Down for maintenance' } });
+    const result = await grantFreeProductAccess(userClient(null) as never, admin as never, { product: PRODUCT, user: USER });
     expect(result).toMatchObject({ accessGranted: false, maintenance: true });
     expect(m.emit).not.toHaveBeenCalled();
   });
@@ -139,9 +139,10 @@ describe('free grants during maintenance @J655', () => {
 
   it('grants as before when the shop is open', async () => {
     const client = userClient(null);
-    const result = await grantFreeProductAccess(client as never, adminClient() as never, { product: PRODUCT, user: USER });
+    const admin = adminClient();
+    const result = await grantFreeProductAccess(client as never, admin as never, { product: PRODUCT, user: USER });
     expect(result.accessGranted).toBe(true);
-    expect(grantCalls(client)).toHaveLength(1);
+    expect(grantCalls(admin)).toHaveLength(1);
   });
 
   it('records no new free-product request (magic link, embed) during the break', async () => {

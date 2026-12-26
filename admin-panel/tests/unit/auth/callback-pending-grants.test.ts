@@ -15,6 +15,9 @@ const exchangeCodeForSession = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
+const prepare = vi.hoisted(() => vi.fn(async () => ({ ok: false }) as Record<string, unknown>));
+vi.mock('@/lib/services/free-grant-context', () => ({ prepareFreeGrantRequest: prepare }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }));
 const validateEmail = vi.hoisted(() => vi.fn(async () => ({ isValid: true })));
 
 vi.mock('@supabase/ssr', () => ({
@@ -235,5 +238,44 @@ describe('auth error return destination', () => {
     expect(url.origin).toBe('https://shop.example.com');
     expect(url.pathname).toBe('/login');
     expect(url.searchParams.has('redirect_to')).toBe(false);
+  });
+});
+
+describe('auth callback after an external sign-in on a free product', () => {
+  beforeEach(() => {
+    vi.stubEnv('DEMO_MODE', 'false');
+    vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    vi.stubEnv('SUPABASE_URL', 'http://127.0.0.1:54321');
+    vi.stubEnv('SUPABASE_ANON_KEY', 'anon');
+    claimPendingFreeGrants.mockResolvedValue(0);
+    exchangeCodeForSession.mockResolvedValue({ data: { session: { user: USER } }, error: null });
+    rpc.mockResolvedValue({ data: false });
+    prepare.mockReset();
+    prepare.mockResolvedValue({ ok: true, requestId: '6f0b3c1e-0000-4000-8000-000000000001' });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('saves the request of the clicked product for the signed-in address and carries it in the link', async () => {
+    const request = boundCallbackRequest('https://shop.example.com/auth/callback?code=abc');
+    request.cookies.set('sf_oauth_redirect', '/auth/product-access?product=widget');
+    request.cookies.set('sf_free_claim', 'widget');
+    const response = await GET(request);
+    expect(prepare).toHaveBeenCalledWith(expect.anything(), USER.email, 'widget', {});
+    expect(response.headers.get('location')).toBe('https://shop.example.com/auth/product-access?product=widget&free_grant=6f0b3c1e-0000-4000-8000-000000000001');
+  });
+
+  it.each([['the sign-in form alone', undefined], ['a click on another product', 'gadget']])('saves nothing after %s', async (_name, clicked) => {
+    const request = boundCallbackRequest('https://shop.example.com/auth/callback?code=abc');
+    request.cookies.set('sf_oauth_redirect', '/auth/product-access?product=widget');
+    if (clicked) request.cookies.set('sf_free_claim', clicked);
+    const response = await GET(request);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe('https://shop.example.com/auth/product-access?product=widget');
+  });
+
+  it('saves nothing for a product-access address that arrived in the link itself', async () => {
+    const response = await GET(boundCallbackRequest(`https://shop.example.com/auth/callback?code=abc&redirect_to=${encodeURIComponent('/auth/product-access?product=widget')}`));
+    expect(prepare).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe('https://shop.example.com/auth/product-access?product=widget');
   });
 });

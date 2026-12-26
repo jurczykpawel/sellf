@@ -31,11 +31,13 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
   checkRateLimitForIdentifier: vi.fn().mockResolvedValue(true),
+  hasRateLimitSlot: vi.fn().mockResolvedValue(true),
+  getRateLimitIdentifier: vi.fn().mockResolvedValue('ip:203.0.113.9'),
 }));
 vi.mock('@/lib/services/disposable-email', () => ({
   DisposableEmailService: { isDisposableEmail: vi.fn(async (email: string) => email.endsWith('@mailinator.com')) },
@@ -50,7 +52,9 @@ vi.mock('@/lib/stripe/server', () => ({
 vi.mock('@/lib/stripe/checkout-config', () => ({
   getCheckoutConfig: vi.fn().mockResolvedValue({ tax_mode: 'local' }),
 }));
-vi.mock('@/lib/stripe/buyer-tax-identity', () => ({ applyBuyerTaxIdentityToCustomer: vi.fn() }));
+vi.mock('@/lib/stripe/buyer-tax-identity', async (original) => ({ ...(await original<typeof import('@/lib/stripe/buyer-tax-identity')>()), applyBuyerTaxIdentityToCustomer: vi.fn() }));
+// VIES is a fake here: the numbers of these tests are invented.
+vi.mock('@/lib/validation/vies', async (original) => ({ ...(await original<typeof import('@/lib/validation/vies')>()), checkViesVat: async () => 'valid' as const }));
 
 vi.mock('@/lib/checkout-modules/registry', async original => {
   const actual = await original<typeof import('@/lib/checkout-modules/registry')>();
@@ -212,7 +216,7 @@ describe('profile order details', () => {
     expect(mocks.adminRpc.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]);
   });
   it('clears personal metadata and never resends the technical (cart) fields it read (W219c)', async () => {
-    mocks.adminRpc.mockResolvedValueOnce({ data: { valid: true, id: 'coupon1' }, error: null });
+    mocks.adminRpc.mockResolvedValueOnce({ data: { ok: true, limited: true }, error: null });
     mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID, bump_product_ids: 'bump1,bump2', has_coupon: 'true', coupon_id: 'coupon1', coupon_code: 'SAVED', product_type: 'one_time', checkout_binding: 'binding', has_bump: 'true', bump_count: '2', tax_id: '5252248481', nip: '5252248481', email: 'person@example.com', first_name: 'Jan' } });
     const res = await POST(makeRequest(SESSION_ID, { moduleValues }));
     expect(res.status).toBe(200);
@@ -323,21 +327,19 @@ describe('coupon reservation at submit', () => {
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'payment', customer: null,
       metadata: { product_id: PRODUCT_ID, coupon_id: 'coupon-1', coupon_code: 'NET30' } });
     mocks.productRead.mockResolvedValue({ data: { checkout_profile: null, currency: 'PLN' }, error: null });
-    mocks.adminRpc.mockImplementation(async (name: string) => name === 'verify_coupon'
-      ? { data: { valid: true, id: 'coupon-1' }, error: null } : { data: 1, error: null });
+    mocks.adminRpc.mockImplementation(async (name: string) => name === 'hold_checkout_session'
+      ? { data: { ok: true, limited: true }, error: null } : { data: 1, error: null });
   });
   it('reserves a link coupon for the email first entered on the payment form', async () => {
     expect((await POST(makeRequest(SESSION_ID, { email: ' Buyer@example.com ' }))).status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith('verify_coupon', {
-      code_param: 'NET30', product_id_param: PRODUCT_ID, customer_email_param: 'buyer@example.com', currency_param: 'PLN',
-    });
+    expect(mocks.adminRpc).toHaveBeenCalledWith('hold_checkout_session', expect.objectContaining({
+      p_coupon_id: 'coupon-1', p_product_id: PRODUCT_ID, p_email: 'buyer@example.com', p_currency: 'PLN', p_store: true,
+    }));
   });
   // The second tab learns the code is gone (used in the first tab) by a stable code,
   // so it can show a specific message and re-price instead of "could not save your details".
   it.each([
-    { data: { valid: false, error: 'You have already used this code' }, error: null },
-    { data: { valid: false, error: 'Code usage limit reached' }, error: null },
-    { data: { valid: true, id: 'another-coupon' }, error: null },
+    { data: { ok: false, reason: 'coupon' }, error: null },
   ])('stops confirmation with coupon_unavailable when the code is no longer available @J310', async (result) => {
     mocks.adminRpc.mockResolvedValue(result);
     const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));
@@ -572,4 +574,12 @@ describe('consent at payment', () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ success: false });
   });
+});
+
+it('refuses a shared domain ending as the license domain before the payment is confirmed', async () => {
+  mocks.productRead.mockResolvedValue({ data: { currency: 'PLN', custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] }, error: null });
+  mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID } });
+  const response = await POST(makeRequest(SESSION_ID, { customFieldValues: { _sellf_license_domain: 'co.uk' } }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).details).toEqual({ _sellf_license_domain: 'shared_domain' });
 });

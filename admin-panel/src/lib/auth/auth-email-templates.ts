@@ -12,13 +12,13 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
-/** Release whose templates and subjects the shop must have (last changed in 2026.12.0). */
-export const AUTH_EMAIL_TEMPLATES_VERSION = '2026.12.0';
+/** Release whose templates and subjects the shop must have (last changed in 2026.12.6). */
+export const AUTH_EMAIL_TEMPLATES_VERSION = '2026.12.6';
 export const AUTH_EMAIL_TEMPLATES_SETTING = 'auth_email_templates_version';
 
 export interface AuthEmailTemplateInfo {
   /** Supabase template key (config.toml `[auth.email.template.<key>]`, Dashboard → Email Templates). */
-  key: 'confirmation' | 'magic_link';
+  key: 'confirmation' | 'magic_link' | 'email_change' | 'recovery' | 'invite';
   /** File served at /auth-email-templates/<file> and shipped in supabase/templates. */
   file: string;
   /** Management API field of the subject. */
@@ -38,6 +38,24 @@ export const AUTH_EMAIL_TEMPLATES: readonly AuthEmailTemplateInfo[] = [
     file: 'magic-link.html',
     subjectField: 'mailer_subjects_magic_link',
     subject: '{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Your sign-in link{{ else }}Twój link do logowania{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ end }}',
+  },
+  {
+    key: 'email_change',
+    file: 'email-change.html',
+    subjectField: 'mailer_subjects_email_change',
+    subject: 'Potwierdź zmianę email - Sellf',
+  },
+  {
+    key: 'recovery',
+    file: 'recovery.html',
+    subjectField: 'mailer_subjects_recovery',
+    subject: 'Zresetuj hasło - Sellf',
+  },
+  {
+    key: 'invite',
+    file: 'invite.html',
+    subjectField: 'mailer_subjects_invite',
+    subject: 'Zaproszenie do Sellf',
   },
 ];
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
@@ -104,7 +105,12 @@ interface CustomPaymentFormProps {
   onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
+  /** The sale price has only `left` units free for this buyer. */
+  onSaleUnits?: (left: number) => void;
   onSessionExpired?: () => void;
+  trialDays?: number | null;
+  /** The typed address already had this product's trial. */
+  onTrialUsed?: (email: string) => void;
   onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
 }
 
@@ -134,7 +140,8 @@ export default function CustomPaymentForm({
   onCustomFieldValuesChange,
   customFieldErrors,
   onCustomFieldErrorsChange,
-  onCouponUnavailable, onSessionExpired, onRegisterServerUpdate,
+  onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
+  trialDays: buyerTrialDays, onTrialUsed,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
@@ -149,7 +156,9 @@ export default function CustomPaymentForm({
   }, []);
 
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  const [showSupporterName, setShowSupporterName] = useState(false);
+  const isTipJar = product.checkout_template === 'tip-jar';
+  const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const intervalLabel = isSubscription
     ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)
     : '';
@@ -311,6 +320,7 @@ export default function CustomPaymentForm({
             locale,
             moduleValues: profile ? profileForm.values : undefined,
             fullName: invoice.fullName,
+            showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
             ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
@@ -347,6 +357,11 @@ export default function CustomPaymentForm({
             setIsProcessing(false);
             return;
           }
+          if (errorBody?.code === 'trial_used' && onTrialUsed) {
+            setIsProcessing(false);
+            onTrialUsed(finalEmail);
+            return;
+          }
           if (errorBody?.code === 'checkout_session_expired') {
             setSessionExpired(true);
             setIsProcessing(false);
@@ -356,6 +371,11 @@ export default function CustomPaymentForm({
             // The checkout re-prices without the code; the buyer confirms the new total.
             setIsProcessing(false);
             onCouponUnavailable();
+            return;
+          }
+          if (errorBody?.code === SALE_UNITS_CODE && onSaleUnits) {
+            setIsProcessing(false);
+            onSaleUnits((errorBody as unknown as { left: number }).left);
             return;
           }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
@@ -528,6 +548,18 @@ export default function CustomPaymentForm({
         </div>}
         {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
 
+        {isTipJar && (
+          <label className="flex items-start cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showSupporterName}
+              onChange={(e) => setShowSupporterName(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50"
+            />
+            <span className="ml-3 text-sm text-sf-body">{t('showSupporterName')}</span>
+          </label>
+        )}
+
         {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
         {showTos && (
           <div className="py-1">
@@ -614,6 +646,9 @@ export default function CustomPaymentForm({
         )}
 
         {/* Submit Button */}
+        {!trialDays && getTrialDays(product) && (
+          <p role="status" className="my-3 text-sm font-semibold text-sf-body">{t('trial.payToday', { amount: formatPrice(totalPayable, product.currency, locale) })}</p>
+        )}
         {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
         <button
           type="submit"

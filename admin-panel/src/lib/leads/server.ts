@@ -1,4 +1,5 @@
 /** PlayerStack lead intake and email-confirmed delivery. @see config.ts */
+import { isFreeProduct } from '@/lib/checkout-modules/profile';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import 'server-only';
 
@@ -8,10 +9,11 @@ import { createChallenge, verifySolution } from 'altcha-lib/v1';
 import { z } from 'zod';
 import { ApiPayloadTooLargeError, readJsonBody } from '@/lib/api/body-limit';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { validateEmailAction } from '@/lib/actions/validate-email';
+import { DisposableEmailService } from '@/lib/services/disposable-email';
 import { buildEmbedCorsHeaders, getSellfBaseUrl, loadAllowedOriginsForProduct } from '@/lib/embed/checkout-embed';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
-import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
+import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { emitFreeAccessLead } from '@/lib/services/free-access-events';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -29,7 +31,7 @@ function leadLocale(request: Request, consentVersion?: string): 'pl' | 'en' {
   return locale === 'pl' ? 'pl' : 'en';
 }
 
-const PRODUCT_FIELDS = 'id,slug,name,price,product_type,is_active,available_from,available_until,embed_enabled,seller_id,preview_video_url,lead_consent_required,lead_consent_version,lead_consent_text_pl,lead_consent_text_en' as const;
+const PRODUCT_FIELDS = 'id,slug,name,price,event_mode,allow_custom_price,custom_price_min,product_type,is_active,available_from,available_until,embed_enabled,seller_id,preview_video_url,lead_consent_required,lead_consent_version,lead_consent_text_pl,lead_consent_text_en' as const;
 
 async function context(identifier?: unknown) {
   const client = createAdminClient();
@@ -52,12 +54,18 @@ function allowed(request: Request, origins: string[]): boolean {
   return !!buildEmbedCorsHeaders(requestOrigin(request), origins)['Access-Control-Allow-Origin'];
 }
 function available(product: Awaited<ReturnType<typeof context>>['product']): boolean {
-  return !!product && product.is_active && product.embed_enabled && product.price === 0 && product.product_type !== 'subscription'
+  return !!product && product.is_active && product.embed_enabled && product.price === 0 && isFreeProduct(product) && product.product_type !== 'subscription'
     && (!product.available_from || Date.parse(product.available_from) <= Date.now())
     && (!product.available_until || Date.parse(product.available_until) > Date.now());
 }
+/** Every lead endpoint takes this slot first, so a refused request reads nothing from the database. */
+function withinRequestLimit(): Promise<boolean> {
+  return checkRateLimit('leads_request', 120, 1);
+}
+const tooMany = (request: Request, origins: string[] = []) => reply(request, origins, 429, { error: 'Too many requests' });
 export async function leadOptions(request: Request, product?: string): Promise<NextResponse> {
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const { origins } = await context(product ?? new URL(request.url).searchParams.get('product'));
     return reply(request, origins, allowed(request, origins) ? 204 : 403, { error: 'Forbidden' });
   } catch { return reply(request, [], 503, { error: 'Unavailable' }); }
@@ -65,6 +73,7 @@ export async function leadOptions(request: Request, product?: string): Promise<N
 export async function leadChallenge(request: Request): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const id = new URL(request.url).searchParams.get('product');
     const ctx = await context(id); origins = ctx.origins;
     if (!allowed(request, origins)) return reply(request, origins, 403, { error: 'Forbidden' });
@@ -83,6 +92,7 @@ export async function leadChallenge(request: Request): Promise<NextResponse> {
 export async function leadSubmit(request: Request): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const raw = await readJsonBody<Record<string, unknown>>(request, 16_384);
     // A new submission: refused during maintenance before anything is consumed or recorded.
     if (await isMaintenanceActive()) {
@@ -108,7 +118,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
     const consent = consentForLocale(ctx.product, locale);
     if ((!body.product || consent.required) && body.marketingConsent !== true) return reply(request, origins, 400, { error: 'Marketing consent required' });
     if (body.marketingConsent && body.consentVersion !== consent.version) return reply(request, origins, 400, { error: 'Invalid consent version' });
-    if (!await checkRateLimit('leads_submit', 5, 5) || !await checkRateLimitForIdentifier('leads_email', 5, 1440, `email:${canonicalizeEmailForBucket(body.email)}`)) return reply(request, origins, 429, { error: 'Too many requests' });
+    if (!await checkRateLimit('leads_submit', 5, 5)) return tooMany(request, origins);
     const solution = typeof body.altcha === 'string' ? body.altcha : Buffer.from(JSON.stringify(body.altcha)).toString('base64');
     let validProof = false;
     try {
@@ -117,7 +127,9 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
       validProof = !!hmacKey && proof?.signature === stored.signature && await verifySolution(solution, hmacKey);
     } catch { validProof = false; }
     if (!validProof) return reply(request, origins, 400, { error: 'Invalid verification' });
-    if (!(await validateEmailAction(body.email)).isValid) return reply(request, origins, 400, { error: 'Invalid email' });
+    // Counted only past the proof, per network first, so an address keeps its own allowance.
+    if (!await checkIdentityRateLimit('leads_email', `email:${canonicalizeEmailForBucket(body.email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440, `email:${withoutPlusTag(body.email)}`)) return tooMany(request, origins);
+    if (!(await DisposableEmailService.validateEmail(body.email).catch(() => ({ isValid: false }))).isValid) return reply(request, origins, 400, { error: 'Invalid email' });
     const confirmation = secret();
     const { error } = await client.from('lead_submissions').insert({
       token_hash: hash(confirmation), email: body.email, product_id: ctx.product?.id ?? null,
@@ -129,7 +141,9 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
     if (error) return reply(request, origins, 503, { error: 'Unavailable' });
     // The return path carries the lead language, so a used or expired link reopens the login page in it.
     const redirectTo = `${getSellfBaseUrl()}/auth/callback?redirect_to=${encodeURIComponent(`/${locale}/auth/lead?token=${confirmation}`)}`;
-    const sent = await sendTrustedMagicLink({ email: body.email, redirectTo, data: { locale, ...(ctx.product ? { product_slug: ctx.product.slug } : {}) } });
+    const sent = await sendTrustedMagicLink({ visitorRequest: true, email: body.email, redirectTo, data: {
+      locale, ...(ctx.product ? { product_slug: ctx.product.slug } : {}), ...(body.marketingConsent ? { lead_consent: consent.text } : {}),
+    } });
     if (!sent.ok) return reply(request, origins, (sent.code === 'rate_limited' || sent.code === 'address_rate_limited') ? 429 : 503, { error: 'Unable to send email' });
     return reply(request, origins, 200, { status: 'check_email' });
   } catch (error) {
@@ -139,6 +153,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
 export async function playerstackConfig(request: Request, id: string): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const ctx = await context(id); origins = ctx.origins;
     if (!allowed(request, origins)) return reply(request, origins, 403, { error: 'Forbidden' });
     if (!await checkRateLimit('leads_config', 60, 1)) return reply(request, origins, 429, { error: 'Too many requests' });

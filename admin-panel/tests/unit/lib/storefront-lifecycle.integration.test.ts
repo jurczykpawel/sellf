@@ -21,7 +21,8 @@ const sql = (query: string): string => {
 const literal = (value: unknown): string => "'" + JSON.stringify(value).replaceAll("'", "''") + "'::jsonb";
 const stateQuery = `SELECT jsonb_build_array(
   (SELECT to_jsonb(c) FROM public.storefront_config c),
-  (SELECT jsonb_agg(to_jsonb(h) ORDER BY revision) FROM public.storefront_config_history h),
+  (SELECT jsonb_agg(to_jsonb(h) ORDER BY revision) FROM public.storefront_config_history h
+    WHERE h.operation NOT IN ('draft','reset')), -- old drafts go once there are more than 50
   (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM public.audit_log a WHERE table_name='storefront_config'),
   (SELECT md5(coalesce(jsonb_agg(to_jsonb(p) ORDER BY id)::text,'')) FROM public.products p),
   (SELECT md5(coalesce(jsonb_agg(to_jsonb(i) ORDER BY id)::text,'')) FROM public.integrations_config i));`;

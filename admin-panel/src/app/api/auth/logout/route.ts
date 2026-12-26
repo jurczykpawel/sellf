@@ -5,15 +5,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 
 /**
  * Validate return URL using the shared isSafeRedirectUrl function.
  * Returns '/' as safe default if URL is invalid.
  */
-function validateReturnUrl(url: string | null): string {
-  if (!url) return '/';
-  const decoded = decodeURIComponent(url).trim();
-  return isSafeRedirectUrl(decoded) ? decoded : '/';
+function validateReturnUrl(url: unknown): string {
+  if (typeof url !== 'string' || !url) return '/';
+  try {
+    const decoded = decodeURIComponent(url).trim();
+    return isSafeRedirectUrl(decoded) ? decoded : '/';
+  } catch {
+    return '/';
+  }
 }
 
 function clearSupabaseCookies(response: NextResponse, request: NextRequest): void {
@@ -25,10 +30,19 @@ function clearSupabaseCookies(response: NextResponse, request: NextRequest): voi
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSessionWriteAllowed(request)) {
+    return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+  }
   try {
     const supabase = await createClient();
 
-    let body: { returnUrl?: string } = {};
+    // The session ends first: nothing in the request body can keep it alive.
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error('[logout] signOut error:', error);
+    }
+
+    let body: { returnUrl?: unknown } | null = null;
     try {
       body = await readJsonBody(request);
     } catch (err) {
@@ -38,16 +52,10 @@ export async function POST(request: NextRequest) {
         return response;
       }
     }
-    const returnUrl = validateReturnUrl(body.returnUrl ?? null);
-
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      console.error('[logout] signOut error:', error);
-    }
 
     const response = NextResponse.json({
       success: !error,
-      redirectUrl: returnUrl,
+      redirectUrl: validateReturnUrl(body?.returnUrl),
       ...(error ? { error: error.message } : {}),
     });
     clearSupabaseCookies(response, request);

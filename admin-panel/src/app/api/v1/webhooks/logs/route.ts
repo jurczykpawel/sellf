@@ -15,9 +15,10 @@ import {
   successResponse,
   API_SCOPES,
 } from '@/lib/api';
+import { canReadBuyers } from '@/lib/api/api-keys';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { validateUUID } from '@/lib/validations/product';
-import { isValidEventType } from '@/lib/validations/webhook';
+import { deliveryErrorFor, isValidEventType } from '@/lib/validations/webhook';
 
 function isBeforeUrlChange(createdAt: string, urlChangedAt: string | null): boolean {
   return urlChangedAt !== null && new Date(createdAt).getTime() < new Date(urlChangedAt).getTime();
@@ -143,6 +144,9 @@ export async function GET(request: NextRequest) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch webhook logs');
     }
 
+    // A delivery body holds buyer data: only a key that may read buyers gets it.
+    const bodies = canReadBuyers(auth.scopes);
+
     // Transform response
     const transformedItems = await Promise.all(logs.map(async log => ({
       id: log.id,
@@ -152,10 +156,10 @@ export async function GET(request: NextRequest) {
         return { id: e.id, url: e.url, description: e.description, is_active: e.is_active };
       })() : null,
       event_type: log.event_type,
-      payload: await readBuyerPayloadForLog(log.payload),
+      payload: bodies ? await readBuyerPayloadForLog(log.payload) : null,
       http_status: log.http_status,
-      response_body: log.response_body,
-      error_message: log.error_message,
+      response_body: bodies ? log.response_body : null,
+      error_message: deliveryErrorFor(log.error_message, auth.method),
       duration_ms: log.duration_ms,
       status: log.status,
       attempt_count: log.attempt_count,

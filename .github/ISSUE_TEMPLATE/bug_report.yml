@@ -8,7 +8,8 @@ body:
         **This issue is public.** Do not paste API keys, tokens, passwords, logs with buyer data
         (emails, names, orders, IP addresses) or descriptions of security vulnerabilities.
         Report vulnerabilities [privately](https://github.com/jurczykpawel/sellf/security/advisories/new).
-        Entries that look like they contain such data are removed automatically.
+        Entries that look like they contain API keys are removed automatically; possible passwords are flagged for review.
+        Buyer data is yours to check: remove it before you submit.
   - type: textarea
     attributes:
       label: What happened

@@ -37,7 +37,7 @@ Działający sklep Sellf pod `https://twoj-projekt.vercel.app` (albo `.netlify.a
 
 ---
 
-## Krok 1 — Wygeneruj cztery sekrety lokalnie (1 min)
+## Krok 1 — Wygeneruj trzy sekrety lokalnie (1 min)
 
 Sellf nie wystartuje w produkcji bez nich. Uruchom w terminalu:
 
@@ -76,6 +76,8 @@ Jeśli wybierzesz tę ścieżkę, pomiń 4 zmienne Supabase w formularzu Kroku 4
    - klucz `service_role` → `SUPABASE_SERVICE_ROLE_KEY` (trzymaj w tajemnicy — omija RLS)
 5. Zanotuj **project ref** (string po `/project/` w URLu, wygląda jak `abcdefghijklmn`). Przyda się w Kroku 6.
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 3 — Pobierz testowe klucze API Stripe (2 min)
 
 1. Wejdź na **https://dashboard.stripe.com/test/apikeys** i zaloguj się (albo zarejestruj — bez konta bankowego dla trybu testowego).
@@ -99,11 +101,36 @@ Zostaniesz poproszony o autoryzację platformy w swoim GitHubie, wybór nazwy pr
 | `SUPABASE_SERVICE_ROLE_KEY` | z Kroku 2 |
 | `STRIPE_SECRET_KEY` | `sk_test_…` z Kroku 3 |
 | `STRIPE_PUBLISHABLE_KEY` | `pk_test_…` z Kroku 3 |
+| `SELLF_ADMIN_EMAIL` | zalecane: Twój adres e-mail |
 | `SITE_URL` | **najlepsze zgadnięcie** na razie: `https://<twoja-nazwa-projektu>.vercel.app` albo `.netlify.app` — naprawisz później jeśli źle |
 | `CHECKOUT_BINDING_SECRET` | z Kroku 1 |
 | `TRUSTED_PROXY` | dosłownie `true` |
+| `CLIENT_IP_HEADER` | na Netlify: `x-nf-client-connection-ip` |
 | `APP_ENCRYPTION_KEY` | z Kroku 1 |
 | `LOGINWALL_SECRET` | z Kroku 1 |
+
+### Netlify: sekrety tylko w produkcji
+
+Deploy preview i deploy z gałęzi uruchamiają kod, którego nikt jeszcze nie sprawdził.
+`netlify.toml` zatrzymuje oba przed budowaniem aplikacji, ale pull request może zmienić ten plik,
+więc właściwą ochroną są zmienne: w **Site configuration → Environment variables** ustaw
+`SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `APP_ENCRYPTION_KEY`, `CHECKOUT_BINDING_SECRET`
+i `LOGINWALL_SECRET` tylko dla kontekstu **Production**, a politykę niezaufanych deployów zostaw
+na **Require approval**.
+
+### Adres klienta
+
+Limity i blokady żądań liczą adres IP odwiedzającego. Wpisz w `CLIENT_IP_HEADER` nagłówek, który ustawia Twoja platforma albo pośrednik:
+
+| Hosting | `CLIENT_IP_HEADER` |
+|---|---|
+| Netlify | `x-nf-client-connection-ip` |
+| Za Cloudflare | `cf-connecting-ip` |
+| nginx ustawiający `X-Real-IP` | `x-real-ip` |
+
+Bez zmiennej liczy się ostatni wpis `X-Forwarded-For`, a potem `X-Real-IP`. Gdy adres nie przychodzi, odwiedzających rozróżniają nagłówki przeglądarki, wszyscy razem mają limit 20 razy wyższy, a audyt bezpieczeństwa pokazuje ostrzeżenie.
+
+> **Uwaga:** serwer za Cloudflare ma przyjmować ruch tylko od Cloudflare. Kto dotrze do niego bezpośrednio, sam wpisze `cf-connecting-ip`.
 
 Kliknij **Deploy**. Build trwa 3-5 minut.
 
@@ -145,23 +172,23 @@ Po migracjach odśwież URL deploya. Strona powinna się załadować (już bez 5
 
 ## Krok 7 — Rejestracja + webhook Stripe (1 min, 1 klik)
 
-1. Otwórz `https://<twoj-deploy>/login` → zarejestruj się emailem. Kliknij magic link ze skrzynki. **Pierwszy użytkownik automatycznie staje się adminem.**
+1. Otwórz `https://<twoj-deploy>/login` → zarejestruj się emailem. Kliknij magic link ze skrzynki. **Gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.**
 2. W panelu admina otwórz **Ustawienia → Płatności** (albo `/dashboard/settings`).
-3. Znajdź kafelek **Stripe Webhook** i kliknij **Zarejestruj webhook**.
+3. Znajdź sekcję **Webhook Endpoint** i kliknij **Utwórz webhook**.
 4. To wszystko. Sellf wywołuje API Stripe za Ciebie: tworzy webhook endpoint wskazujący na URL Twojego deploya, subskrybuje wszystkie potrzebne eventy i zapisuje signing secret zaszyfrowany w Supabase. Bez kopiowania `whsec_…`, bez wycieczki do Stripe Dashboard.
 
 > **Dlaczego działa:** Sellf czyta signing secret z bazy w pierwszej kolejności, env var jako fallback. Kliknięcie w adminie zapisuje go zaszyfrowanego w `stripe_configurations`, więc env var `STRIPE_WEBHOOK_SECRET` w ogóle nie jest potrzebny.
 
-Jeśli źle zgadnąłeś `SITE_URL` w Kroku 4: popraw teraz w env settings platformy i zrób redeploy. URL webhooka jest budowany z `SITE_URL`, więc musi być poprawny zanim klikniesz **Zarejestruj webhook**.
+Jeśli źle zgadnąłeś `SITE_URL` w Kroku 4: popraw teraz w env settings platformy i zrób redeploy. URL webhooka jest budowany z `SITE_URL`, więc musi być poprawny zanim klikniesz **Utwórz webhook**.
 
 ## Krok 8 — Smoke test (2 min)
 
 Jesteś już zalogowany jako admin z Kroku 7. Teraz weryfikujesz że prawdziwa płatność trafia.
 
 1. Otwórz `https://<twoj-deploy>/` — strona główna Sellfa się ładuje, bez 500.
-2. Idź na **/admin/products** → **New product** → wypełnij produkt testowy z `price = 5` USD → zapisz.
+2. Idź na **/dashboard/products** → **Dodaj produkt** → wypełnij produkt testowy z `price = 5` USD → zapisz.
 3. Kliknij slug produktu żeby otworzyć stronę publiczną, potem **Buy**. Użyj testowej karty Stripe: `4242 4242 4242 4242`, dowolna przyszła data ważności, dowolny CVC.
-4. Po płatności powinieneś trafić na stronę sukcesu, zobaczyć produkt w **/my-products** i transakcję w **/admin/payments** (webhook zarejestrowany w Kroku 7 jest tym co tworzy ten wiersz).
+4. Po płatności powinieneś trafić na stronę sukcesu, zobaczyć produkt w **/my-products** i transakcję w **/dashboard/payments** (webhook zarejestrowany w Kroku 7 jest tym co tworzy ten wiersz).
 
 Jeśli wszystko działa — jesteś live. 🎉
 
@@ -249,7 +276,7 @@ Zmienna `STRIPE_WEBHOOK_SECRET` nie pasuje do sekretu w aktywnym endpoincie webh
 
 Darmowy plan Supabase używa SMTP relay o niskim priorytecie. Dwa fixy:
 - Sprawdź folder spam (Gmail agresywnie filtruje)
-- W Supabase Dashboard → **Authentication → Email Templates** skonfiguruj własny SMTP (Resend, SendGrid, Postmark) — i tak rekomendowane dla produkcji
+- W Supabase Dashboard → **Authentication → Emails → SMTP Settings** skonfiguruj własny SMTP (Resend, SendGrid, Postmark) — i tak rekomendowane dla produkcji
 
 ### Projekt Supabase pauzuje się po tygodniu
 
@@ -274,7 +301,7 @@ Baza Supabase zostaje ta sama — płatności testowe i live są obok siebie w `
 
 ## Dodatek: w pełni zautomatyzowany deploy (dla agentów / CI)
 
-> **Uwaga:** Skryptowana ścieżka poniżej ustawia `STRIPE_WEBHOOK_SECRET` przez env vars bo Stripe CLI zwraca secret w plain text po `webhook_endpoints create`. To działa, ale w manualnym flow powyżej używamy prostszej ścieżki DB-config (admin klika **Zarejestruj webhook** i secret jest trzymany zaszyfrowany w Supabase). Obie kończą się tak samo — wybierz która Ci pasuje do kontekstu.
+> **Uwaga:** Skryptowana ścieżka poniżej ustawia `STRIPE_WEBHOOK_SECRET` przez env vars bo Stripe CLI zwraca secret w plain text po `webhook_endpoints create`. To działa, ale w manualnym flow powyżej używamy prostszej ścieżki DB-config (admin klika **Utwórz webhook** i secret jest trzymany zaszyfrowany w Supabase). Obie kończą się tak samo — wybierz która Ci pasuje do kontekstu.
 
 
 ### Najkrótsza ścieżka — użyj skryptów StackPilot
@@ -309,25 +336,25 @@ Pełna sekwencja komend bash w wersji angielskiej tego dokumentu ([DEPLOYMENT-VE
 
 ## A co z plikiem `.env.example`?
 
-[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) wymienia każdą opcjonalną zmienną którą Sellf wspiera (~30 ich). Te 11 powyżej to minimum wymagane do działającego deploya produkcyjnego. Opcjonalne rzeczy które możesz chcieć później:
+[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) wymienia każdą opcjonalną zmienną którą Sellf wspiera (~30 ich). Zmienne powyżej to minimum wymagane do działającego deploya produkcyjnego. Opcjonalne rzeczy które możesz chcieć później:
 
 | Zmienna | Co dodaje |
 |----------|--------------|
 | `ALTCHA_HMAC_KEY` | Samodzielnie hostowana CAPTCHA na checkoucie i przy logowaniu magic-linkiem (bez Cloudflare) — `openssl rand -hex 32` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` + `CLOUDFLARE_TURNSTILE_SECRET_KEY` | Cloudflare Turnstile CAPTCHA zamiast ALTCHA |
+| `GUS_API_KEY` | Auto-uzupełnianie danych firm GUS na checkoucie (rynek PL) |
+| `OAUTH_PROVIDERS` | Dodaj logowanie Google/GitHub/Discord obok magic linków |
+| `SELLF_EMBED_ALLOWED_ORIGINS` | Jeśli osadzasz checkout na zewnętrznych stronach, wypisz tu domeny |
+| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | Jeśli hostujesz pliki produktów na własnym CDN |
 
 ### Jak działa captcha i magic linki
 
-Sellf sam weryfikuje skonfigurowanego wyżej dostawcę captchy, po stronie serwera, zanim wyśle jakikolwiek email logowania — ta weryfikacja jest niezależna od ustawień Supabase Auth. Projekty Supabase Cloud mają też własny przełącznik captchy (Authentication → Providers → Email); włącz go jako dodatkowe, niezależne zabezpieczenie bezpośrednich wywołań endpointów auth Supabase i sprawdź, czy faktycznie działa:
+Sellf sam weryfikuje skonfigurowanego wyżej dostawcę captchy, po stronie serwera, zanim wyśle jakikolwiek email logowania — ta weryfikacja jest niezależna od ustawień Supabase Auth. Projekty Supabase Cloud mają też własny przełącznik captchy (Authentication → Attack Protection); włącz go jako dodatkowe, niezależne zabezpieczenie bezpośrednich wywołań endpointów auth Supabase i sprawdź, czy faktycznie działa:
 
 ```bash
 admin-panel/scripts/verify-auth-captcha.sh https://twoj-projekt.supabase.co <anon-key>
 ```
 
 Jeśli używasz własnego szablonu emaila do magic-linka lub potwierdzenia rejestracji, link musi być budowany z `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=magiclink` (lub `type=signup`), nie z `{{ .ConfirmationURL }}`.
-| `GUS_API_KEY` | Auto-uzupełnianie danych firm GUS na checkoucie (rynek PL) |
-| `OAUTH_PROVIDERS` | Dodaj logowanie Google/GitHub/Discord obok magic linków |
-| `SELLF_EMBED_ALLOWED_ORIGINS` | Jeśli osadzasz checkout na zewnętrznych stronach, wypisz tu domeny |
-| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | Jeśli hostujesz pliki produktów na własnym CDN |
 
-Dodaj później przez panel env vars Vercel/Netlify — bez redeploya dla runtime envów, tylko restart.
+Dodaj później przez panel env vars Vercel/Netlify — potem zrób redeploy: Vercel i Netlify stosują nowe wartości dopiero w nowym wdrożeniu.

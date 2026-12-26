@@ -57,10 +57,10 @@ Supabase jest osobną usługą, także w wariancie full-stack.
 | Środowisko | Aktualizacja aplikacji |
 | --- | --- |
 | StackPilot standalone PM2 | Przycisk w panelu, jeśli jest dostępny. Podpisany skrypt stosuje migracje przez RPC service-role, zastępuje zapisany build, restartuje PM2 i zapisuje konfigurację. |
-| Zwykły PM2 ze źródeł | Pobierz wydanie; `cd admin-panel`; `bun install --frozen-lockfile`; `bun run build`; `pm2 reload ecosystem.config.js` (pojedynczy proces: `pm2 restart ecosystem.config.js`). Użyj swojego pliku ecosystem. |
+| Zwykły PM2 ze źródeł | `scripts/deploy.sh` (najnowsze stabilne wydanie albo podany tag): zależności z zamrożonego lockfile, build, przeładowanie PM2 z Twoim `ecosystem.config.js`. |
 | Tylko systemd | Zbuduj wydanie jak wyżej, następnie `sudo systemctl restart <twoja-usługa-sellf>` zgodnie z katalogiem roboczym i nazwą w jednostce. |
 | `docker run` | Pobierz `ghcr.io/jurczykpawel/sellf:<wersja>` i odtwórz kontener z nowego obrazu, zachowując zmienne, porty oraz sieci. Sam restart pozostawia stary obraz. |
-| Compose: docker-simple / full-stack | Ustaw `SELLF_VERSION=<wersja>` w `.env`; `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
+| Compose: docker-simple / full-stack | Wpisz w `.env` linię `SELLF_IMAGE` wypisaną przez `scripts/verify-image.sh <wersja>` (albo `SELLF_VERSION=<wersja>`, bez sprawdzenia podpisu); `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
 | Coolify | Zmień tag obrazu albo commit wydania dla builda Dockerfile i wybierz Redeploy. Dla Compose ustaw `SELLF_VERSION` i ponownie wdróż zasób. |
 | Vercel | Wdróż źródła wydania z dotychczasowymi zmiennymi projektu; poczekaj na Ready i promuj wdrożenie do produkcji. |
 | Netlify | Wdróż źródła wydania z dotychczasowymi zmiennymi strony; poczekaj na Published. |
@@ -69,6 +69,19 @@ Po wdrożeniu wybierz sprawdzenie aktualizacji, aby potwierdzić uruchomioną we
 Przy aktualizacji w miejscu panel sprawdza wersję po restarcie i zachowuje wynik
 błędu skryptu. Niedostępny launcher oznacza błędne żądanie API, a nie przyjętą
 aktualizację. Szczegóły niepowodzenia znajdziesz w logu aktualizacji instancji.
+
+## Na jakim adresie nasłuchuje aplikacja
+
+Już od aktualizacji do 2026.12.6 skrypt uruchamia aplikację na `127.0.0.1`,
+za Twoim reverse proxy. Linia `HOSTNAME` w `.env.local` ma zawsze pierwszeństwo. Gdy `SITE_URL`
+odpowiadał przed aktualizacją, a z aplikacją na `127.0.0.1` nie odpowiada (proxy łączy się
+z zewnątrz, np. po IPv6 albo z sieci Dockera), skrypt wraca do poprzedniego adresu, zapisuje
+ostrzeżenie w logu aktualizacji i kończy ją sukcesem. Tak samo postępuje, gdy `SITE_URL` nie
+odpowiadał już przed aktualizacją. Aktualizacja uruchomiona z terminala nie zna poprzedniego adresu,
+więc aplikacja nasłuchuje wtedy na wszystkich adresach (`::`). Po nieudanej aktualizacji przywrócona poprzednia wersja, która
+nie odpowie na `127.0.0.1` w ciągu minuty, też startuje na poprzednim adresie. Gdy skrypt wraca
+do poprzedniego adresu, ogranicz dostęp do portu aplikacji zaporą (zobacz
+[Firewall](/pm2-vps/#3-firewall), po angielsku).
 
 ## Dwustopniowy aktualizator standalone
 
@@ -181,7 +194,7 @@ sprzątanie i ograniczenia opisuje
 
 ## Zakres kopii przed aktualizacją
 
-Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia. Kopia bazy i powrót jednym przyciskiem są planowane na 2026.12.1.
+Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia.
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 

@@ -1,10 +1,14 @@
 import { ImageResponse } from 'next/og';
+import { drawOnce } from '@/lib/og-image-once';
 import type { NextRequest } from 'next/server';
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const locale = url.searchParams.get('locale') === 'pl' ? 'pl' : 'en';
+  return drawOnce(`about-${locale}`, () => draw(locale));
+}
 
+function draw(locale: 'en' | 'pl') {
   const headline =
     locale === 'pl'
       ? 'Sprzedawaj produkty cyfrowe bez prowizji'

@@ -54,6 +54,16 @@ A list-only form omits `product` in both requests and requires consent. It uses 
 instance embed allowlist and the default PL/EN wording/version `1:pl` / `1:en`
 from `src/lib/leads/config.ts`.
 
+## Limits and the consent in the mail
+
+All lead endpoints, `OPTIONS` included, accept 120 requests a minute from one network and answer 429 after that.
+Each challenge (30 a minute), submission (5 per 5 minutes) and configuration (60 a minute) endpoint keeps its own limit.
+An e-mail address is counted only for a submission with a valid ALTCHA solution: 5 a day from one network, 20 a day in total; the `+tag` forms of one address share that total.
+
+When the viewer ticks the consent box, the mail shows “By clicking the link you also confirm this consent:” and the
+consent text in their language. The click on the link confirms it. A shop on Supabase Cloud uploads the
+`magic-link.html` and `confirmation.html` templates again to show it (see [E-mail setup](/email-setup/)).
+
 ## Integration with PlayerStack
 
 ### Trusted Sellf origin (PlayerStack 90b5f28 or later)

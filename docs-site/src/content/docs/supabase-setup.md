@@ -157,12 +157,13 @@ Skip to [Step 3: Use what you set up](#step-3-use-what-you-set-up).
    ```
    Each will open a browser window asking you to confirm.
 
-**Every time you want a new Sellf store:**
+**Every time you want a new Sellf store** (the installer comes from [StackPilot](https://github.com/jurczykpawel/stackpilot); replace `/path/to/sellf` with your Sellf folder):
 
 ```
 git clone https://github.com/jurczykpawel/sellf.git
-cd sellf
-./scripts/install-vercel.sh
+git clone https://github.com/jurczykpawel/stackpilot.git
+cd stackpilot
+./apps/sellf/install-vercel.sh --repo-path /path/to/sellf
 ```
 
 The script will ask you for two Stripe keys (you can get them from https://dashboard.stripe.com/test/apikeys — see the deploy guide for details) and then do everything automatically:
@@ -177,7 +178,7 @@ You don't have to copy anything between tabs. The script does it all.
 If you'd rather have the script reuse an existing Supabase project you already made (via Option 1 or 2), pass the values to it:
 
 ```
-./scripts/install-vercel.sh \
+./apps/sellf/install-vercel.sh --repo-path /path/to/sellf \
     --skip-supabase \
     --supabase-url     https://abcd1234.supabase.co \
     --supabase-anon    "<paste public key>" \
@@ -187,6 +188,8 @@ If you'd rather have the script reuse an existing Supabase project you already m
 ```
 
 ---
+
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
 
 ## Step 3: Use what you set up
 
@@ -232,7 +235,7 @@ The free Supabase plan is enough for most stores starting out.
 
 - Your database is approaching 500 MB
 - You hit 50,000 monthly active users
-- You need automatic daily backups (the free plan only does point-in-time recovery within 7 days)
+- You need automatic daily backups (the free plan has none)
 - You want headroom — the Pro plan also bumps storage to 100 GB and bandwidth limits significantly
 
 You don't need to upgrade to launch. Start free, upgrade when you hit a limit (the Supabase dashboard shows usage graphs so you'll see it coming).

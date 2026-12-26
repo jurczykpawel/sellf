@@ -29,6 +29,22 @@ fails when a block is stale — run `bun run llms:update` in `admin-panel/`. Eve
 in docs-site, `skills/`, `docs/`, README, FEATURES, BACKLOG or llms.txt must exist in the generated
 list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
 
+A route that checks two scopes declares `scope` and `extraScope` (`x-extra-scope` in the document; MCP
+offers the tool only to a key with both).
+
+`POST /api/mcp` reads its body with `readJsonBody` (1 MB) and refuses a batch of more than 20 messages before
+the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
+
+## What a narrow key may see and change
+
+- Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the
+  field stays as `null`: coupon stats, one-time-offer coupons (`lib/coupons/buyer-fields.ts`, also name search
+  and name sort), import revert blockers (report and refused revert), co-creator e-mail, licenses
+  (`licenseForCaller`, with the token) and refund requests (`refundRequestForCaller`). A new response with buyer data follows the same rule.
+- A product redirect that forwards buyer data outside the shop needs it too (`lib/api/redirect-guard.ts`).
+- Order notes go through `merge_order_metadata` (row lock, 32 KB, audit). A metadata key the shop starts to
+  use is added to `lib/orders/reserved-metadata.ts`.
+
 # MCP endpoint (generated from the registry)
 
 `POST /api/mcp` (`src/app/api/mcp/route.ts`) is a stateless Streamable HTTP MCP server built on

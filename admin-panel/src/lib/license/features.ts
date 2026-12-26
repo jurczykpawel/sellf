@@ -53,6 +53,7 @@ export const EVENT_FEATURE_REQUIREMENTS = {
   'license.issued': 'license-revoked-webhook',
   'license.expired': 'license-revoked-webhook',
   'license.updated': 'license-revoked-webhook',
+  'license.reissued': 'license-revoked-webhook',
 } as const satisfies Record<string, Feature>;
 
 // ===== TIER ORDERING =====
@@ -97,7 +98,3 @@ export function getFeaturesForTier(tier: LicenseTier): Feature[] {
 export function getAllFeatures(): Record<Feature, LicenseTier> {
   return { ...FEATURE_TIERS };
 }
-
-// Re-export from resolve.ts for convenience
-export { resolveCurrentTier, checkFeature } from './resolve';
-export type { LicenseResolveOptions } from './resolve';

@@ -5,7 +5,8 @@
  * The version comes from the github.com release redirect (not api.github.com,
  * whose 60 requests/hour per address shared NATs exhaust). Release notes are an
  * optional extra from the API. Failures are returned as `check_error`.
- * Server-side cache: 1 hour. Query param ?force=true bypasses cache.
+ * Server-side cache: 1 hour. Query param ?force=true bypasses cache; GitHub is
+ * still read at most once per 60 s.
  *
  * @see /admin-panel/scripts/upgrade.sh
  */
@@ -63,14 +64,35 @@ interface ReleaseMetadata {
 
 let releaseCache: CachedRelease | null = null;
 
+/** Concurrent checks, and forced ones repeated within this time, share one read from GitHub. */
+const SHARED_READ_MS = 60 * 1000;
+let sharedRead: { startedAt: number; result: ReturnType<typeof readUpstream> } | null = null;
+
+async function readUpstream() {
+  const release: ReleaseMetadata = process.env.SELLF_UPDATE_CHECK_URL
+    ? await fetchOverrideMetadata(process.env.SELLF_UPDATE_CHECK_URL)
+    : await fetchOfficialMetadata();
+  // Manual runtimes follow their own deployment procedure.
+  const { mode } = await getUpgradeCapability();
+  const updater = mode === 'in-place' ? await getUpdaterCompatibility(release.tag) : undefined;
+  return { release, updater };
+}
+
+function sharedUpstreamRead() {
+  if (!sharedRead || Date.now() - sharedRead.startedAt >= SHARED_READ_MS) {
+    sharedRead = { startedAt: Date.now(), result: readUpstream() };
+  }
+  return sharedRead.result;
+}
+
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
 }
 
-function unknownUpstreamResponse(currentVersion: string, checkError: UpdateFailure): UpdateCheckData {
+async function unknownUpstreamResponse(currentVersion: string, checkError: UpdateFailure): Promise<UpdateCheckData> {
   return {
     check_error: checkError,
-    upgrade: getUpgradeCapability(),
+    upgrade: await getUpgradeCapability(),
     current_version: currentVersion,
     started_at: PROCESS_STARTED_AT,
     latest_version: currentVersion,
@@ -91,27 +113,24 @@ export async function GET(request: NextRequest) {
     // Return cached data if fresh
     if (!force && releaseCache && Date.now() - releaseCache.fetchedAt < CACHE_TTL_MS) {
       const updater = refreshUpdaterCompatibility(releaseCache.data.updater);
-      const cached = { ...releaseCache.data, ...(updater ? { updater } : {}), upgrade: withUpdaterCompatibility(getUpgradeCapability(), updater), current_version: currentVersion, started_at: PROCESS_STARTED_AT };
+      const cached = { ...releaseCache.data, ...(updater ? { updater } : {}), upgrade: withUpdaterCompatibility(await getUpgradeCapability(), updater), current_version: currentVersion, started_at: PROCESS_STARTED_AT };
       cached.update_available = isNewerVersion(currentVersion, cached.latest_version);
       return withNoStore(jsonResponse(successResponse(cached), request));
     }
 
-    let release: ReleaseMetadata;
+    let upstream: Awaited<ReturnType<typeof readUpstream>>;
     try {
-      release = process.env.SELLF_UPDATE_CHECK_URL
-        ? await fetchOverrideMetadata(process.env.SELLF_UPDATE_CHECK_URL)
-        : await fetchOfficialMetadata();
+      upstream = await sharedUpstreamRead();
     } catch (error) {
-      return withNoStore(jsonResponse(successResponse(unknownUpstreamResponse(currentVersion, toUpdateFailure(error))), request));
+      return withNoStore(jsonResponse(successResponse(await unknownUpstreamResponse(currentVersion, toUpdateFailure(error))), request));
     }
+    const { release, updater } = upstream;
     const latestVersion = release.tag.replace(/^v/, '');
     const releaseNotes = release.notes;
     const publishedAt = release.publishedAt;
     const releaseUrl = release.url;
 
-    const capability = getUpgradeCapability();
-    // Manual runtimes follow their own deployment procedure.
-    const updater = capability.mode === 'in-place' ? await getUpdaterCompatibility(release.tag) : undefined;
+    const capability = await getUpgradeCapability();
     const data: UpdateCheckData = {
       upgrade: withUpdaterCompatibility(capability, updater),
       ...(updater ? { updater } : {}),

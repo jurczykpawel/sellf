@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { verifyPaymentSession, type PaymentVerificationResult } from '@/lib/payment/verify-payment';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
+import { isStripeReference } from '@/lib/payment/stripe-reference';
 
 const ANONYMOUS_FIELDS = [
   'session_id',
@@ -28,8 +30,7 @@ function pickAnonymousFields(result: PaymentVerificationResult): Partial<Payment
 export async function POST(request: NextRequest) {
   try {
     // Reject non-JSON Content-Type to prevent blind CSRF via text/plain simple requests
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    if (!isJsonContentType(request)) {
       return NextResponse.json(
         { error: 'Content-Type must be application/json' },
         { status: 415 }
@@ -46,8 +47,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate session ID format (Stripe checkout session or payment intent)
-    const isValidFormat = /^(cs_(test|live)_|pi_)[a-zA-Z0-9]+$/.test(session_id);
-    if (!isValidFormat) {
+    if (!isStripeReference(session_id)) {
       return NextResponse.json(
         { error: 'Invalid session ID format', error_code: 'INVALID_SESSION' },
         { status: 400 }
@@ -71,10 +71,12 @@ export async function POST(request: NextRequest) {
     // Use the unified payment verification function
     const result = await verifyPaymentSession(session_id, user);
 
-    // The session_id is the only credential here and it travels in URLs, so an
-    // anonymous caller gets status + flow fields only (explicit allowlist). The
+    // The session_id is the only credential here and it travels in URLs, so anyone
+    // but the proven owner of the order gets status + flow fields only (explicit allowlist). The
     // post-purchase page renders buyer details server-side via the lib function.
-    const body = user ? result : pickAnonymousFields(result);
+    const owner = !!user && (result.metadata?.user_id === user.id
+      || (!!user.email && result.customer_email?.toLowerCase() === user.email.toLowerCase()));
+    const body = owner ? result : pickAnonymousFields(result);
 
     // Handle errors
     if (result.error) {

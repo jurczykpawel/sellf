@@ -169,7 +169,6 @@ describe('GraphQL introspection runtime exposure', () => {
     'get_public_integrations_config',
     'get_user_profile',
     'is_admin',
-    'is_admin_cached',
     'verify_coupon',
   ]);
 

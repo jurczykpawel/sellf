@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 import { CONSENT_COOKIE_NAME } from '@/lib/constants'
-import { isAdminTrackingPath } from '@/lib/tracking/should-track'
+import { isUntrackedPath } from '@/lib/tracking/should-track'
+import { trackedUrl } from '@/lib/tracking/tracked-url'
 import { gtmLoaderBaseUrl } from '@/lib/tracking/gtm'
 import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
 import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
@@ -137,17 +138,22 @@ function pixelBootstrapCode(id: string | null): string {
     fbq('track', 'PageView');`
 }
 
+type UmamiProps = { referrer?: string } & Record<string, unknown>
+
+/** A referrer inside the shop is a shop address too; another site's is left as it is. */
+function shopReferrer(referrer: string): string {
+  const address = new URL(referrer, window.location.origin)
+  return address.origin === window.location.origin ? trackedUrl(address.href) : referrer
+}
+
 export default function TrackingProvider({ config, nonce }: TrackingProviderProps) {
   // Always call hooks at the top — the early return below must not skip them.
   const initialisedRef = useRef(false)
   const pathname = usePathname()
 
-  // Admin dashboard must not load any marketing/analytics tracking: it's
-  // self-traffic noise, a privacy problem (admin actions hitting Meta/Google),
-  // and a misconfigured server-side GTM URL stalls every admin page load. The
-  // consent useEffect below already skips /dashboard; mirror that for the
-  // injected <script> tags so GTM/Pixel/Umami never mount on the admin panel.
-  const isAdminPath = isAdminTrackingPath(pathname)
+  // The panel and order pages load no marketing or analytics tool: self-traffic and admin actions in the
+  // first case, an address that opens the order in the second. @see lib/tracking/should-track.ts
+  const isUntracked = isUntrackedPath(pathname)
 
   // Stable derived values used both in rendered scripts and the init effect.
   const gtm_container_id = config?.gtm_container_id && isValidGtmId(config.gtm_container_id) ? config.gtm_container_id : null
@@ -172,7 +178,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
   // React's fiber tree. Runs before the CookieConsent.run() effect below so the
   // library's manageScriptTags finds the blocked tags. See injectInlineScript.
   useEffect(() => {
-    if (!config || isAdminPath || externalKey) return
+    if (!config || isUntracked || externalKey) return
 
     // Consent Mode v2 defaults — must run BEFORE GTM; not consent-gated (denies
     // everything until the user grants), so it executes immediately on insertion.
@@ -214,11 +220,11 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
         document.getElementById(id)?.remove()
       }
     }
-  }, [config, isAdminPath, externalKey, gtm_container_id, facebook_pixel_id, cookie_consent_enabled, gtmBaseUrl, nonce])
+  }, [config, isUntracked, externalKey, gtm_container_id, facebook_pixel_id, cookie_consent_enabled, gtmBaseUrl, nonce])
 
   // External mode: GTM and Pixel run at once, but only after the seller's consent system allows them.
   useEffect(() => {
-    if (!externalKey || isAdminPath || typeof window === 'undefined' || window.location.pathname.includes('/dashboard')) return
+    if (!externalKey || isUntracked || typeof window === 'undefined' || isUntrackedPath(window.location.pathname)) return
     // The panel's "Check live" opens the shop in its own frame to read the consent: that visit tracks nothing.
     if (window.frameElement?.hasAttribute(CONSENT_CHECK_ATTRIBUTE)) return
     const settings = JSON.parse(externalKey) as NonNullable<typeof external>
@@ -235,18 +241,13 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
       stop()
       for (const id of ['gtm-script', 'fb-pixel']) document.getElementById(id)?.remove()
     }
-  }, [externalKey, isAdminPath, gtm_container_id, facebook_pixel_id, gtmBaseUrl, nonce])
+  }, [externalKey, isUntracked, gtm_container_id, facebook_pixel_id, gtmBaseUrl, nonce])
 
   useEffect(() => {
-    if (!config || !cookie_consent_enabled || externalKey || initialisedRef.current) return
-    // Admin dashboard does not need tracking — and vanilla-cookieconsent v3
-    // attaches DOM nodes under <body> that collide with React reconciliation
-    // when /dashboard pages re-render after a server action
-    // (Uncaught NotFoundError: insertBefore / removeChild → global-error
-    // boundary). Tracking still runs on the public storefront where it
-    // matters; admin panel skips it.
-    if (typeof window !== 'undefined' && window.location.pathname.includes('/dashboard')) return
-
+    if (!config || isUntracked || !cookie_consent_enabled || externalKey || initialisedRef.current) return
+    // The banner never starts on untracked paths (order pages, panel). On the panel vanilla-cookieconsent
+    // v3 nodes under <body> would also collide with React reconciliation after a server action. It starts
+    // on the first tracked path, also after a client-side navigation.
     let cancelled = false
 
     ;(async () => {
@@ -471,23 +472,27 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
     return () => {
       cancelled = true
     }
-  }, [config, cookie_consent_enabled, externalKey, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
+  }, [config, isUntracked, cookie_consent_enabled, externalKey, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
 
   // Umami runs with auto-tracking DISABLED (`data-auto-track="false"` below) so
   // its persistent SPA runtime can't silently count admin-panel navigations
   // after a public → /dashboard client transition (the React tree unmounts the
   // <Script>, but the already-loaded umami history hook would otherwise keep
-  // firing). We send page views manually here and skip admin paths, keeping the
-  // panel out of analytics while still tracking the public storefront.
+  // firing). We send page views manually here and skip the untracked paths.
+  // The address is passed through trackedUrl, so UTM funnels keep working without buyer data in them.
   useEffect(() => {
-    if (!umami_website_id || isAdminPath) return
+    if (!umami_website_id || isUntracked) return
     let cancelled = false
     let attempts = 0
     const fire = () => {
       if (cancelled) return
-      const w = window as unknown as { umami?: { track: (payload?: unknown) => void } }
+      const w = window as unknown as { umami?: { track: (payload: (props: UmamiProps) => UmamiProps) => void } }
       if (typeof w.umami?.track === 'function') {
-        w.umami.track()
+        w.umami.track((props) => ({
+          ...props,
+          url: trackedUrl(window.location.href),
+          referrer: props.referrer && shopReferrer(props.referrer),
+        }))
         return
       }
       // The script loads `afterInteractive`; retry briefly until it's ready.
@@ -497,9 +502,9 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
     return () => {
       cancelled = true
     }
-  }, [pathname, umami_website_id, isAdminPath])
+  }, [pathname, umami_website_id, isUntracked])
 
-  if (!config || isAdminPath) return null
+  if (!config || isUntracked) return null
 
   return (
     <>

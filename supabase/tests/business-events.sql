@@ -4,6 +4,7 @@ CREATE FUNCTION pg_temp.assert_true(value boolean,label text) RETURNS void LANGU
 BEGIN IF value IS DISTINCT FROM true THEN RAISE EXCEPTION 'Assertion failed: %',label; END IF; RAISE NOTICE 'PASS %',label; END $$;
 SELECT pg_temp.assert_true((SELECT relrowsecurity FROM pg_class WHERE oid='public.business_events'::regclass),'event history has RLS');
 SELECT pg_temp.assert_true((SELECT count(*)>0 FROM public.business_events WHERE dispatched_at IS NOT NULL),'realistic processed seed transitions');
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true TO PUBLIC;
 SET LOCAL ROLE anon;
 SELECT pg_temp.assert_true(NOT has_table_privilege(current_user,'public.business_events','SELECT'),'anonymous history is private');
 SELECT pg_temp.assert_true(NOT has_function_privilege(current_user,'public.claim_business_events(integer)','EXECUTE'),'anonymous worker denied');

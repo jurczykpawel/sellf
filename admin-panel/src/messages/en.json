@@ -269,6 +269,7 @@
       "publishVersion": "Publish this version"
   },
   "checkout": {
+    "showSupporterName": "Show my first name in the supporters list",
     "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
     "cartChanged": "Your cart has changed. Review it before paying again.",
     "invoiceSection": {
@@ -320,11 +321,13 @@
       "tooLong": "Maximum {max} characters.",
       "invalidEmail": "Enter a valid e-mail address, e.g. jane@company.com.",
       "invalidDomain": "Enter a valid domain, e.g. mycompany.com (no path or spaces; the ending must be letters only).",
+      "sharedDomain": "This ending is shared by many owners. Enter your own domain, e.g. mycompany.com.pl.",
       "invalidValue": "Remove unsupported characters and try again.",
       "unknownField": "This field does not belong to this form."
     },
     "customFieldsInvalid": "Please fix the highlighted fields above.",
     "trial": {
+      "payToday": "Pay today: {amount}. The free trial of this product has already been used.",
       "today": "Today",
       "freeDays": "{days, plural, one {# day free} other {# days free}}",
       "after": "After the trial",
@@ -399,6 +402,8 @@
     "verifying": "...",
     "invalidCoupon": "Invalid coupon code",
     "verifyError": "Failed to verify coupon",
+    "saleUnitsLeft": "{count, plural, one {Only # unit left at this price} other {Only # units left at this price}}",
+    "saleSoldOut": "The units at the sale price have run out. The price has been updated — check the new total before paying.",
     "couponNoLongerAvailable": "This discount code is no longer available (it has already been used). The price has been updated — check the new total before paying.",
     "couponRateLimited": "Too many attempts. Try again in up to {minutes} minutes.",
     "couponNoReduction": "Coupon does not lower the price",
@@ -1077,7 +1082,10 @@
       "button": "Sign in",
       "description": "This step protects your link from programs that scan email.",
       "signedInAs": "This browser is signed in as {email}. Signing in here switches it to the account this link belongs to.",
-      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}."
+      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}.",
+      "linkAccount": "This link signs in as {linkEmail}.",
+      "changePendingTitle": "Confirmation received",
+      "changePendingDescription": "One more step: open the link sent to your other e-mail address and confirm there. The address changes after both confirmations."
     },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
@@ -1144,11 +1152,14 @@
   },
   "authEmailTemplates": {
     "title": "Update the Supabase Auth mail templates",
-    "intro": "Sellf {version} changed the sign-in and purchase mail templates. An update cannot change them in your Supabase project, so paste the two templates and their subjects. Until then buyers get the old mail text, and product names with special characters (such as & or +) may show as HTML codes in the subject.",
+    "intro": "Sellf {version} changed the sign-in and purchase mail templates. An update cannot change them in your Supabase project, so paste every template below with its subject. Until then buyers get the old mail text, and product names with special characters (such as & or +) may show as HTML codes in the subject.",
     "steps": "In Supabase open Authentication → Email Templates. For each template below, paste the content of the file and the subject, then save.",
     "templates": {
       "confirmation": "Confirm signup",
-      "magic_link": "Magic Link"
+      "magic_link": "Magic Link",
+      "email_change": "Change email address",
+      "recovery": "Reset password",
+      "invite": "Invite user"
     },
     "openFile": "Open {file}",
     "subjectLabel": "Subject",
@@ -1616,6 +1627,7 @@
     "accessGrantedStatus": "Access Granted",
     "accessExpiredStatusLabel": "Access Expired",
     "redirectingToProductPage": "Redirecting to product page...",
+    "contentBusy": "Many views in a short time. Wait a minute and refresh the page.",
     "accessDeniedOrExpired": "Access denied or expired",
     "failedToLoadContent": "Failed to load content",
     "loadingTimeoutTitle": "Loading is taking longer than expected",
@@ -2547,6 +2559,8 @@
           "billingIntervalHelp": "How often the customer is charged. The admin UI supports monthly and yearly billing; API/database remain compatible with Stripe intervals.",
           "trialDays": "Trial period (days)",
           "trialDaysHelp": "Days of free access before the first charge. Leave empty to disable.",
+          "paymentGraceDays": "Access after a failed payment (days)",
+          "paymentGraceDaysHelp": "0 = access ends as soon as the card is declined. A successful payment restores it.",
           "interval": {
             "day": "Day",
             "week": "Week",
@@ -2659,7 +2673,7 @@
         "issueLicense": "Issue a license",
         "revokeLicense": "Also revoke the license",
         "licenseSettings": "Product license: tier {tier}, validity: {days}.",
-        "licenseMailPendingAddressLimit": "License granted. This address has already received 5 sign-in emails from the shop today (daily limit per address), so the key email will be sent automatically {time}. The key is already visible in the buyer's account.",
+        "licenseMailPendingAddressLimit": "License granted. This address has already received 20 sign-in emails from the shop today (daily limit per address), so the key email will be sent automatically {time}. The key is already visible in the buyer's account.",
         "licenseMailPendingRetry": "License granted, but the mail service did not accept the key email right now. It will be sent automatically; next attempt {time}. The key is already visible in the buyer's account.",
         "licenseSigningKeyMissing": "Nothing changed: this access carries a license and there is no active license signing key. Generate or upload one in Settings → License → License signing key, then grant access again.",
         "accessChangedConflict": "This access was changed at the same time by someone else. Nothing was saved: close and reopen the window, then try again.",
@@ -2672,6 +2686,11 @@
         "active": "Active",
         "inactive": "Inactive",
         "remove": "Remove",
+        "endChargesQuestion": "Stop the payments too?",
+        "endChargesExplanation": "This person pays for a subscription. After the access is removed Stripe keeps charging them, unless you stop the payments.",
+        "endChargesAndRemove": "Stop payments and remove access",
+        "removeAccessOnly": "Remove access only",
+        "endChargesFailed": "Stripe could not stop the payments. Access is unchanged, try again.",
         "granted": "Granted",
         "expires": "Expires",
         "duration": "Duration",
@@ -2792,6 +2811,7 @@
         "license_revoked": "License Revoked (Pro)",
         "license_issued": "License Issued (Pro)",
         "license_updated": "License Updated (Pro)",
+        "license_reissued": "License Reissued (Pro)",
         "license_expired": "License Expired (Pro)",
         "license_restored": "License Restored (Pro)",
         "invoicing_issued": "Sales Invoice Issued",
@@ -2839,7 +2859,7 @@
         "order_overdue": "The payment deadline for a bank transfer order passed. The order remains unpaid.",
         "order_payment_reminder": "The reminder time of an unpaid bank transfer order passed. Includes the pay link and the release time.",
         "order_transfer_declared": "The buyer declared the bank transfer was sent (before the deadline the reservation is extended, after it it is not). Check the bank statement.",
-        "order_invoice_issued": "An invoice was issued for an unpaid transfer order; the order is held without expiry until payment or cancellation.",
+        "order_invoice_issued": "An invoice was issued for an unpaid transfer order. A seat with an automatic invoice is held until the payment term; other invoiced orders wait until payment or cancellation.",
         "order_reopened": "An administrator accepted a transfer received after cancellation; the order is completed at its original price.",
         "order_participants_needed": "The buyer has not provided participants. Includes the personal link and reminder stage.",
         "order_participants_updated": "The buyer added the participant list after payment (products with \"add later\"). Includes the order, quantity and the full list; sent once per order.",
@@ -2868,6 +2888,7 @@
         "license_revoked": "A signed product license was revoked. Includes the order, customer, tier, domain and the CRL URL so your integration can disable access immediately. Pro only.",
         "license_issued": "A product license was recorded (purchase, free, manual or API). Identifies the license, order, customer, tier, domain and CRL URL and the delivery licenseKey. Pro only.",
         "license_updated": "A product license expiry deadline changed. Includes the new expiresAt; never the token. Pro only.",
+        "license_reissued": "A license got a new key after its signing key was revoked. Includes the new licenseKey and previousKid. Pro only.",
         "license_expired": "An active product license passed its expiry date. Sent once per license; never the token. Pro only.",
         "license_restored": "A previously revoked product license was restored. The original token and expiry stay unchanged; refresh the CRL before granting access. Pro only.",
         "invoicing_issued": "A sales invoice (e.g. Fakturownia) was issued for an order. Includes number, provider ID, link, order and amount in minor units.",
@@ -3033,6 +3054,8 @@
         "headerInvalid": "Use at most 20 headers with valid HTTP header names and single-line values. Use unique names (case-insensitive), names up to 64 characters and values up to 2048 characters. Transport and X-Sellf headers are reserved.",
         "headersLabel": "Custom headers",
         "headersConfigured": "Custom headers configured",
+        "headersAgain": "The address changed. Enter the headers again or delete them: stored values are sent only to the address they were saved for.",
+        "headersDeleteToMove": "The address changed. Delete the stored headers to save the new address.",
         "deleteHeaders": "Delete",
         "addHeader": "+ Add header",
         "headerNamePlaceholder": "Header name",
@@ -3081,6 +3104,8 @@
       "createError": "Failed to create API key",
       "revokeSuccess": "API key revoked successfully",
       "revokeError": "Failed to revoke API key",
+      "scopesRequired": "Select at least one permission",
+      "rotateOldKeyActive": "The old key still works. Revoke it in the list.",
       "rotateSuccess": "API key rotated successfully",
       "rotateError": "Failed to rotate API key",
       "copied": "Copied to clipboard",
@@ -3136,10 +3161,10 @@
         "couponsWrite": "Create, update, delete coupons",
         "analyticsRead": "View analytics data",
         "paymentsRead": "View payment transactions",
-        "paymentsWrite": "Update payment metadata",
+        "paymentsWrite": "Add order notes, book and cancel bank transfers, set co-creator shares",
         "paymentsRefund": "Issue refunds on payment transactions",
-        "webhooksRead": "View webhook configurations",
-        "webhooksWrite": "Manage webhooks",
+        "webhooksRead": "View webhook configuration and delivery status",
+        "webhooksWrite": "Manage webhooks, which send buyer data to the address you set",
         "integrationsRead": "View integrations configuration (no secrets)",
         "integrationsWrite": "Manage integrations configuration",
         "refundRequestsRead": "View refund requests",
@@ -3390,7 +3415,8 @@
         "reasons": { "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted", "priceChanged": "Price changed during payment", "bumpUnavailable": "Order bump removed during payment", "currencyChanged": "Product currency changed during payment", "belowMinimum": "Amount below the new minimum", "orderMismatch": "Order details do not match" },
         "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "markResolvedOrder": "Mark as decided: order #{number}", "markResolvedPayment": "Mark as decided: payment {payment}", "productDeleted": "Product deleted", "allResolved": "Every payment awaiting a decision is decided", "resolveFailed": "Could not mark the payment as decided. Try again.",
         "dispute": "Dispute: {status}, {amount}, reason: {reason}, opened {date}",
-        "disputeStatuses": { "warning_needs_response": "inquiry, needs response", "warning_under_review": "inquiry under review", "warning_closed": "inquiry closed", "needs_response": "needs response", "under_review": "under review", "won": "won", "lost": "lost", "prevented": "prevented" },
+        "disputeStatuses": { "warning_needs_response": "inquiry, needs response", "warning_under_review": "inquiry under review", "warning_closed": "inquiry closed", "needs_response": "needs response", "under_review": "under review", "won": "won", "lost": "lost", "prevented": "prevented", "appeal_needs_response": "appeal, needs response", "appeal_under_review": "appeal under review" },
+        "refunded": "Returned: {amount}",
         "disputeOpen": "Dispute open: decide after it closes in Stripe"
       },
       "missingParticipants": {
@@ -3402,7 +3428,7 @@
       "orderDetails": {
         "title": "Checkout data",
         "missing": "Checkout details are incomplete.",
-        "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer"},
+        "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer", "form": "Paid without submitting the form: no terms acceptance or required answers"},
         "buyer": "Buyer",
         "recipient": "Recipient",
         "phone": "Phone",
@@ -3851,7 +3877,7 @@
       "limitsSmtp": "With your own SMTP (Authentication → Emails → SMTP Settings): 30 emails per hour to start. Change it in Authentication → Rate Limits; sending costs depend on your email provider.",
       "limitsRecipient": "One recipient gets the next email no sooner than 60 s after the previous one (default; “Minimum interval per user” in Authentication → Rate Limits).",
       "limitsSelfHosted": "Self-hosted Supabase: GOTRUE_RATE_LIMIT_EMAIL_SENT (default 30 per hour) and GOTRUE_SMTP_MAX_FREQUENCY (default 1 min) on the Auth service.",
-      "limitsRetry": "When a Supabase limit refuses the post-payment link or a license key email, Sellf retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes). Separately, one address receives at most 5 sign-in emails from the shop per day; an email over that limit waits until the limit resets (at midnight UTC, or up to 24 hours with Upstash Redis) and is then sent automatically. The panel shows when it will be sent.",
+      "limitsRetry": "When a Supabase limit refuses the post-payment link or a license key email, Sellf retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes). Separately, one address receives at most 20 sign-in emails from the shop per day, at most 5 of them requested from one network; an email over that limit waits until the limit resets (at midnight UTC, or up to 24 hours with Upstash Redis) and is then sent automatically. The panel shows when it will be sent.",
       "limitsAdvice": "For more traffic use Mailstack (buyer emails sent from webhooks, without the Supabase limit; sign-in links still go through Supabase Auth) or raise the limits in Supabase.",
       "limitsDocs": "Limits in the Supabase docs",
       "saved": "Email setting saved",
@@ -4341,6 +4367,7 @@
       "envValidDescription": "The SELLF_LICENSE_KEY is valid for {platformDomain}. Tier: {tier}. Expires: {expiry}.",
       "envInvalidTitle": "Environment license is not active",
       "envInvalidExpired": "The SELLF_LICENSE_KEY expired ({expiry}). Save a new key or renew the license.",
+      "envInvalidRevoked": "The SELLF_LICENSE_KEY has been revoked. Save a new key or contact the license issuer.",
       "envInvalidDomain": "The SELLF_LICENSE_KEY is issued for {domain}, but this instance runs at {platformDomain}. The key will NOT be applied.",
       "envInvalidSignature": "The SELLF_LICENSE_KEY has an invalid cryptographic signature and will NOT be applied.",
       "envInvalidFormat": "The SELLF_LICENSE_KEY has an invalid format and will NOT be applied.",
@@ -4350,6 +4377,7 @@
       "product": "Product",
       "platformDomain": "Platform domain",
       "reasonExpired": "Expired ({expiry}). Issue a new token or renew the license.",
+      "reasonRevoked": "Revoked by the issuer. Save a new token or contact the license issuer.",
       "reasonDomainMismatch": "Issued for {domain}, but this instance runs at {platformDomain} — it will NOT be applied.",
       "reasonSignature": "Invalid cryptographic signature — it will NOT be applied.",
       "reasonFormat": "Invalid token format — it will NOT be applied.",
@@ -4367,6 +4395,7 @@
     "issuedLicenses": {
       "showAllLicenses": "Show all licenses",
       "invalidDomain": "Enter a valid domain, e.g. example.com.",
+      "sharedDomain": "Many owners share this ending. Enter a domain one owner holds, e.g. example.com.",
       "searchTooLong": "Search must be at most 254 characters.",
       "invalidEmail": "Enter a valid email address, e.g. jan@example.com.",
       "refresh": "Refresh license list",
@@ -4400,7 +4429,7 @@
       "issuing": "Issuing...",
       "confirmIssue": "Issue and sign this license?",
       "issuedAndCopied": "License issued and copied to clipboard",
-      "mailPendingAddressLimit": "This address has already received 5 sign-in emails from the shop today (daily limit per address). The key email will be sent automatically {time}.",
+      "mailPendingAddressLimit": "This address has already received 20 sign-in emails from the shop today (daily limit per address). The key email will be sent automatically {time}.",
       "mailPendingRetry": "The mail service did not accept the key email right now. It will be sent automatically; next attempt {time}.",
       "issueError": "Failed to issue license",
       "loadError": "Failed to load licenses",
@@ -4530,6 +4559,28 @@
       "system": "System"
     },
     "licenseKeys": {
+      "keyRevoked": "This key was revoked, so it cannot be used again. Generate or upload a different key.",
+      "retired": {
+        "title": "Retired keys",
+        "hint": "They no longer sign new licenses but still verify older ones. Revoke a key if its private key has leaked.",
+        "added": "added {date}",
+        "licenses": "{count, plural, one {# valid license} other {# valid licenses}}",
+        "revoke": "Revoke",
+        "confirmTitle": "Revoke key {kid}?",
+        "confirmStops": "{count, plural, =0 {No valid license is signed with this key.} one {# license signed with this key stops working.} other {# licenses signed with this key stop working.}}",
+        "confirmFinal": "This cannot be undone. Buyers of the affected licenses need new ones.",
+        "confirm": "Revoke key",
+        "cancel": "Cancel",
+        "success": "Key revoked",
+        "error": "The key was not revoked",
+        "loadError": "Failed to load retired keys",
+        "revoked": "Revoked",
+        "progress": "New licenses: {done} of {total}",
+        "send": "Send new licenses",
+        "sendNew": "Send buyers new licenses ({count})",
+        "sendSuccess": "New licenses will be sent within a few minutes",
+        "sendError": "New licenses were not requested"
+      },
       "title": "License signing key",
       "subtitle": "Sign the license keys your products issue on purchase",
       "description": "Customers verify these keys offline using your public key. Keep the private key secret — it never leaves the server.",
@@ -4573,7 +4624,8 @@
         "deliveryPayloadLabel": "Webhook payload (excerpt):",
         "generateOwnKeyLabel": "Generate your own key (terminal):",
         "verifyTitle": "Verifying a license",
-        "verifyBody": "License tokens are two base64url segments joined by a dot: payloadBase64url.signatureBase64url. The payload is a JSON object (LicenseClaims). Verify the ECDSA P-256 / SHA-256 signature, then check expiry.",
+        "verifyBody": "License tokens are two base64url segments joined by a dot: payloadBase64url.signatureBase64url. The payload is a JSON object (LicenseClaims). Check four things: the ECDSA P-256 / SHA-256 signature, the expiry, the product and domain, and the revocation list.",
+        "verifyGuideLink": "Full integration guide",
         "verifyKidTitle": "Finding the right public key (kid)",
         "verifyKidBody": "Each token contains a kid field. Match it against the keys from your JWKS URL to pick the correct public key. The list also holds retired keys, so licenses signed before a key change keep verifying.",
         "verifyJwksLabel": "Fetch public keys from JWKS URL:",
@@ -4582,7 +4634,7 @@
         "copyCode": "Copy",
         "rotationTitle": "Changing the key",
         "rotationBody": "Generating or uploading a new key makes it the key that signs new licenses. The previous key is retired, not cancelled: the JWKS URL keeps publishing it with status \"retired\", so licenses it signed keep verifying. Your verifier picks the key by kid and needs no change.",
-        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one.",
+        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one: also revoke the old key under Retired keys and send buyers new licenses from there.",
         "close": "Close"
       },
       "proRequired": "License key signing requires a Pro license.",
@@ -4628,7 +4680,7 @@
         "tax_rates": "VAT rates at checkout",
         "payment_method_configurations": "Choosing payment methods in Settings → Payments",
         "webhook_endpoints": "Automatic webhook setup (without it, add the webhook in Stripe yourself)",
-        "tax_settings": "Stripe Tax status in Settings (display only)"
+        "tax_settings": "Stripe Tax status in Settings, and the seller country when a buyer enters a VAT number (read only)"
       }
     },
     "wizard": {
@@ -5226,7 +5278,7 @@
           "Sign in to Vercel and add the Supabase integration",
           "Paste 5 Stripe + secret values (one-liner commands in guide)",
           "Hit deploy, wait ~3 min for first build",
-          "Sign up (first user = admin) → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Create Webhook' in admin"
         ],
         "footnote": "Vercel Hobby is for personal / non-commercial use (rarely enforced for small sites). For commercial shops at scale → VPS path or Vercel Pro ($20/mo).",
         "ctaLabel": "Deploy to Vercel"
@@ -5243,7 +5295,7 @@
           "Sign in to Netlify, fork the repo",
           "Create a Supabase project (manual — no integration yet)",
           "Paste 10 env vars in Netlify (full list in guide)",
-          "Sign up (first user = admin) → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Create Webhook' in admin"
         ],
         "footnote": "Netlify free tier: 100 GB bandwidth, 300 build minutes / month. Plenty for early-stage shops.",
         "ctaLabel": "Deploy to Netlify"
@@ -5259,8 +5311,8 @@
           "Plus a VPS (1GB+) and a Cloudflare-managed domain — only the self-host path needs these two",
           "Pick A) edit one env file + 1 curl-bash OR B) 3 OAuth-style curl-bashes (no key pasting)",
           "DNS, Caddy, Let's Encrypt cert, PM2 — all automatic, ~3 min build",
-          "First signup at the live URL becomes admin",
-          "(Optional) Stripe via admin Settings → Payments → Register webhook"
+          "Sign up at the live URL with your SELLF_ADMIN_EMAIL address — that account is the admin",
+          "(Optional) Stripe via admin Settings → Payments → Create Webhook"
         ],
         "footnote": "Sweet spot: ~$5/mo VPS + Supabase Cloud free. Scales to $25–45/mo only when you actually hit usage limits.",
         "ctaLabel": "Self-host guide"
@@ -5306,7 +5358,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "vercel.com/deployments",
-            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up (first user = admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
+            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Create Webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5338,7 +5390,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "app.netlify.com/sites/your-shop",
-            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up (first user = admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
+            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Create Webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5358,13 +5410,13 @@
           {
             "title": "~3 min build → live URL",
             "url": "root@vps:~ ▸ output",
-            "caption": "Streamed log shows Bun + Caddy + PM2 installing, the Cloudflare DNS record going green, Let's Encrypt cert issued, PM2 marking the app online. When the last line reads ✓ Live, you can open https://sellf.example.com in a browser. The first person who signs up automatically becomes the admin.",
+            "caption": "Streamed log shows Bun + Caddy + PM2 installing, the Cloudflare DNS record going green, Let's Encrypt cert issued, PM2 marking the app online. When the last line reads ✓ Live, you can open https://sellf.example.com in a browser. Sign up with your SELLF_ADMIN_EMAIL address: that account is the admin.",
             "visual": "terminal-deploy"
           },
           {
             "title": "(Optional) Add Stripe — admin UI, two cards in one page",
             "url": "https://sellf.example.com/dashboard/settings",
-            "caption": "The shop already runs without Stripe — catalog, lead magnets and waitlist signups all work out of the box. Wire Stripe in only when you actually want to sell paid products: sign in as admin, open Settings → Payments. Two cards on the same page — paste Stripe pk + sk into the API keys card (saved encrypted to your Supabase DB), then click 'Register webhook' in the second card. Sellf calls Stripe for you and stores the signing secret. Prefer editing files? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf works too.",
+            "caption": "The shop already runs without Stripe — catalog, lead magnets and waitlist signups all work out of the box. Wire Stripe in only when you actually want to sell paid products: sign in as admin, open Settings → Payments. Two cards on the same page — paste Stripe pk + sk into the API keys card (saved encrypted to your Supabase DB), then click 'Create Webhook' in the second card. Sellf calls Stripe for you and stores the signing secret. Prefer editing files? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf works too.",
             "visual": "admin-webhook"
           }
         ]
@@ -5574,6 +5626,7 @@
       "privacy": "Privacy",
       "terms": "Terms",
       "cookiePreferences": "Cookie preferences",
+      "cookieSettings": "Cookie settings",
       "copyright": "© {year} Sellf. Source-available and self-hosted",
       "sellfPro": "Sellf Pro",
       "llmsTxt": "llms.txt (for AI agents)"
@@ -5707,7 +5760,7 @@
       "urlPlaceholder": "https://your-course.example/module-4",
       "unlockedHighlight": "Welcome back — your access is active until 2026-12-31.",
       "unlockedSubtle": "No card re-entry. Sellf remembers your purchase.",
-      "demoNote": "In production, Sellf checks the buyer's purchase before the page unlocks — the snippet works on any of your pages (Astro, WordPress, plain HTML). Protected content stays protected.",
+      "demoNote": "In production, Sellf checks the buyer's purchase before the page unlocks — the snippet works on any of your pages (Astro, WordPress, plain HTML). The snippet hides the page in the visitor's browser; for downloads and paid files, use element gating, which your server can verify.",
       "endCta": "Want to lock your premium content? Self-host →",
       "endCtaLink": "Set up Sellf"
     },
@@ -5972,6 +6025,21 @@
       "serverHeadersSteps2": "Reload nginx: sudo nginx -s reload",
       "serverHeadersSteps3": "In Cloudflare: Rules → Transform Rules → Modify response header → Remove \"Server\" and \"Via\".",
       "serverHeadersMessage4": "Could not check headers.",
+      "authCaptchaName": "CAPTCHA in Supabase Auth",
+      "authCaptchaOn": "Supabase Auth refuses a sign-in mail request without a captcha.",
+      "authCaptchaOff": "Supabase Auth accepts sign-in mail requests without a captcha. Anyone with the public key can ask it to send mail, skipping the captcha and limits of your shop.",
+      "authCaptchaUnchecked": "Could not check the captcha in Supabase Auth. Run the audit again in a few minutes.",
+      "authCaptchaSteps1": "Supabase Cloud: Authentication → Attack Protection → turn on \"Enable CAPTCHA protection\", choose Turnstile or hCaptcha, paste its secret key and save.",
+      "authCaptchaSteps2": "Self-hosted: set GOTRUE_SECURITY_CAPTCHA_ENABLED=true, GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile (or hcaptcha) and GOTRUE_SECURITY_CAPTCHA_SECRET, then restart the Auth service.",
+      "authCaptchaSteps3": "Auth accepts Turnstile or hCaptcha, not ALTCHA. A free account for the secret key is enough: signing in through your shop works as before, with ALTCHA too.",
+      "authCaptchaSteps4": "Run this audit again.",
+      "loginCodeLengthName": "Length of the sign-in code",
+      "loginCodeLengthOk": "Sign-in links are built from a code of {value0} digits.",
+      "loginCodeLengthShort": "Sign-in links are built from a code of {value0} digits. A code this short can be guessed; use 10 digits.",
+      "loginCodeLengthUnchecked": "Could not check the length of the sign-in code. Run the audit again in a few minutes.",
+      "loginCodeLengthSteps1": "Supabase Cloud: Authentication → Sign In / Providers → Email → set \"Email OTP length\" to 10 and save.",
+      "loginCodeLengthSteps2": "Self-hosted: set GOTRUE_MAILER_OTP_LENGTH=10 and restart the Auth service.",
+      "loginCodeLengthSteps3": "Run this audit again.",
       "emailAutoconfirmName": "Email confirmation",
       "emailAutoconfirmMessage": "Auth settings not accessible (good).",
       "emailAutoconfirmMessage2": "Email confirmation is OFF. New accounts can sign in before confirming their email address.",
@@ -6052,6 +6120,8 @@
       "trustedProxyMessage2": "TRUSTED_PROXY=true — the app reads the trusted client IP from the last X-Forwarded-For hop, so rate limits target real callers instead of a shared \"unknown\" bucket.",
       "trustedProxyMessage3": "TRUSTED_PROXY is not \"true\" in production. Rate limiting falls back to a shared \"unknown\" identifier for every request behind the proxy — one abusive client can trip the global limit and block everyone else, and per-IP throttles do not apply. Production boot is also supposed to refuse this state (see startup-assertions.ts); if the app is running, the guard is bypassed.",
       "trustedProxyFix": "Add TRUSTED_PROXY=true to .env.local on every instance that sits behind Caddy / nginx / Cloudflare. Only set it when a reverse proxy is in front of Node — exposing Node directly to the internet with this flag lets clients spoof X-Forwarded-For.",
+      "trustedProxyNoAddress": "The server does not see client addresses: this request carried none, so visitors are told apart only by their browser headers.",
+      "trustedProxyNoAddressFix": "Make your proxy send X-Forwarded-For or X-Real-IP, or set CLIENT_IP_HEADER to the header it uses for the client address.",
       "trustedProxySteps1": "Confirm the deploy is reached only via the reverse proxy (Caddy/nginx/Cloudflare) and never directly on the Node port.",
       "trustedProxySteps2": "SSH into the server and edit the .env.local for the instance.",
       "trustedProxySteps3": "Add: TRUSTED_PROXY=true",
@@ -6145,14 +6215,20 @@
     "default": "supported the project"
   },
   "tipJar": {
+    "anonymous": {
+      "n0": "Mystery fan",
+      "n1": "Mystery benefactor",
+      "n2": "Mystery patron",
+      "n3": "Secret fan",
+      "n4": "Anonymous patron"
+    },
     "about": "About",
     "recentSupporters": "Recent supporters",
     "noSupportersYet": "Be the first supporter",
     "supportersCount": "{count, plural, one {# supporter} other {# supporters}}",
     "timeAgo": {
-      "justNow": "just now",
-      "minutesAgo": "{minutes} min ago",
-      "hoursAgo": "{hours} h ago",
+      "today": "today",
+      "yesterday": "yesterday",
       "daysAgo": "{days} days ago"
     }
   },
@@ -6756,7 +6832,7 @@
     "sold": "Sold",
     "held": "Reserved",
     "remaining": "Available",
-    "reservationStatus": { "held": "Reserved", "confirmed": "Confirmed", "released": "Released" },
+    "reservationStatus": { "held": "Reserved", "confirmed": "Confirmed", "released": "Released", "disputed": "In dispute" },
     "seatsLeft": "{count, plural, one {# seat} other {# seats}} left at this price",
     "until": "This price until",
     "next": "Then",
@@ -6812,12 +6888,12 @@
       "bank_transfer_title_template": "Transfer title template",
       "bank_transfer_due_days": "Payment deadline (days)",
       "bank_transfer_max_unpaid_per_email": "Unpaid order limit per email",
-      "reservation_enabled": "Reserve event seats for a limited time (unpaid transfers without an invoice)",
+      "reservation_enabled": "Reserve event seats for a limited time (unpaid transfers)",
       "reservation_reminder_hours": "Payment reminder after (hours)",
       "reservation_release_hours": "Release the seat and price after (hours)",
       "declared_hold_hours": "Extension after \"I have sent the transfer\" (hours)",
-      "reservationHelp": "Applies to events. Once an invoice is issued the order waits for payment without expiry; only cancellation releases it (then issue a correction). A transfer arriving after release is your decision in Payments.",
-      "reservationNotice": "The seat is reserved for {hours} h from placing the order. Without payment or an invoice the order is then cancelled.",
+      "reservationHelp": "Applies to events. An automatically issued invoice keeps the seat until the payment term, then the order is cancelled (issue a correction). An invoice you mark yourself has no expiry. A transfer arriving after release is your decision in Payments.",
+      "reservationNotice": "The seat is reserved for {hours} h from placing the order. Without payment or an invoice the order is then cancelled; with an invoice it is reserved until the payment term.",
       "quickPayHelp": "Prefer to pay now by card or another online method? The order is confirmed immediately.",
       "quickPayButton": "Pay online {amount}",
       "quickPayAmountChanged": "The amount has changed. Check the new amount and click again to pay.",
@@ -6835,6 +6911,10 @@
       "declaredLate": "We have let the seller know. If the transfer arrives after the cancellation, the seller can accept it.",
       "declaredAfterDeadline": "after the reservation deadline",
       "lifecycle": "Reservation",
+      "accessAfterPayment": "You get access once your payment is booked.",
+      "invoiceHoldTimedAdmin": "Invoice issued, awaiting payment until the payment term",
+      "grantAccessHelp": "When on, the buyer gets the product before paying.",
+      "maxUnpaidHelp": "Counted per e-mail address and network: one address may hold three times this number in total (at least 10). A signed-in buyer with a confirmed address is counted by the orders of their own account. Orders past their payment term are not counted.",
       "invoiceHoldAdmin": "Invoice issued, awaiting payment (no expiry)",
       "releaseAt": "Released automatically on {date}",
       "reminderAt": "reminder {date}",
@@ -7131,7 +7211,7 @@
         },
         "reservation": {
           "title": "Seat reservation",
-          "body": "For events an unpaid order holds its seat and price for a set time. After the reminder the seat goes back on sale. Once an invoice is issued the order waits without a deadline."
+          "body": "For events an unpaid order holds its seat and price for a set time. After the reminder the seat goes back on sale. With an automatic invoice it is held until the payment term."
         },
         "save": {
           "title": "Save settings",
@@ -7165,7 +7245,7 @@
         },
         "invoice": {
           "title": "Invoice issued",
-          "body": "After an invoice is issued the order waits for payment without a deadline. Only cancelling releases it, and then you issue a correction."
+          "body": "An automatic invoice keeps an event seat until the payment term, then the order is cancelled. An invoice you mark yourself has no deadline: only cancelling releases it. After a cancellation you issue a correction."
         }
       }
     },
@@ -7274,5 +7354,32 @@
         }
       }
     }
+  },
+  "guestDetails": {
+    "title": "Confirm your details",
+    "intro": "This is your first sign-in. For security reasons, please confirm the details given in the order from {date}.",
+    "after": "Once confirmed, we’ll save them in your profile and suggest them at your next purchase.",
+    "confirm": "Confirm details",
+    "reject": "These aren’t my details",
+    "later": "Decide later",
+    "waitingTitle": "Details from your order are waiting for confirmation",
+    "waitingIntro": "They were given in the order from {date}, before your first sign-in. For security reasons we’ll save them only after you confirm.",
+    "fields": {
+      "name": "Name",
+      "company": "Company",
+      "taxId": "Tax ID",
+      "address": "Address"
+    },
+    "confirmed": {
+      "title": "Details saved in your profile.",
+      "text": "You can change them in your profile."
+    },
+    "rejected": {
+      "title": "We didn’t save these details.",
+      "text": "The purchase stays in your account. You can enter your own details in your profile."
+    },
+    "openProfile": "Open profile",
+    "close": "Close",
+    "error": "We couldn’t save your choice. Try again."
   }
 }

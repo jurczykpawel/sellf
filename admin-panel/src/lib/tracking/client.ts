@@ -11,6 +11,7 @@ import type {
 } from './types';
 import { currentConsentCategories, isExternalConsentMode } from '@/lib/consent/browser';
 import { settleExternalConsent } from '@/lib/consent/external';
+import { trackedUrl } from './tracked-url';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -113,7 +114,7 @@ async function sendToCAPI(
   const payload: FBCAPIRequestPayload = {
     event_name: eventName,
     event_id: eventId,
-    event_source_url: window.location.href,
+    event_source_url: trackedUrl(window.location.href),
     value: data.value,
     currency: data.currency,
     content_ids: data.items.map((i) => i.item_id),
@@ -124,11 +125,13 @@ async function sendToCAPI(
   };
 
   try {
-    await fetch('/api/tracking/fb-capi', {
+    const response = await fetch('/api/tracking/fb-capi', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    // An unread body keeps the request open in the browser.
+    await response.text();
   } catch (error) {
     // Silently fail - tracking should not break the app
     console.error('[Tracking] FB CAPI error:', error);

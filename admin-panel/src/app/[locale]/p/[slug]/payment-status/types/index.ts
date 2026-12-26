@@ -42,6 +42,8 @@ export interface PaymentStatusViewProps {
   redirectUrl?: string;
   /** False when this purchase's sign-in link was already delivered: no automatic send on this visit. */
   autoSendMagicLink?: boolean;
+  /** The check was skipped for now: ask again every 3 seconds. */
+  autoRefresh?: boolean;
 }
 
 export interface MagicLinkState {

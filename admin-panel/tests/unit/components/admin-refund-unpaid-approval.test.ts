@@ -9,7 +9,7 @@ import pl from '@/messages/pl.json';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
-import RefundRequestsPage from '@/app/[locale]/dashboard/refund-requests/page';
+import RefundRequestsPage from '@/components/RefundRequestsPageContent';
 
 const pending = { id: 'request', transaction_id: 'order', user_id: 'buyer', customer_email: 'buyer@example.com', product_id: 'product',
   reason: null, status: 'pending', requested_amount: 4700, currency: 'PLN', admin_id: null, admin_response: null, processed_at: null,

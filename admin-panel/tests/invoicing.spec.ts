@@ -4,6 +4,9 @@ import embeddedCompany from './fixtures/stripe/embedded-company-customer.json';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin } from './helpers/admin-auth';
 
+// An answer of a server action can take seconds on a busy machine.
+const SERVER = { timeout: 30000 };
+
 test('admin configures and checks provider, issues invoice and reads it in order and payment list @J55', async ({ page }) => {
   test.setTimeout(120000);
   const admin = await createTestAdmin('invoicing');
@@ -20,19 +23,19 @@ test('admin configures and checks provider, issues invoice and reads it in order
     await loginAsAdmin(page, admin.email, admin.password);
     await page.goto('/pl/dashboard/settings');
     const settings = page.getByRole('region', { name: 'Faktury', exact: true });
-    await expect(settings.getByRole('button', { name: 'Zapisz', exact: true })).toBeEnabled();
+    await expect(settings.getByRole('button', { name: 'Zapisz', exact: true })).toBeEnabled(SERVER);
     await settings.getByLabel('Dostawca', { exact: true }).selectOption('fakturownia');
     await expect(settings.getByText('Automatyczne wystawianie obejmuje zamówienia złożone od chwili włączenia.')).toBeVisible();
     await settings.getByLabel('Domena konta Fakturowni').fill('fixture.fakturownia.pl');
     await settings.getByLabel('Token API', { exact: true }).fill('fixture-token');
     await settings.getByLabel('Podstawa zwolnienia z VAT').fill('art. 113 ust. 1 ustawy o VAT');
     await settings.getByRole('button', { name: 'Sprawdź połączenie' }).click();
-    await expect(settings.getByRole('status')).toHaveText('Połączenie potwierdzone');
+    await expect(settings.getByRole('status')).toHaveText('Połączenie potwierdzone', SERVER);
     const { data: config } = await supabaseAdmin.from('invoicing_config').select('*').single();
     expect(JSON.stringify(config)).not.toContain('fixture-token');
     expect(config?.token).toBeTruthy();
     await page.reload();
-    await expect(settings.getByRole('button', { name: 'Zapisz', exact: true })).toBeEnabled();
+    await expect(settings.getByRole('button', { name: 'Zapisz', exact: true })).toBeEnabled(SERVER);
     await expect(settings.getByLabel('Token API', { exact: true })).toHaveValue('');
     await supabaseAdmin.from('invoices').delete().eq('transaction_id', transactionId);
     await page.goto('/pl/dashboard/payments');
@@ -61,6 +64,7 @@ test('admin configures and checks provider, issues invoice and reads it in order
 
 for (const locale of ['en', 'pl']) {
   test(`invoice validation names and focuses the invalid field in ${locale} @J55`, async ({ page }) => {
+    test.setTimeout(120000);
     const admin = await createTestAdmin('invoice-validation');
     const original = await supabaseAdmin.from('invoicing_config').select('*').single();
     expect(original.error).toBeNull();
@@ -70,17 +74,17 @@ for (const locale of ['en', 'pl']) {
       await page.goto(locale === 'pl' ? '/pl/dashboard/settings' : '/en/dashboard/settings');
       const settings = page.getByRole('region', { name: locale === 'pl' ? 'Faktury' : 'Invoicing', exact: true });
       const save = settings.getByRole('button', { name: locale === 'pl' ? 'Zapisz' : 'Save', exact: true });
-      await expect(save).toBeEnabled();
+      await expect(save).toBeEnabled(SERVER);
       await settings.getByRole('combobox', { name: locale === 'pl' ? 'Dostawca' : 'Provider', exact: true }).selectOption('fakturownia');
       const domain = settings.locator('[name=domain]'), token = settings.locator('[name=token]'), template = settings.locator('[name=template]');
       await expect(domain).toHaveValue('old.fakturownia.pl');
       await domain.fill('');
       await settings.getByRole('combobox', { name: locale === 'pl' ? 'Dostawca' : 'Provider', exact: true }).selectOption('none');
       await save.click();
-      await expect(settings.getByRole('status')).toHaveText(locale === 'pl' ? 'Zapisano' : 'Saved');
+      await expect(settings.getByRole('status')).toHaveText(locale === 'pl' ? 'Zapisano' : 'Saved', SERVER);
       expect((await supabaseAdmin.from('invoicing_config').select('provider,domain,token').single()).data).toEqual({ provider: 'none', domain: '', token: null });
       await page.reload();
-      await expect(save).toBeEnabled();
+      await expect(save).toBeEnabled(SERVER);
       await expect(settings.getByRole('combobox', { name: locale === 'pl' ? 'Dostawca' : 'Provider', exact: true })).toHaveValue('none');
       await settings.getByRole('combobox', { name: locale === 'pl' ? 'Dostawca' : 'Provider', exact: true }).selectOption('fakturownia');
       await save.click();

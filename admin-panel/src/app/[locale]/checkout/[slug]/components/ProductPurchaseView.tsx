@@ -9,7 +9,7 @@ import SkipToContent from '@/components/ui/SkipToContent';
 import type { Product } from '@/types';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { TaxMode } from '@/lib/actions/shop-config';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import type { BundleContents } from './BundleContentsPreview';
 import FreeProductForm from './FreeProductForm';
 import PaidProductForm from './PaidProductForm';
 
@@ -21,7 +21,7 @@ interface ProductPurchaseViewProps {
   taxMode?: TaxMode;
   collectTermsOfService: boolean;
   collectInvoiceRecipient?: boolean;
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
   layoutMode?: 'standalone' | 'embedded';
   afterCheckoutSlot?: React.ReactNode;
 }
@@ -54,7 +54,7 @@ function getProductUnavailableReason(product: Product): UnavailableReason {
   return null; // Product is available
 }
 
-export default function ProductPurchaseView({ product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: ProductPurchaseViewProps) {
+export default function ProductPurchaseView({ product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleContents, layoutMode = 'standalone', afterCheckoutSlot }: ProductPurchaseViewProps) {
   const unavailableReason = getProductUnavailableReason(product);
 
   // Show waitlist form if product is unavailable AND waitlist is enabled
@@ -71,9 +71,9 @@ export default function ProductPurchaseView({ product, paymentMethodOrder, expre
       {showWaitlist ? (
         <WaitlistForm product={product} unavailableReason={unavailableReason} />
       ) : usesFreeProductForm(product) ? (
-        <FreeProductForm product={product} collectTermsOfService={collectTermsOfService} bundleComponents={bundleComponents} />
+        <FreeProductForm product={product} collectTermsOfService={collectTermsOfService} bundleContents={bundleContents} />
       ) : (
-        <PaidProductForm product={product} paymentMethodOrder={paymentMethodOrder} expressCheckoutConfig={expressCheckoutConfig} taxMode={taxMode} layoutMode={layoutMode} afterCheckoutSlot={afterCheckoutSlot} collectTermsOfService={collectTermsOfService} collectInvoiceRecipient={collectInvoiceRecipient} bundleComponents={bundleComponents} />
+        <PaidProductForm product={product} paymentMethodOrder={paymentMethodOrder} expressCheckoutConfig={expressCheckoutConfig} taxMode={taxMode} layoutMode={layoutMode} afterCheckoutSlot={afterCheckoutSlot} collectTermsOfService={collectTermsOfService} collectInvoiceRecipient={collectInvoiceRecipient} bundleContents={bundleContents} />
       )}
 
       </div>

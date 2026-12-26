@@ -23,7 +23,7 @@ SET search_path = ''
 AS $func$
 DECLARE
   r RECORD;
-  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state'];
+  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'telemetry_state'];
   demo_user_id UUID := 'dddddddd-0000-4000-a000-000000000000';
   user1_id     UUID := 'aaaaaaaa-1111-4111-a111-111111111111';
   user2_id     UUID := 'bbbbbbbb-2222-4222-a222-222222222222';
@@ -80,9 +80,38 @@ BEGIN
   INSERT INTO public.storefront_config_history (revision, operation, published)
   SELECT revision, 'legacy-import', published FROM public.storefront_config;
 
-  -- Kept dictionary, minus what a visitor changed (the panel can only add rules and switch default ones off).
-  DELETE FROM public.attribution_channel_rules WHERE NOT is_default;
-  UPDATE public.attribution_channel_rules SET is_active = true WHERE NOT is_active;
+  -- The default rules as installed (a copy of what the migrations leave; the demo-reset test compares them).
+  INSERT INTO public.attribution_channel_rules(priority, channel, field, operator, value, is_default) VALUES
+    (100, 'affiliate',      'medium',        'in',       'affiliate,partner,affiliates', true),
+    (400, 'paid_search',    'medium',        'in',       'cpc,ppc,paid_search,paidsearch,sem', true),
+    (500, 'paid_social',    'medium',        'in',       'paid_social,paidsocial,paid-social,social_paid,cpm,display', true),
+    (600, 'email',          'medium',        'in',       'email,e-mail,newsletter,mail', true),
+    (700, 'email',          'source',        'in',       'listmonk,mailchimp,mailerlite,getresponse,convertkit,kit,brevo,newsletter,mailstack', true),
+    (750, 'paid_search',    'click_id_type', 'in',       'gclid,gbraid,wbraid,msclkid', true),
+    (760, 'paid_social',    'click_id_type', 'in',       'fbclid,ttclid,twclid,li_fat_id', true),
+    (800, 'organic_social', 'medium',        'in',       'social,organic_social,social-organic,organic-social', true),
+    (900, 'organic_social', 'referrer_host', 'host_in',  'facebook.com,instagram.com,t.co,x.com,twitter.com,linkedin.com,lnkd.in,youtube.com,tiktok.com,pinterest.com,reddit.com,threads.net,threads.com', true),
+    (1000,'organic_search', 'referrer_host', 'contains', 'google.,bing.com,duckduckgo.com,yahoo.,ecosia.org,yandex.,baidu.com,search.brave.com', true),
+    (1100,'referral',       'referrer_host', 'exists',   NULL, true);
+
+  -- The panel refuses changes in demo mode; the database does too, for requests that skip the panel.
+  -- Restrictive: on top of every administrator policy. Reads, checkout and the service role are not affected.
+  FOR r IN (SELECT DISTINCT tablename FROM pg_catalog.pg_policies WHERE schemaname = 'public'
+            AND concat(qual, with_check) ~ 'is_admin|admin_users') LOOP
+    EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_insert ON public.%I', r.tablename);
+    EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_update ON public.%I', r.tablename);
+    EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_delete ON public.%I', r.tablename);
+    EXECUTE format('CREATE POLICY demo_no_admin_insert ON public.%I AS RESTRICTIVE FOR INSERT TO authenticated
+      WITH CHECK (NOT (SELECT public.is_admin()))', r.tablename);
+    EXECUTE format('CREATE POLICY demo_no_admin_update ON public.%I AS RESTRICTIVE FOR UPDATE TO authenticated
+      USING (NOT (SELECT public.is_admin()))', r.tablename);
+    EXECUTE format('CREATE POLICY demo_no_admin_delete ON public.%I AS RESTRICTIVE FOR DELETE TO authenticated
+      USING (NOT (SELECT public.is_admin()))', r.tablename);
+  END LOOP;
+  -- Administrator functions that write past row security; the panel refuses all three in demo mode.
+  REVOKE EXECUTE ON FUNCTION public.process_refund_request(uuid, text, text) FROM authenticated;
+  REVOKE EXECUTE ON FUNCTION public.save_attribution_config(integer, jsonb) FROM authenticated;
+  REVOKE EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, uuid) FROM authenticated;
 
   -- =========================================================
   -- STEP 2: SEED — DEMO ADMIN USER

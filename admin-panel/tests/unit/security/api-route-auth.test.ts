@@ -104,6 +104,7 @@ const PUBLIC_ROUTES = new Set([
   'orders/participants/route.ts',            // signed HMAC participants link or the owner's session; rate limited, server re-validates
   'orders/[orderId]/pay/route.ts',           // signed HMAC order link is the credential; rate limited, server re-quotes
   'oto/info/route.ts',
+  'oto/continue/route.ts',                     // sets offer cookies from a sealed, one-minute ticket
   'tracking/fb-capi/route.ts',                 // CORS-protected server-side CAPI proxy
   'leads/challenge/route.ts',
   'leads/submit/route.ts',
@@ -115,6 +116,7 @@ const PUBLIC_ROUTES = new Set([
   'licenses/jwks/route.ts',                   // Seller license public keys — public keys only, rate-limited
   'v1/openapi.json/route.ts',                 // OpenAPI description of API v1 — no data or secrets, rate-limited
   'licenses/revoked/route.ts',                // Seller revocation list — public, rate-limited
+  'licenses/exchange/route.ts',               // Replaced license key for the current one — the old token is the credential, rate-limited
   'loginwall/gate.js/route.ts',               // Element gating runtime script — per-product, rate-limited, no secrets
 ]);
 

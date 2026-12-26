@@ -13,8 +13,11 @@ import {
   requireEmbedCaptcha,
 } from '@/lib/embed/checkout-embed';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
-import { checkRateLimit } from '@/lib/rate-limiting';
-import { COUPON_REJECTED_CODE, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { takeOverHolds } from '@/lib/checkout/holds';
+import { getStripeServer } from '@/lib/stripe/server';
+import { COUPON_REJECTED_CODE, couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { getCaptchaConfig } from '@/lib/captcha/config';
 import { CheckoutError, CheckoutErrorType } from '@/types/checkout';
 import { CheckoutService } from '@/lib/services/checkout';
@@ -24,7 +27,7 @@ import { attributionRequestContext, storeCheckoutAttribution } from '@/lib/attri
 import { isBelowMinimumCharge, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, checkout_template, is_bundle, issue_license_on_purchase' as const;
+  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase' as const;
 
 type EmbedProduct = {
   id: string;
@@ -44,6 +47,7 @@ type EmbedProduct = {
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
   allow_custom_price?: boolean;
+  custom_price_min?: number | null;
 };
 
 export async function OPTIONS(request: NextRequest) {
@@ -95,14 +99,17 @@ export async function POST(request: Request) {
   // covers everyone behind a NAT.
   const rateLimitOk = await checkRateLimit('embed_checkout_session', 30, 5);
   if (!rateLimitOk) {
-    await logEmbedCheckoutEvent(adminClient, {
-      productId: null,
-      productSlug: parsed.value.productSlug,
-      origin,
-      email: parsed.value.email,
-      action: 'paid_checkout',
-      status: 'rate_limited',
-    });
+    // One log row per network in five minutes, however many attempts are refused.
+    if (await checkRateLimit('embed_checkout_limited_log', 1, 5)) {
+      await logEmbedCheckoutEvent(adminClient, {
+        productId: null,
+        productSlug: parsed.value.productSlug,
+        origin,
+        email: parsed.value.email,
+        action: 'paid_checkout',
+        status: 'rate_limited',
+      });
+    }
     return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
   }
 
@@ -122,7 +129,9 @@ export async function POST(request: Request) {
     await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'standard_checkout_required' });
     return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error: 'This product requires the standard checkout. Open the product page to continue.', code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
   };
-  if (requiresStandardCheckout(product.checkout_profile, product)) return standardCheckoutRequired();
+  // The embed sells neither a seat at an event nor a price under the seller's minimum.
+  if (requiresStandardCheckout(product.checkout_profile, product) || product.event_mode
+    || belowSellerMinimum(product.price, product)) return standardCheckoutRequired();
 
   // W146 B6: legacy products priced under Stripe's minimum exist in seller databases;
   // answer with a code the loader translates instead of a Stripe 500.
@@ -200,7 +209,16 @@ export async function POST(request: Request) {
     );
   }
 
+  if (parsed.value.couponCode && await couponBudgetSpent(parsed.value.couponCode, { checkout: true })) {
+    await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'rate_limited' });
+    return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
+  }
+
   try {
+    if (parsed.value.email) {
+      const stripe = await getStripeServer();
+      if (stripe) await takeOverHolds(stripe, adminClient, { productId: product.id, email: parsed.value.email, source: await getRateLimitIdentifier() });
+    }
     const checkout = new CheckoutService();
     const embedSessionId = randomUUID();
     const session = await checkout.createCheckoutSession(
@@ -214,7 +232,7 @@ export async function POST(request: Request) {
       { embedSessionId, attributionRef: embedSessionId, locale: parsed.value.locale },
     );
     await storeCheckoutAttribution(adminClient, [embedSessionId, session.sessionId], parsed.value.attribution,
-      await attributionRequestContext(request.headers));
+      await attributionRequestContext(request.headers, 'seller'));
 
     await logEmbedCheckoutEvent(adminClient, {
       productId: product.id,
@@ -248,10 +266,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof CheckoutError) {
       if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired();
-      // Same per-code rule as the storefront check: only a rejected code spends the budget.
+      // Same rule as the shop checkout: only a rejected code spends the budget.
       // Reached after the captcha, so it cannot be probed anonymously.
       if (error.code === COUPON_REJECTED_CODE && parsed.value.couponCode
-        && !(await recordRejectedCouponAttempt(parsed.value.couponCode))) {
+        && !(await recordRejectedCouponAttempt(parsed.value.couponCode, { checkout: true }))) {
         await logEmbedCheckoutEvent(adminClient, {
           productId: product.id,
           productSlug: product.slug,

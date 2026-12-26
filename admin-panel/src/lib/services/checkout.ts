@@ -1,7 +1,10 @@
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
-import { COUPON_REJECTED_CODE } from '@/lib/coupons/rejection-limit';
+import { COUPON_REJECTED_CODE, COUPON_REJECTED_MESSAGE } from '@/lib/coupons/rejection-limit';
+import { holdCheckout, saleUnitsRefusal, LIMITED_SESSION_SECONDS, SALE_UNITS_CODE } from '@/lib/checkout/holds';
+import { getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -12,7 +15,6 @@ import {
   CheckoutSessionOptions,
   CreateCheckoutRequest,
 } from '@/types/checkout';
-import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { validateCustomAmount } from '@/lib/payment/custom-amount';
 import { STRIPE_CONFIG, CHECKOUT_ERRORS, HTTP_STATUS } from '@/lib/stripe/config';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -22,6 +24,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { normalizeBumpIds } from '@/lib/validations/product';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { stripeInstanceMetadata, getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
@@ -161,11 +164,15 @@ export class CheckoutService {
   /**
    * Create Stripe checkout session
    */
-  async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
+    const charged = options.customAmount || (options.product.product_type === 'subscription'
+      ? options.product.recurring_price ?? options.product.price : getEffectiveUnitPrice(options.product));
+    const lowPrice = belowSellerMinimum(charged, options.product);
+    if (lowPrice) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, lowPrice, HTTP_STATUS.BAD_REQUEST);
     try {
       // Subscription products bypass bumps / coupons / PWYW (MVP scope).
       if (options.product.product_type === 'subscription') {
@@ -182,17 +189,26 @@ export class CheckoutService {
       // The coupon allocation below then applies on top of whichever base wins.
       let pricedMainProduct = options.product;
       if (customAmount !== undefined && customAmount > 0) {
-        const minPrice = pricedMainProduct.custom_price_min ?? minimumChargeAmount(pricedMainProduct.currency);
-        if (customAmount < minPrice) {
-          throw new CheckoutError(
-            CheckoutErrorType.VALIDATION_ERROR,
-            `Amount must be at least ${minPrice} ${pricedMainProduct.currency}`,
-            HTTP_STATUS.BAD_REQUEST
-          );
-        }
         pricedMainProduct = { ...pricedMainProduct, price: customAmount };
       } else {
         pricedMainProduct = { ...pricedMainProduct, price: getEffectiveUnitPrice(pricedMainProduct) };
+      }
+
+      // A limited code or sale: checked before pricing, held for the session once it exists.
+      const hold = (sessionId: string | null, expiresAt: number | null, source: string | null) => holdCheckout(createAdminClient(), {
+        sessionId, expiresAt, source, productId: options.product.id, couponId: coupon?.id ?? null, quantity: 1,
+        unitPrice: pricedMainProduct.price, currency: options.product.currency, email: options.email || null,
+      });
+      const onLimitedSale = options.product.sale_quantity_limit != null && !customAmount && pricedMainProduct.price === options.product.sale_price;
+      let limited = false;
+      if (coupon || onLimitedSale) {
+        let check = await hold(null, null, null);
+        if (!check.ok && check.reason === 'sale') {
+          pricedMainProduct = { ...pricedMainProduct, price: options.product.price };
+          check = await hold(null, null, null);
+        }
+        if (!check.ok) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, COUPON_REJECTED_MESSAGE, HTTP_STATUS.BAD_REQUEST, COUPON_REJECTED_CODE);
+        limited = check.limited;
       }
 
       // Resolve checkout config: DB > env var > default
@@ -297,7 +313,7 @@ export class CheckoutService {
           ...instanceMetadata,
         },
         payment_intent_data: { metadata: instanceMetadata },
-        expires_at: Math.floor(Date.now() / 1000) + (checkoutConfig.expires_hours * 60 * 60),
+        expires_at: Math.floor(Date.now() / 1000) + (limited ? LIMITED_SESSION_SECONDS : checkoutConfig.expires_hours * 60 * 60),
         automatic_tax: checkoutConfig.automatic_tax,
         tax_id_collection: checkoutConfig.tax_id_collection,
         billing_address_collection: checkoutConfig.billing_address_collection,
@@ -332,6 +348,16 @@ export class CheckoutService {
           HTTP_STATUS.INTERNAL_SERVER_ERROR
         );
       }
+      // The embed has no "Pay" step on our side: the session holds from the start.
+      if (limited) {
+        const held = await hold(session.id, session.expires_at, await getRateLimitIdentifier());
+        if (!held.ok) {
+          await this.stripe.checkout.sessions.expire(session.id);
+          throw held.reason === 'sale'
+            ? new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, saleUnitsRefusal(held.left ?? 0).error, 409, SALE_UNITS_CODE)
+            : new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, COUPON_REJECTED_MESSAGE, HTTP_STATUS.BAD_REQUEST, COUPON_REJECTED_CODE);
+        }
+      }
       return {
         clientSecret: session.client_secret,
         sessionId: session.id,
@@ -362,7 +388,7 @@ export class CheckoutService {
    */
   private async createSubscriptionStripeSession(
     options: CheckoutSessionOptions
-  ): Promise<{ clientSecret: string; sessionId: string }> {
+  ): Promise<{ clientSecret: string; sessionId: string; trialDays: number | null }> {
     const { product, returnUrl, email, userId } = options;
     const customerEmail = email?.trim();
     if (!customerEmail) {
@@ -388,10 +414,11 @@ export class CheckoutService {
     // durable Stripe Price binding (created lazily, persisted on
     // products.stripe_price_id). Webhook handlers verify sub.items.data[0].price.id
     // against this id to prove product identity.
+    const trialDays = await eligibleTrialDays(product, { userId, email: customerEmail, stripeCustomerId: customerId });
     const stripePriceId = await getOrCreateStripePriceForProduct(this.stripe, product);
 
     const sessionConfig = buildSubscriptionSessionConfig({
-      product,
+      product: { ...product, trial_days: trialDays },
       customerId,
       stripePriceId,
       returnUrl,
@@ -416,6 +443,7 @@ export class CheckoutService {
     return {
       clientSecret: session.client_secret,
       sessionId: session.id,
+      trialDays,
     };
   }
 
@@ -427,7 +455,7 @@ export class CheckoutService {
     returnUrl: string,
     userId?: string,
     options?: Pick<CheckoutSessionOptions, 'embedSessionId' | 'locale' | 'attributionRef'>
-  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     // Initialize service
     await this.initialize();
 
@@ -526,6 +554,7 @@ export class CheckoutService {
           product_id_param: product.id,
           customer_email_param: request.email || undefined,
           currency_param: product.currency,
+          reserve_param: false,
         });
 
         const vResult = vRaw as {
@@ -561,7 +590,7 @@ export class CheckoutService {
           // Don't silently ignore invalid coupon — user expects a discount
           throw new CheckoutError(
             CheckoutErrorType.VALIDATION_ERROR,
-            vResult?.error || 'Coupon code is no longer valid. Please remove it and try again.',
+            COUPON_REJECTED_MESSAGE,
             HTTP_STATUS.BAD_REQUEST,
             COUPON_REJECTED_CODE,
           );

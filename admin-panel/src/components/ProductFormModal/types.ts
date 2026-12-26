@@ -102,6 +102,7 @@ export interface ProductFormData {
   billing_interval_count: number | null;
   recurring_price: number | null;
   trial_days: number | null;
+  payment_grace_days: number | null;
   // Checkout template + custom fields (Phase 3 — checkout-templates feat)
   checkout_profile: import('@/lib/checkout-modules/profile').CheckoutProfile | null;
   checkout_template: string;
@@ -298,6 +299,7 @@ export const initialFormData: ProductFormData = {
   billing_interval_count: null,
   recurring_price: null,
   trial_days: null,
+  payment_grace_days: 14,
   // Checkout template + custom fields (Phase 3 — checkout-templates feat)
   checkout_profile: null,
   checkout_template: 'default',

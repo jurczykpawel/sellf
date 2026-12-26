@@ -1,13 +1,16 @@
 /** Process identity stays private to the authenticated system route. @see src/app/api/v1/system/update-check/route.ts */
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/api', () => ({
   authenticate: vi.fn().mockResolvedValue({ admin: { userId: 'admin' } }),
   API_SCOPES: { SYSTEM_READ: 'system:read' }, handleCorsPreFlight: vi.fn(), handleApiError: vi.fn(),
   jsonResponse: (body: unknown) => Response.json(body),
 }));
 import { GET } from '@/app/api/v1/system/update-check/route';
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+// Each test starts after the 60 s in which forced checks share one GitHub read.
+let clock = Date.now();
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(clock += 61_000); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe('admin update-check process identity', () => {
   it('returns a stable ISO process start time on upstream failure, success and cached results', async () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new Error('offline')).mockImplementation(async (url: string) => url.endsWith('/releases/latest')

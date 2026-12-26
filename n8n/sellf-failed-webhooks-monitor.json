@@ -1,5 +1,5 @@
 {
-  "name": "Sellf: Failed Webhook Monitor + Auto-Retry",
+  "name": "Sellf: Failed Webhook Alert",
   "nodes": [
     {
       "id": "sticky-overview",
@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Monitor failed Sellf webhook deliveries and auto-retry them\n\n### How it works\nWebhooks fail quietly - a receiver was down for a minute and your invoice/CRM automation silently missed a sale. Every hour this workflow lists your [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products webhook endpoints, pulls each one's failed delivery logs, alerts you on Telegram with the endpoint and the failed events, and immediately queues a retry for up to five failed deliveries per endpoint through the Sellf API. Self-healing plumbing for everything else you've built on Sellf webhooks.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the webhooks scopes.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL, the API key and your Telegram chat id.\n3. Connect your Telegram bot credentials on **Alert on Telegram**.\n4. Activate.\n\n### Customization tips\nRaise the retry cap in **Split Log IDs** (5 per endpoint per run by default). Don't want auto-retries? Delete the retry branch and keep the alerts. Swap Telegram for Slack/Discord via an incoming-webhook HTTP node."
+        "content": "## Alert on Sellf webhook deliveries that failed\n\n### How it works\nSellf retries every webhook delivery 5 times on its own. Every hour this workflow asks the [Sellf](https://github.com/jurczykpawel/sellf) API for the deliveries that still failed and sends you a Telegram alert with the endpoint, the events and the address of the page where you press **Replay**. Each delivery is reported once.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the webhooks read scope.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL and your Telegram chat id. On **Get Failed Logs** select a Header Auth credential: Name `Authorization`, Value `Bearer <API key>`.\n3. Connect your Telegram bot credentials on **Alert on Telegram**.\n4. Activate.\n\n### Customization tips\nSwap Telegram for Slack/Discord via an incoming-webhook HTTP node."
       }
     },
     {
@@ -30,7 +30,7 @@
         "color": 7,
         "width": 820,
         "height": 220,
-        "content": "## Scan Deliveries\nHourly: one API call lists every failed webhook delivery across all endpoints."
+        "content": "## Scan Deliveries\nHourly: one API call lists the deliveries that failed."
       }
     },
     {
@@ -46,7 +46,7 @@
         "color": 7,
         "width": 820,
         "height": 540,
-        "content": "## Alert & Retry\nYou get the failure summary on Telegram while the workflow queues retries for up to 5 deliveries per endpoint."
+        "content": "## Alert\nOne message per endpoint; you replay a delivery with the Replay button in the panel."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Get Failed Logs): Name Authorization, Value Bearer <API key>."
     },
     {
       "id": "http-2",
@@ -119,21 +113,14 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/webhooks/logs?status=failed&limit=50",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
+        "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/webhooks/logs?status=permanently_failed&limit=50",
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "One call lists failed deliveries across all endpoints."
+      "notes": "One call lists the deliveries Sellf gave up on after all its attempts."
     },
     {
       "id": "code-2",
@@ -145,9 +132,9 @@
         400
       ],
       "parameters": {
-        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst baseUrl = String(config.sellfUrl || '').replace(/\\/+$/, '');\nconst logs = ($input.first().json.data) || [];\nif (!Array.isArray(logs) || logs.length === 0) return [];\n\nconst byEndpoint = new Map();\nfor (const l of logs) {\n  const key = l.endpoint_id || 'unknown';\n  const agg = byEndpoint.get(key) || { lines: [], retries: [] };\n  agg.lines.push(`\\u2022 ${l.event_type || 'unknown'} @ ${l.created_at || ''} (${l.http_status || 'timeout'})`);\n  agg.retries.push({ retryUrl: `${baseUrl}/api/v1/webhooks/logs/${l.id}/retry` });\n  byEndpoint.set(key, agg);\n}\n\nreturn [...byEndpoint.entries()].map(([endpointId, agg]) => ({ json: {\n  endpointId,\n  failedCount: agg.lines.length,\n  retries: agg.retries.slice(0, 5),\n  alertMessage: `\\u{1F534} *${agg.lines.length} failed webhook delivery(ies)*\\nEndpoint: ${endpointId}\\n\\n${agg.lines.slice(0, 5).join('\\n')}`,\n} }));"
+        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst baseUrl = String(config.sellfUrl || '').replace(/\\/+$/, '');\nconst logs = $input.all().map((item) => item.json);\nif (logs.length === 0) return [];\n\n// Telegram reads the message as HTML, so every value from the API is encoded.\nconst text = (v) => String(v).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n\nconst byEndpoint = new Map();\nfor (const l of logs) {\n  const key = l.endpoint_id || 'unknown';\n  const agg = byEndpoint.get(key) || { lines: [] };\n  agg.lines.push(`\\u2022 ${text(l.event_type || 'unknown')} @ ${text(l.created_at || '')} (${text(l.http_status || 'timeout')})`);\n  byEndpoint.set(key, agg);\n}\n\nreturn [...byEndpoint.entries()].map(([endpointId, agg]) => ({ json: {\n  endpointId,\n  failedCount: agg.lines.length,\n  alertMessage: `\\u{1F534} <b>${agg.lines.length} failed webhook delivery(ies)</b>\\nEndpoint: ${text(endpointId)}\\n\\n${agg.lines.slice(0, 5).join('\\n')}\\n\\nReplay: ${text(baseUrl)}/dashboard/webhooks/deliveries`,\n} }));"
       },
-      "notes": "Groups failures per endpoint - nothing fails, nothing flows."
+      "notes": "Groups the new failed deliveries per endpoint."
     },
     {
       "id": "tg-1",
@@ -156,7 +143,7 @@
       "typeVersion": 1.2,
       "position": [
         500,
-        240
+        400
       ],
       "parameters": {
         "resource": "message",
@@ -164,51 +151,43 @@
         "chatId": "={{ $('Configuration (EDIT ME)').item.json.telegramChatId }}",
         "text": "={{ $json.alertMessage }}",
         "additionalFields": {
-          "parse_mode": "Markdown"
+          "parse_mode": "HTML"
         }
       },
       "notes": "Connect your Telegram bot credentials. Prefer Slack/Discord? Swap for an HTTP node posting to an incoming webhook."
     },
     {
-      "id": "code-3",
-      "name": "Split Log IDs",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        500,
-        560
-      ],
       "parameters": {
-        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  for (const r of (item.json.retries || [])) out.push({ json: r });\n}\nreturn out;"
+        "fieldToSplitOut": "data",
+        "options": {}
       },
-      "notes": "Cap: 5 retries per endpoint per run - raise it here if you need more."
+      "id": "dddcc4a0-21ac-5a56-b6cb-949090cd297f",
+      "name": "Split Out Logs",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        580
+      ]
     },
     {
-      "id": "http-3",
-      "name": "Retry Failed Delivery",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        800,
-        560
-      ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $json.retryUrl }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.id }}",
         "options": {
-          "timeout": 30000
+          "scope": "node"
         }
       },
-      "notes": "Queues the delivery for a fresh attempt through Sellf's own retry pipeline."
+      "id": "a68908cc-12a2-502a-9f91-f6ec2a0caee4",
+      "name": "Skip Reported Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        140,
+        580
+      ],
+      "notes": "Each failed delivery is reported once."
     }
   ],
   "connections": {
@@ -238,7 +217,7 @@
       "main": [
         [
           {
-            "node": "Check for Failures",
+            "node": "Split Out Logs",
             "type": "main",
             "index": 0
           }
@@ -252,20 +231,26 @@
             "node": "Alert on Telegram",
             "type": "main",
             "index": 0
-          },
+          }
+        ]
+      ]
+    },
+    "Split Out Logs": {
+      "main": [
+        [
           {
-            "node": "Split Log IDs",
+            "node": "Skip Reported Deliveries",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Split Log IDs": {
+    "Skip Reported Deliveries": {
       "main": [
         [
           {
-            "node": "Retry Failed Delivery",
+            "node": "Check for Failures",
             "type": "main",
             "index": 0
           }

@@ -1,16 +1,19 @@
 import { unstable_cache } from 'next/cache';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { anonymizeSupporterName } from './anonymize-supporter';
+import { anonymizeSupporterName, anonymousAlias, supporterFirstName } from './anonymize-supporter';
 import { getSupporterActionKey } from './supporter-copy';
 
 const LIMIT = 10;
 
 export interface SupporterEntry {
   displayName: string;
+  /** Set when `displayName` is a stand-in name: its number, for the translated text. */
+  alias: number | null;
   /** Display amount in major currency units. */
   amount: number;
   currency: string;
+  /** Day of the payment, `YYYY-MM-DD` (UTC). */
   when: string;
   actionKey: string;
   isRecurring: boolean;
@@ -40,25 +43,25 @@ function isOfferedTipJar(product: SupporterProduct, now = Date.now()): boolean {
 //   - GET /api/public/products/[slug]/recent-supporters (public JSON endpoint)
 //   - <TipJarSidebar /> (RSC inline render — same cache, single source)
 //
-// Cache key includes the slug so distinct products have isolated entries.
+// The product is found outside the cache, so only an offered tip jar gets an entry, keyed by id.
 // Tag `product:<slug>` is revalidated by the Stripe webhook in Phase 3c, so
 // successful purchases bust the list straight away instead of waiting the
 // 5-minute revalidate window.
-export function getRecentSupporters(slug: string) {
-  return unstable_cache(
-    async (): Promise<RecentSupporters | null> => {
-      const supabase = createAdminClient();
-      const { data: product, error: productError } = await supabase
-        .from('products')
-        .select('id, icon, is_active, archived_at, checkout_template, available_from, available_until')
-        .eq('slug', slug)
-        .single();
-      if (productError || !product || !isOfferedTipJar(product)) return null;
+export async function getRecentSupporters(slug: string) {
+  const { data: product, error: productError } = await createAdminClient()
+    .from('products')
+    .select('id, icon, is_active, archived_at, checkout_template, available_from, available_until')
+    .eq('slug', slug)
+    .single();
+  if (productError || !product || !isOfferedTipJar(product)) return null;
 
+  return unstable_cache(
+    async (): Promise<RecentSupporters> => {
+      const supabase = createAdminClient();
       const [{ data: txRows }, { count: completedCount }] = await Promise.all([
         supabase
           .from('payment_transactions')
-          .select('id, metadata, amount, currency, created_at')
+          .select('id, metadata, order_details, amount, currency, created_at')
           .eq('product_id', product.id)
           .eq('status', 'completed')
           .order('created_at', { ascending: false })
@@ -72,17 +75,17 @@ export function getRecentSupporters(slug: string) {
 
       const supporters: SupporterEntry[] = (txRows ?? []).map((row) => {
         const meta = (row.metadata as Record<string, unknown> | null) ?? {};
-        const rawName =
-          typeof meta.full_name === 'string' && meta.full_name
-            ? (meta.full_name as string)
-            : typeof meta.first_name === 'string'
-              ? (meta.first_name as string)
-              : null;
+        // A name is public only when the supporter asked for it at checkout.
+        const buyer = (row.order_details as { buyer?: { first_name?: unknown } } | null)?.buyer;
+        const rawName = meta.show_supporter_name === 'true'
+          ? [meta.first_name, buyer?.first_name, meta.full_name].find((name): name is string => typeof name === 'string' && name !== '')
+          : null;
         return {
           displayName: anonymizeSupporterName(rawName, row.id as string),
+          alias: supporterFirstName(rawName) ? null : anonymousAlias(row.id as string),
           amount: fromMinorUnits(typeof row.amount === 'number' ? row.amount : 0, row.currency ?? 'USD'),
           currency: (row.currency as string) ?? 'USD',
-          when: (row.created_at as string) ?? new Date(0).toISOString(),
+          when: new Date((row.created_at as string) ?? 0).toISOString().slice(0, 10),
           actionKey: getSupporterActionKey((product.icon as string) ?? null),
           isRecurring: false,
         };
@@ -90,7 +93,7 @@ export function getRecentSupporters(slug: string) {
 
       return { supporters, totalCount: completedCount ?? 0 };
     },
-    ['recent-supporters', slug],
+    ['recent-supporters', product.id],
     { revalidate: 300, tags: ['recent-supporters', `product:${slug}`] },
   )();
 }

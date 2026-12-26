@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isJsonContentType, isOwnPageWrite } from '@/lib/security/session-write-guard';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
@@ -11,7 +13,6 @@ import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
@@ -29,6 +30,7 @@ export async function POST(
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!isOwnPageWrite(request)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     // Rate limiting
     const rateLimitOk = await checkRateLimit('grant_access', 5, 60, user.id);
@@ -49,8 +51,7 @@ export async function POST(
     let attribution: unknown;
     let locale: 'pl' | 'en' | undefined;
     try {
-      const contentType = request.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
+      if (isJsonContentType(request)) {
         const body = await readJsonBody(request).catch((err) => {
           if (err instanceof ApiPayloadTooLargeError) throw err;
           return null;
@@ -95,7 +96,7 @@ export async function POST(
       if (!definitions.ok) {
         return NextResponse.json({ error: 'Invalid product configuration' }, { status: 400 });
       }
-      const validated = validateCustomFieldValues(definitions.value, customFieldValues, { requireAll: true });
+      const validated = validateOrderFieldValues(definitions.value, customFieldValues, { requireAll: true });
       if (!validated.ok) {
         return NextResponse.json({ error: 'Invalid form values', fieldErrors: validated.errors }, { status: 400 });
       }

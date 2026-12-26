@@ -20,8 +20,8 @@ w runtime. Gdy Supabase jest dostępny dla serwera pod adresem wewnętrznym, ust
 `PUBLIC_SUPABASE_URL` na adres osiągalny z przeglądarki. Brak runtime-config oznacza
 błąd uwierzytelniania, a nie połączenie z hostem zastępczym.
 
-W Supabase Auth dodaj `https://twoj-sklep.pl/auth/callback` lub
-`https://twoj-sklep.pl/**` do **Redirect URLs**. Sellf gwarantuje absolutny callback
+W Supabase Auth ustaw **Site URL** na adres sklepu i dodaj do **Redirect URLs** tylko
+`https://twoj-sklep.pl/auth/callback**` oraz `https://twoj-sklep.pl/pl/auth/callback**`. Sellf gwarantuje absolutny callback
 z `?`, ponieważ szablony dopisują `&token_hash`. Nie zmieniaj tego formatu szablonów.
 Lista redirectów Supabase jest niezależna od konfiguracji Sellf; aplikacja nie może
 jej tanio odczytać przy starcie. Sprawdź rzeczywisty link w dostarczonym e-mailu po
@@ -32,6 +32,20 @@ Regresja produkcyjna: `node scripts/run-runtime-url-tests.mjs` z `admin-panel/`.
 Buduje z placeholderami, uruchamia na 3777 z prawdziwym runtime, sprawdza Mailpit,
 logowanie, darmowy dostęp, embed Stripe, sitemap i metadane. Wymaga działającego
 lokalnego Supabase z allowlistą dla 3777 i testowego klucza Stripe; nie resetuje bazy.
+
+> **Sekrety:** podpowiedź, jak wygenerować wartość, pisz w osobnej linii, nigdy za `NAZWA=`. Aplikacja nie startuje, gdy `CHECKOUT_BINDING_SECRET`, `LOGINWALL_SECRET`, `APP_ENCRYPTION_KEY` albo `CRON_SECRET` zaczyna się od `#`.
+
+## Administrator
+
+Ustaw `SELLF_ADMIN_EMAIL` na swój adres przed pierwszym logowaniem (zalecane): wtedy tylko ten adres może zostać administratorem. Gdy zmienna jest pusta, administratorem zostaje pierwsze konto z potwierdzonym adresem.
+
+Rola jest nadawana, gdy to konto się zaloguje (linkiem albo przez GitHub), a sklep nie ma
+administratora. W sklepie z administratorem zmienna nic nie zmienia.
+Bez zmiennej pierwsze potwierdzone konto dostaje rolę tylko w ciągu godziny od potwierdzenia adresu.
+Aby odzyskać administratora w sklepie, który stracił ostatniego, ustaw zmienną na swój adres,
+zrestartuj aplikację i zaloguj się. Wielkość liter i spacje na
+brzegach nie mają znaczenia. Wpisz jeden adres bez cudzysłowów: przy innej wartości serwer się nie
+uruchomi. Po zmianie zrestartuj aplikację; w Docker Compose wpisz ją w `.env`.
 
 ## Tożsamość instalacji
 
@@ -82,7 +96,7 @@ kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
 | Tax Rates | Write (zapis) | `tax_rate_write` | Wymagane | Stawki VAT przy płatności |
 | Payment Method Configurations | Read (odczyt) | `payment_method_configurations_read` | Wymagane | Wybór metod płatności w Ustawieniach → Płatności |
 | Webhook Endpoints, Event Destinations | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
-| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
+| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach i kraj sprzedawcy, gdy kupujący podaje numer VAT (tylko odczyt) |
 <!-- stripe-key-permissions:end -->
 
 Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym
@@ -117,6 +131,10 @@ Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co p
 - **Webhook**: zarejestrowany z Ustawień albo znaleziony w Stripe po adresie sklepu, gdy dodałeś go
   samodzielnie (endpoint jest włączony, a `STRIPE_WEBHOOK_SECRET` ustawiony). „Stan webhooka
   nieznany” oznacza, że Stripe nie odpowiedział na sprawdzenie.
+- **Inny klucz w `STRIPE_SECRET_KEY`**: sekret podpisu webhooka zapisany w Sellf należy do klucza, z którym
+  go zarejestrowano. Nowy klucz tego samego konta, który może odczytać endpoint webhooka, zachowuje
+  sekret. W innym przypadku Sellf używa `STRIPE_WEBHOOK_SECRET` i pokazuje webhook jako
+  niezarejestrowany: kliknij **Utwórz webhook** albo wpisz w zmiennej sekret endpointu dodanego w Stripe.
 - **Klucz ograniczony (`rk_`)**: ostrzeżenie o uprawnieniach widać, dopóki nie klikniesz
   **Sprawdź uprawnienia ponownie** dla obecnego klucza.
 
@@ -239,9 +257,18 @@ ograniczenie demo po polsku i angielsku.
 
 Sellf nie udostępnia endpointów resetu hasła, zmiany hasła/e-maila ani rejestracji
 hasłem. Supabase Auth jest osobną usługą: jej bezpośrednie API wymaga odrębnej
-konfiguracji dla współdzielonego demo. Samo `DEMO_MODE` nie ogranicza bezpośrednich
-żądań do Supabase. Przed udostępnieniem demo wyłącz tam rejestrację i skonfiguruj
-ograniczenia zmian konta.
+konfiguracji dla współdzielonego demo. Przed udostępnieniem demo wyłącz tam
+rejestrację i skonfiguruj ograniczenia zmian konta.
+
+`DEMO_MODE` ogranicza panel, a nie bazę danych. W bazie demo zastosuj
+`scripts/demo-reset-function.sql` i uruchom reset (`scripts/demo-reset.sh`): od
+pierwszego resetu baza również odmawia zmian administratora demo wysyłanych wprost do
+niej, a czytanie, checkout i darmowe produkty działają jak dotąd. Po każdej
+aktualizacji demo zastosuj plik ponownie.
+
+## Hasła i zmiana adresu
+
+Kupujący logują się linkiem. Hasło działa tylko wtedy, gdy ustawi je administrator w panelu Supabase albo przez administracyjne API Auth; zalogowane konto nie ustawi ani nie zmieni swojego hasła. Pierwsze potwierdzenie adresu usuwa hasło ustawione przed nim, a także logowanie przez zewnętrznego dostawcę (na przykład GitHub), którego adresu dostawca nie potwierdził. Zmiana adresu konta kończy jego wcześniejsze sesje, hasło i powiązane sposoby logowania (na przykład GitHub), a właściciel loguje się nowym linkiem. Jeśli zmieniasz adres konta, które używa hasła, ustaw hasło ponownie, osobno i po zmianie adresu: jedno żądanie do administracyjnego API Auth zmieniające naraz adres i hasło zostawia konto bez hasła.
 
 ## Chwilowe problemy z połączeniem
 
@@ -343,3 +370,34 @@ Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w ja
 ## Dostęp po zwrotach
 
 Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis, jak liczą się zamówienia, nadania i terminy zapisane przed 2026.12.2.
+
+## Limity zapytań na stronach publicznych
+
+Limity na minutę, do których zwykły kupujący nie dochodzi:
+
+- **Strona po płatności:** 120 wejść z jednego adresu. Powyżej strona pokazuje „przetwarzanie” i dalej się odświeża. Adres bez poprawnego numeru sesji lub płatności Stripe pokazuje „nieprawidłową sesję”.
+- **Sklep z filtrami** (`/` i `/store` z wyszukiwaniem, kategorią, ceną lub formatem): 60 odsłon z jednego adresu, potem sklep bez filtrów.
+- **Strona kupionego produktu:** 60 odsłon na kupującego z treścią w stronie; potem treść dociąga przeglądarka.
+- **Mapa strony:** czytana raz na minutę, więc nowy produkt pojawia się w niej najpóźniej po minucie.
+
+## Adresy e-mail i limity maili
+
+Jednorazowe domeny e-mail są odrzucane według listy dostarczanej z każdym wydaniem, bez połączeń z usługami zewnętrznymi.
+`DISPOSABLE_EMAIL_FILTER_ENABLED=false` wyłącza sprawdzanie; `DISPOSABLE_EMAIL_WHITELIST` i `DISPOSABLE_EMAIL_BLACKLIST`
+przyjmują domeny po przecinku. `DISPOSABLE_EMAIL_CACHE_TTL` nie jest już czytane i można je usunąć.
+
+Linki logowania są limitowane do 5 na dobę na skrzynkę i sieć oraz 20 na dobę na skrzynkę. Domeny będące aliasami dostawcy
+to jedna skrzynka, a suma dobowa pomija `+tag`. Maile o zamówieniach z przelewem i uczestnikach mają własną sumę 20 na dobę.
+Prośba o darmowy produkt jest zawsze przyjmowana; na link logowania czeka 20 produktów, o które proszono ostatnio.
+
+## Tryb demo i klucze Stripe
+
+Przy `DEMO_MODE=true` panel nie sprawdza żadnego klucza Stripe i nie odświeża ze Stripe listy metod płatności: login administratora demo jest publiczny. W sklepie test połączenia i sprawdzenie uprawnień w kreatorze klucza działają najwyżej 20 razy na 10 minut dla każdego administratora.
+
+## Twoja licencja Sellf
+
+Od 2026.12.6 Sellf sprawdza też własną licencję na liście cofniętych wystawcy, w tle i najwyżej raz na godzinę. Wysyła tylko 4 pierwsze znaki skrótu numeru zamówienia licencji. Cofnięta licencja (na przykład po zwrocie) przestaje włączać płatne funkcje, a **Ustawienia → Licencja** o tym informują; ważny klucz w `SELLF_LICENSE_KEY` nadal działa. Gdy wystawca nie odpowiada, zostaje ostatni znany wynik, a licencja nigdy nie sprawdzona działa.
+
+## Program partnerski: własne zakupy i kody
+
+Partner nie dostaje prowizji od zakupu na własny adres, także zapisany inaczej: wielkimi literami, z dopiskiem `+coś`, a w Gmailu również z kropkami. Kod partnera nie może zaczynać się od `creator-`; takie kody powstają dla współtwórców. Współtwórca akceptuje warunki dopiero z potwierdzonym adresem e-mail.

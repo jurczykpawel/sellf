@@ -11,10 +11,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const state = vi.hoisted(() => ({ client: null as unknown as SupabaseClient, adminId: '' }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => state.client }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: state.adminId } }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => process.env.SITE_URL }));
 vi.mock('@/lib/tracking', () => ({ trackServerSideConversion: async () => {} }));
 vi.mock('@/lib/utils/canonical-url', () => ({ getCanonicalOriginOrNull: () => 'https://license-fixture.example.test', getCanonicalOrigin: () => process.env.SITE_URL }));
@@ -176,7 +176,7 @@ it('does not let another authenticated account read or consume a checkout contex
   const client = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
   const rows = await client.rpc('free_grant_context', { p_product_id: p.data!.id, p_request_id: request.data! }); expect(rows.error).toBeNull(); expect(rows.data).toEqual([]);
-  const grant = await client.rpc('grant_free_with_context', { product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
+  const grant = await db.rpc('grant_free_for_user', { p_user_id: reader.data.user!.id, product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
   expect((await client.from('free_grant_contexts').select('*')).error).not.toBeNull();
 });
 it('manual issuance accepts the required domain when it is supplied @J21', async () => {

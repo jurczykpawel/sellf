@@ -36,6 +36,7 @@ interface FormDataForValidation {
   license_duration_days?: number | null;
   license_tier?: string | null;
   trial_days?: number | null;
+  payment_grace_days?: number | null;
   show_price_presets?: boolean;
   custom_price_presets?: number[];
 }
@@ -103,6 +104,7 @@ export function collectStep1FieldErrors(
   if (!formData.slug?.trim()) errors.slug = 'required';
   else if (!validateSlug(formData.slug).isValid) errors.slug = 'invalid';
   if (formData.product_type === 'subscription' && formData.trial_days != null && (!Number.isInteger(formData.trial_days) || formData.trial_days < 0 || formData.trial_days > 730)) errors.trial_days = 'invalid';
+  if (formData.product_type === 'subscription' && formData.payment_grace_days != null && (!Number.isInteger(formData.payment_grace_days) || formData.payment_grace_days < 0 || formData.payment_grace_days > 90)) errors.payment_grace_days = 'invalid';
   if (hasInvalidPricePresets({ ...formData })) errors.custom_price_presets = 'invalid';
   Object.assign(errors, collectPriceErrors(formData, priceDisplayValue));
   Object.assign(errors, collectVatErrors(formData, taxMode));
@@ -129,7 +131,7 @@ function serverFieldCode(field: string, messages: string[]): string {
 }
 export function serverFieldErrors(details: Record<string, string[]> | undefined): Record<string, string> {
   const errors: Record<string, string> = {};
-  const fields = ['name', 'slug', 'price', 'recurring_price', 'vat_rate', 'trial_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds'];
+  const fields = ['name', 'slug', 'price', 'recurring_price', 'vat_rate', 'trial_days', 'payment_grace_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds'];
   for (const key of fields) if (details?.[key]) errors[key] = serverFieldCode(key, details[key]);
   for (const message of details?._errors ?? []) {
     const field = fields.find(key => message.toLowerCase().startsWith(key));

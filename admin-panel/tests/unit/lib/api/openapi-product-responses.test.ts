@@ -61,7 +61,7 @@ const sqlRow: Record<string, unknown> = {
   id, name: 'Minimal', slug: 'Minimal_Slug', price: 0, currency: 'USD', created_at: '2026-11-16T10:00:00.000Z', updated_at: '2026-11-16T10:00:00.000Z',
   event_mode: false, allow_repeat_purchase: false, is_active: true, is_featured: false, is_listed: true, is_bundle: false, is_refundable: false,
   enable_waitlist: false, allow_custom_price: false, show_price_presets: true, price_includes_vat: true, vat_exempt: false, omnibus_exempt: false,
-  pass_params_to_redirect: false, lead_consent_required: false, embed_enabled: false, issue_license_on_purchase: false, sale_quantity_sold: 0,
+  pass_params_to_redirect: false, lead_consent_required: false, embed_enabled: false, issue_license_on_purchase: false, sale_quantity_sold: 0, payment_grace_days: 14,
   layout_template: 'default', checkout_template: 'default', content_delivery_type: 'content', product_type: 'one_time',
   lead_consent_version: '1', lead_consent_text_pl: 'Zgoda', lead_consent_text_en: 'Consent',
   content_config: {}, preview_video_config: {}, custom_checkout_fields: [],
@@ -89,7 +89,7 @@ beforeEach(() => {
     return query;
   });
   mocks.rpc.mockImplementation(() => ({ ...(from('products') as object), then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(resolve) }));
-  mocks.authenticate.mockResolvedValue({ supabase: { from, rpc: mocks.rpc }, admin: { userId: id } });
+  mocks.authenticate.mockResolvedValue({ supabase: { from, rpc: mocks.rpc }, scopes: ['users:read'], admin: { userId: id } });
 });
 
 function expectConforms(pathKey: string, method: string, status: number, body: unknown): void {

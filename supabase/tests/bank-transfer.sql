@@ -5,7 +5,7 @@ DECLARE p uuid; sid uuid; tid uuid; tx jsonb; order_input jsonb; lines jsonb; n 
 BEGIN
   IF has_function_privilege('anon','public.bank_transfer_order(jsonb,jsonb)','execute') THEN RAISE EXCEPTION 'public placement'; END IF;
   SELECT user_id INTO admin_id FROM public.admin_users LIMIT 1;
-  UPDATE public.bank_transfer_config SET bank_transfer_enabled=true,bank_account_holder='Example workshop',bank_account_number='PL61109010140000071219812874';
+  UPDATE public.bank_transfer_config SET bank_transfer_enabled=true,bank_transfer_grant_access_on_placement=true,bank_account_holder='Example workshop',bank_account_number='PL61109010140000071219812874';
   INSERT INTO public.products(name,slug,price,currency,event_mode,checkout_profile)
     VALUES ('Transfer workshop','transfer-sql-test',47,'PLN',true,'{"v":1,"modules":[{"id":"buyer","types":["organization"],"gus":false,"bank_transfer_for":["organization"]}]}') RETURNING id INTO p;
   UPDATE public.products SET sale_price=47 WHERE id=p;
@@ -96,7 +96,7 @@ BEGIN
   BEGIN
     PERFORM public.bank_transfer_order(input,lines); RAISE EXCEPTION 'Disabled transfer accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean,uuid)','execute');
   ASSERT NOT has_table_privilege('anon','public.bank_transfer_config','select');
   RAISE NOTICE 'PASS transfer price, holds, expiry, limit, early/deferred access, participants, prior rights, coupon reversal and roles';
 END $$;

@@ -38,7 +38,7 @@ vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
 vi.mock('@/lib/auth/magic-link/link-account', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth/magic-link/link-account')>(), emailLinkAccount,
 }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } } }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } }, rpc: async () => ({ error: null }) }) }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
 }));
@@ -282,6 +282,51 @@ describe('email link bound to the requesting browser', () => {
 
   const ADMIN = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
 
+  describe('opening links takes a slot of the request limit', () => {
+    const limitOf = (identity: 'client' | 'account') => async (...args: unknown[]) => (args[3] ? 'account' : 'client') !== identity;
+
+    it.each(['client', 'account'] as const)('a signed-in browser past the limit of its %s gets the sign-in button', async (identity) => {
+      getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+      checkRateLimit.mockImplementation(limitOf(identity) as never);
+      const response = await open(emailLink(null));
+      expect(emailLinkAccount).not.toHaveBeenCalled();
+      expect(getUserById).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).not.toContain('buyer@example.com');
+      expect(formFields(html).token_hash).toBe(TOKEN);
+    });
+
+    it('a browser with a matching cookie past the limit gets the button and the token stays unused', async () => {
+      checkRateLimit.mockResolvedValue(false);
+      const response = await open(emailLink(deviceBindingFor(DEVICE)!), DEVICE);
+      expect(verifyOtp).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      expect(formFields(await response.text()).token_hash).toBe(TOKEN);
+    });
+
+    it('the same holds when that browser is also signed in', async () => {
+      getUser.mockResolvedValue({ data: { user: USER }, error: null });
+      checkRateLimit.mockResolvedValueOnce(false);
+      const response = await open(emailLink(deviceBindingFor(DEVICE)!), DEVICE);
+      expect(verifyOtp).not.toHaveBeenCalled();
+      expect(emailLinkAccount).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+    });
+
+    it('counts opens per client and per signed-in account, and names for signed-out visitors separately', async () => {
+      await open(emailLink(null));
+      expect(checkRateLimit.mock.calls).toEqual([['auth_callback_name', 20, 15]]);
+      checkRateLimit.mockClear();
+      getUser.mockResolvedValue({ data: { user: USER }, error: null });
+      await open(emailLink(null));
+      expect(checkRateLimit.mock.calls).toEqual([
+        ['auth_callback_open', 20, 15],
+        ['auth_callback_open', 20, 15, USER.id],
+      ]);
+    });
+  });
+
   it('W467d: escapes the address of the link account', async () => {
     getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
     getUserById.mockResolvedValue({ data: { user: { id: USER.id, email: '"<img src=x>@evil.test' } }, error: null });
@@ -306,9 +351,9 @@ describe('email link bound to the requesting browser', () => {
     expect(html).not.toContain('buyer@example.com');
   });
 
-  it('W467d: never reads the link account address without a session', async () => {
-    await open(emailLink(null));
-    expect(getUserById).not.toHaveBeenCalled();
+  it('W467d: never shows the full link account address without a session', async () => {
+    const html = await (await open(emailLink(null))).text();
+    expect(html).not.toContain(USER.email);
   });
 
   it('logs no_cookie for a browser whose cookie the proxy created on this request', async () => {
@@ -365,5 +410,42 @@ describe('email link bound to the requesting browser', () => {
     expect(oauth.status).toBe(307);
     const failed = await open(`${ORIGIN}/auth/callback?error=access_denied&error_code=otp_expired`);
     expect(new URL(failed.headers.get('location')!).searchParams.get('error')).toBe('magic_link_expired');
+  });
+
+  it.each([['en', '/auth/callback'], ['pl', '/pl/auth/callback']])('(%s) names the masked account of the link to a visitor who is not signed in', async (_locale, path) => {
+    const html = await (await open(emailLink(null).replace('/auth/callback', path))).text();
+    expect(html).toContain('b***@e***.com');
+    expect(html).not.toContain(USER.email);
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('looks up no account for a signed-out visitor past the open limit', async () => {
+    checkRateLimit.mockResolvedValue(false);
+    const html = await (await open(emailLink(null))).text();
+    expect(emailLinkAccount).not.toHaveBeenCalled();
+    expect(html).not.toContain('b***@');
+  });
+
+  it.each(['token_hash', 'type'])('refuses a link carrying %s twice, on GET and on the button press', async name => {
+    const extra = name === 'token_hash' ? `token_hash=${'f'.repeat(56)}` : 'type=recovery';
+    const link = emailLink(deviceBindingFor(DEVICE)!).replace('/auth/callback?', `/auth/callback?${extra}&`);
+    const opened = await open(link, DEVICE);
+    expect(recovery(opened)).toMatchObject({ path: '/pl/login', error: 'magic_link_invalid' });
+
+    const body = new URLSearchParams({ token_hash: TOKEN, type: 'magiclink' });
+    body.append(name, name === 'token_hash' ? 'f'.repeat(56) : 'recovery');
+    const pressed = await POST(new NextRequest(`${ORIGIN}/auth/callback`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN }, body: body.toString(),
+    }));
+    expect(recovery(pressed)).toMatchObject({ path: '/login', error: 'magic_link_invalid' });
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('asks for the button on an address change link even when the browser is signed in to that account', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    const response = await open(`${ORIGIN}/auth/callback?token_hash=${TOKEN}&type=email_change`);
+    expect(response.status).toBe(200);
+    expect(formFields(await response.text())).toMatchObject({ token_hash: TOKEN, type: 'email_change' });
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 });

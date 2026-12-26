@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { createPlatformClient } from '@/lib/supabase/admin';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
-import { extractTrustedClientIp } from '@/lib/security/client-ip';
+import { extractTrustedClientIp, rateLimitSource } from '@/lib/security/client-ip';
 
 /**
  * Rate Limiting with automatic backend selection
@@ -50,7 +50,7 @@ export async function getRateLimitIdentifier(userId?: string): Promise<string> {
   const headersList = await headers();
 
   const trustedIp = extractTrustedClientIp(headersList);
-  if (trustedIp) return `ip:${trustedIp}`;
+  if (trustedIp) return `ip:${rateLimitSource(trustedIp)}`;
 
   const ua = headersList.get('user-agent') || '';
   const lang = headersList.get('accept-language') || '';
@@ -91,7 +91,9 @@ async function checkRateLimitUpstash(
     }));
   }
 
-  const { success, reset } = await upstash.ratelimiters.get(key)!.limit(identifier);
+  const { success, reset, reason } = await upstash.ratelimiters.get(key)!.limit(identifier);
+  // A timed-out check answers success without counting: the database counts it instead.
+  if (reason === 'timeout') return checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
   return { allowed: success, retryAfterSeconds: Math.max(1, Math.ceil((reset - Date.now()) / 1000)) };
 }
 
@@ -155,12 +157,17 @@ export async function takeRateLimitSlot(
   return takeSlot(actionType, maxRequests, windowMinutes, identifier);
 }
 
+/** Requests with no client address (`fp:` identifiers) together: this many times the per-caller limit. */
+const NO_ADDRESS_FACTOR = 20;
+
 async function takeSlot(actionType: string, maxRequests: number, windowMinutes: number, identifier: string): Promise<RateLimitSlot> {
   try {
     // Use Upstash if configured, otherwise the database
-    return getUpstashClient()
-      ? await checkRateLimitUpstash(actionType, maxRequests, windowMinutes, identifier)
-      : await checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
+    const check = getUpstashClient() ? checkRateLimitUpstash : checkRateLimitDatabase;
+    const slot = await check(actionType, maxRequests, windowMinutes, identifier);
+    // A fingerprint is made of headers the caller chooses, so production also bounds them all together.
+    if (!slot.allowed || !identifier.startsWith('fp:') || process.env.NODE_ENV !== 'production') return slot;
+    return await check(actionType, maxRequests * NO_ADDRESS_FACTOR, windowMinutes, 'no-address');
   } catch (error) {
     console.error('Rate limit check exception:', error);
     return { allowed: false, retryAfterSeconds: windowMinutes * 60 };
@@ -175,6 +182,28 @@ export async function checkRateLimit(
   userId?: string
 ): Promise<boolean> {
   return (await takeRateLimitSlot(actionType, maxRequests, windowMinutes, userId)).allowed;
+}
+
+/** Whether `identifier` has an attempt left in the current window; takes none. */
+export async function hasRateLimitSlot(actionType: string, maxRequests: number, windowMinutes: number, identifier: string): Promise<boolean> {
+  const isTestMode = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  if (isTestMode && process.env.RATE_LIMIT_TEST_MODE !== 'true') return true;
+  if (getUpstashClient()) {
+    const limiter = new Ratelimit({ redis: getUpstashClient()!.redis, limiter: Ratelimit.slidingWindow(maxRequests, `${windowMinutes} m`), prefix: `ratelimit:${actionType}` });
+    // getRemaining has no timeout of its own: after the 5 s that .limit() waits, the database answers.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = await Promise.race([
+      limiter.getRemaining(identifier),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 5000); }),
+    ]).finally(() => clearTimeout(timer));
+    if (answer) return answer.remaining > 0;
+  }
+  const windowSeconds = windowMinutes * 60;
+  const windowStart = new Date(Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds * 1000).toISOString();
+  const { data, error } = await createPlatformClient().from('application_rate_limits').select('call_count')
+    .eq('identifier', identifier).eq('action_type', actionType).eq('window_start', windowStart).maybeSingle();
+  if (error) console.error('Rate limit read error:', error);
+  return !error && (data?.call_count ?? 0) < maxRequests;
 }
 
 export async function checkRateLimitForIdentifier(
@@ -265,6 +294,12 @@ export const RATE_LIMITS = {
     maxRequests: 100,
     windowMinutes: 1,
     actionType: 'stripe_webhook',
+  },
+  // Unpaid "pay what you want" subscriptions a guest opens, per network. Each amount change opens one.
+  GUEST_SUBSCRIPTION: {
+    maxRequests: 30,
+    windowMinutes: 60,
+    actionType: 'guest_subscription',
   },
   // Customer self-service: cancel/resume their own subscription. Each call hits Stripe.
   // Tight to prevent flapping; legitimate users only need a couple of clicks.

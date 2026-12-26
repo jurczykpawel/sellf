@@ -75,6 +75,8 @@ Or paste each file under `supabase/migrations/` into the Supabase Dashboard's
    magic-link URL carry `token_hash`, which `/auth/callback` requires). See
    `supabase/templates/README.md` for the full reference.
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ### 5. Create the `.env` File
 
 ```bash
@@ -86,12 +88,21 @@ Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
 `SITE_URL`, the three generated secrets, and your Stripe keys — see the
 comments in `.env.docker.example` for exact commands.
 
-**How captcha and magic links work:** the app verifies your captcha provider (ALTCHA or Turnstile) itself before sending any login email; Supabase's own captcha setting is a separate, independent lock on direct calls to its `/auth/v1` endpoints — enable it too when you have a Turnstile account, and verify it with `admin-panel/scripts/verify-auth-captcha.sh <supabase_url> <anon_key>`.
+Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
+
+**How captcha and magic links work:** the app verifies your captcha provider (ALTCHA or Turnstile) itself before sending any login email; Supabase's own captcha setting is a separate, independent lock on direct calls to its `/auth/v1` endpoints — [turn it on too](/email-setup/#sign-in-security-settings-in-supabase-auth) and verify it with `admin-panel/scripts/verify-auth-captcha.sh <supabase_url> <anon_key>`.
 
 ### 6. Start Docker
 
+Check the release signature first. `scripts/verify-image.sh` downloads the image manifest of the
+release, verifies it with the key in this repository and prints the image address with its digest.
+It prints nothing when the signature does not match (releases from 2026.12.6).
+
 ```bash
-docker compose up -d
+git checkout v2026.12.6      # the release you install
+IMAGE_LINE="$(scripts/verify-image.sh 2026.12.6)" \
+  && sed -i '/^SELLF_IMAGE=/d' .env && echo "$IMAGE_LINE" >> .env \
+  && docker compose up -d
 docker compose logs -f
 docker compose ps
 ```
@@ -134,7 +145,7 @@ sudo systemctl restart caddy
 
 **Easiest path — register from the Sellf admin (after Step 9 below):**
 
-After your first login as admin, open **Settings → Payments** in the Sellf admin. Two cards: paste your Stripe `pk_…` and `sk_…` into the API keys card, then click **Register webhook** in the second card. Sellf creates the endpoint on Stripe for you, subscribes to all the events, and stores the signing secret encrypted in your Supabase DB. No Dashboard hopping, no env-var edits.
+After your first login as admin, open **Settings → Payments** in the Sellf admin. Two cards: paste your Stripe `pk_…` and `sk_…` into the API keys card, then click **Create Webhook** in the **Webhook Endpoint** section. Sellf creates the endpoint on Stripe for you, subscribes to all the events, and stores the signing secret encrypted in your Supabase DB. No Dashboard hopping, no env-var edits.
 
 **Env-config path** — only needed if you can't (or don't want to) click in the admin (e.g. CI-driven Docker deploys):
 
@@ -151,7 +162,8 @@ After your first login as admin, open **Settings → Payments** in the Sellf adm
 2. Enter email
 3. Check email (magic link)
 4. Click the link
-5. First account = automatically admin!
+5. You are the admin: the address in `SELLF_ADMIN_EMAIL`, or without it the first
+   account with a confirmed address
 
 ## Done!
 
@@ -169,11 +181,11 @@ curl https://your-domain.com/api/runtime-config
 ```bash
 cd /opt/sellf
 
-# Back up the DB and check out the target release first.
-# Apply its new migrations as in Step 3, before starting the new container.
-# Set SELLF_VERSION in .env, then:
-docker compose pull sellf
-docker compose up -d --force-recreate sellf
+# Back up the DB and check out the target release first (git fetch --tags; git checkout vX.Y.Z).
+# Apply its new migrations as in Step 3, before starting the new container. Then:
+IMAGE_LINE="$(scripts/verify-image.sh X.Y.Z)" \
+  && sed -i '/^SELLF_IMAGE=/d' .env && echo "$IMAGE_LINE" >> .env \
+  && docker compose pull sellf && docker compose up -d --force-recreate sellf
 
 # Check logs and the running version in Settings → System:
 docker compose logs -f
@@ -249,7 +261,7 @@ Check before starting:
 - **Simplest Docker path** — no build step, pulls a signed, published image
 - **Lightweight** — only 1 container
 - **Cheap** — minimal resources
-- **Easy to update** — `docker compose pull && docker compose up -d`
+- **Easy to update** — verify the new release, pull, recreate
 - **Supabase Cloud** — automatic backups and monitoring
 
 ## Other Deployment Options

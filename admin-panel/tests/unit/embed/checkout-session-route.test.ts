@@ -5,16 +5,23 @@ const mocks = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   checkRateLimitForIdentifier: vi.fn(),
   createCheckoutSession: vi.fn(),
+  hasRateLimitSlot: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
 
+// Taking over an earlier embed session is tested on the real database in tests/unit/holds.
+vi.mock('@/lib/checkout/holds', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
+  takeOverHolds: vi.fn(async () => undefined),
+}));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: mocks.checkRateLimit,
   checkRateLimitForIdentifier: mocks.checkRateLimitForIdentifier,
   getRateLimitIdentifier: vi.fn().mockResolvedValue('ip:203.0.113.9'),
+  hasRateLimitSlot: mocks.hasRateLimitSlot,
 }));
 
 vi.mock('@/lib/services/checkout', () => ({
@@ -116,6 +123,7 @@ beforeEach(() => {
   mocks.createAdminClient.mockReturnValue(makeDbMock());
   mocks.checkRateLimit.mockResolvedValue(true);
   mocks.checkRateLimitForIdentifier.mockResolvedValue(true);
+  mocks.hasRateLimitSlot.mockResolvedValue(true);
   mocks.createCheckoutSession.mockResolvedValue({
     clientSecret: 'cs_test_secret',
     sessionId: 'cs_test_session',
@@ -147,6 +155,21 @@ describe('POST /api/embed/checkout-session', () => {
     const response = await POST(makeRequest({ productSlug: 'kurs-ai', couponCode: 'W150P80' }, 'https://landing.example.com'));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ kind: 'paid', minimumApplied: true, minimumAmount: 2, product: { currency: 'PLN' } });
+  });
+
+  it('gives rejected codes the same hourly total as the shop checkout', async () => {
+    const spent = new Map<string, number>();
+    const key = (action: string, id: string) => `${action} ${id}`;
+    mocks.hasRateLimitSlot.mockImplementation(async (action: string, max: number, _w: number, id: string) => (spent.get(key(action, id)) ?? 0) < max);
+    mocks.checkRateLimitForIdentifier.mockImplementation(async (action: string, max: number, _w: number, id: string) => {
+      spent.set(key(action, id), (spent.get(key(action, id)) ?? 0) + 1);
+      return spent.get(key(action, id))! <= max;
+    });
+    mocks.createCheckoutSession.mockRejectedValue(new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'no', 400, 'COUPON_REJECTED'));
+    const attempt = async (couponCode: string) => (await POST(makeRequest({ productSlug: 'kurs-ai', couponCode }, 'https://landing.example.com'))).status;
+    for (let i = 0; i < 30; i++) expect(await attempt(`WRONG${i}`)).toBe(400);
+    expect(await attempt('WRONG30')).toBe(429);
+    expect(mocks.createCheckoutSession).toHaveBeenCalledTimes(30);
   });
 
   it('requires an explicitly allowed request origin', async () => {
@@ -219,7 +242,7 @@ describe('POST /api/embed/checkout-session', () => {
 
     // Same rule as /api/coupons/verify (W148-11): a valid code re-sent on every embed load
     // never spends the per-code budget; only rejected codes do.
-    it('creates the session for a valid code even when the per-code budget is spent @J311', async () => {
+    it('spends no attempt on a valid code @J311', async () => {
       mocks.checkRateLimitForIdentifier.mockResolvedValue(false);
 
       const response = await POST(
@@ -258,7 +281,8 @@ describe('POST /api/embed/checkout-session', () => {
       const response = await POST(makeRequest({ productSlug: 'kurs-ai', couponCode: 'NOPE' }, origin));
 
       expect(response.status).toBe(400);
-      expect(mocks.checkRateLimitForIdentifier).toHaveBeenCalledTimes(1);
+      // One per code and one in the hourly total of rejected codes.
+      expect(mocks.checkRateLimitForIdentifier.mock.calls.map(([action]) => action)).toEqual(['coupon_verify_code', 'coupon_checkout_rejected']);
     });
 
     it('does not apply the per-code throttle when no coupon is sent', async () => {
@@ -476,4 +500,19 @@ it('keeps the product link and refusal log if the profile changes during session
 it('requires event profile data even when the base price is zero', async () => {
   mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, price: 0, event_mode: true, checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 2, max: 3, mode: 'checkout' }] } } }));
   expect((await POST(makeRequest({ productSlug: product.slug }, 'https://landing.example.com'))).status).toBe(422);
+});
+
+describe('POST /api/embed/checkout-session — products the embed does not sell itself', () => {
+  it.each([
+    ['pay-what-you-want, price 0, minimum 1', { price: 0, allow_custom_price: true, custom_price_min: 1 }],
+    ['pay-what-you-want, price under its minimum', { price: 3, allow_custom_price: true, custom_price_min: 5 }],
+    ['event with price 0', { price: 0, event_mode: true }],
+    ['event with a price', { price: 100, event_mode: true }],
+  ])('%s: asks for the product page', async (_name, fields) => {
+    mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, ...fields } }));
+    const response = await POST(makeRequest({ productSlug: 'kurs-ai', turnstileToken: 'tok' }, 'https://landing.example.com'));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED' });
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
 });

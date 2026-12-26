@@ -65,8 +65,9 @@ export const getStripeServer = async (): Promise<Stripe> => {
     const mode = getStripeMode();
 
     // Priority 1: Try database configuration
+    let databaseFailed = false;
     try {
-      const dbKey = await getDecryptedStripeKeyInternal(mode);
+      const dbKey = await getDecryptedStripeKeyInternal(mode, () => { databaseFailed = true; });
       if (dbKey) {
         console.log(`[Stripe] Using database configuration (${mode} mode)`);
         stripe = new Stripe(dbKey, {
@@ -98,11 +99,17 @@ export const getStripeServer = async (): Promise<Stripe> => {
       return stripe;
     }
 
+    if (databaseFailed) throw new Error('The Stripe configuration could not be read from the database');
+
     // No configuration found
     throw new Error(
       'Stripe is not configured. Please configure Stripe via Settings or set STRIPE_SECRET_KEY in .env'
     );
-  })();
+  })().catch((error: unknown) => {
+    // The next request starts over instead of getting this failure again.
+    stripeInitPromise = null;
+    throw error;
+  });
 
   return stripeInitPromise;
 };

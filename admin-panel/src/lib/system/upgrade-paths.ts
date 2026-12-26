@@ -6,23 +6,19 @@
  * could pre-create one of those exact paths ahead of time (classic /tmp
  * race), causing a permanent conflict for the real process.
  *
- * Prefer /run/sellf (mode 0700): the rest of this deploy path already
- * assumes the app runs as root (upgrade.sh defaults HOME/PM2_HOME to
- * /root), and /run is only writable by root by default, so a non-root
- * local user cannot create anything under it at all — not just "cannot
- * read the 0700 directory", but cannot race-create it in the first
- * place. If /run/sellf can't be created (e.g. a future non-root
- * deployment, or /run genuinely unavailable), fall back to the original
- * /tmp/sellf-upgrade-<name> layout rather than inventing a new
- * self-verified-ownership scheme under time pressure — that's the
- * pre-existing, already-accepted risk level, not a regression.
+ * As root: /run/sellf (mode 0700; only root can create anything under /run),
+ * or /tmp when /run is not writable. Any other user: ~/.sellf-upgrade (0700),
+ * with the home directory of the account database, so no other account can
+ * prepare these paths.
  *
  * scripts/upgrade.sh mirrors this exact same resolution independently in
  * bash (its RUNTIME_DIR block) — both sides agree without passing the
  * chosen directory between processes, since it's a deterministic
- * function of "is /run/sellf writable right now" on the same machine.
+ * function of the user and the machine.
  */
-import { mkdirSync } from 'fs';
+import { chmodSync, lstatSync, mkdirSync } from 'fs';
+import { userInfo } from 'os';
+import { join } from 'path';
 
 const PREFERRED_DIR = '/run/sellf';
 
@@ -31,27 +27,29 @@ let cachedDir: string | null = null;
 export function getUpgradeRuntimeDir(): string {
   if (cachedDir) return cachedDir;
 
-  // Only attempt /run/sellf when actually running as root. This isn't just
-  // an optimization: `mkdirSync(..., { recursive: true })` succeeds as a
-  // no-op if the directory already exists, REGARDLESS of who owns it — so
-  // a non-root process could otherwise "succeed" against a 0700 directory
-  // a previous root-owned run already created (e.g. after migrating this
-  // deployment to a non-root user without a reboot in between, since /run
-  // is normally tmpfs and would otherwise self-heal on the next boot), then
-  // fail on every actual read/write inside it. Checking the uid first
-  // means a non-root process never touches /run/sellf at all.
-  const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-  if (isRoot) {
-    try {
-      mkdirSync(PREFERRED_DIR, { recursive: true, mode: 0o700 });
-      cachedDir = PREFERRED_DIR;
-      return cachedDir;
-    } catch {
-      // Fall through to /tmp below.
+  // Root only: `mkdirSync(..., { recursive: true })` succeeds on an existing
+  // directory whoever owns it, so another user would "succeed" against the
+  // root-owned /run/sellf and fail on every file inside it.
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+  if (uid === 0 || uid === null) {
+    cachedDir = '/tmp';
+    if (uid === 0) {
+      try {
+        mkdirSync(PREFERRED_DIR, { recursive: true, mode: 0o700 });
+        cachedDir = PREFERRED_DIR;
+      } catch {
+        // /run is not writable: keep /tmp.
+      }
     }
+    return cachedDir;
   }
 
-  cachedDir = '/tmp';
+  const privateDir = join(userInfo().homedir, '.sellf-upgrade');
+  mkdirSync(privateDir, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(privateDir);
+  if (!stat.isDirectory() || stat.uid !== uid) throw new Error('The updater directory is not a private directory of this user');
+  chmodSync(privateDir, 0o700);
+  cachedDir = privateDir;
   return cachedDir;
 }
 

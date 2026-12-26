@@ -26,6 +26,7 @@ export function customFieldErrorMessage(code: string, t: ErrorTranslator): strin
     case 'too_long': return t('tooLong', { max: argument ?? '' });
     case 'invalid_email': return t('invalidEmail');
     case 'invalid_domain': return t('invalidDomain');
+    case 'shared_domain': return t('sharedDomain');
     case 'unknown_field': return t('unknownField');
     default: return t('invalidValue');
   }

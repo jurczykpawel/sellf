@@ -202,3 +202,38 @@ describe('completion reservation constraints', () => {
     expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(1);
   });
 });
+
+// The embedded checkout without a buyer address holds the code for its session only.
+describe('limit per person on a session held without an address', () => {
+  async function held(): Promise<string> {
+    const session = sessionId();
+    const hold = await db.rpc('hold_checkout_session', { p_session_id: session, p_product_id: productId, p_coupon_id: couponId,
+      p_quantity: 1, p_unit_price: 100, p_currency: 'PLN', p_email: null, p_source: null,
+      p_expires_at: new Date(Date.now() + 3600_000).toISOString(), p_store: true });
+    expect(hold.error).toBeNull(); expect(hold.data).toMatchObject({ ok: true });
+    return session;
+  }
+  const usage = async () => (await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count;
+  it('counts the first purchase and another buyer', async () => {
+    for (const buyer of [email, `other-${email}`]) {
+      const session = await held();
+      expect((await complete(session, buyer)).data).toMatchObject({ success: true });
+      expect((await db.from('payment_transactions').select('metadata').eq('session_id', session).single()).data?.metadata)
+        .not.toHaveProperty('coupon_not_redeemed');
+    }
+    expect(await usage()).toBe(2);
+  });
+  it.each([['the same address', (value: string) => value], ['the address in capitals', (value: string) => value.toUpperCase()]])(
+    'records a second paid order for %s without counting the code', async (_name, written) => {
+      expect((await complete(await held())).data).toMatchObject({ success: true });
+      const second = await held();
+      for (let delivery = 0; delivery < 2; delivery++) {
+        const result = await complete(second, written(email));
+        expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: true });
+      }
+      expect((await db.from('payment_transactions').select('id').eq('session_id', second)).data).toHaveLength(1);
+      await expectPaidOrderAwaitingAdmin(second, 'You have already used this code');
+      expect(await usage()).toBe(1);
+      expect((await db.from('coupon_reservations').select('id').eq('coupon_id', couponId)).data).toEqual([]);
+    });
+});

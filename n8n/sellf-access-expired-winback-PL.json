@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, klucz API, procent rabatu i adres nadawcy.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Dołóż datę ważności kuponu w **Create Win-back Coupon** dla większej pilności."
+        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, procent rabatu i adres nadawcy. W **Create Win-back Coupon** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <klucz API>`.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Termin kuponu ustawia `couponValidDays` (domyślnie 14 dni).\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -126,15 +126,15 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a4",
               "name": "discountPercent",
               "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "couponValidDays",
+              "value": 14,
               "type": "number"
             },
             {
@@ -150,7 +150,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey needs the coupons write scope (Sellf admin -> Settings -> API keys)."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Create Win-back Coupon): Name Authorization, Value Bearer <klucz API>. Klucz potrzebuje scope zapisu kuponów."
     },
     {
       "id": "verify-1",
@@ -162,7 +162,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -280,7 +280,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\n\nconst email = (d.customer && d.customer.email) || d.email;\nif (!email) throw new Error('access.expired payload has no email');\n\nreturn [{ json: {\n  email,\n  firstName: (d.customer && d.customer.firstName) || '',\n  productName: (d.product && d.product.name) || 'your product',\n  productId: (d.product && d.product.id) || null,\n} }];"
+        "jsCode": "const crypto = require('crypto');\nconst body = $input.first().json.body;\nconst d = body.data;\n\nconst email = (d.customer && d.customer.email) || d.email;\nif (!email) throw new Error('access.expired payload has no email');\n\nreturn [{ json: {\n  // Made once per delivery: a retried step sends the same code, which Sellf accepts only once.\n  couponCode: 'BACK-' + crypto.randomBytes(5).toString('hex').toUpperCase(),\n  email,\n  firstName: (d.customer && d.customer.firstName) || '',\n  productName: (d.product && d.product.name) || 'your product',\n  productId: (d.product && d.product.id) || null,\n} }];"
       }
     },
     {
@@ -297,7 +297,8 @@
         "toEmail": "={{ $json.email }}",
         "subject": "={{ 'Your access to ' + $json.productName + ' has expired' }}",
         "text": "={{ 'Hi ' + ($json.firstName || 'there') + ',\\n\\nYour access to ' + $json.productName + ' just expired. If you were in the middle of something - no worries, your progress is safe.\\n\\nKeep an eye on your inbox, something nice is coming your way.\\n' }}",
-        "options": {}
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials. Keep it friendly - the coupon comes in the next email."
     },
@@ -332,10 +333,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             }
@@ -343,12 +340,14 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => { const code = 'BACK-' + Math.random().toString(36).slice(2, 8).toUpperCase(); const pid = $('Extract Expiry Data').item.json.productId; const isUuid = typeof pid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid); return JSON.stringify({ code, name: 'Win-back ' + code, discount_type: 'percentage', discount_value: Number($('Configuration (EDIT ME)').item.json.discountPercent), ...(isUuid ? { allowed_product_ids: [pid] } : {}) }); })() }}",
+        "jsonBody": "={{ (() => { const d = $('Extract Expiry Data').item.json; const c = $('Configuration (EDIT ME)').item.json; const code = d.couponCode; const pid = d.productId; const isUuid = typeof pid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid); return JSON.stringify({ code, name: 'Win-back ' + code, discount_type: 'percentage', discount_value: Number(c.discountPercent), allowed_emails: [d.email.trim().toLowerCase()], usage_limit_global: 1, expires_at: new Date(Date.now() + Number(c.couponValidDays) * 86400000).toISOString(), ...(isUuid ? { allowed_product_ids: [pid] } : {}) }); })() }}",
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "Mints a one-off percentage coupon via the Sellf API, scoped to the expired product when its id is a real product UUID."
+      "notes": "Kupon procentowy dla adresu kupującego: jedno użycie, ważny couponValidDays dni, ograniczony do wygasłego produktu, gdy jego id to UUID."
     },
     {
       "id": "email-2",
@@ -363,10 +362,30 @@
         "fromEmail": "={{ $('Configuration (EDIT ME)').item.json.fromEmail }}",
         "toEmail": "={{ $('Extract Expiry Data').item.json.email }}",
         "subject": "={{ 'A little something to come back to ' + $('Extract Expiry Data').item.json.productName }}",
-        "text": "={{ 'Hi ' + ($('Extract Expiry Data').item.json.firstName || 'there') + ',\\n\\nHere is a personal ' + $('Configuration (EDIT ME)').item.json.discountPercent + '% discount to renew your access to ' + $('Extract Expiry Data').item.json.productName + ':\\n\\n    ' + ($json.data ? $json.data.code : $json.code) + '\\n\\nUse it at checkout whenever you are ready.\\n' }}",
-        "options": {}
+        "text": "={{ 'Hi ' + ($('Extract Expiry Data').item.json.firstName || 'there') + ',\\n\\nHere is a personal ' + $('Configuration (EDIT ME)').item.json.discountPercent + '% discount to renew your access to ' + $('Extract Expiry Data').item.json.productName + ':\\n\\n    ' + ($json.data ? $json.data.code : $json.code) + '\\n\\nUse it at checkout with this email address. It works once, until ' + String($json.data ? $json.data.expires_at : $json.expires_at).slice(0, 10) + '.\\n' }}",
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials. The coupon code comes straight from the previous node's response."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "72b62702-2afa-59a3-9a71-edcb1aa9c57b",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
     }
   ],
   "connections": {
@@ -425,7 +444,7 @@
       "main": [
         [
           {
-            "node": "Is Access Expired?",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -486,10 +505,23 @@
           }
         ]
       ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Is Access Expired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

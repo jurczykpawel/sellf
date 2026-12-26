@@ -32,6 +32,13 @@ describe('resolvePaymentRefBuyer', () => {
     expect(await resolvePaymentRefBuyer('cs_test_abc', 'other')).toBeNull();
   });
 
+  it('returns the device hash saved with the order, and none when it is missing or malformed', async () => {
+    session.metadata = { product_id: 'product-1', sf_device: 'o'.repeat(43) };
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toMatchObject({ deviceBinding: 'o'.repeat(43) });
+    session.metadata = { product_id: 'product-1', sf_device: 'x&b=1' };
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).not.toHaveProperty('deviceBinding');
+  });
+
   it('falls back to the shop language when the order has none saved', async () => {
     expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toEqual({ email: 'buyer@example.com', locale: 'pl' });
   });

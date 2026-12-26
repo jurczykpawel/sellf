@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  assertAdminEmail,
   assertAppEncryptionKey,
   assertCheckoutBindingSecret,
   assertCurrencyProviderBaseUrl,
@@ -222,6 +223,20 @@ describe('assertCurrencyProviderBaseUrl', () => {
     process.env.NODE_ENV = 'production';
     process.env.CURRENCY_ECB_BASE_URL = 'http://127.0.0.1:3799/fake-fx';
     expect(() => assertCurrencyProviderBaseUrl()).toThrow(/CURRENCY_ECB_BASE_URL/);
+  });
+});
+
+describe('assertAdminEmail', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', '  ', 'ania@sklep.pl', ' Ania@Sklep.pl '])('accepts %j', value => {
+    vi.stubEnv('SELLF_ADMIN_EMAIL', value);
+    expect(() => assertAdminEmail()).not.toThrow();
+  });
+
+  it.each(['ania', 'ania@', 'ania@sklep.pl,ola@sklep.pl', '"ania@sklep.pl"'])('refuses %j', value => {
+    vi.stubEnv('SELLF_ADMIN_EMAIL', value);
+    expect(() => assertAdminEmail()).toThrow(/SELLF_ADMIN_EMAIL/);
   });
 });
 

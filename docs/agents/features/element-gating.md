@@ -38,6 +38,12 @@ itself or its preflight will not reflect the origin. Server-to-server calls (no
 `Origin` header, see below) are unaffected either way — CORS preflights only happen
 from a browser.
 
+**The token belongs to one page.** The gate signs the origin of `redirect` as `aud`. `/api/loginwall/verify`
+compares it with the `Origin` header when the browser sends one, and with the optional body field `origin` that a
+seller's server may send (the address of the page that shows the gate); any mismatch answers `access: false`.
+A server that sends no `origin` is checked as before. Tokens without `aud` (issued before 2026.12.6) stay valid
+until their 30 minutes end.
+
 **Server-side verification pattern** (for real back-end actions): `SellfGate.verify()`
 returns a `Promise<boolean>` in the browser — the check runs on the Sellf server, but
 the result lands back in the browser. For truly sensitive server actions (charging,
@@ -59,7 +65,8 @@ fetch("/your-endpoint", {
 const r = await fetch("https://YOUR_SELLF/api/loginwall/verify", {
   method: "POST",
   headers: { "Content-Type": "application/json", "Authorization": req.headers["authorization"] },
-  body: JSON.stringify({ product: "slug" }),
+  // origin: the address of your page that shows the gate
+  body: JSON.stringify({ product: "slug", origin: "https://your-site.example" }),
 });
 const { access } = await r.json();
 if (!access) return res.status(403).end();

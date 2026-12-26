@@ -23,9 +23,11 @@ interface ProductViewProps {
   existingLicense?: SecureProductResponse['license'];
   /** The ended access is paused by an open payment dispute (resolved server-side). */
   accessPausedByDispute?: boolean;
+  /** The server read no content this time: ProductAccessView fetches it, redirect address included. */
+  contentDeferred?: boolean;
 }
 
-export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, accessPausedByDispute = false }: ProductViewProps) {
+export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, accessPausedByDispute = false, contentDeferred = false }: ProductViewProps) {
   const t = useTranslations('productView');
 
   // Redirect-delivery products navigate the buyer to an external URL after
@@ -33,6 +35,7 @@ export default function ProductView({ product, licenseValid, previewMode = false
   // client-side side-effects — the decision itself was made on the server.
   const shouldRedirectExternal =
     !previewMode &&
+    !contentDeferred &&
     outcome.kind === 'render-content' &&
     product.content_delivery_type === 'redirect';
   const redirectUrlFromProduct = product.content_config?.redirect_url;

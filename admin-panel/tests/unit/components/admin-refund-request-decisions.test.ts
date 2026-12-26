@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** The seller sees the outcome of every refund request decision (PL/EN), and a dialog left open on a
  * request someone else decided meanwhile cannot act on it.
- * @see src/app/[locale]/dashboard/refund-requests/page.tsx
+ * @see src/components/RefundRequestsPageContent.tsx
  */
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -13,7 +13,7 @@ import pl from '@/messages/pl.json';
 
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
-import RefundRequestsPage from '@/app/[locale]/dashboard/refund-requests/page';
+import RefundRequestsPage from '@/components/RefundRequestsPageContent';
 
 const pending = { id: 'request', transaction_id: 'order', user_id: 'buyer', customer_email: 'buyer@example.com', product_id: 'product',
   reason: null, status: 'pending', requested_amount: 4700, currency: 'PLN', admin_id: null, admin_response: null, processed_at: null,

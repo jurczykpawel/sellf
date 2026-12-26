@@ -1,6 +1,6 @@
 ---
 title: "Putting your Sellf store online — easiest way"
-description: "This guide walks you through that easiest path: everything in your web browser, no programs to install, no terminal."
+description: "This guide walks you through that easiest path: almost everything in your web browser, with one copy-paste terminal step for the database."
 ---
 
 Enable **Confirm Email** in Supabase and install both confirmation and magic-link templates. Guest purchases join the account after confirming the address used for the purchase. See [e-mail setup](/email-setup/#require-e-mail-confirmation).
@@ -11,7 +11,7 @@ Enable **Confirm Email** in Supabase and install both confirmation and magic-lin
 > ## 🏆 Easiest method (this guide)
 >
 > - **What:** Vercel one-click button + Vercel's built-in Supabase database (Supabase Cloud free tier)
-> - **Skills needed:** none — only a web browser
+> - **Skills needed:** a web browser, plus one copy-paste step in a terminal
 > - **Setup time:** ~20 minutes
 > - **Cost:** **$0/month** to start, and most small Sellf stores stay $0/month for years (Vercel's free Hobby tier + Supabase's free tier have generous limits — details further down)
 > - **Stripe fee** (every path): ~2.9% + $0.30 per transaction
@@ -40,7 +40,7 @@ Enable **Confirm Email** in Supabase and install both confirmation and magic-lin
 > | **1 GB file storage** | Only matters if you upload your product files into Supabase. Most operators host product downloads on cheaper file hosts (Cloudflare R2, Backblaze B2) and never touch this limit. |
 > | **50,000 monthly active users** | "Active" = signed in. Plenty of room for a store with tens of thousands of returning customers. |
 > | **2 projects per organization** | One project per store. If you want a separate test store, that's the second slot. |
-> | **No automated backups (only 7-day point-in-time recovery)** | When losing your data would be a business-ending event, the daily backups Pro provides are worth $25/month. |
+> | **No automated backups** | When losing your data would be a business-ending event, the daily backups Pro provides are worth $25/month. |
 >
 > Practical answer: **start free**, upgrade the day one of those limits actually bites you. Both Vercel and Supabase show you usage graphs in their dashboards so you'll see it coming weeks ahead.
 >
@@ -48,7 +48,7 @@ Enable **Confirm Email** in Supabase and install both confirmation and magic-lin
 >
 > **Not sure which to pick?** If you've never SSHed into a server, the easiest method (this guide) is the right answer — your store can stay $0/month for years, and even at scale the upgrade costs are modest. You can always migrate to your own VPS later if you want to cut costs further; the data and store stay the same.
 
-This guide walks you through that easiest path: **everything in your web browser, no programs to install, no terminal**.
+This guide walks you through that easiest path: **almost everything in your web browser**. One step (loading the database structure) needs a terminal, and you only copy and paste the commands there.
 
 **Total time:** about 20 minutes (most of it waiting).
 
@@ -79,7 +79,7 @@ Make sure you have:
 - About 20 minutes
 - A password manager or a place to safely write down passwords (very important — you'll create several)
 
-That's it. You don't need to install anything on your computer.
+For Step 7b you also install Git and Node.js.
 
 ---
 
@@ -167,6 +167,8 @@ The "Configure Project" form is waiting for you. We're going to add a database *
 
 ---
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## Step 5: Get your payment processing keys (5 minutes)
 
 Now we need to set up Stripe so your store can accept payments.
@@ -195,25 +197,19 @@ You now have both Stripe keys. Don't close the Stripe tab — we'll come back to
 
 ---
 
-## Step 6: Generate four security keys (2 minutes)
+## Step 6: Generate three security keys (2 minutes)
 
-Sellf needs four random "secret" values to keep your store secure. These are like very long random passwords. We'll use a free website to generate them.
+Sellf needs three random "secret" values to keep your store secure. These are like very long random passwords. The password generator in your password manager makes them.
 
-1. **Open a new browser tab**
-2. Go to https://www.random.org/strings/
-3. On the page:
-   - **Number of strings:** type `4`
-   - **Length of each string:** type `40`
-   - **Characters to use:** check **Alphabetic characters (uppercase only)** AND **Numeric digits** (uncheck others)
-   - **Make each string unique:** check **Yes**
-4. Click **Get Strings**
-5. You'll see 4 random strings, one per line. Copy each one into your text file with these labels:
-   - First string → label "CHECKOUT_BINDING_SECRET"
-   - Second string → label "APP_ENCRYPTION_KEY"
-   - Third string → label "LOGINWALL_SECRET"
-   - Fourth string → label "(spare — not used)"
+1. Open the password generator in your password manager
+2. Set **length** to exactly **43** characters
+3. Turn on **letters and numbers only** (no symbols). The length and the characters matter: with another length Sellf refuses to start
+4. Generate three values and put them in your text file with these labels:
+   - First → "CHECKOUT_BINDING_SECRET"
+   - Second → "APP_ENCRYPTION_KEY"
+   - Third → "LOGINWALL_SECRET"
 
-> **Why do I need these?** Sellf uses these random values to digitally sign things (like making sure a payment receipt is genuine and not tampered with). They're like a unique identifier for your store. You generate them once and never need to look at them again. **Don't share them with anyone.**
+> **Why do I need these?** Sellf uses these random values to sign things (like making sure a payment receipt is genuine) and to encrypt the keys you save in the store. You generate them once. Keep them safe and **don't share them with anyone.**
 
 ---
 
@@ -228,18 +224,37 @@ Now we go back to the "Configure Project" tab in Vercel (the one you left open i
 
    | Field name | What to paste |
    |---|---|
-   | `CHECKOUT_BINDING_SECRET` | The first random string from random.org |
+   | `CHECKOUT_BINDING_SECRET` | The first value from Step 6 |
    | `TRUSTED_PROXY` | The word `true` (just that, four letters, lowercase) |
-   | `APP_ENCRYPTION_KEY` | The second random string from random.org |
-   | `LOGINWALL_SECRET` | The third random string from random.org |
+   | `APP_ENCRYPTION_KEY` | The second value from Step 6 |
+   | `LOGINWALL_SECRET` | The third value from Step 6 |
    | `STRIPE_SECRET_KEY` | The Stripe key starting with `sk_test_...` |
    | `STRIPE_PUBLISHABLE_KEY` | The Stripe key starting with `pk_test_...` |
+   | `SELLF_ADMIN_EMAIL` | Recommended: your own e-mail address. Add it as one more variable |
    | `SITE_URL` | Type: `https://sellf-` + your-Vercel-username + `.vercel.app` — you can also leave it blank for now |
 
    (The Supabase settings are already filled in — Vercel added them in Step 4.)
 
 5. Click the big **Deploy** button at the bottom
 6. Vercel will start putting your store online. You'll see a progress screen. **This takes about 3-5 minutes** — go grab a coffee.
+
+---
+
+## Step 7b: Load the database structure (required, one time)
+
+The new database is empty: the Deploy button does not create Sellf's tables. Until you load them, the store shows a "500" error.
+
+This is the one step that needs a terminal. Install [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) first, then run:
+
+```bash
+git clone https://github.com/jurczykpawel/sellf.git
+cd sellf
+npx supabase login
+npx supabase link --project-ref <YOUR_PROJECT_REF>
+npx supabase db push
+```
+
+The project ref is the text after `/project/` in the address of your project on https://supabase.com/dashboard. The command `link` asks for the database password from Step 4.
 
 ---
 
@@ -250,7 +265,7 @@ Now we go back to the "Configure Project" tab in Vercel (the one you left open i
 3. You should see the Sellf homepage at an address like `https://sellf-yourname.vercel.app`
 4. **Write down or bookmark this address** — this is your store
 
-If you see a "500" error: don't panic. Sometimes the first visit fails because the database is still being set up. Refresh the page after 30 seconds. If it still fails, see the **Troubleshooting** section below.
+If you see a "500" error, check that Step 7b finished without errors, then refresh. If it still fails, see **Common problems** below.
 
 ---
 
@@ -261,10 +276,10 @@ Your store is online but Stripe doesn't know how to send it payment notification
 1. Open your store URL (the `*.vercel.app` address from Step 8)
 2. Click **Sign up** or **Login** → enter your email → submit
 3. Check your inbox (and spam folder — Supabase's free SMTP often lands there). Click the magic link
-4. You're now on the admin dashboard. **The first person who signs up automatically becomes admin** — that's you.
+4. You're now on the admin dashboard. **This makes you the admin**: with `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.
 5. Click **Settings** in the left menu (or go to `/dashboard/settings`)
 6. Open the **Payments** tab
-7. Find the **Stripe Webhook** card. Click **Register webhook**
+7. Find the **Webhook Endpoint** section. Click **Create Webhook**
 8. That's it. Sellf calls Stripe for you: creates the webhook endpoint pointing at your store, subscribes to every event it needs, and saves the signing secret encrypted in your database.
 
 > **What just happened?** No copy-paste, no Dashboard hopping, no env-var editing. Sellf stores the signing secret in your Supabase DB instead of an env var, so this works the moment you click the button.
@@ -276,7 +291,7 @@ Your store is online but Stripe doesn't know how to send it payment notification
 You're already signed in as admin from Step 9 — now verify a real payment goes through end-to-end.
 
 1. In the admin dashboard, create a test product:
-   - Click **Products** → **New product**
+   - Click **Products** → **Add Product**
    - Title: "Test product"
    - Price: $5
    - Click **Save**
@@ -297,7 +312,7 @@ Now go check that Stripe received the payment:
 
 You should also see it in your admin dashboard:
 
-9. Back at your store, click **Admin → Payments**
+9. Back at your store, click **Payments** in the left menu
 10. Your test payment appears here too (the webhook you registered in Step 9 is what writes this row)
 
 🎉 Your store is fully working. Add real products, share the link with the world, and start selling.
@@ -316,7 +331,7 @@ When you're ready to take real money:
    - `STRIPE_SECRET_KEY` → your `sk_live_...`
    - `STRIPE_PUBLISHABLE_KEY` → your `pk_live_...`
 6. Redeploy (Deployments → most recent → three dots → Redeploy)
-7. Back in your store admin → **Settings → Payments** → click **Register webhook** again. Sellf creates a fresh webhook on Stripe's live endpoint and stores the new signing secret in your DB — same one-click flow as test mode.
+7. Back in your store admin → **Settings → Payments** → click **Re-register** next to the webhook. Sellf creates a fresh webhook on Stripe's live endpoint and stores the new signing secret in your DB — same one-click flow as test mode.
 
 You're now accepting real money. Real customers pay with real cards, the money lands in your bank account on Stripe's normal schedule.
 
@@ -388,7 +403,7 @@ This guide uses **the easiest path** (Vercel + Supabase Cloud, both free). Here'
 
 ### "I see a 500 error when I visit my store"
 
-Most common cause: the database isn't fully set up yet. Wait 1 minute and refresh.
+Most common cause: the database structure is not loaded (Step 7b).
 
 If that doesn't fix it:
 1. Go to https://supabase.com/dashboard
@@ -408,7 +423,7 @@ Clear your browser cookies for your store URL, then try signing in again.
 
 ### "How do I add a custom domain like mystore.com?"
 
-1. Buy a domain (Namecheap, Google Domains, Cloudflare — any registrar)
+1. Buy a domain (Namecheap, Cloudflare — any registrar)
 2. In Vercel, open your Sellf project → **Settings** → **Domains** → **Add**
 3. Type your domain (e.g., `mystore.com`) and click **Add**
 4. Vercel shows DNS records to add — go to your domain registrar and add them
@@ -417,11 +432,7 @@ Clear your browser cookies for your store URL, then try signing in again.
 
 ### "How do I update Sellf to the newest version?"
 
-1. Open your store's project on Vercel
-2. Go to **Deployments** tab
-3. Click **Redeploy** on the most recent deployment
-
-Vercel will pull the latest Sellf code from your GitHub copy. If new updates have been released since you set up, they'll be included.
+**Redeploy** rebuilds the code already in your GitHub copy; it does not bring a new version. To update: back up the database, bring the new release into your copy, apply its database migrations (the `link` and `db push` commands from Step 7b, run in the new release), then deploy. See [Updates](/ui-upgrades/).
 
 ### "I want to delete my store and start over"
 

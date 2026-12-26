@@ -8,7 +8,7 @@
  */
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { cookieDomainCovers } from './trackstack-config';
-import { detectAdapterFromSnippet, externalConsentSchema, type AdapterId, type ExternalConsentSettings, type SnippetScript } from './settings';
+import { detectAdapterFromSnippet, externalConsentSchema, type AdapterId, type ExternalConsentSettings, type SnippetScript, cspOrigin } from './settings';
 
 export const MAX_SNIPPET_SCRIPTS = 5;
 export const MAX_INLINE_BYTES = 8192;
@@ -131,5 +131,9 @@ export function prepareExternalConsent(raw: unknown, shopHost: string | null = h
   if (domain && shopHost && !cookieDomainCovers(domain, shopHost)) return { ok: false, errors: [`cookie.domain: ${domain} does not cover the shop host ${shopHost}`] };
   const checked = checkScripts(parsed.data.snippet);
   if (!checked.ok) return { ok: false, errors: [checked.error] };
+  const ts = parsed.data.trackstack;
+  const addresses = [...checked.scripts.map(script => script.src), ...(ts?.sgtmOrigins ?? []), ts?.umami?.src];
+  const unusable = addresses.filter((address): address is string => !!address && !cspOrigin(address));
+  if (unusable.length) return { ok: false, errors: unusable.map(address => `${address}: the address needs https:// and a plain host name (letters, digits, "-" and ".")`) };
   return { ok: true, value: { ...parsed.data, snippet: checked.scripts }, detected: checked.detected };
 }

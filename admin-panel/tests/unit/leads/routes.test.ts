@@ -6,9 +6,10 @@ import { createHash } from 'node:crypto';
 const m = vi.hoisted(() => ({ admin: vi.fn(), rate: vi.fn(), emailRate: vi.fn(), send: vi.fn(), validate: vi.fn(), grant: vi.fn(), trigger: vi.fn(), user: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: m.admin }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: m.user } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: m.rate, checkRateLimitForIdentifier: m.emailRate }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: m.rate, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
+vi.mock('@/lib/security/identity-rate-limit', () => ({ checkIdentityRateLimit: m.emailRate }));
 vi.mock('@/lib/auth/magic-link/request', () => ({ sendTrustedMagicLink: m.send }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: m.validate }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: m.validate } }));
 vi.mock('@/lib/services/free-access-events', () => ({ emitFreeAccessLead: async (client: unknown, _input: unknown, lead: { data: unknown }) => { await m.trigger('lead.captured', lead.data, client, product.id, 'lead:lead-1'); return true; } }));
 vi.mock('@/lib/services/free-product-access', () => ({ grantFreeProductAccess: m.grant }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: m.trigger } }));
@@ -91,7 +92,7 @@ describe('lead challenge and public product config', () => {
     expect((await challenge(req(undefined, 'https://other.example', 'GET', '/api/leads/challenge?product=guide'))).status).toBe(403);
   });
   it('limits challenge creation and fails when ALTCHA is unconfigured', async () => {
-    m.rate.mockResolvedValue(false); expect((await challenge(req(undefined, origin, 'GET', '/api/leads/challenge?product=guide'))).status).toBe(429);
+    m.rate.mockImplementation(async (action: string) => action !== 'leads_challenge'); expect((await challenge(req(undefined, origin, 'GET', '/api/leads/challenge?product=guide'))).status).toBe(429);
     m.rate.mockResolvedValue(true); vi.stubEnv('ALTCHA_HMAC_KEY', ''); expect((await challenge(req(undefined, origin, 'GET', '/api/leads/challenge?product=guide'))).status).toBe(503);
   });
   it('handles credentialed preflight using only the seller allowlist', async () => {
@@ -188,14 +189,16 @@ describe('lead submit', () => {
     expect((await submit(req({ ...payload(), marketingConsent: true, consentVersion: 'old:pl' }))).status).toBe(400);
   });
   it.each(['rate', 'emailRate'] as const)('returns 429 for %s limit and still consumes nonce', async key => {
-    m[key].mockResolvedValue(false); expect((await submit(req(payload()))).status).toBe(429); expect(rows.lead_nonces).toEqual([]);
+    if (key === 'rate') m.rate.mockImplementation(async (action: string) => action !== 'leads_submit');
+    else m.emailRate.mockResolvedValue(false);
+    expect((await submit(req(payload()))).status).toBe(429); expect(rows.lead_nonces).toEqual([]);
   });
   it.each([
-    ['Viewer+promo@gmail.com', 'email:viewer@gmail.com'],
-    ['Viewer+promo@custom.example', 'email:viewer+promo@custom.example'],
-  ])('counts the per-email daily limit for %s against the inbox the address reaches', async (email, bucket) => {
+    ['Viewer+promo@gmail.com', 'email:viewer@gmail.com', 'email:viewer@gmail.com'],
+    ['Viewer+promo@custom.example', 'email:viewer+promo@custom.example', 'email:viewer@custom.example'],
+  ])('counts the per-email daily limit for %s against the inbox the address reaches', async (email, bucket, total) => {
     await submit(req({ ...payload(), email, marketingConsent: true, consentVersion: '1:pl' }));
-    expect(m.emailRate).toHaveBeenCalledWith('leads_email', 5, 1440, bucket);
+    expect(m.emailRate).toHaveBeenCalledWith('leads_email', bucket, 'ip:203.0.113.7', { perNetwork: 5, total: 20 }, 1440, total);
   });
   it('rejects unlisted origins and does not reflect their CORS header', async () => {
     const r = await submit(req(payload(), 'https://other.example')); expect(r.status).toBe(403); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(rows.lead_nonces).toEqual([]);
@@ -250,4 +253,17 @@ it.each(['pl', 'en'])('lands in the confirmed %s lead language regardless of URL
   m.user.mockResolvedValue({ data: { user: { id: 'u1', email: 'viewer@example.com' } } });
   const response = await arrive(new Request(`https://shop.example.com/auth/lead?token=${secret}`, { headers: { cookie: `NEXT_LOCALE=${locale === 'pl' ? 'en' : 'pl'}` } }));
   expect(response.headers.get('location')).toBe(`https://shop.example.com/${locale}/p/guide`);
+});
+
+describe('lead form and the free rule', () => {
+  it.each([
+    ['pay-what-you-want with a paid minimum', { allow_custom_price: true, custom_price_min: 1 }],
+    ['event', { event_mode: true }],
+  ])('refuses a %s with price 0', async (_name, fields) => {
+    rows.products = [{ ...product, ...fields }];
+    expect((await challenge(req(undefined, origin, 'GET', '/api/leads/challenge?product=guide'))).status).toBe(404);
+    const submitted = await submit(req({ ...payload(), marketingConsent: true }));
+    expect(submitted.status).toBe(404);
+    expect(m.send).not.toHaveBeenCalled();
+  });
 });

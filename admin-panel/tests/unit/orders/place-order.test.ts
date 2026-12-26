@@ -108,9 +108,15 @@ describe('place_order', () => {
     expect(await checked(await db.from('coupon_reservations').select('id').eq('coupon_id', id))).toHaveLength(1);
     expect(await checked(await db.from('payment_transactions').select('id').eq('coupon_id', id))).toHaveLength(0);
   });
-  it('rejects offline coupon without a valid reservation', async () => {
-    const id = await coupon(); await checked(await db.from('coupon_reservations').delete().eq('coupon_id', id));
+  it('rejects an offline coupon whose last use another session holds', async () => {
+    const id = await coupon(1); await checked(await db.from('coupon_reservations').update({ customer_email: `other-${email}`, session_id: `cs_${crypto.randomUUID().replaceAll('-', '')}` }).eq('coupon_id', id));
     expect((await place(order({ coupon_id: id }))).error).not.toBeNull();
+    expect(await checked(await db.from('payment_transactions').select('id').eq('coupon_id', id))).toHaveLength(0);
+  });
+  it('places an offline order on a free use and counts it, without a reservation of its own', async () => {
+    const id = await coupon(1); await checked(await db.from('coupon_reservations').delete().eq('coupon_id', id));
+    await checked(await place(order({ coupon_id: id })));
+    expect((await checked(await db.from('coupons').select('current_usage_count').eq('id', id).single())).current_usage_count).toBe(1);
   });
   it('cancels once, returns the coupon and records the reason', async () => {
     const id = await coupon(); const r = await place(order({ coupon_id: id })); expect(r.error).toBeNull();

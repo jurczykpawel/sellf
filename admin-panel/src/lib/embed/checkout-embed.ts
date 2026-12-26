@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
+import { MAX_EMAIL_LENGTH } from '@/lib/validations/email-format';
 import { verifyCaptchaToken } from '@/lib/captcha/verify';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
@@ -292,6 +293,6 @@ function parseOptionalCouponCode(value: unknown): string | false | undefined {
 function parseRequiredEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const email = value.trim().toLowerCase();
-  if (!EMAIL_PATTERN.test(email) || email.length > 254) return null;
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) return null;
   return email;
 }

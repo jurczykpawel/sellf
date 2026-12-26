@@ -30,7 +30,7 @@ const ICON_TO_ACTION: Record<string, string> = {
 
 export function getSupporterActionKey(icon: string | null | undefined): string {
   if (!icon) return 'supporterActions.default';
-  return ICON_TO_ACTION[icon] ?? 'supporterActions.default';
+  return Object.hasOwn(ICON_TO_ACTION, icon) ? ICON_TO_ACTION[icon] : 'supporterActions.default';
 }
 
 export const SUPPORTER_ACTION_KEYS: readonly string[] = Array.from(

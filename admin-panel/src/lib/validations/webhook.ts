@@ -144,10 +144,32 @@ export async function validateWebhookUrlAsync(
 
   const blocked = addresses.find((addr) => isPrivateOrReservedIp(addr));
   if (blocked) {
-    return reject('resolves_private', `Hostname resolves to a private/reserved address (${blocked})`);
+    console.warn('[validateWebhookUrl] Refused private/reserved address:', hostname, blocked);
+    return reject('resolves_private', 'Hostname resolves to a private/reserved address');
   }
 
   return { valid: true };
+}
+
+/** Answers that would tell an API key which internal names exist. */
+const NAME_LOOKUP_ERRORS: Partial<Record<WebhookUrlReason, string>> = {
+  unresolvable: 'Hostname could not be resolved',
+  no_dns_records: 'Hostname has no A/AAAA records',
+  resolves_private: 'Hostname resolves to a private/reserved address',
+};
+const SHARED_LOOKUP_ERROR = 'Hostname could not be resolved to a public address';
+
+/** A refused address as one caller may see it: a panel administrator gets the reason, an API key a shared one. */
+export function urlRefusalFor(refusal: WebhookUrlValidation, method: 'session' | 'api_key'): WebhookUrlValidation {
+  return method === 'api_key' && refusal.reason && NAME_LOOKUP_ERRORS[refusal.reason]
+    ? reject('unresolvable', SHARED_LOOKUP_ERROR) : refusal;
+}
+
+/** The same rule for a delivery error, also one stored by an earlier version with the address in it. */
+export function deliveryErrorFor<T extends string | null | undefined>(message: T, method: 'session' | 'api_key'): T | string {
+  if (method !== 'api_key' || !message) return message;
+  const lookup = Object.values(NAME_LOOKUP_ERRORS).some(text => message.startsWith(`Webhook URL rejected: ${text}`));
+  return lookup ? `Webhook URL rejected: ${SHARED_LOOKUP_ERROR}` : message;
 }
 
 /**
@@ -216,6 +238,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'import.completed',
   // Other accepted event names
   'license.updated',
+  'license.reissued',
   'payment.completed',
   'payment.refunded',
   'payment.failed',
@@ -270,10 +293,38 @@ export function isValidProductFilterMode(mode: string): mode is WebhookProductFi
  * one of those names would collide with the real value, so it is rejected here at
  * save time — `buildEndpointBody` also drops any that slip through some other way.
  */
+const MAX_FIELDS = 50;
+const MAX_FIELDS_BYTES = 16_384;
+const MAX_FIELDS_DEPTH = 5;
+const MAX_PLACEHOLDERS = 100;
+
+/** Levels of objects and arrays, counted no further than `limit` + 1. */
+function depthOf(value: unknown, limit: number): number {
+  if (!value || typeof value !== 'object') return 0;
+  if (limit === 0) return 1;
+  let deepest = 0;
+  for (const child of Object.values(value)) deepest = Math.max(deepest, depthOf(child, limit - 1));
+  return deepest + 1;
+}
+
+/** Which size limit the extra fields break, if any: every delivery renders and stores them. */
+function customPayloadSizeError(fields: object): string | null {
+  if (typeof fields !== 'object' || Array.isArray(fields)) return 'Custom payload fields must be a JSON object';
+  if (Object.keys(fields).length > MAX_FIELDS) return `Custom payload fields: more than ${MAX_FIELDS} fields`;
+  if (depthOf(fields, MAX_FIELDS_DEPTH) > MAX_FIELDS_DEPTH) return `Custom payload fields: nested deeper than ${MAX_FIELDS_DEPTH} levels`;
+  const json = JSON.stringify(fields);
+  if (Buffer.byteLength(json) > MAX_FIELDS_BYTES) return 'Custom payload fields: larger than 16 KB';
+  if ((json.match(/\{\{\s*[\w.]+\s*\}\}/g)?.length ?? 0) > MAX_PLACEHOLDERS) return `Custom payload fields: more than ${MAX_PLACEHOLDERS} {{placeholders}}`;
+  return null;
+}
+
 export function validateCustomPayloadFields(
   fields: Record<string, unknown> | null | undefined,
 ): { valid: boolean; error?: string } {
   if (!fields) return { valid: true };
+
+  const sizeError = customPayloadSizeError(fields);
+  if (sizeError) return { valid: false, error: sizeError };
 
   const reserved = Object.keys(fields).filter((key) =>
     (RESERVED_ENVELOPE_KEYS as readonly string[]).includes(key),

@@ -36,7 +36,7 @@ Enter secrets directly in the dashboard, never in an AI chat. These labels are c
 
 Custom SMTP initially sets a **30 messages/hour** limit. Review **Authentication → Rate Limits** and adjust it for expected traffic within your provider's limits. The same **Authentication → Rate Limits** page has **Minimum interval per user**; Supabase's default magic-link cooldown is 60 seconds. Sellf applies its own request limits too, so avoid repeatedly requesting test links. See [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
 
-When a limit refuses the post-payment login link or a license key mail (free product or access granted in the panel/API), Sellf keeps the mail and retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes) from the app's background worker; `/api/cron?job=auth-mail-retry` with your `CRON_SECRET` runs the same retry from an external scheduler. The payment page tells the buyer the link is on its way; a panel or API grant reports the key mail as pending (`email_pending`). Separately, Sellf sends one address at most 5 sign-in emails per day. A purchase or key email over that limit waits until the limit resets (at midnight UTC, or up to 24 hours after the first email with Upstash Redis) and then goes out by itself; the panel names the reason and the time it will be sent (`email_pending_reason: "address_limit"`, `email_retry_at`).
+When a limit refuses the post-payment login link or a license key mail (free product or access granted in the panel/API), Sellf keeps the mail and retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes) from the app's background worker; `/api/cron?job=auth-mail-retry` with your `CRON_SECRET` runs the same retry from an external scheduler. The payment page tells the buyer the link is on its way; a panel or API grant reports the key mail as pending (`email_pending`). Separately, Sellf counts sign-in emails per inbox and network: one address gets at most 20 per day, and at most 5 of those can be requested from one network. A purchase or key email over that limit waits until the limit resets (at midnight UTC, or up to 24 hours after the first email with Upstash Redis) and then goes out by itself; the panel names the reason and the time it will be sent (`email_pending_reason: "address_limit"`, `email_retry_at`).
 
 ### Self-hosted Supabase / GoTrue
 
@@ -57,9 +57,25 @@ Use your provider's actual host and port. In the official Docker stack, `.env` u
 
 In Supabase Cloud, open **Authentication → Sign In / Providers → Email**, turn on **Confirm Email**, and save. Guest purchases join the account after confirming the address used for the purchase.
 
-For local CLI, set `enable_confirmations = true` under `[auth.email]` in `supabase/config.toml`, then run `supabase stop` and `supabase start`. For a linked Cloud project, review the configuration and apply `supabase config push --project-ref <project-ref>`. `supabase db push` applies database migrations, not Auth configuration. For Docker, set `GOTRUE_MAILER_AUTOCONFIRM=false` and recreate the Auth service.
+For local CLI, set `enable_confirmations = true` under `[auth.email]` in `supabase/config.toml`, then run `supabase stop` and `supabase start`. For a linked Cloud project, first set `site_url` to your shop in `supabase/config.toml`, replace `shop.example.invalid` in `additional_redirect_urls` with your domain (only the `/auth/callback**` and `/pl/auth/callback**` entries) and remove the localhost entries; then apply `supabase config push --project-ref <project-ref>`. `supabase db push` applies database migrations, not Auth configuration. For Docker, set `GOTRUE_MAILER_AUTOCONFIRM=false` and recreate the Auth service.
 
 Install both Sellf templates: **Confirm sign up** (`confirmation.html`, `type=signup`) and **Magic link** (`magic-link.html`, `type=magiclink`). A new address logging in by magic link receives the confirmation template. Both links must go through `/auth/callback` with `RedirectTo`, `TokenHash`, and the appropriate `type`. Test a new address: guest purchases are unavailable before clicking the link and appear in the account afterwards. Password registration also requires the link; Google/GitHub confirm the address during their sign-in flow.
+
+## Sign-in security settings in Supabase Auth
+
+Every shop needs these three settings. A shop that already runs keeps its old values until you change them: an update cannot do it. A 6-digit code is too short for a public login.
+
+| Setting | Value | Supabase Cloud (Dashboard) | Self-hosted Auth |
+|---------|-------|----------------------------|------------------|
+| Code behind sign-in links | 10 digits | Authentication → Sign In / Providers → Email → **Email OTP length** | `GOTRUE_MAILER_OTP_LENGTH=10` |
+| Link and code validity | 1800 seconds (30 minutes) | same page → **Email OTP expiration** | `GOTRUE_MAILER_OTP_EXP=1800` |
+| CAPTCHA in Auth | Turnstile or hCaptcha | Authentication → Attack Protection → **Enable CAPTCHA protection** | `GOTRUE_SECURITY_CAPTCHA_ENABLED=true`, `GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile`, `GOTRUE_SECURITY_CAPTCHA_SECRET=<secret key>` |
+
+With the official Supabase Docker stack, add the variables to the `environment:` of the `auth` service and recreate it. With the Supabase CLI, `supabase/config.toml` holds the first two (`otp_length`, `otp_expiry`); CAPTCHA is the `[auth.captcha]` section.
+
+Auth accepts Turnstile or hCaptcha, not ALTCHA. A free account for the secret key is enough: your shop's own CAPTCHA (ALTCHA or Turnstile) and sign-in work as before, because the server calls Auth with the service key. Demo mode signs in with a password straight from the browser, so leave Auth CAPTCHA off there.
+
+The mail templates say the link is valid for 30 minutes; paste the current ones (section 5). Then open **Settings → Security** in your shop: the audit reports the code length and whether Auth asks for a CAPTCHA. It cannot read the validity, so check that one in Supabase. To measure the length, the audit makes a new sign-in code for your own account without sending it, so a sign-in link you requested and have not used yet stops working.
 
 ## 3. Choose an email provider
 
@@ -86,15 +102,15 @@ Wait for DNS propagation, then use your provider's domain verification button. A
 
 ## 5. Upload Sellf's templates
 
-Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) from your Sellf checkout. They contain Polish text; you can translate the visible text for your shop.
+Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) from your Sellf checkout. `magic-link.html` and `confirmation.html` contain Polish and English text, the other three only Polish; you can translate the visible text for your shop.
 
 ### Dashboard
 
 Open **Authentication → Emails → Templates** ([menu layout](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [Email Templates documentation](https://supabase.com/docs/guides/auth/auth-email-templates)). For each template, paste the **entire HTML file** into the body editor, set a suitable subject, and save.
 
-Since 2026.12.0 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste both HTML files again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Subjects from 2026.12.0 show the product name from `.Data.purchase_product_subject`: Supabase Auth would write `& + ' " < >` in a subject as HTML entities (`A&#43;B`), so Sellf sends that name with look-alike characters (`＆ ＋ ‹ ›`, and quotes as a typographic pair: `'C'` → `‘C’`, `"D"` → `“D”`); the mail body keeps the exact name.
+Since 2026.12.0 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste these two HTML files (`confirmation.html`, `magic-link.html`) again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Subjects from 2026.12.0 show the product name from `.Data.purchase_product_subject`: Supabase Auth would write `& + ' " < >` in a subject as HTML entities (`A&#43;B`), so Sellf sends that name with look-alike characters (`＆ ＋ ‹ ›`, and quotes as a typographic pair: `'C'` → `‘C’`, `"D"` → `“D”`); the mail body keeps the exact name.
 
-Sellf cannot read your Supabase Auth templates, so after an update that changed them (from 2026.12.1 on, for the 2026.12.0 templates) the admin **Dashboard** shows **Update the Supabase Auth mail templates**: links to both HTML files served by your shop (`/auth-email-templates/confirmation.html`, `/auth-email-templates/magic-link.html`), their subjects with a copy button and a link to this guide. After pasting them, click **I have updated the templates**; the panel confirms the save and the notice disappears until a later release changes the templates again, and the confirmation is recorded in the audit log.
+Sellf cannot read your Supabase Auth templates, so after an update that changed them (2026.12.6 changes them again) the admin **Dashboard** shows **Update the Supabase Auth mail templates**: links to the five HTML files served by your shop (`/auth-email-templates/<file>`, the names are in the table below), their subjects with a copy button and a link to this guide. After pasting them, click **I have updated the templates**; the panel confirms the save and the notice disappears until a later release changes the templates again, and the confirmation is recorded in the audit log.
 
 | File | Authentication template | Management API field |
 |---|---|---|
@@ -139,14 +155,14 @@ Change colours, visible text, subjects, and the logo; use an absolute HTTPS URL 
 
 Sellf's **magic-link and confirmation** templates use `{{ .RedirectTo }}` and `{{ .TokenHash }}`. Keep their spelling, case, braces, `token_hash`, `type`, and `&` separators unchanged. `RedirectTo` already includes the callback path and a query string supplied by Sellf. Do not substitute `{{ .SiteURL }}` or the stock `{{ .ConfirmationURL }}` for these links.
 
-The supplied **invite, recovery, and email-change** files currently use `{{ .ConfirmationURL }}`. Preserve those as supplied too; uploading them is not proof that these separate flows work. Test each enabled flow before relying on it. [Supabase documents what each variable means](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
+The **invite, recovery, and email-change** files use `{{ .SiteURL }}/auth/callback` with `TokenHash` and their `type`, so opening the mail link spends nothing: the person presses a button. Keep these links unchanged and set **Site URL** correctly. The email-change mail shows the current address (`{{ .Email }}`) and the new one (`{{ .NewEmail }}`); with secure e-mail change on, the address changes after both mailboxes confirm. Test each enabled flow before relying on it. [Supabase documents what each variable means](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
 
 ## 6. Set the shop and redirect URLs
 
 In Supabase Cloud, go to **Authentication → URL Configuration**:
 
 1. Set **Site URL** to your shop's public URL, for example `https://your-shop.com`.
-2. Add `https://your-shop.com/**` under **Redirect URLs** and save.
+2. Add `https://your-shop.com/auth/callback**` and `https://your-shop.com/pl/auth/callback**` under **Redirect URLs**, remove wider entries for your shop such as `https://your-shop.com/**`, and save.
 3. Set Sellf's own `SITE_URL` environment variable to the same shop URL.
 
 The allow-list entry accepts the callback paths and query strings generated by Sellf. Add each shop domain you actually use; do not allow arbitrary domains. Supabase explains [Site URL and wildcard matching](https://supabase.com/docs/guides/auth/redirect-urls).
@@ -161,7 +177,7 @@ It lacks `/auth/callback` and the start of the query string. Check the allow lis
 
 **Sellf ≥ 2026.10.3 builds links from `SITE_URL` at runtime.** Set it on the running instance; a prebuilt release does not know your shop's domain. This does not replace Supabase's Site URL or Redirect URLs settings.
 
-For self-hosted Auth, use `GOTRUE_SITE_URL=https://your-shop.com` and `GOTRUE_URI_ALLOW_LIST=https://your-shop.com/**` (or the corresponding `.env` inputs mapped by your stack). See [Auth configuration](https://supabase.com/docs/guides/self-hosting/auth/config).
+For self-hosted Auth, use `GOTRUE_SITE_URL=https://your-shop.com` and `GOTRUE_URI_ALLOW_LIST=https://your-shop.com/auth/callback**,https://your-shop.com/pl/auth/callback**` (or the corresponding `.env` inputs mapped by your stack). See [Auth configuration](https://supabase.com/docs/guides/self-hosting/auth/config).
 
 ## 7. Test the complete login
 
@@ -189,7 +205,7 @@ Verify current official Supabase/provider documentation. Walk me through provide
 
 Upload all five Sellf templates from my release via the dashboard or Management API, or configure self-hosted template URLs. Preserve all supplied authentication links, especially TokenHash and RedirectTo in magic-link/confirmation; change only branding and visible text.
 
-Set Supabase Site URL, allow https://MY-SHOP-DOMAIN/** in Redirect URLs, and check Sellf SITE_URL (runtime in ≥ 2026.10.3). Diagnose links missing /auth/callback.
+Set Supabase Site URL, allow only https://MY-SHOP-DOMAIN/auth/callback** and https://MY-SHOP-DOMAIN/pl/auth/callback** in Redirect URLs, and check Sellf SITE_URL (runtime in ≥ 2026.10.3). Diagnose links missing /auth/callback.
 
 Guide a real shop login test, sender/domain and DNS-authentication checks, and a spam-score test using a disposable account. Test other enabled flows separately. Report verified results and anything still untested; do not claim success from settings alone.
 ```

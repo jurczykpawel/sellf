@@ -11,6 +11,7 @@ import { isDemoMode } from '@/lib/demo-guard';
 import { applicationSchema, boundedInput, memberUpdateSchema, pageSchema, programUpdateSchema, workRetrySchema } from '@/lib/affiliates/admin/contracts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
+import { memberEmails } from '@/lib/affiliates/member-emails';
 import type { AdminOverview, AdminResult, ApplicationProgramInfo, MemberInfo, ProgramInfo, TermsInfo, SyncOverview, SyncWorkInfo } from '@/lib/affiliates/admin/contracts';
 
 const programColumns = 'id,version::text,enabled,hold_days,buffer_days,terms_version,terms,thresholds';
@@ -28,15 +29,6 @@ async function admin<T>(fn: (client: SupabaseClient, actor: string) => Promise<A
   return { ...result, status: result.success ? 200 : statusCodes[result.errorCode ?? ''] ?? 500 };
 }
 function refresh(): void { revalidatePath('/[locale]/dashboard/affiliates', 'page'); revalidatePath('/[locale]/affiliates/apply', 'page'); }
-
-async function memberEmails(client: SupabaseClient, rows: (MemberInfo & { user_id?: string | null })[]): Promise<MemberInfo[]> {
-  const ids = rows.flatMap(row => row.user_id ? [row.user_id] : []);
-  if (!ids.length) return rows.map(row => ({ ...row, email: null }));
-  const { data, error } = await client.from('user_access_stats').select('user_id,email').in('user_id', ids);
-  if (error) throw new Error('Member contact unavailable');
-  const emails = new Map((data ?? []).map(row => [row.user_id, row.email]));
-  return rows.map(row => ({ ...row, email: row.user_id ? emails.get(row.user_id) ?? null : null }));
-}
 
 export async function getAdminOverview(input: unknown = {}): Promise<AdminResult<AdminOverview>> {
   return admin(async client => {
@@ -115,7 +107,9 @@ export async function getApplicationProgram(): Promise<AdminResult<ApplicationPr
     const error = program.error ?? member.error;
     // A co-creator who never applied has no partner application yet.
     const applicationStatus = member.data?.is_partner ? member.data.status : null;
-    return error ? dbFailure(error.code) : { success: true, status: 200, data: program.data ? { ...program.data, applicationStatus } as ApplicationProgramInfo : null };
+    // A switched-off program keeps its terms; the applicant's own status still drives the menu.
+    const shown = program.data?.enabled ? program.data : { enabled: false };
+    return error ? dbFailure(error.code) : { success: true, status: 200, data: program.data ? { ...shown, applicationStatus } as ApplicationProgramInfo : null };
   } catch { return failure('INTERNAL_ERROR'); }
 }
 export async function applyToProgram(input: unknown): Promise<AdminResult<MemberInfo>> {

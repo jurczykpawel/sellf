@@ -28,6 +28,8 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
     if (notice === 'paid' && (tx.fulfillment_pending || (tx.transfer_paid_mail_retry_at && Date.parse(tx.transfer_paid_mail_retry_at) > Date.now()))) {
       return { sent: false, outcome: 'skipped' };
     }
+    // The administrator's own retry does not wait.
+    if (notice !== 'paid' && !retryUnknown && tx.notice_mail_retry_at && Date.parse(tx.notice_mail_retry_at) > Date.now()) return { sent: false, outcome: 'skipped' };
     const meta = tx.metadata as Record<string, unknown> | null;
     const { data: product } = await db.from('products').select('slug,name').eq('id', tx.product_id).single();
     if (!product) return { sent: false, outcome: 'skipped' };
@@ -61,9 +63,9 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
     } as Database['public']['Tables']['payment_transactions']['Update']).eq('id', id).in('status', [...spec.statuses]);
     if (notice === 'paid') query = query.eq('fulfillment_pending', false).or(paidNoticeDue(claimedAt));
     query = previous ? query.eq(spec.column, previous).eq(spec.state, true) : query.is(spec.column, null);
-    const claim = await query.select('id,transfer_paid_mail_attempts').maybeSingle();
+    const claim = await query.select('id,transfer_paid_mail_attempts,notice_mail_attempts').maybeSingle();
     if (claim.error || !claim.data) return { sent: false, outcome: 'skipped' };
-    const result = await sendTrustedMagicLink({ transactionalOnly: !!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true)), email: tx.customer_email,
+    const result = await sendTrustedMagicLink({ orderMail: true, transactionalOnly: !!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true)), email: tx.customer_email,
       ...(notice === 'paid' && !tx.user_id ? { paidTransferAccess: true } : {}),
       redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: base, productSlug: product.slug, locale, sessionId: undefined, paymentIntentId: undefined }), data });
     if (!result.ok && !result.deliveryUnknown && notice === 'paid') {
@@ -76,9 +78,16 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
         transfer_paid_mail_retry_at: new Date(Date.now() + paidNoticeRetryDelay(attempts)).toISOString(),
       }).eq('id', id).eq(spec.column, claimedAt);
     } else if (!result.ok && !result.deliveryUnknown) {
-      await db.from('payment_transactions').update({ [spec.column]: null, [spec.state]: false } as Database['public']['Tables']['payment_transactions']['Update']).eq('id', id).eq(spec.column, claimedAt);
+      // The first retry is the next run; later ones wait longer, and the last refusal keeps the claim.
+      const attempts = claim.data.notice_mail_attempts + 1;
+      const handOver = attempts >= PAID_NOTICE_MAX_ATTEMPTS;
+      if (handOver) console.error('[transfer-mail] Order notice refused repeatedly; held for the administrator:', id);
+      await db.from('payment_transactions').update((handOver ? { notice_mail_attempts: attempts } : {
+        [spec.column]: null, [spec.state]: false, notice_mail_attempts: attempts,
+        notice_mail_retry_at: attempts > 1 ? new Date(Date.now() + paidNoticeRetryDelay(attempts - 1)).toISOString() : null,
+      }) as Database['public']['Tables']['payment_transactions']['Update']).eq('id', id).eq(spec.column, claimedAt);
     } else if (result.ok) {
-      await db.from('payment_transactions').update({ [spec.state]: false, ...(notice === 'paid' ? { transfer_paid_mail_attempts: 0 } : {}) } as Database['public']['Tables']['payment_transactions']['Update']).eq('id', id).eq(spec.column, claimedAt);
+      await db.from('payment_transactions').update({ [spec.state]: false, ...(notice === 'paid' ? { transfer_paid_mail_attempts: 0 } : { notice_mail_attempts: 0, notice_mail_retry_at: null }) } as Database['public']['Tables']['payment_transactions']['Update']).eq('id', id).eq(spec.column, claimedAt);
     } else if (!result.ok) {
       console.error('[transfer-mail] Delivery outcome unknown; automatic retry held:', id);
     }

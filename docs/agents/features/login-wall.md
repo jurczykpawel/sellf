@@ -17,6 +17,11 @@ use Element gating's `POST /api/loginwall/verify` (documented in [element-gating
 re-reads live access on the Sellf server for every call. Do not reach for the
 whole-page Login Wall when that's the requirement.
 
+**Limits of `/api/loginwall/verify`:** the token signature is checked before the limit. A valid token of a
+signed-in user: 120 a minute per user (a seller's server is one address for all its buyers). Everything
+else: 120 a minute per network in its own bucket (`loginwall_verify_invalid`). Server examples (gate snippet
+window) answer 503 to a 429, never 403.
+
 **Flow (one round trip per visit):**
 
 1. Visitor hits `cust.example/some-page` (snippet in `<head>`).

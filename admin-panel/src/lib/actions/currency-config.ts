@@ -2,6 +2,7 @@
 
 import { encryptSecret } from '@/lib/services/secret-encryption';
 import { revalidatePath } from 'next/cache';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { withAdminAuth } from '@/lib/actions/admin-auth';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
@@ -27,7 +28,7 @@ export interface SaveCurrencyConfigInput {
 export async function saveCurrencyConfig(input: SaveCurrencyConfigInput): Promise<ActionResponse<void>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminAuth(async ({ supabase }) => {
+  return withAdminAuth(async () => {
     // Validation: exchangerate-api and fixer require API key
     if ((input.provider === 'exchangerate-api' || input.provider === 'fixer') && !input.apiKey) {
       return {
@@ -79,7 +80,7 @@ export async function saveCurrencyConfig(input: SaveCurrencyConfigInput): Promis
     }
 
     // Update integrations_config
-    const { error } = await supabase
+    const { error } = await createAdminClient()
       .from('integrations_config')
       .update(updateData)
       .eq('id', 1); // integrations_config is a singleton table
@@ -105,7 +106,7 @@ export async function saveCurrencyConfig(input: SaveCurrencyConfigInput): Promis
  * Checks both .env and database for configuration
  */
 export async function getCurrencyConfig(): Promise<ActionResponse<CurrencyConfig>> {
-  return withAdminAuth<CurrencyConfig>(async ({ supabase }) => {
+  return withAdminAuth<CurrencyConfig>(async () => {
     try {
       // Check if provider and key are in environment (METHOD 1)
       const envProvider = (process.env.NEXT_PUBLIC_CURRENCY_PROVIDER || 'ecb') as any;
@@ -114,7 +115,7 @@ export async function getCurrencyConfig(): Promise<ActionResponse<CurrencyConfig
       const hasEnvConfig = !!(envProvider && envProvider !== 'ecb'); // Has explicit config (not just default)
 
       // Check database for configuration (METHOD 2)
-      const { data: config } = await supabase
+      const { data: config } = await createAdminClient()
         .from('integrations_config')
         .select('currency_api_provider, currency_api_key_encrypted, currency_api_enabled')
         .eq('id', 1)
@@ -177,9 +178,9 @@ export async function getCurrencyConfig(): Promise<ActionResponse<CurrencyConfig
 export async function deleteCurrencyConfig(): Promise<ActionResponse<void>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminAuth(async ({ supabase }) => {
+  return withAdminAuth(async () => {
     // Clear Currency config from integrations_config
-    const { error } = await supabase
+    const { error } = await createAdminClient()
       .from('integrations_config')
       .update({
         currency_api_provider: 'ecb',

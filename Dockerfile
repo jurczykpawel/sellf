@@ -5,13 +5,14 @@
 #
 # Usage:
 #   docker build -t sellf .
-#   docker run -p 3000:3000 --env-file .env sellf
+#   docker run -p 127.0.0.1:3000:3000 --env-file .env sellf
+#   (a reverse proxy in front serves the public address)
 # =============================================================================
 
 # Bun installs dependencies only (bun.lock). Pinned to the same Bun as CI (setup-bun in
 # build-release.yml): the floating tag moved to 1.4.x, which rejects this bun.lock under
 # --frozen-lockfile. Debian-based so native modules match the Node stages below.
-FROM oven/bun:1.3.14-slim AS deps
+FROM oven/bun:1.3.14-slim@sha256:d56a2534ffd262e92c12fd3249d3924d296d97086da773f821d7d0477435ea04 AS deps
 WORKDIR /app/admin-panel
 COPY admin-panel/package.json admin-panel/bun.lock* ./
 RUN bun install --frozen-lockfile --ignore-scripts

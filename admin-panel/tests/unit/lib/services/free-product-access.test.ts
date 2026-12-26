@@ -29,9 +29,12 @@ vi.mock('@/lib/services/free-access-events', () => ({ emitFreeAccessLead: vi.fn(
 // Mock builders
 // ---------------------------------------------------------------------------
 
+// The claim itself is made by the server client; the user client only reads the account's saved request.
+let grantAnswer: { data: unknown; error: unknown };
 function makeUserClient({ grantResult = true as unknown, grantError = null as unknown } = {}) {
+  grantAnswer = { data: grantResult, error: grantError };
   return {
-    rpc: vi.fn(async (name: string) => name === 'free_grant_context' ? { data: [], error: null } : { data: grantResult, error: grantError }),
+    rpc: vi.fn(async () => ({ data: [], error: null })),
   };
 }
 
@@ -46,9 +49,11 @@ function makeAdminClient({
   selectChain.eq = vi.fn().mockReturnValue(selectChain);
   selectChain.single = vi.fn().mockResolvedValue({ data: existingAccess, error: null });
 
-  const rpc = otoThrows
-    ? vi.fn().mockRejectedValue(new Error('OTO RPC network error'))
-    : vi.fn().mockResolvedValue({ data: otoResult, error: otoError });
+  const rpc = vi.fn(async (name: string) => {
+    if (name === 'grant_free_for_user') return grantAnswer;
+    if (otoThrows) throw new Error('OTO RPC network error');
+    return { data: otoResult, error: otoError };
+  });
 
   return {
     from: vi.fn().mockReturnValue(selectChain),
@@ -114,8 +119,8 @@ describe('grantFreeProductAccess — TS orchestration', () => {
 
       expect(result.accessGranted).toBe(true);
       expect(result.alreadyHadAccess).toBe(false);
-      expect(userClient.rpc).toHaveBeenCalledWith(
-        'grant_free_product_access',
+      expect(adminClient.rpc).toHaveBeenCalledWith(
+        'grant_free_for_user',
         expect.objectContaining({ product_slug_param: PRODUCT.slug }),
       );
     });
@@ -132,9 +137,11 @@ describe('grantFreeProductAccess — TS orchestration', () => {
         { product: PRODUCT, user: USER, couponCode: 'VIP100' },
       );
 
-      expect(userClient.rpc).toHaveBeenCalledWith('grant_free_product_access', {
+      expect(adminClient.rpc).toHaveBeenCalledWith('grant_free_for_user', {
+        p_user_id: USER.id,
         product_slug_param: PRODUCT.slug,
         coupon_code_param: 'VIP100',
+        p_request_id: null,
       });
     });
 
@@ -148,9 +155,11 @@ describe('grantFreeProductAccess — TS orchestration', () => {
         { product: PRODUCT, user: USER },
       );
 
-      expect(userClient.rpc).toHaveBeenCalledWith('grant_free_product_access', {
+      expect(adminClient.rpc).toHaveBeenCalledWith('grant_free_for_user', {
+        p_user_id: USER.id,
         product_slug_param: PRODUCT.slug,
         coupon_code_param: null,
+        p_request_id: null,
       });
     });
   });
@@ -169,7 +178,7 @@ describe('grantFreeProductAccess — TS orchestration', () => {
       expect(result.accessGranted).toBe(false);
       expect(result.error).toBe('Failed to grant access');
       // OTO must not be attempted after a grant failure.
-      expect(adminClient.rpc).not.toHaveBeenCalled();
+      expect(adminClient.rpc).not.toHaveBeenCalledWith('generate_oto_coupon', expect.anything());
     });
 
     it('returns error when the grant RPC returns false (not eligible)', async () => {
@@ -184,7 +193,7 @@ describe('grantFreeProductAccess — TS orchestration', () => {
 
       expect(result.accessGranted).toBe(false);
       expect(result.error).toMatch(/product may not be free or the coupon is invalid/);
-      expect(adminClient.rpc).not.toHaveBeenCalled();
+      expect(adminClient.rpc).not.toHaveBeenCalledWith('generate_oto_coupon', expect.anything());
     });
   });
 

@@ -334,6 +334,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           billing_interval_count: product.billing_interval_count ?? null,
           recurring_price: product.recurring_price ?? null,
           trial_days: product.trial_days ?? null,
+          payment_grace_days: product.payment_grace_days ?? 14,
           // Checkout template + custom fields (Phase 3 — checkout templates feat)
           checkout_template: (product as Product & { checkout_template?: string }).checkout_template ?? 'default',
           checkout_profile: product.checkout_profile ?? null,

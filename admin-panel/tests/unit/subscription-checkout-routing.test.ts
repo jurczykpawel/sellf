@@ -67,7 +67,7 @@ describe('subscription checkout and price display routing', () => {
     // Subscriptions still bill the recurring price; one-time products bill the
     // effective unit price (active sale price when running, else regular price).
     expect(paidProductFormSource).toContain('? product.recurring_price ?? 0');
-    expect(paidProductFormSource).toContain(': getEffectiveUnitPrice(product)');
+    expect(paidProductFormSource).toContain(': getEffectiveUnitPrice(pricedProduct)');
     expect(paidProductFormSource).toContain('productPrice: effectiveUnitPrice');
   });
 

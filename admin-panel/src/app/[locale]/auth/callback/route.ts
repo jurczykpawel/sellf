@@ -7,12 +7,15 @@ import { DisposableEmailService } from '@/lib/services/disposable-email'
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect'
 import { buildSupabaseCookieOptions } from '@/lib/supabase/cookie-options'
-import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/services/pending-free-grants'
+import { claimFirstAdmin } from '@/lib/auth/first-admin'
+import { takeGuestDetailsScreen } from '@/lib/services/guest-details'
+import { claimPendingFreeGrants, productSlugHandledByRedirect, attachFreeGrantRequest } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
-import { renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
+import { renderChangePendingPage, renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
 import { emailLinkAccount, linkAccountEmail } from '@/lib/auth/magic-link/link-account'
 import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
+import { maskEmail } from '@/lib/utils/mask-email'
 
 /**
  * Auth callback handler for Supabase magic links
@@ -120,6 +123,12 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
   }
 
+  // `sf_free_claim` is written only by the free-product form's external sign-in buttons. The return path cookie
+  // is not enough: the login page fills it from its own address, which any site can link to.
+  if (redirectTo === null && oauth && user.email) {
+    redirectPath = await attachFreeGrantRequest(redirectPath, user.email, request.cookies.get('sf_free_claim')?.value)
+  }
+
   // Free products requested by e-mail reach the user on any sign-in, not only
   // via the product-access link. The product that link grants is skipped so it
   // keeps its own success page. Durable checkout answers are read from the private store.
@@ -128,6 +137,12 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     user,
     skipSlug: productSlugHandledByRedirect(redirectPath),
   })
+
+  // Waiting guest order details are asked about once, on the way to the destination.
+  if (await takeGuestDetailsScreen(supabase)) {
+    const prefix = redirectPath.match(/^\/(en|pl)\//)?.[1] ?? (locale === 'pl' || locale === 'en' ? locale : null)
+    redirectPath = `${prefix ? `/${prefix}` : ''}/auth/guest-details?next=${encodeURIComponent(redirectPath)}`
+  }
 
   // Create redirect response and transfer auth cookies
   const redirectResponse = NextResponse.redirect(new URL(redirectPath, origin), status)
@@ -138,6 +153,9 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
   // Clear the OAuth redirect cookie if it was used
   if (request.cookies.get('sf_oauth_redirect')) {
     redirectResponse.cookies.set('sf_oauth_redirect', '', { path: '/', maxAge: 0 })
+  }
+  if (request.cookies.get('sf_free_claim')) {
+    redirectResponse.cookies.set('sf_free_claim', '', { path: '/', maxAge: 0 })
   }
 
   return redirectResponse
@@ -169,6 +187,12 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
     error = otpResponse.error;
   }
 
+  // An address change confirmed by one mailbox of two: accepted, and no session until the other one.
+  if (!error && !session && tokenHash && type === 'email_change') {
+    const page = renderChangePendingPage(recoveryUrl.pathname.startsWith('/pl/') ? 'pl' : 'en')
+    return new NextResponse(page.body, page)
+  }
+
   if (error || !session) {
     const expired = tokenHash || error?.code === 'otp_expired' || error?.code === 'flow_state_expired';
     recoveryUrl.searchParams.set('error', expired ? 'magic_link_expired' : 'session_lost')
@@ -192,6 +216,8 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
     }
   }
 
+  await claimFirstAdmin(session.user.id)
+
   // Paid guest purchases are claimed by the on_auth_user_created trigger.
   return finishSignIn({ request, origin, supabase, cookieJar, user: session.user, redirectTo, locale, oauth: Boolean(code), status })
 }
@@ -213,9 +239,22 @@ function refuseLink(recoveryUrl: URL, code: LinkRefusal, status: 307 | 303): Nex
   return NextResponse.redirect(recoveryUrl, status)
 }
 
+/** A second token_hash or type would let one carried in the return address override the mail's own. */
+function repeatsTokenParams(params: URLSearchParams): boolean {
+  return params.getAll('token_hash').length > 1 || params.getAll('type').length > 1
+}
+
 /** Polish when the route was reached under /pl (the button page posts there for Polish links). */
 function pathLocale(request: NextRequest): 'pl' | null {
   return /^\/pl(\/|$)/.test(request.nextUrl.pathname) ? 'pl' : null
+}
+
+/**
+ * One slot of the limit for opening links. False past the limit and when the limiter is unavailable:
+ * the caller then shows the sign-in button.
+ */
+async function mayOpenLink(userId?: string): Promise<boolean> {
+  return (await checkRateLimit('auth_callback_open', 20, 15)) && (!userId || await checkRateLimit('auth_callback_open', 20, 15, userId))
 }
 
 export async function GET(request: NextRequest) {
@@ -246,6 +285,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(demoUrl);
   }
 
+  if (repeatsTokenParams(requestUrl.searchParams)) return refuseLink(recoveryUrl, 'magic_link_invalid', 307)
+
   // Upstream error from Supabase verify or OAuth provider.
   // Distinguish magic link expiry (common UX pitfall: clicking link in different browser)
   // from genuine OAuth failures (user denied access, provider error).
@@ -266,7 +307,8 @@ export async function GET(request: NextRequest) {
     if (!TOKEN_HASH_PATTERN.test(tokenHash)) return refuseLink(recoveryUrl, 'magic_link_invalid', 307)
     // Only the browser that asked for the link may spend the token on a GET; everyone else gets a button.
     const match = deviceLinkMatch(requestUrl.searchParams.get(DEVICE_BINDING_PARAM), request.headers)
-    if (match !== 'bound') {
+    const boundOpen = match === 'bound' && await mayOpenLink()
+    if (!boundOpen) {
       // A buyer already signed in here as the link's own account (mail sent by the server, e.g. license or
       // transfer) goes on to the destination, as does any session when the token was used or replaced; the
       // token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be read,
@@ -275,16 +317,26 @@ export async function GET(request: NextRequest) {
       const cookieJar = NextResponse.next()
       const supabase = callbackClient(request, cookieJar)
       const { data: current } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
-      const account = current.user ? await emailLinkAccount(tokenHash) : null
+      const readable = current.user !== null && match !== 'bound' && await mayOpenLink(current.user.id)
+      const account = !current.user ? null : readable ? await emailLinkAccount(tokenHash) : { status: 'unknown' as const }
       const sameAccount = account !== null && (account.status === 'none' || (account.status === 'owner' && account.userId === current.user?.id))
       const session = !current.user ? '' : sameAccount ? ' session=existing' : ` session=other account=${account?.status}`
-      console.info(`[auth/callback] email link device=unbound reason=${match}${session}`)
-      if (current.user && sameAccount) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
+      console.info(`[auth/callback] email link device=unbound reason=${match === 'bound' ? 'limited' : match}${session}`)
+      // An address change is approved only by spending its token, so a session never stands in for it.
+      const approval = type === 'email_change'
+      if (current.user && sameAccount && !approval) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
       const pageLocale = linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en'
-      // Whoever holds the token can sign in to that account, so naming it discloses nothing new.
-      const linkEmail = current.user && account?.status === 'owner' ? await linkAccountEmail(account.userId) : undefined
-      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, current.user?.email ?? undefined, linkEmail)
+      // Whoever holds the token can sign in to that account, so naming it discloses nothing new. A visitor
+      // who is not signed in sees it masked: enough to tell their own address from a stranger's.
+      let linkEmail = current.user && account?.status === 'owner' ? await linkAccountEmail(account.userId) : undefined
+      // Its own limit: scanners opening mail must not use up the slots of the browser that may open its link.
+      if (!current.user && match !== 'bound' && await checkRateLimit('auth_callback_name', 20, 15)) {
+        const owner = await emailLinkAccount(tokenHash)
+        const address = owner.status === 'owner' ? await linkAccountEmail(owner.userId) : undefined
+        linkEmail = address ? maskEmail(address) : undefined
+      }
+      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, sameAccount && approval ? undefined : current.user?.email ?? undefined, sameAccount && approval ? undefined : linkEmail)
     }
     console.info('[auth/callback] email link device=bound')
   }
@@ -324,6 +376,7 @@ export async function POST(request: NextRequest) {
     throw error
   }
   const form = new URLSearchParams(body)
+  if (repeatsTokenParams(form)) return refuseLink(pageRecovery, 'magic_link_invalid', 303)
   const redirectTo = form.get('redirect_to')
   const locale = form.get('locale') ?? pathLocale(request)
   // From here the refusal keeps the link's language and destination.

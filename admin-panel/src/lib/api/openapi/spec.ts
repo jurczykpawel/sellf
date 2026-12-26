@@ -103,7 +103,7 @@ function buildOperation(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObj
   }
   if (op.auth !== 'public') {
     responses['401'] = { description: 'Missing or invalid credentials', content: { 'application/json': { schema: errorSchema } } };
-    responses['403'] = { description: op.scope ? `Key lacks scope ${op.scope}` : 'Not allowed', content: { 'application/json': { schema: errorSchema } } };
+    responses['403'] = { description: op.scope ? `Key lacks scope ${[op.scope, op.extraScope].filter(Boolean).join(' or ')}` : 'Not allowed', content: { 'application/json': { schema: errorSchema } } };
   }
   for (const [status, description] of Object.entries(op.errors ?? {})) {
     responses[status] = { description, content: { 'application/json': { schema: errorSchema } } };
@@ -118,13 +118,14 @@ function buildOperation(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObj
   return {
     operationId: op.operationId,
     summary: op.summary,
-    ...(op.description ? { description: op.description } : {}),
+    ...(op.description || op.extraScope ? { description: [op.description, op.extraScope && `Needs both ${op.scope} and ${op.extraScope}.`].filter(Boolean).join(' ') } : {}),
     tags: [op.tag],
     ...(pathParams.length || queryParams.length ? { parameters: [...pathParams, ...queryParams] } : {}),
     ...(requestBody ? { requestBody } : {}),
     responses,
     security: op.auth === 'public' ? [] : op.auth === 'session' ? [{ SessionCookie: [] }] : [{ BearerAuth: [] }],
     ...(op.scope && !op.auth ? { 'x-required-scope': op.scope } : {}),
+    ...(op.extraScope ? { 'x-extra-scope': op.extraScope } : {}),
     ...(op.mcpExclude ? { 'x-mcp': { exclude: true } } : {}),
   };
 }

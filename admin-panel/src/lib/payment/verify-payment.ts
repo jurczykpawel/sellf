@@ -15,6 +15,10 @@ import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
 import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
+import { ORDER_DEVICE_KEY, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
+import { sanitizeMetadataField } from '@/lib/stripe/security';
+import { TAX_ID_MAX_LENGTH } from '@/lib/validation/tax-id';
+import type { TablesUpdate } from '@/types/database';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -48,61 +52,66 @@ function readOrderUserId(metadata: Stripe.Metadata | null | undefined): string |
 
 /**
  * A signed-in caller may complete an order only as its owner: the recorded `user_id` when set,
- * otherwise the buyer email. Anonymous callers fall through to the guest flow.
+ * otherwise the buyer email, which both sides must have. An order with no address yet (an open session)
+ * only tells its state. Anonymous callers fall through to the guest flow.
  */
 function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string | null, buyerEmail: string | null | undefined): boolean {
   if (!user) return true;
   if (ownerUserId) return ownerUserId === user.id;
   const buyer = buyerEmail?.toLowerCase();
   const caller = user.email?.toLowerCase();
-  return !buyer || !caller || buyer === caller;
+  return !buyer || buyer === caller;
 }
 
 /**
  * Helper function to update user profile with customer data from payment
  *
- * ALWAYS updates (for logged-in users):
+ * Only from the caller's own order (`metadata.user_id`), and only over a profile not changed since the
+ * order was placed, so reopening an old receipt leaves newer edits.
+ *
+ * ALWAYS updates:
  * - Customer name: first_name, last_name, full_name
  *
  * ONLY if invoice requested (needs_invoice='true'):
  * - Company data: tax_id, company_name, address, city, zip_code, country
  *
- * Note: For guest purchases, data is migrated on registration via
- * migrate_guest_payment_data_to_profile() database function.
+ * Note: details of guest purchases wait for the confirmed owner of the address
+ * (migrate_guest_payment_data_to_profile() stores a proposal they accept or reject).
  */
 async function updateProfileWithCompanyData(
   serviceClient: AdminClient,
   userId: string,
-  metadata: Record<string, string | undefined>
+  metadata: Stripe.Metadata,
+  orderedAt: number
 ): Promise<void> {
+  if (readOrderUserId(metadata) !== userId) return;
   try {
-    const updateData: Record<string, string> = {
+    const updateData: TablesUpdate<'profiles'> = {
       updated_at: new Date().toISOString()
     };
 
     // ALWAYS save customer name (from ANY payment, even without invoice)
-    if (metadata.first_name) updateData.first_name = metadata.first_name;
-    if (metadata.last_name) updateData.last_name = metadata.last_name;
-    if (metadata.full_name) updateData.full_name = metadata.full_name;
+    if (metadata.first_name) updateData.first_name = sanitizeMetadataField(metadata.first_name, 100);
+    if (metadata.last_name) updateData.last_name = sanitizeMetadataField(metadata.last_name, 100);
+    if (metadata.full_name) updateData.full_name = sanitizeMetadataField(metadata.full_name, 200);
 
     // Save company data ONLY if invoice was requested
     if (metadata.needs_invoice === 'true') {
-      if (metadata.nip) updateData.tax_id = metadata.nip;
-      if (metadata.company_name) updateData.company_name = metadata.company_name;
-      if (metadata.address) updateData.address_line1 = metadata.address;
-      if (metadata.city) updateData.city = metadata.city;
-      if (metadata.postal_code) updateData.zip_code = metadata.postal_code;
-      if (metadata.country) updateData.country = metadata.country;
+      if (metadata.nip) updateData.tax_id = sanitizeMetadataField(metadata.nip, TAX_ID_MAX_LENGTH);
+      if (metadata.company_name) updateData.company_name = sanitizeMetadataField(metadata.company_name, 200);
+      if (metadata.address) updateData.address_line1 = sanitizeMetadataField(metadata.address, 300);
+      if (metadata.city) updateData.city = sanitizeMetadataField(metadata.city, 100);
+      if (metadata.postal_code) updateData.zip_code = sanitizeMetadataField(metadata.postal_code, 20);
+      if (metadata.country) updateData.country = sanitizeMetadataField(metadata.country, 100);
     }
 
     // Only update if we have data to save
     if (Object.keys(updateData).length > 1) { // > 1 because updated_at is always present
-      const { error } = await serviceClient
-        .from('profiles')
-        .upsert({
-          id: userId,
-          ...updateData
-        });
+      const changed = await serviceClient.from('profiles').update(updateData)
+        .eq('id', userId).lt('updated_at', new Date(orderedAt * 1000).toISOString()).select('id');
+      // No row to update: a missing profile is created, a newer one stays.
+      const { error } = changed.error || changed.data.length ? changed
+        : await serviceClient.from('profiles').upsert({ id: userId, ...updateData }, { onConflict: 'id', ignoreDuplicates: true });
 
       if (error) {
         console.error('Failed to update profile with customer data:', error);
@@ -110,6 +119,23 @@ async function updateProfileWithCompanyData(
     }
   } catch (error) {
     console.error('Error updating profile with customer data:', error);
+  }
+}
+
+/**
+ * The webhook stored the order before the page opened, so the buyer data comes from the order. Who placed
+ * it is read from Stripe: a guest order also gets the `user_id` of the account with its address.
+ */
+async function updateProfileFromStoredOrder(serviceClient: AdminClient, sessionId: string, userId: string): Promise<void> {
+  try {
+    const { data } = await serviceClient.from('payment_transactions').select('order_details').eq('session_id', sessionId).maybeSingle();
+    const buyer = (data?.order_details as { buyer?: Record<string, unknown> } | null)?.buyer;
+    if (!buyer) return;
+    const session = await (await getStripeServer()).checkout.sessions.retrieve(sessionId);
+    const text = Object.fromEntries(Object.entries(buyer).map(([key, value]) => [key, String(value ?? '')]));
+    await updateProfileWithCompanyData(serviceClient, userId, { ...text, user_id: session.metadata?.user_id ?? '' }, session.created);
+  } catch (error) {
+    console.error('Error reading the stored order for the profile:', error);
   }
 }
 
@@ -309,6 +335,11 @@ export function classifyCachedPaymentAuth({
   };
 }
 
+function orderDeviceEntry(metadata: unknown): Record<string, string> {
+  const binding = orderDeviceBinding(metadata as Record<string, unknown> | null);
+  return binding ? { [ORDER_DEVICE_KEY]: binding } : {};
+}
+
 async function getProcessedPaymentFromDatabase(
   sessionId: string,
   serviceClient: AdminClient,
@@ -346,17 +377,7 @@ async function getProcessedPaymentFromDatabase(
     return null; // Not in database, need to verify with Stripe
   }
 
-  if (user && transaction.user_id && transaction.user_id !== user.id) {
-    return {
-      session_id: sessionId,
-      status: 'complete',
-      payment_status: 'paid',
-      error_code: 'ACCOUNT_MISMATCH', access_granted: false, error: 'Session does not belong to current user'
-    };
-  }
-
-  if (user && !transaction.user_id && transaction.customer_email &&
-      user.email && transaction.customer_email.toLowerCase() !== user.email.toLowerCase()) {
+  if (!isCallerOrderOwner(user, transaction.user_id, transaction.customer_email)) {
     return {
       session_id: sessionId,
       status: 'complete',
@@ -427,8 +448,10 @@ async function getProcessedPaymentFromDatabase(
     currency: transaction.currency,
     metadata: {
       product_id: transaction.product_id,
+      ...(transaction.user_id ? { user_id: transaction.user_id } : {}),
       // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
       ...(locale ? { locale } : {}),
+      ...orderDeviceEntry(transaction.metadata),
     },
     created: Math.floor(new Date(transaction.created_at).getTime() / 1000),
     access_granted: hasAccess,
@@ -472,6 +495,7 @@ export async function verifyPaymentSession(
     // This avoids unnecessary Stripe API calls and enables E2E testing
     const cachedResult = await getProcessedPaymentFromDatabase(sessionId, serviceClient, user);
     if (cachedResult) {
+      if (user && cachedResult.metadata?.user_id === user.id) await updateProfileFromStoredOrder(serviceClient, sessionId, user.id);
       return cachedResult;
     }
 
@@ -672,7 +696,8 @@ export async function verifyPaymentSession(
             await updateProfileWithCompanyData(
               serviceClient,
               user.id,
-              session.metadata as Record<string, string | undefined>
+              session.metadata,
+              session.created
             );
           }
 
@@ -811,7 +836,7 @@ export async function verifyPaymentIntent(
       };
     }
 
-    if (!isCallerOrderOwner(user, readOrderUserId(paymentIntent.metadata), paymentIntent.receipt_email || paymentIntent.metadata?.email)) {
+    if (!isCallerOrderOwner(user, readOrderUserId(paymentIntent.metadata), paymentIntent.metadata?.email || paymentIntent.receipt_email)) {
       return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
     }
 
@@ -829,7 +854,7 @@ export async function verifyPaymentIntent(
     // If payment is successful, process it
     if (paymentIntent.status === 'succeeded') {
       const productId = paymentIntent.metadata?.product_id;
-      const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
+      const customerEmail = paymentIntent.metadata?.email || paymentIntent.receipt_email;
 
       if (productId && customerEmail) {
         try {
@@ -885,6 +910,18 @@ export async function verifyPaymentIntent(
           const ownerUserId = readOrderUserId(paymentIntent.metadata) ?? readOrderUserId(ownerSession?.metadata);
           if (!isCallerOrderOwner(user, ownerUserId, customerEmail || ownerSession?.customer_details?.email)) {
             return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
+          }
+
+          // A subscription payment is booked from its invoice only (as in the webhook).
+          if (paymentIntent.metadata?.product_type === 'subscription' || ownerSession?.mode === 'subscription') {
+            const { data: booked } = await serviceClient.from('payment_transactions')
+              .select('session_id').eq('stripe_payment_intent_id', paymentIntent.id).maybeSingle();
+            const receipt = booked?.session_id
+              ? await getProcessedPaymentFromDatabase(booked.session_id, serviceClient, user) : null;
+            if (receipt) return { ...receipt, payment_intent_id: paymentIntent.id, status: paymentIntent.status,
+              scenario: user ? 'subscription' : 'subscription_guest' };
+            return { ...baseResponse, access_granted: false,
+              ...(user ? { scenario: 'subscription' } : { is_guest_purchase: true, send_magic_link: true, requires_login: true, scenario: 'subscription_guest' }) };
           }
 
           const settled = await getProcessedPaymentFromDatabase(canonicalSessionId, serviceClient, user, true);
@@ -950,7 +987,8 @@ export async function verifyPaymentIntent(
             await updateProfileWithCompanyData(
               serviceClient,
               user.id,
-              paymentIntent.metadata
+              paymentIntent.metadata,
+              paymentIntent.created
             );
           }
 

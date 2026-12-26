@@ -43,17 +43,18 @@ describe('generateWebhookSecret', () => {
 });
 
 describe('encryptStoredWebhookSecrets', () => {
-  it('replaces only the exact readable value it read, so a secret saved meanwhile is kept', async () => {
+  it('writes only a row unchanged since the read and still readable, without the secret in the filter', async () => {
     vi.stubEnv('APP_ENCRYPTION_KEY', Buffer.alloc(32, 5).toString('base64'));
     const updates: Array<{ values: Record<string, string>; filters: Array<[string, string]> }> = [];
     const client = {
       from: () => ({
-        select: () => ({ not: async () => ({ data: [{ id: 'e1', secret: 'whsec_old' }], error: null }) }),
+        select: () => ({ not: async () => ({ data: [{ id: 'e1', secret: 'whsec_old', updated_at: 't1' }], error: null }) }),
         update: (values: Record<string, string>) => {
           const entry = { values, filters: [] as Array<[string, string]> };
           updates.push(entry);
           const chain = {
             eq: (column: string, value: string) => { entry.filters.push([column, value]); return chain; },
+            not: (column: string, operator: string, value: string) => { entry.filters.push([`${column} not ${operator}`, value]); return chain; },
             select: async () => ({ data: [], error: null }),
           };
           return chain;
@@ -62,7 +63,7 @@ describe('encryptStoredWebhookSecrets', () => {
     };
     expect(await encryptStoredWebhookSecrets(client as never)).toBe(0);
     expect(updates).toHaveLength(1);
-    expect(updates[0].filters).toEqual([['id', 'e1'], ['secret', 'whsec_old']]);
+    expect(updates[0].filters).toEqual([['id', 'e1'], ['updated_at', 't1'], ['secret not like', 'enc:v1:%']]);
     expect(await decryptWebhookSecret(updates[0].values.secret)).toBe('whsec_old');
   });
 });

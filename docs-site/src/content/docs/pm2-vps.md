@@ -32,6 +32,8 @@ Use this guide if you need:
 
 ---
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## 📋 System Requirements
 
 - **OS:** Ubuntu 24.04 LTS (or similar)
@@ -151,6 +153,10 @@ pm2 reload sellf-admin
 pm2 gracefulReload sellf-admin
 ```
 
+After you change the Stripe key in the panel, restart the processes with
+`pm2 restart sellf-admin`: in cluster mode the other processes can keep using the
+previous key for up to an hour.
+
 ### Monitoring & Logs
 
 ```bash
@@ -263,83 +269,58 @@ pm2-prometheus-exporter
 
 ---
 
-## 🔄 Zero-Downtime Deployments
+## 🔄 Installing and Updating
 
-### Method 1: PM2 Reload
+### Signed release archive (recommended)
 
 ```bash
-cd /path/to/sellf
-git pull origin main
-
-cd admin-panel
-npm ci
-npm run build
-
-# Zero-downtime reload (cluster mode)
-pm2 reload sellf-admin
+V=v2026.12.6                        # the release you want
+(
+  set -e
+  cd "$(mktemp -d)"
+  for f in sellf-build.tar.gz sellf-build.v2.manifest sellf-build.v2.manifest.sig; do
+    curl -fsSLO "https://github.com/jurczykpawel/sellf/releases/download/$V/$f"
+  done
+  curl -fsSLO https://raw.githubusercontent.com/jurczykpawel/sellf/main/admin-panel/scripts/release-signing-key.pub.pem
+  openssl pkeyutl -verify -pubin -inkey release-signing-key.pub.pem -rawin \
+    -in sellf-build.v2.manifest -sigfile sellf-build.v2.manifest.sig
+  grep -qx "sha256=$(sha256sum sellf-build.tar.gz | awk '{print $1}')" sellf-build.v2.manifest
+  grep -qx "version=${V#v}" sellf-build.v2.manifest
+  mkdir -p ~/sellf/admin-panel
+  tar -xzf sellf-build.tar.gz -C ~/sellf/admin-panel
+)
 ```
 
-**How it works:**
-1. PM2 starts new instances with new code
-2. Waits for them to be ready (listen on port)
-3. Gracefully shuts down old instances
-4. No downtime!
-
-### Method 2: PM2 Deploy (Automated)
+Nothing is extracted when the signature or the checksum does not match. Then create
+`~/sellf/admin-panel/.env.local` (start from `.env.example` in that directory; set `PORT=3000`
+and `TRUSTED_PROXY=true`), apply the release's migrations, and start the app behind your
+reverse proxy:
 
 ```bash
-# Initial setup (one-time)
-pm2 deploy production setup
-
-# Deploy
-pm2 deploy production
-
-# Rollback
-pm2 deploy production revert 1
-
-# Execute command on remote
-pm2 deploy production exec "pm2 reload all"
+cd ~/sellf/admin-panel
+cp .env.local .next/standalone/admin-panel/
+set -a; . ./.env.local; set +a
+cd .next/standalone/admin-panel
+PORT=3000 HOSTNAME=127.0.0.1 pm2 start server.js --name sellf
+pm2 save
 ```
 
-### Method 3: Custom Deploy Script
-
-Create `scripts/deploy.sh`:
+**Update** such an installation with the signed updater (or the update button in the panel). It
+checks the signature itself, applies the migrations and restarts PM2:
 
 ```bash
-#!/bin/bash
-set -e
-
-echo "🚀 Starting deployment..."
-
-# 1. Pull latest code
-git pull origin main
-
-# 2. Install dependencies
-cd admin-panel
-npm ci
-
-# 3. Run migrations (if using Supabase CLI)
-cd ..
-npx supabase db push --linked
-
-# 4. Build app
-cd admin-panel
-npm run build
-
-# 5. Reload PM2 (zero-downtime)
-cd ..
-pm2 reload ecosystem.config.js
-
-# 6. Verify
-pm2 status
-pm2 logs sellf-admin --lines 20 --nostream
-
-echo "✅ Deployment complete!"
+bash ~/sellf/admin-panel/scripts/upgrade.sh "$(cat /proc/sys/kernel/random/uuid)" ~/sellf/admin-panel
 ```
 
-Make executable:
+### From source
+
+Installations **built from source** update with `scripts/deploy.sh`. It checks out the latest
+stable release tag (or the tag you pass), installs with a frozen lockfile, builds and reloads PM2.
+Apply the release's migrations first.
+
 ```bash
-chmod +x scripts/deploy.sh
+./scripts/deploy.sh               # latest stable release
+./scripts/deploy.sh v2026.12.6    # a given release
 ```
 
 ---
@@ -416,6 +397,9 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cache_bypass $http_upgrade;
     }
 }
@@ -648,21 +632,7 @@ pm2 startup
 # Follow the command output instructions
 ```
 
-**Automated Deployment with deploy.sh:**
-
-```bash
-# Make script executable (first time only)
-chmod +x scripts/deploy.sh
-
-# Deploy with zero-downtime reload
-./scripts/deploy.sh
-```
-
-The `deploy.sh` script automatically:
-- Pulls latest code from git
-- Installs dependencies
-- Builds the application
-- Reloads PM2 with zero downtime
+**Updating:** see [Installing and Updating](#-installing-and-updating).
 
 **Monitoring:**
 

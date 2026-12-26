@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({ client: null as unknown as SupabaseClient }));
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => state.client }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/tracking', () => ({ trackServerSideConversion: async () => {} }));
 // Only this owned receiver uses the local transport fixture.
 vi.mock('@/lib/validations/webhook', async original => ({
@@ -107,7 +107,10 @@ it.each(['magic-link', 'signed-in', 'pending', 'lead-confirmation', 'lead-no-con
     expect(await confirmLead(token, user, state.client)).toEqual({ ok: true, productSlug: slug, locale: 'pl' });
     expect(await confirmLead(token, user, state.client)).toEqual({ ok: true, productSlug: slug, locale: 'pl' });
   } else if (flow === 'magic-link') {
-    await expect(productAccess(new Request(`${process.env.SITE_URL}/pl/auth/product-access?product=${slug}`))).rejects.toThrow('NEXT_REDIRECT');
+    // The mailed link carries the request the free form saved.
+    const saved = await db.rpc('prepare_free_grant', { p_email: email, p_product_id: productId, p_values: {} });
+    expect(saved.error).toBeNull();
+    await expect(productAccess(new Request(`${process.env.SITE_URL}/pl/auth/product-access?product=${slug}&free_grant=${saved.data}`))).rejects.toThrow('NEXT_REDIRECT');
   } else if (flow === 'pending') {
     expect(await claimPendingFreeGrants({ userClient: state.client, user })).toBe(1);
   } else {
@@ -132,7 +135,7 @@ it.each(['magic-link', 'signed-in', 'pending', 'lead-confirmation', 'lead-no-con
   expect(delivery.body.data.product).toMatchObject({ id: productId, slug, name: 'Three day free guide', price: 0, currency: 'PLN' });
   expect(Number.isNaN(Date.parse(delivery.body.timestamp))).toBe(false);
   // A repeat via another entry point must not create another delivery.
-  expect((await grantAccess(new NextRequest(`${process.env.SITE_URL}/api/public/products/${slug}/grant-access`, { method: 'POST' }), { params: Promise.resolve({ slug }) })).status).toBe(200);
+  expect((await grantAccess(new NextRequest(`${process.env.SITE_URL}/api/public/products/${slug}/grant-access`, { method: 'POST', headers: { 'content-length': '0' } }), { params: Promise.resolve({ slug }) })).status).toBe(200);
   if (!isLead) await Promise.all([0, 1].map(() => emitFreeAccessLead(db, { product: { id: productId, slug }, user: { id: user.id, email } })));
   expect(deliveries()).toHaveLength(1);
   const logs = await db.from('webhook_logs').select('id,status,payload').eq('endpoint_id', endpointId);

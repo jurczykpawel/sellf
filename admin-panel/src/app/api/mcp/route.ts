@@ -7,6 +7,8 @@
  * nothing. Only API keys are accepted here: a panel session cookie never drives an agent and is
  * never forwarded.
  *
+ * One request carries at most 20 JSON-RPC messages and 1 MB.
+ *
  * `/api/mcp` exposes one tool per operation; `/api/mcp?mode=compact` exposes `search_operations` +
  * `call_operation` (the full tool list is large).
  *
@@ -14,6 +16,7 @@
  * @see src/lib/api/openapi/operations.ts (the registry the tools are generated from)
  */
 import { Server, WebStandardStreamableHTTPServerTransport, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
+import { ApiPayloadTooLargeError, readJsonBody } from '@/lib/api/body-limit';
 import { ApiAuthError, authenticateApiKeyPrincipal } from '@/lib/api/middleware';
 import { buildOpenApiSpec } from '@/lib/api/openapi/spec';
 import { buildApiRequest, COMPACT_TOOLS, mcpOperations, scopeAllows, searchOperations, type McpOperation, type OpenApiDocument } from '@/lib/mcp/operations';
@@ -31,6 +34,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
 };
 const CALL_TIMEOUT_MS = 60_000;
+/** JSON-RPC messages one request may carry; each tool call is one API request. */
+const MAX_MESSAGES = 20;
 
 /** This server process itself, never an address derived from request headers (no SSRF via Host). */
 function internalOrigin(): string {
@@ -40,10 +45,10 @@ function internalOrigin(): string {
 const toolError = (text: string): CallToolResult => ({ content: [{ type: 'text', text }], isError: true });
 const asTool = (op: McpOperation): Tool => ({ name: op.name, description: op.description, inputSchema: op.inputSchema, annotations: op.annotations });
 
-function rpcError(status: number, message: string): Response {
+function rpcError(status: number, message: string, code = -32001): Response {
   const headers: Record<string, string> = { ...CORS };
   if (status === 401) headers['WWW-Authenticate'] = 'Bearer realm="sellf-mcp"';
-  return Response.json({ jsonrpc: '2.0', error: { code: -32001, message }, id: null }, { status, headers });
+  return Response.json({ jsonrpc: '2.0', error: { code, message }, id: null }, { status, headers });
 }
 
 export function OPTIONS(): Response {
@@ -68,7 +73,18 @@ export async function POST(request: NextRequest): Promise<Response> {
     return rpcError(401, 'Unauthorized: invalid or inactive API key');
   }
 
-  const allowed = allOperations().filter((op) => scopeAllows(scopes, op.scope));
+  let parsedBody: unknown;
+  try {
+    parsedBody = await readJsonBody(request);
+  } catch (error) {
+    if (error instanceof ApiPayloadTooLargeError) return rpcError(413, 'Request body is larger than 1 MB', -32600);
+    return rpcError(400, 'Parse error: Invalid JSON', -32700);
+  }
+  if (Array.isArray(parsedBody) && parsedBody.length > MAX_MESSAGES) {
+    return rpcError(400, `Invalid Request: a batch carries at most ${MAX_MESSAGES} messages`, -32600);
+  }
+
+  const allowed = allOperations().filter((op) => scopeAllows(scopes, op.scope) && (!op.extraScope || scopeAllows(scopes, op.extraScope)));
   const byName = new Map(allowed.map((op) => [op.name, op]));
   const compact = request.nextUrl.searchParams.get('mode') === 'compact';
   const forwarded = new Headers();
@@ -116,7 +132,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
-  const response = await transport.handleRequest(request);
+  const response = await transport.handleRequest(request, { parsedBody });
   for (const [name, value] of Object.entries(CORS)) response.headers.set(name, value);
   return response;
 }

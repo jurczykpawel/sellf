@@ -47,6 +47,18 @@ export async function applyBuyerTaxIdentityToCustomer(params: {
 }): Promise<void> {
   const { stripe, customerId, identity } = params;
   const country = identity.country?.trim().toUpperCase() || null;
+  const rawTaxId = identity.taxId?.trim();
+  const value = country && rawTaxId && EU_COUNTRY_CODES.has(country) ? toEuVatValue(country, rawTaxId) : null;
+
+  // The customer keeps only the number this order gives: an earlier one would still apply reverse charge.
+  try {
+    const existing = await stripe.customers.listTaxIds(customerId, { limit: 100 });
+    for (const saved of existing.data) {
+      if (saved.value !== value) await stripe.customers.deleteTaxId(customerId, saved.id);
+    }
+  } catch (e) {
+    console.error('[buyer-tax-identity] removing an earlier tax id failed (non-fatal):', e instanceof Error ? e.message : e);
+  }
 
   // Without a country Stripe Tax has no jurisdiction to work from — nothing useful to set.
   if (!country) return;
@@ -66,10 +78,8 @@ export async function applyBuyerTaxIdentityToCustomer(params: {
   }
 
   // 2) EU VAT-ID → reverse charge. EU countries only; idempotent; never throws.
-  const rawTaxId = identity.taxId?.trim();
-  if (!rawTaxId || !EU_COUNTRY_CODES.has(country)) return;
+  if (!value) return;
 
-  const value = toEuVatValue(country, rawTaxId);
   try {
     const existing = await stripe.customers.listTaxIds(customerId, { limit: 100 });
     if (existing.data.some((t) => t.value === value)) return;

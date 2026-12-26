@@ -33,6 +33,7 @@ import {
   WHOLE_AMOUNT_FIELDS,
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
+import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -200,13 +201,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check product exists before update
     const { data: existingCheck, error: existsError } = await supabase
       .from('products')
-      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at')
+      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect')
       .eq('id', id)
       .single();
 
     if (existsError || !existingCheck) {
       return apiError(request, 'NOT_FOUND', 'Product not found');
     }
+
+    guardBuyerRedirect(sanitizedData, existingCheck, auth.scopes);
 
     // An archived bundle keeps its composition. Resending the saved set (the panel form
     // always sends it) is a no-op; any change is refused before writing other fields.

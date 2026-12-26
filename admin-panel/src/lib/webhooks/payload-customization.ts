@@ -88,6 +88,19 @@ export function renderTemplate(fields: unknown, ctx: PlaceholderContext, data?: 
   return fields;
 }
 
+/** Field names whose text is encrypted at rest and hidden in the delivery log. */
+export const PROTECTED_BUYER_KEYS = ['token', 'licenseKey', 'participantsUrl', 'payUrl', 'event_online_url', 'viewUrl', 'hostedInvoiceUrl', 'invoicePdfUrl'];
+
+/** Body paths of extra fields whose template reaches for a protected value (`{{order.payUrl}}`). */
+export function protectedFieldPaths(fields: unknown, path: string[] = []): string[][] {
+  if (typeof fields === 'string') {
+    const reaches = [...fields.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].some((match) => PROTECTED_BUYER_KEYS.includes(match[1].split('.').at(-1)!));
+    return reaches ? [path] : [];
+  }
+  return fields && typeof fields === 'object'
+    ? Object.entries(fields).flatMap(([key, value]) => protectedFieldPaths(value, [...path, key])) : [];
+}
+
 /** Compose the per-endpoint body: envelope with selected data + rendered extra fields. */
 export function buildEndpointBody(
   baseEnvelope: { event: string; timestamp: string; data: Record<string, unknown> },

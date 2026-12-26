@@ -20,8 +20,8 @@ at runtime. If the server reaches Supabase over an internal network, set
 `PUBLIC_SUPABASE_URL` to its browser-reachable URL. Missing runtime configuration
 produces an authentication error rather than a connection to a dummy host.
 
-In Supabase Auth, add `https://your-store.example/auth/callback` or
-`https://your-store.example/**` to **Redirect URLs**. Sellf guarantees an absolute
+In Supabase Auth, set **Site URL** to the shop and add only `https://your-store.example/auth/callback**`
+and `https://your-store.example/pl/auth/callback**` to **Redirect URLs**. Sellf guarantees an absolute
 callback with a query because email templates append `&token_hash`. Keep that template
 format. Supabase's redirect allowlist is independent of Sellf; the application cannot
 cheaply inspect it at startup. Verify the actual delivered email after configuration.
@@ -33,6 +33,20 @@ regression. It builds with placeholders, starts on 3777 with real runtime settin
 and checks Mailpit login/free-access emails, Stripe embed return URLs, sitemap and
 metadata. It requires running local Supabase with the 3777 Auth redirect allowlist and
 a test-mode Stripe key; it never resets the database.
+
+> **Secrets:** write a generation hint on its own line, never after `NAME=`. The app does not start when `CHECKOUT_BINDING_SECRET`, `LOGINWALL_SECRET`, `APP_ENCRYPTION_KEY` or `CRON_SECRET` begins with `#`.
+
+## Administrator
+
+Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
+
+The role is given when that account signs in (link or GitHub) and the shop has no administrator.
+A shop that has one is not affected by the variable.
+Without the variable, the first confirmed account gets the role only within an hour of confirming its
+address. To restore an administrator in a shop that lost the last one, set the variable to your address,
+restart and sign in. Capital letters and spaces around the address
+do not matter. Write one address without quotes: the server refuses to start on any other value.
+Restart after a change; with Docker Compose, put it in `.env`.
 
 ## Installation identity
 
@@ -82,7 +96,7 @@ category header sets every permission in that category, so set the individual ro
 | Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
 | Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
 | Webhook Endpoints, Event Destinations | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
-| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings, and the seller country when a buyer enters a VAT number (read only) |
 <!-- stripe-key-permissions:end -->
 
 Sellf checks Read access automatically: it reads each resource once (a one-item list,
@@ -116,6 +130,10 @@ With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a s
 - **Webhook**: registered from Settings, or found in Stripe by the shop's address when you added it
   yourself (the endpoint is enabled and `STRIPE_WEBHOOK_SECRET` is set). "Webhook status unknown"
   means Stripe did not answer the check.
+- **Another key in `STRIPE_SECRET_KEY`**: a webhook signing secret saved in Sellf belongs to the key it was
+  registered with. A new key of the same account that can read the webhook endpoint keeps it.
+  Otherwise Sellf uses `STRIPE_WEBHOOK_SECRET` and shows the webhook as not registered: click
+  **Create Webhook**, or set the variable to the secret of an endpoint you added in Stripe.
 - **Restricted key (`rk_`)**: the permission warning appears until you click **Check permissions again**
   for the current key.
 
@@ -233,9 +251,18 @@ available. Login and checkout forms explain the demo restriction in English and 
 
 Sellf has no password reset, password/email change, or password sign-up endpoint.
 Supabase Auth is a separate service: its direct API must be configured separately
-for a shared demo installation. `DEMO_MODE` alone does not restrict direct Supabase
-requests. Disable sign-up and configure account-change restrictions there before
-making a shared demo available.
+for a shared demo installation. Disable sign-up and configure account-change
+restrictions there before making a shared demo available.
+
+`DEMO_MODE` restricts the panel, not the database. On a demo database, apply
+`scripts/demo-reset-function.sql` and run the reset (`scripts/demo-reset.sh`): from the
+first reset the database also refuses the demo administrator's changes sent to it
+directly, while reading, checkout and free products keep working. Apply the file again
+after every update of the demo.
+
+## Passwords and address changes
+
+Buyers sign in with a link. A password works only when an administrator sets it, in the Supabase dashboard or through the Auth admin API; a signed-in account cannot set or change its own. When an address is confirmed for the first time, a password set before that moment is removed, and so is a sign-in of an external provider (for example GitHub) whose address the provider did not confirm. When the address of an account changes, its earlier sessions, password and linked sign-ins (for example GitHub) end and the owner signs in with a new link. If you change the address of an account that uses a password, set the password again afterwards, in a separate step: a single Auth admin API request that changes both the address and the password leaves the account without a password.
 
 ## Temporary connection failures
 
@@ -316,3 +343,34 @@ An order keeps the product's refund setting (refundable or not, and the refund p
 ## Access after refunds
 
 Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including how orders, grants and deadlines saved before 2026.12.2 are counted.
+
+## Request limits of public pages
+
+Limits per minute that an ordinary buyer does not reach:
+
+- **Return page after payment:** 120 entries per address. Past that the page shows “processing” and keeps refreshing. An address that is not a Stripe session or payment id shows “invalid session”.
+- **Filtered storefront** (`/` and `/store` with search, category, price or format): 60 views per address, then the unfiltered shop.
+- **Page of a purchased product:** 60 views per buyer with the content in the page; after that the browser fetches the content itself.
+- **Sitemap index:** read once a minute, so a new product appears there within a minute.
+
+## E-mail addresses and mail limits
+
+Disposable e-mail domains are refused with a list that ships with each release, so no request goes to an outside service.
+`DISPOSABLE_EMAIL_FILTER_ENABLED=false` turns the check off; `DISPOSABLE_EMAIL_WHITELIST` and `DISPOSABLE_EMAIL_BLACKLIST`
+take comma-separated domains. `DISPOSABLE_EMAIL_CACHE_TTL` is no longer read and can be removed.
+
+Sign-in mails are limited to 5 a day per mailbox and network and 20 a day per mailbox. Provider alias domains count as one
+mailbox, and the daily total ignores a `+tag`. Mails about bank transfer orders and participants have their own total of 20 a day.
+A free product request is always accepted; the 20 products asked for most recently wait for the sign-in link.
+
+## Demo mode and Stripe keys
+
+With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment method list from Stripe: the demo admin login is public. In a shop, the connection test and the permission check of the key wizard run at most 20 times in 10 minutes for each administrator.
+
+## Your Sellf license
+
+From 2026.12.6 Sellf also checks its own license against the issuer's revocation list, in the background and at most once an hour. It sends only the first 4 characters of a hash of the license order. A revoked license (for example after a refund) stops unlocking paid features and **Settings → License** says so; a valid key in `SELLF_LICENSE_KEY` still works. When the issuer cannot be reached, the last known result stays, and a license never checked keeps working.
+
+## Partner program: own purchases and codes
+
+A partner earns no commission on a purchase made with their own address, also when it is typed differently: capital letters, a `+something` part, and for Gmail also dots. A partner code cannot start with `creator-`; those codes are created for co-creators. A co-creator accepts the creator terms only with a confirmed e-mail address.

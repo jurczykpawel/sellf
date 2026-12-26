@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
  * - name: string (required) - Descriptive name for the key
  * - scopes: string[] (optional) - Array of permission scopes; "*" expands to
  *   every scope known at creation time and is persisted as an explicit list
- *   (new scopes added in later versions are NOT auto-granted). Defaults to ["*"].
+ *   (new scopes added in later versions are NOT auto-granted). Omitted: ["*"]; an empty list is refused.
  * - rate_limit_per_minute: number (optional) - Rate limit, default 60
  * - expires_at: string ISO date (optional) - Expiration date
  */
@@ -127,6 +127,10 @@ export async function POST(request: NextRequest) {
 
     if (body.name.length > 100) {
       throw new ApiValidationError(maxLengthMessage('Name', 100));
+    }
+
+    if (Array.isArray(body.scopes) && body.scopes.length === 0) {
+      throw new ApiValidationError('Select at least one permission, or omit scopes for full access');
     }
 
     // Resolve scopes: wildcard expansion + per-tier policy. The returned

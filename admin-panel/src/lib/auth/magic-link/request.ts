@@ -2,7 +2,7 @@ import 'server-only';
 
 import { eventMailForSlug } from '@/lib/events/mail';
 import { isDemoMode } from '@/lib/demo-guard';
-import { validateEmailAction } from '@/lib/actions/validate-email';
+import { DisposableEmailService } from '@/lib/services/disposable-email';
 import { verifyCaptchaToken } from '@/lib/captcha/verify';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import {
@@ -11,11 +11,11 @@ import {
   buildPostCheckoutMagicLinkRedirect,
   getLoginReturnPath,
 } from '@/lib/auth/magic-link-redirect';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 
-import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
+import { allowMailToAddress, allowOrderMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
 import { withDeviceBinding } from './device-binding';
@@ -40,7 +40,8 @@ export interface MagicLinkRequestInput {
   customFieldValues?: Record<string, string>;
   /** post_checkout: the buyer clicked "Resend login link" (not the page's automatic send). */
   resend?: boolean;
-  /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click. */
+  /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click.
+   *  A link for a named order ignores it and uses the hash saved with the order. */
   deviceBinding?: string;
 }
 
@@ -55,6 +56,10 @@ export interface SendTrustedMagicLinkInput {
   retry?: AuthMailRetryKind;
   /** An explicit resend: a refused link is parked even after an earlier delivery (limits unchanged). */
   resend?: boolean;
+  /** A mail about an order: counted apart from sign-in links. */
+  orderMail?: true;
+  /** A visitor asked for this mail: it also counts against their network's share of the inbox limit. */
+  visitorRequest?: boolean;
   /** Hash of the requesting browser's device cookie, added to the delivered link only (never to the retry queue). */
   deviceBinding?: string;
 }
@@ -103,7 +108,9 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   const normalizedEmail = input.email.trim().toLowerCase();
 
   // Address variants that reach the same inbox (+tag, Gmail dots) share one daily limit.
-  const emailAllowed = input.paidTransferAccess || await allowMailToAddress(normalizedEmail);
+  const emailAllowed = input.paidTransferAccess
+    || (input.orderMail ? await allowOrderMailToAddress(normalizedEmail)
+      : await allowMailToAddress(normalizedEmail, input.visitorRequest ? await getRateLimitIdentifier() : undefined));
   // Past the per-address limit only a mail for a known purchase waits in the queue (the queue
   // delivers it once the limit allows); anything else is refused.
   const knownPurchase = input.retry === 'license' || (input.retry === 'post_checkout' && Boolean(input.data?.purchase_product));
@@ -116,10 +123,12 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
 
   let redirectTo = input.redirectTo;
   let data = input.data;
+  let grantRequestId: string | undefined;
   if (input.freeGrant) {
     const prepared = await prepareFreeGrantRequest(createAdminClient(), normalizedEmail, input.freeGrant.productSlug, input.freeGrant.customFieldValues);
     if (!prepared.ok) return { ok: false, code: prepared.code, ...(prepared.fieldErrors ? { fieldErrors: prepared.fieldErrors } : {}) };
-    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId: prepared.requestId });
+    grantRequestId = prepared.requestId;
+    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId });
     data = { ...data, purchase_product: prepared.productName };
   }
   const result = await deliverMagicLink({
@@ -131,6 +140,7 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   });
   // The link reached the buyer: the access link a paid order scheduled for them must not follow (W336).
   if (result.ok && input.retry === 'post_checkout') await markPostCheckoutMailSent(normalizedEmail, redirectTo);
+  if (result.ok && grantRequestId) return { ...result, grantRequestId };
   if (result.ok || !input.retry || (result.code !== 'rate_limited' && result.code !== 'send_failed')) return result;
   return queueAuthMailRetry({ email: normalizedEmail, redirectTo, data, kind: input.retry, code: result.code, reopenSent: input.resend });
 }
@@ -139,8 +149,10 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   if (isDemoMode()) return { ok: false, code: 'demo_mode' };
   if (input.redirectTo !== undefined && !getLoginReturnPath(input.redirectTo)) return { ok: false, code: 'invalid_request' };
   const ipAllowed = await checkRateLimit('magic_link_ip', 5, 15);
-  // Past the IP limit only the link of a named paid order goes on, to the queue: it is the buyer's only mail.
   const namedOrder = input.flow === 'post_checkout' && Boolean(input.paymentRef);
+  // Its own higher limit, before captcha and the payment lookup: room for reloads of the payment page.
+  if (namedOrder && !(await checkRateLimit('magic_link_order_ip', 30, 15))) return { ok: false, code: 'rate_limited' };
+  // Past the IP limit only the link of a named paid order goes on, to the queue: it is the buyer's only mail.
   if (!ipAllowed && !namedOrder) return { ok: false, code: 'rate_limited' };
 
   const captchaResult = await verifyCaptchaToken(input.captchaToken);
@@ -154,13 +166,14 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   const email = buyer?.email ?? input.email;
   if (!email) return { ok: false, code: 'invalid_request' };
 
-  const emailValidation = await validateEmailAction(email);
+  const emailValidation = await DisposableEmailService.validateEmail(email).catch(() => ({ isValid: false }));
   if (!emailValidation.isValid) return { ok: false, code: 'invalid_email' };
 
   const origin = getSellfBaseUrl();
 
   if (input.flow === 'login') {
     return sendTrustedMagicLink({
+      visitorRequest: true,
       email,
       redirectTo: buildLoginMagicLinkRedirect(origin, input.redirectTo, input.locale),
       data: { locale: input.locale === 'pl' ? 'pl' : 'en' },
@@ -172,6 +185,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
 
   if (input.flow === 'free_product') {
     return sendTrustedMagicLink({
+      visitorRequest: true,
       freeGrant: { productSlug: input.productSlug, locale: input.locale, couponCode: input.couponCode, successUrl: input.successUrl, customFieldValues: input.customFieldValues },
       email,
       redirectTo: buildFreeProductMagicLinkRedirect({
@@ -190,7 +204,9 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   // flow === 'post_checkout' — the only mail a paying guest gets, so a refusal is retried by cron.
   // A link for a named order uses that order's language, not the language of whoever opened its page.
   const locale = buyer?.locale ?? input.locale;
-  const data = { ...await eventMailForSlug(email, input.productSlug, locale), locale: locale === 'pl' ? 'pl' : 'en' };
+  // Only a named order adds purchase details; a typed address gets the same plain link, answer and timing whether or
+  // not it bought anything.
+  const data = { ...(buyer ? await eventMailForSlug(email, input.productSlug, locale) : {}), locale: locale === 'pl' ? 'pl' : 'en' };
   const redirectTo = buildPostCheckoutMagicLinkRedirect({
     origin,
     productSlug: input.productSlug,
@@ -202,11 +218,12 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
     return queueAuthMailRetry({ email: email.trim().toLowerCase(), redirectTo, data, kind: 'post_checkout', code: 'rate_limited', reopenSent: input.resend });
   }
   return sendTrustedMagicLink({
-    retry: 'post_checkout',
+    visitorRequest: true,
+    ...(buyer ? { retry: 'post_checkout' as const } : {}),
     ...(input.resend ? { resend: true } : {}),
     data,
     email,
     redirectTo,
-    deviceBinding: input.deviceBinding,
+    deviceBinding: buyer ? buyer.deviceBinding : input.deviceBinding,
   });
 }

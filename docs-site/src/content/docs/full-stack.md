@@ -112,7 +112,7 @@ GOTRUE_MAILER_TEMPLATES_INVITE=https://your-shop.example.com/auth-email-template
 GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE=https://your-shop.example.com/auth-email-templates/email-change.html
 
 # Also required so GoTrue accepts redirects back to your Sellf domain:
-GOTRUE_URI_ALLOW_LIST=https://your-shop.example.com/*
+GOTRUE_URI_ALLOW_LIST=https://your-shop.example.com/auth/callback**,https://your-shop.example.com/pl/auth/callback**
 ```
 
 Restart the Supabase auth container after editing `.env`. See
@@ -124,6 +124,8 @@ instead of a URL).
 You also need working SMTP configured on the Supabase side
 (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_ADMIN_EMAIL` in its
 `.env`) — GoTrue sends the email, Sellf only supplies the template.
+
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
 
 ## Part 3 — Run Sellf
 
@@ -143,6 +145,8 @@ SUPABASE_URL=https://api.your-shop.example.com          # the Supabase stack fro
 SUPABASE_ANON_KEY=<ANON_KEY from the Supabase .env>
 SUPABASE_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from the Supabase .env>
 SITE_URL=https://your-shop.example.com
+# recommended: only this address can become admin
+SELLF_ADMIN_EMAIL=you@example.com
 CHECKOUT_BINDING_SECRET=<openssl rand -base64 32>
 APP_ENCRYPTION_KEY=<openssl rand -base64 32>
 LOGINWALL_SECRET=<openssl rand -hex 32>
@@ -176,7 +180,7 @@ to whatever host/port you bound in `docker-compose.yml`'s `SELLF_PORT`.)
 ## Stripe webhook
 
 After first login (see below), go to **Settings → Payments** in the Sellf
-admin and click **Register webhook** — Sellf creates the Stripe endpoint,
+admin and click **Create Webhook** (Webhook Endpoint section) — Sellf creates the Stripe endpoint,
 subscribes to the events it needs, and stores the signing secret encrypted in
 the database. No manual Stripe Dashboard step needed.
 
@@ -185,7 +189,8 @@ the database. No manual Stripe Dashboard step needed.
 1. Open `https://your-shop.example.com/login`
 2. Enter your email, click the magic link (see Part 2 if it doesn't arrive
    with a working link)
-3. First registered user becomes admin automatically
+3. You are the admin: with `SELLF_ADMIN_EMAIL` set, only that address can become admin;
+   without it, the first account with a confirmed address does
 
 ## Updating
 

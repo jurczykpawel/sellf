@@ -45,7 +45,7 @@ async function grant(locale: 'pl' | 'en') {
 it('reports a granted license whose mail waits for the daily address limit, with its send time, and shows the new access (PL) @J291', async () => {
   state.post = { status: 201, body: { license: { id: 'l1', status: 'issued', email_sent: false, email_pending: true, email_pending_reason: 'address_limit', email_retry_at: '2099-01-02T00:00:00Z' }, access: savedAccess } };
   await grant('pl');
-  expect(await screen.findByText(/Ten adres dostał już dziś 5 maili logowania od sklepu.*2099/)).toBeTruthy();
+  expect(await screen.findByText(/Ten adres dostał już dziś 20 maili logowania od sklepu.*2099/)).toBeTruthy();
   expect(screen.getByText('Kurs z licencją')).toBeTruthy();
   expect(screen.queryByText(pl.admin.users.accessModal.licenseError)).toBeNull();
 });

@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Route all Sellf webhooks to your own automations (starter)\n\n### How it works\nThe one workflow to start from: [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - signs every webhook delivery with an `X-Sellf-Signature` HMAC header. This starter verifies the signature (Stripe-style, replay-protected, rotation-aware), acknowledges immediately, and routes each event type - `purchase.completed`, `lead.captured`, `waitlist.signup`, `access.expired`, `refund.issued`, plus an `other` lane for everything else - to its own placeholder branch. Replace the placeholders with your logic and you have a verified, future-proof Sellf integration hub.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL (the **Sellf Webhook** node) and copy the signing secret.\n2. Paste the secret into **Configuration (EDIT ME)**.\n3. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n4. Use Sellf's **Send test** button on the endpoint - the delivery lands on the `other` branch, proving the pipeline end to end.\n\n### Customization tips\nReplace each placeholder with real nodes, or delete lanes you don't need. Subscription events (`subscription.*`, `invoice.*`) arrive on `other` - add Switch rules when you start selling subscriptions."
+        "content": "## Route all Sellf webhooks to your own automations (starter)\n\n### How it works\nThe one workflow to start from: [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - signs every webhook delivery with an `X-Sellf-Signature` HMAC header. This starter verifies the signature (Stripe-style, replay-protected, rotation-aware), acknowledges immediately, and routes each event type - `purchase.completed`, `lead.captured`, `waitlist.signup`, `access.expired`, `refund.issued`, plus an `other` lane for everything else - to its own placeholder branch. Replace the placeholders with your logic and you have a verified, future-proof Sellf integration hub.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL (the **Sellf Webhook** node) and copy the signing secret.\n2. Paste the secret into **Configuration (EDIT ME)**.\n3. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n4. Use Sellf's **Send test** button on the endpoint - the delivery lands on the `other` branch, proving the pipeline end to end.\n\n### Customization tips\nReplace each placeholder with real nodes, or delete lanes you don't need. Subscription events (`subscription.*`, `invoice.*`) arrive on `other` - add Switch rules when you start selling subscriptions.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -122,7 +122,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -390,6 +390,25 @@
       ],
       "parameters": {},
       "notes": "Replace this placeholder with your own logic for this event."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "322f33d0-e047-57a2-93cf-e3be735ec83a",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Runs each delivery once. Resending it from Sellf does nothing: if a later step failed, open the failed run in n8n and click Retry."
     }
   ],
   "connections": {
@@ -448,7 +467,7 @@
       "main": [
         [
           {
-            "node": "Route by Event",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -500,10 +519,23 @@
           }
         ]
       ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Route by Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

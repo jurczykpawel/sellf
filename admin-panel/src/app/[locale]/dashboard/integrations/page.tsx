@@ -3,7 +3,8 @@ import { getIntegrationsConfig } from '@/lib/actions/integrations'
 import IntegrationsForm from '@/components/IntegrationsForm'
 import type { IntegrationsFormInitialData } from '@/components/IntegrationsForm'
 import { verifyAdminAccess } from '@/lib/auth-server'
-import { hasFeature, resolveCurrentTier } from '@/lib/license/features'
+import { hasFeature } from '@/lib/license/features';
+import { resolveCurrentTier } from '@/lib/license/resolve';
 import { createPlatformClient } from '@/lib/supabase/admin'
 
 export default async function IntegrationsPage() {

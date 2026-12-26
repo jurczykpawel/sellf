@@ -294,3 +294,24 @@ it('directs an event with required participants to its standard form', async () 
   expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED', productUrl: expect.stringContaining(`/pl/p/${product.slug}`) });
   expect(mocks.requestMagicLink).not.toHaveBeenCalled();
 });
+
+describe('POST /api/embed/free-access — only free products', () => {
+  const request = () => makeRequest({ productSlug: 'free-guide', email: 'lead@example.com' }, 'https://landing.example.com');
+
+  it.each([
+    ['pay-what-you-want with a paid minimum', { allow_custom_price: true, custom_price_min: 1 }],
+    ['event with price 0', { event_mode: true }],
+  ])('sends a %s to the product page', async (_name, fields) => {
+    mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, ...fields } }));
+    const response = await POST(request());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED', productUrl: expect.stringContaining('/p/free-guide') });
+    expect(mocks.requestMagicLink).not.toHaveBeenCalled();
+  });
+
+  it('gives a pay-what-you-want product with minimum 0 by link', async () => {
+    mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, ...{ allow_custom_price: true, custom_price_min: 0 } } }));
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.requestMagicLink).toHaveBeenCalled();
+  });
+});

@@ -8,6 +8,7 @@
 // indexing + writes). They are the single source of truth — DB has no
 // per-row size check, the API is the gate.
 
+import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
 
 const FIELD_ID_PATTERN = /^[a-z0-9_-]+$/;
@@ -77,7 +78,7 @@ export type CustomFieldValues = Record<string, string>;
  * the field. `too_long:<max>` carries the limit. `_` keys are form-wide, not per field.
  */
 export type CustomFieldErrorCode =
-  | 'required' | 'invalid_email' | 'invalid_domain' | 'invalid_value' | 'unknown_field' | `too_long:${number}`;
+  | 'required' | 'invalid_email' | 'invalid_domain' | 'shared_domain' | 'invalid_value' | 'unknown_field' | `too_long:${number}`;
 
 export type DefinitionsResult =
   | { ok: true; value: CustomFieldDefinition[] }
@@ -89,17 +90,8 @@ export type ValuesResult =
 
 const ALLOWED_TYPES: ReadonlySet<CustomFieldType> = new Set(['text', 'textarea', 'email', 'domain']);
 
-// RFC-5322 lite: enough to reject obvious garbage without locking out odd-but-valid
-// TLDs. Server is not the final gate (no SMTP probe here) — Stripe / outbound mail
-// will catch the rest.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 // Tab and line breaks stay legal for textareas; every other control character is garbage.
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-
-export function isValidEmailFormat(value: string): boolean {
-  return EMAIL_PATTERN.test(value.trim());
-}
 
 function isValidLabel(label: unknown): label is CustomFieldLabel {
   if (typeof label === 'string') return label.trim().length > 0 && label.length <= FIELD_LABEL_MAX;
@@ -268,7 +260,7 @@ export function validateCustomFieldValues(
       errors[field.id] = 'invalid_value';
       continue;
     }
-    if (field.type === 'email' && !EMAIL_PATTERN.test(trimmed)) {
+    if (field.type === 'email' && !isValidEmailFormat(trimmed)) {
       errors[field.id] = 'invalid_email';
       continue;
     }

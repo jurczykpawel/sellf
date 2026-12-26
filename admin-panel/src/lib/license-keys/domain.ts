@@ -43,11 +43,3 @@ export function normalizeLicenseDomain(value: unknown): string | undefined {
   const normalized = host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
   return isValidDomainHost(normalized) ? normalized : undefined;
 }
-
-/** Policy A: an apex binding includes the apex and all of its subdomains. */
-export function domainMatches(licensedDomain: unknown, instanceDomain: unknown): boolean {
-  const licensed = normalizeLicenseDomain(licensedDomain);
-  const instance = normalizeLicenseDomain(instanceDomain);
-  if (!licensed || !instance) return false;
-  return instance === licensed || instance.endsWith(`.${licensed}`);
-}

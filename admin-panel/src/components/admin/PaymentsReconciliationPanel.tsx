@@ -14,7 +14,7 @@ const REASON_LABELS = {
 } as const satisfies Record<PaymentReconciliationReason, string>;
 /** Stripe dispute statuses with a label; any other status is shown as Stripe names it. */
 const DISPUTE_STATUSES: ReadonlySet<string> = new Set(['warning_needs_response', 'warning_under_review', 'warning_closed',
-  'needs_response', 'under_review', 'won', 'lost', 'prevented']);
+  'needs_response', 'under_review', 'won', 'lost', 'prevented', 'appeal_needs_response', 'appeal_under_review']);
 
 export default function PaymentsReconciliationPanel() {
   const t = useTranslations('admin.payments.reconciliation');
@@ -67,7 +67,8 @@ export default function PaymentsReconciliationPanel() {
           <tbody>{payments.map(p => <tr key={p.id} className="border-b border-sf-border-subtle">
             <th scope="row" tabIndex={-1} ref={cell => { if (cell) rowHeaders.current.set(p.id, cell); else rowHeaders.current.delete(p.id); }}
               className="text-left p-2 font-mono text-xs break-all">{p.paymentId}</th>
-            <td className="p-2">{p.customerEmail}</td><td className="p-2 tabular-nums">{money(p)}</td>
+            <td className="p-2">{p.customerEmail}</td><td className="p-2 tabular-nums">{money(p)}{p.refundedAmount > 0 &&
+              <span className="block text-sf-muted" data-testid="reconciliation-refunded">{t('refunded', { amount: money({ amount: p.refundedAmount, currency: p.currency }) })}</span>}</td>
             <td className="p-2">{p.productName ?? <span className="text-sf-muted">{t('productDeleted')}</span>}</td>
             <td className="p-2">{t(REASON_LABELS[p.reason] ?? REASON_LABELS.product_deleted)}{p.orderNumber !== null && <>
               {' '}{/* Full load: the payments dashboard reads `?order=` when it mounts. */}<a className="underline" href={`?order=${p.orderNumber}`}>{t('openOrder', { number: p.orderNumber })}</a></>}

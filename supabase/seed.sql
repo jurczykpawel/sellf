@@ -20,8 +20,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- ================================
 -- DEMO ADMIN USER
 -- ================================
--- Must be inserted FIRST so the handle_new_user_registration() trigger
--- makes this user admin (first user in admin_users table).
+-- Gets the admin role from the explicit admin_users insert below.
 -- Credentials: demo@sellf.app / demo123
 
 INSERT INTO auth.users (
@@ -56,7 +55,7 @@ INSERT INTO auth.identities (
   NOW()
 ) ON CONFLICT DO NOTHING;
 
--- Fallback: explicitly ensure demo user is admin even if trigger didn't fire
+-- Demo administrator
 INSERT INTO admin_users (user_id)
 VALUES ('dddddddd-0000-4000-a000-000000000000')
 ON CONFLICT DO NOTHING;
@@ -122,7 +121,7 @@ INSERT INTO shop_config (
   'system',
   -- The local stack sends Auth mail with the templates of supabase/config.toml, so they are current
   -- (keep equal to AUTH_EMAIL_TEMPLATES_VERSION, admin-panel/src/lib/auth/auth-email-templates.ts).
-  '{"auth_email_templates_version": "2026.12.0"}'::jsonb,
+  '{"auth_email_templates_version": "2026.12.6"}'::jsonb,
   false -- Buyer transactional mail is handled by webhook integrations by default
 )
 ON CONFLICT DO NOTHING;

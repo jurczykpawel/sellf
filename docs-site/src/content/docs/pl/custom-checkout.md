@@ -33,6 +33,31 @@ Profil obsługuje domyślny szablon koszyka i produkty jednorazowe. Subskrypcje,
 płatność własną kwotą, zestawy i OTO nie są obsługiwane. Produkt wydający licencje nie może
 mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy zapisie.
 
+## Darmowe produkty, „zapłać, ile chcesz” i dodatki do zamówienia
+
+Produkt jest darmowy, gdy nie jest wydarzeniem i albo kosztuje 0 bez własnej kwoty, albo jest „zapłać, ile
+chcesz” z minimum 0. Tylko taki produkt można odebrać bez płatności: na stronie produktu, przez formularz leadów
+PlayerStack (cena 0) i w embedzie (cena 0). Kupon kwotowy daje produkt za darmo, gdy pokrywa i cenę, i minimum.
+
+- Produkt „zapłać, ile chcesz” nie jest sprzedawany poniżej minimum (bez minimum: najmniejsza płatność kartą w
+  walucie), także gdy zapytanie nie niesie kwoty. Napiwek z ceną 0 i minimum 5 sprzedaje się od 5.
+- Embed nie sprzedaje wydarzeń ani produktu „zapłać, ile chcesz” z ceną poniżej minimum. Odpowiada
+  `422 STANDARD_CHECKOUT_REQUIRED` z adresem strony produktu.
+- Dodatek bez ceny specjalnej kosztuje więcej z dwóch: cenę lub minimum. Wpisana cena specjalna, także 0,
+  obowiązuje bez zmian.
+- Odwiedzający widzą dodatek tylko wtedy, gdy oba produkty są aktywne, poza archiwum i w okresie sprzedaży.
+- Link z e-maila daje nowy darmowy dostęp tylko z prośbą zapisaną przez darmowy formularz. Kto otworzy adres bez
+  niej, trafia na stronę produktu i odbiera go tam. Produkt z przekierowaniem podaje adres tylko przy czynnym
+  dostępie.
+- Produkt z wymaganymi polami formularza można odebrać dopiero po ich wypełnieniu. Konto ma 20 prób kuponu na
+  godzinę przy darmowym odbiorze.
+
+## Napiwki: lista wspierających
+
+Szablon napiwków pokazuje ostatnich wspierających z kwotą i dniem wpłaty. W kasie jest pole,
+domyślnie niezaznaczone: **Pokaż moje imię na liście wspierających**. Bez zaznaczenia wspierający
+widnieje pod nazwą zastępczą. Wpłaty sprzed dodania tego pola też są pokazywane pod nazwą zastępczą.
+
 ## Pobieranie danych firmy
 
 Klucz GUS ustawiasz raz w **Ustawienia → Integracje**. Przy włączonej integracji dane
@@ -140,6 +165,21 @@ Wyszukiwanie katalogu przyjmuje najwyżej 100 znaków Unicode po usunięciu skra
 
 Dialog prośby o zwrot utrzymuje fokus w środku, zamyka się klawiszem Escape i oddaje fokus przyciskowi, który go otworzył.
 
+## Odbieranie dostępu subskrybentowi
+
+W **Użytkownicy → Zarządzaj dostępem** przycisk **Usuń** przy produkcie, za który ta osoba nadal płaci subskrypcją, najpierw pyta **Zakończyć też pobieranie opłat?** Subskrypcja pobiera opłaty, gdy jest w okresie próbnym, aktywna, z zaległą lub nieopłaconą płatnością albo wstrzymana i nie ma zaplanowanego końca.
+
+- **Zakończ opłaty i odbierz dostęp** od razu anuluje w Stripe wszystkie takie subskrypcje tej osoby do tego produktu, bez zwrotu i bez rozliczania części okresu, a potem odbiera dostęp. Okres próbny kończy się bez obciążenia karty. Gdy Stripe nie odpowiada, dostęp zostaje i możesz spróbować ponownie.
+- **Odbierz tylko dostęp** odbiera dostęp; Stripe pobiera opłaty dalej.
+
+**Odbierz też licencję** działa jak zwykle. Gdy zostawisz je odznaczone i zakończysz opłaty, licencja z subskrypcji działa do końca opłaconego okresu. Dostęp z pakietu kupionego w subskrypcji usuwa się jednym kliknięciem: opłaty dotyczą wpisu samego pakietu. [API](/api/) tylko odbiera dostęp.
+
+## Sprawdzanie tokenu bramki na Twoim serwerze
+
+Snippet login wall chowa stronę w przeglądarce odwiedzającego; do pobierania plików i płatnych materiałów użyj blokowania elementów, które Twój serwer może zweryfikować.
+
+Twój serwer wysyła token bramki odwiedzającego do `POST /api/loginwall/verify` i działa tylko po `{"access": true}`. W polu `origin` wyślij adres strony, na której działa bramka (na przykład `{"product": "slug", "origin": "https://twoja-strona.example"}`): token wydany dla innej strony dostaje wtedy odmowę. Sprawdzenie w przeglądarce robi to samo. Limit to 120 sprawdzeń na minutę dla każdego zalogowanego kupującego, więc jeden serwer może pytać o wszystkich swoich kupujących. Żądania bez ważnego tokenu zalogowanej osoby dzielą 120 na minutę na sieć. Odpowiedź `429` oznacza, że sprawdzenia nie było: oddaj odwiedzającemu `503` („spróbuj za chwilę”), a nie odmowę. Przykłady w oknie ze snippetem bramki tak robią; wcześniej skopiowany kod zaktualizuj.
+
 ## Aktualizacja koszyka przed płatnością
 
 Gdy aktualizacja koszyka trwa lub czeka w kolejce, przycisk płatności jest wyłączony, a koszyk informuje o ustalaniu kwoty. Dotyczy to także zmiany ilości i natychmiastowego powrotu do poprzedniej wartości. Jeśli serwer wykryje zmianę ilości podczas zatwierdzania, koszyk prosi kupującego o sprawdzenie zamówienia przed ponowną próbą płatności.
@@ -147,3 +187,18 @@ Gdy aktualizacja koszyka trwa lub czeka w kolejce, przycisk płatności jest wy�
 Wygaszanie poprzedniej sesji ma także limit 15 sekund. Jeśli żądanie wygaszenia nie odpowie w tym czasie lub zakończy się błędem, formularz pokazuje błąd utworzenia sesji i kończy oczekiwanie w kolejce; płatność pozostaje niedostępna zgodnie z obsługą błędu aktualizacji koszyka. Sprzątanie po opuszczeniu strony nie pokazuje błędu.
 
 Jeśli żaden produkt wskazany przez bramkę elementów nie jest widoczny dla odwiedzającego, bramka pokazuje ogólną stronę błędu z linkiem powrotu do sklepu. Widok jest taki sam dla nieznanych i niedostępnych produktów. Nie wykonuje przekierowania na niezweryfikowaną stronę; przy prawidłowym powrocie nadal obowiązują lista dozwolonych domen i podpis tokenu.
+
+## Co zapisuje zamówienie
+
+- Lista uczestników i liczba osób odpowiadają opłaconemu koszykowi. Gdy liczba sztuk zmieni się po zapisaniu listy, a kupujący zapłaci bez ponownego zapisu, zamówienie ma opłaconą liczbę i nie ma listy; zamówienie z listą uzupełnianą później prosi o tyle osób.
+- Uczestnik dostaje dodatek do zamówienia na okres, na który dodatek sprzedano, tak jak kupujący.
+- Płatność potwierdzona w Stripe z pominięciem przycisku płatności w kasie sklepu nadal daje dostęp. W szczegółach zamówienia widać wtedy **Zapłacono z pominięciem formularza: brak zgody na regulamin i odpowiedzi na wymagane pola**, a `missing_modules` zawiera `form`. Kasa osadzona, subskrypcje, przelewy, import i zamówienia sprzed 2026.12.6 nie są oznaczane.
+- Odpowiedzi w dodatkowych polach można zmienić tylko przed zapłatą.
+
+## Kupony i promocje z limitem
+
+Kupon z limitem użyć i cenę promocyjną z limitem sztuk trzyma jedna sesja płatności od kliknięcia **Zapłać**. Samo otwarcie kasy tylko je sprawdza. Kasa osadzona (embed) nie ma tego kroku, więc trzyma je od otwarcia. Sesję z kuponem z limitem łącznym albo z ceną promocyjną z limitem sztuk można opłacić przez 60 minut i tyle trwa jej rezerwacja. Kupon tylko z limitem na osobę nie zmienia sesji (wpisana karta zostaje), a jego rezerwacja trwa najwyżej 60 minut; późniejsza płatność liczy użycia tej osoby jeszcze raz i ponad limit czeka na Twoją decyzję w **Płatnościach**. Zamknięcie sesji, usunięcie kuponu albo zakończona płatność zwalnia rezerwację od razu. Jedna sieć może trzymać najwyżej pięć użyć naraz kuponu z limitem łącznym. Własna rezerwacja kupującego nie liczy się przeciwko niemu, gdy zmienia koszyk tej samej kasy albo gdy strona wraca w tej samej karcie po wyjściu w trakcie płatności. Druga karta lub inna przeglądarka czeka do końca rezerwacji (do 60 minut). Gdy kasa osadzona otwiera się ponownie dla tego samego adresu e-mail, sieci i produktu, poprzednia sesja płatności wygasa, a rezerwacja przechodzi do nowej; sesja już opłacona zachowuje swoją rezerwację, a otwarcie bez e-maila niczego nie przejmuje.
+
+Kupujący, który chce więcej sztuk, niż zostało w cenie promocyjnej, widzi ich liczbę. Gdy nie zostało nic, kasa pokazuje cenę regularną przed płatnością. Nieopłacone przelewy liczą się jako zajęte sztuki do zapłaty albo anulowania. Gdy kupon się skończył, kupujący dowiaduje się o tym przed zapłatą. Płatność potwierdzona bezpośrednio w Stripe bez rezerwacji, po wyczerpaniu limitu, nie daje dostępu i czeka na Twoją decyzję w **Płatnościach**.
+
+Po pięciu odrzuconych próbach dla jednego kodu albo 30 odrzuconych kodach w godzinę z jednej sieci kasa na pewien czas przestaje sprawdzać kody tego odwiedzającego. Każdy odrzucony kod dostaje tę samą odpowiedź.

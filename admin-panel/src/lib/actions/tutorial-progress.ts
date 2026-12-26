@@ -1,6 +1,7 @@
 'use server';
 
 /** Which guided tutorials the signed-in user has already been shown. @see supabase/migrations/20261110235907_release_2026_11_0_attribution_mail_analytics.sql */
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isTutorialId } from '@/lib/tutorials/registry';
 import type { TutorialId } from '@/lib/tutorials/registry';
@@ -27,7 +28,8 @@ export async function markTutorialSeen(tutorialId: string): Promise<TutorialActi
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { success: false, error: 'Not authenticated' };
-    const { error } = await supabase.from('tutorial_progress')
+    // Signed-in users cannot write the table themselves: only registry ids, for the session's user.
+    const { error } = await createAdminClient().from('tutorial_progress')
       .upsert({ user_id: user.id, tutorial_id: tutorialId }, { onConflict: 'user_id,tutorial_id', ignoreDuplicates: true });
     if (error) {
       console.error('[markTutorialSeen] Error:', error.message);

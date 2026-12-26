@@ -23,7 +23,7 @@ export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
  * request declared a `Content-Length`.
  */
 export async function readBodyWithByteLimit(
-  request: Request,
+  request: Pick<Request, 'body'>,
   maxBytes: number = DEFAULT_MAX_BODY_BYTES,
 ): Promise<string> {
   const reader = request.body?.getReader();

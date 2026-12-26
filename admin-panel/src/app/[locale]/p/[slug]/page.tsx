@@ -13,6 +13,7 @@ import { firstRelated } from '@/lib/supabase/relations';
 import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
 import { getProductAlternates, getProductJsonLd, isIndexableProduct } from '@/lib/seo/products';
 import { loadProductContentConfig } from '@/lib/services/product-content-config';
+import { checkRateLimit } from '@/lib/rate-limiting';
 import ProductPurchasePage from '@/components/ProductPurchasePage';
 import type { Metadata } from 'next';
 import type { Product } from '@/types';
@@ -226,8 +227,12 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   // — eliminates the "Loading secure content…" spinner inside ProductAccessView.
   // getShopConfig() is deduped per-render via React cache() (layout calls it).
   // Delivered content is loaded only for a visitor whose access is confirmed.
+  // 60 server-side content reads a minute per buyer. Past that the page renders without content and
+  // ProductAccessView fetches it from the content API, which has its own limit.
+  const readsContent = outcome.kind === 'render-content' && !previewMode && !!resolvedAccess;
+  const contentDeferred = readsContent && !(await checkRateLimit('product_page_content', 60, 1, resolvedUser!.id));
   const buyerContentConfig =
-    outcome.kind === 'render-content' && !previewMode && resolvedAccess
+    readsContent && !contentDeferred
       ? (await loadProductContentConfig(createAdminClient(), product.id)) ?? {}
       : null;
 
@@ -300,6 +305,7 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       initialSecureData={initialSecureData}
       existingLicense={existingLicense}
       accessPausedByDispute={accessPausedByDispute}
+      contentDeferred={contentDeferred}
     />
   );
 }

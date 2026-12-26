@@ -70,7 +70,8 @@ enabled = true
 # in emails.
 site_url = "http://localhost:3000"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-# For production, add your domain here (e.g. https://example.com)
+# Before `supabase config push`: set site_url to your shop, replace shop.example.invalid with your
+# shop's domain and remove the localhost and 127.0.0.1 entries, which are for local development only.
 additional_redirect_urls = [
   "http://127.0.0.1:3000",
   "http://localhost:3000",
@@ -78,8 +79,8 @@ additional_redirect_urls = [
   "http://localhost:3000/**",
   "http://127.0.0.1:3000/**",
   "http://localhost:3777/**",
-  "https://your-domain.com",
-  "https://your-domain.com/auth/callback"
+  "https://shop.example.invalid/auth/callback**",
+  "https://shop.example.invalid/pl/auth/callback**"
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604800 (1 week).
 jwt_expiry = 3600
@@ -96,11 +97,22 @@ enable_signup = true
 enable_signup = true
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = true
+# Length of the code behind every sign-in link (6-10 digits).
+otp_length = 10
+# Seconds a sign-in link and its code stay valid. Mail templates name the same time.
+otp_expiry = 1800
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+[auth.email.template.invite]
+subject = 'Zaproszenie do Sellf'
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = 'Zresetuj hasło - Sellf'
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = 'Potwierdź zmianę email - Sellf'
+content_path = "./supabase/templates/email-change.html"
 
 [auth.email.template.magic_link]
 subject = '{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Your sign-in link{{ else }}Twój link do logowania{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ end }}'

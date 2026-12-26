@@ -1,3 +1,6 @@
+import { cookies } from 'next/headers';
+import { OfferPrefillProvider } from '@/components/checkout-templates/OfferPrefill';
+import { offerCookieName, readOfferPrefill } from '@/lib/payment/offer-prefill';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { createPublicClient } from '@/lib/supabase/server';
@@ -70,5 +73,11 @@ export default async function CheckoutPage({ params }: PageProps) {
     return notFound();
   }
 
-  return <ProductPurchasePage product={product} />;
+  const prefill = readOfferPrefill((await cookies()).get(offerCookieName(product.slug))?.value);
+
+  return (
+    <OfferPrefillProvider value={prefill}>
+      <ProductPurchasePage product={product} />
+    </OfferPrefillProvider>
+  );
 }

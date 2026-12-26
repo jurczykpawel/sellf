@@ -65,6 +65,7 @@ export async function acceptCreatorTerms(input: unknown): Promise<ActionResponse
     const session = await createClient();
     const { data: { user }, error } = await session.auth.getUser();
     if (error || !user) return { success: false, error: 'UNAUTHORIZED', errorCode: 'UNAUTHORIZED' };
+    if (!user.email_confirmed_at) return { success: false, error: 'FORBIDDEN', errorCode: 'FORBIDDEN' };
     if (!await checkRateLimit('affiliate_creator_accept', 10, 15)) return { success: false, error: 'RATE_LIMITED', errorCode: 'RATE_LIMITED' };
     const { data, error: acceptError } = await createAdminClient().rpc('affiliate_creator_accept', { p_user: user.id, p_terms_version: parsed.data.terms_version });
     const version = (data as { creator_terms_version?: string | null } | null)?.creator_terms_version;

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { createQuickPaySession, QuickPayInProgressError, quoteOrderPayment } from '@/lib/orders/quick-pay';
-import { buildOrderPayLink, verifyTransferToken } from '@/lib/orders/transfer-token';
+import { orderPageUrl, verifyTransferToken } from '@/lib/orders/transfer-token';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { getStripeServer } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (quote.mode === 'unavailable') return reply({ reason: quote.reason }, 409);
     if (quote.amount !== parsed.data.expectedAmount) return reply({ reason: 'amount_changed', quote }, 409);
     const session = await createQuickPaySession(db, await getStripeServer(), tx, quote,
-      { baseUrl: base, returnUrl: buildOrderPayLink(orderId, locale, base).url, now, productName: product?.name ?? 'Order' });
+      { baseUrl: base, returnUrl: orderPageUrl(orderId, locale, base, parsed.data.token), now, productName: product?.name ?? 'Order' });
     return reply(session);
   } catch (error) {
     if (error instanceof QuickPayInProgressError) return reply({ reason: 'payment_in_progress' }, 409);

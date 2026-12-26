@@ -115,3 +115,41 @@ test('second license grant within a minute shows the saved access and a pending 
     await buyer.cleanup(); await owner.cleanup(); await admin.cleanup();
   }
 });
+
+test('removing a subscriber asks about the payments and can remove only the access', async ({ page }) => {
+  const admin = await createTestAdmin('access-sub-admin');
+  const buyer = await createTestUser('access-sub-buyer');
+  const product = randomUUID();
+  try {
+    expect((await db.from('products').insert({ id: product, slug: product, name: 'Subscribed UI', price: 49, currency: 'PLN', is_active: true,
+      product_type: 'subscription', billing_interval: 'month', billing_interval_count: 1, recurring_price: 49 })).error).toBeNull();
+    expect((await db.from('subscriptions').insert({ user_id: buyer.userId, product_id: product, status: 'active', product_summary: {},
+      stripe_customer_id: `cus_${product}`, stripe_subscription_id: `sub_${product}` })).error).toBeNull();
+    expect((await db.from('user_product_access').insert({ user_id: buyer.userId, product_id: product })).error).toBeNull();
+    await setAuthSession(page, admin.email, admin.password);
+    await page.goto('/pl/dashboard/users');
+    await page.locator('input[type="text"]').first().fill(buyer.email);
+    await page.getByRole('button', { name: `Zarządzaj dostępem dla ${buyer.email}`, exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const remove = dialog.locator('.group').filter({ hasText: 'Subscribed UI' }).getByRole('button', { name: 'Usuń', exact: true });
+    const question = dialog.getByRole('group', { name: 'Zakończyć też pobieranie opłat?' });
+    await remove.click();
+    await expect(question).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await expect(remove).toBeFocused();
+    await remove.click();
+    const removed = page.waitForResponse(response => response.url().includes(`/api/users/${buyer.userId}/access?product_id=${product}`) && response.request().method() === 'DELETE');
+    await question.getByRole('button', { name: 'Odbierz tylko dostęp', exact: true }).click();
+    const response = await removed;
+    expect(response.status()).toBe(200);
+    expect(response.url()).not.toContain('end_subscription');
+    expect((await db.from('user_product_access').select('id').eq('product_id', product)).data).toEqual([]);
+    expect((await db.from('subscriptions').select('status').eq('product_id', product).single()).data!.status).toBe('active');
+  } finally {
+    await db.from('user_product_access').delete().eq('product_id', product);
+    await db.from('subscriptions').delete().eq('product_id', product);
+    await db.from('products').delete().eq('id', product);
+    await buyer.cleanup(); await admin.cleanup();
+  }
+});

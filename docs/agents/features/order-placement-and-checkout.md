@@ -42,6 +42,17 @@ beside checkout components and uses the existing module values. Completion recor
 `order_details.details_missing` when required profile modules were not collected;
 access and payment completion continue normally.
 
+## The order says what was paid (2026.12.6)
+
+- `_apply_cart_version`: a main-line quantity different from `order_details.quantity` overwrites it and removes `participants`. `submit_order_participants`, its route and page count people from the `main_product` line (`orderSeats`).
+- Claimed order-bump guest rows and the 100% coupon branch pass the bump's `access_duration_override`.
+- `set_payment_order_details` / `set_payment_order_buyer` (not `p_only_if_missing`) set `metadata.form_confirmed`; `mark_checkout_details_missing` adds `missing_modules: form` to a `checkout_holds` order without it. `custom_field_values` change only while pending.
+- `POST /api/orders/participants` (without a valid token) and `grant-access` accept the cookie only for `isOwnPageWrite` requests.
+- A failed participant reminder sets `participants_mail_retry_at` (+6 h); the queue skips it until then.
+- `generate_oto_coupon` without a transaction returns the newest coupon of the offer and address, also a purchase one.
+- PaymentIntent paths take `metadata.email` before `receipt_email`.
+- Tests: `tests/unit/paid-cart/`.
+
 # Guest Checkout to Registered User Flow
 
 1. Guest purchases product → stored in `payment_transactions` with email
@@ -50,7 +61,9 @@ access and payment completion continue normally.
 4. `handle_new_user_registration()` claims on confirmed INSERT; `handle_user_email_confirmation()` claims on NULL → confirmed UPDATE
 5. Access granted via `user_product_access` table
 
-This pattern allows purchasing before account creation, critical for conversion optimization. Guest payment metadata migrates before the claim attaches transactions to the account. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
+This pattern allows purchasing before account creation, critical for conversion optimization. Buyer details of a guest order are unverified (anyone can order for any address), so they never reach `profiles` on their own: `migrate_guest_payment_data_to_profile` (before the claim attaches the transactions) stores one proposal per account in `guest_detail_proposals` (latest completed guest order; company, tax ID and address only with `needs_invoice`; nothing for an empty order or an account that ever had a proposal). The signed-in owner reads and decides it through `get_guest_details` / `decide_guest_details` (account from `auth.uid()`; confirm writes the proposed fields over the profile, a decision drops the data and keeps the state). `finishSignIn` sends the buyer to `/auth/guest-details?next=` once (`take_guest_details_screen`); the profile page shows the card while it waits. Checkout prefill reads `profiles` only. Tests: `tests/unit/auth/guest-details.integration.test.ts`, `tests/unit/auth/callback-guest-details.test.ts`, `tests/guest-details.spec.ts`. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
+
+**Stripe customer:** `getOrCreateStripeCustomer` gives every guest a new Stripe customer. A signed-in buyer without a mapping gets the customer found by e-mail only when its `metadata.sellf_user_id` is their account, otherwise a new one. An account is linked to a Stripe customer only by a purchase that account made: the subscription webhook writes `stripe_customers` only when `metadata.user_id` is the subscription's account, and only when the account has none. A saved customer without `metadata.sellf_user_id` of the account is replaced by a new one. A subscription with `metadata.user_id` belongs to that account and uses its address; a value that is not a UUID counts as a guest, and for guests the Stripe e-mail decides.
 
 # Participants added after payment ("add later")
 
@@ -91,6 +104,11 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 
 **Buyer address check (N1, 2026.12.2):** the server that places or changes the order decides whether the buyer address is accepted: `create-payment-intent` (address known at creation), `update-payment-metadata` (every save before `checkout.confirm()`; `buyerEmailProblem()` in `lib/checkout/buyer-email.ts`, signed-in buyers checked by their account address, 400 `code: "invalid_email"` + `detail`), bank transfer and free orders. The card payment path has no per-address limit; bank transfer orders (`bank_transfer_identity`, 10 per hour per e-mail or NIP) and free orders (the sign-in mail limit, 5 per day per inbox) do. The on-site checkout never calls the public `/api/validate-email`, whose per-address hourly limit only slows address enumeration there. @see `admin-panel/tests/unit/checkout/payment-form-feedback.test.ts` (@N1).
 
+**Cookie writes (2026.12.6):** `create-payment-intent` and `POST /api/refund-requests` answer 403 before reading the
+body unless `isOwnPageWrite(request)` (`lib/security/session-write-guard.ts`): the shop's own pages, also in a frame or
+on its `www` address, and clients that are not browsers. The other routes that need JSON compare the media type with
+`isJsonContentType`.
+
 **Cookie consent at Pay:** Both standard and profile orders require a successful [pending consent update](purchase-attribution.md) before Stripe Elements confirmation.
 
 **Embedded Checkout (on a seller's external page):**
@@ -107,6 +125,24 @@ The redirect carries only an opaque request UUID; authenticated lookup is bound 
 The signer and lead event read that saved snapshot. Other-login pending grants consult the same store even without an auth metadata marker.
 The older marker RPC remains supported for existing links; consumed contexts expire separately from the durable access snapshot.
 Manual license domains follow the product's `_sellf_license_domain` definition; products without that field issue unbound tokens.
+
+## Free products, seller minimum and claims
+
+- **Free:** `public.is_free_product` / `isFreeProduct()` (not an event; price 0 without custom pricing, or custom
+  pricing with minimum 0). Used by the claim RPC, `is_free_claimable_product`, the `user_product_access` insert
+  policy, embed routes and lead forms (the last two also require price 0). Fixed coupons must cover
+  `greatest(price, minimum)`.
+- **Minimum:** `belowSellerMinimum()` (card checkout, embed service, bank transfer) and `_price_order_lines` for
+  the main line; without `custom_price_min` it is `currency_minimum_charge` (SQL twin of `minimumChargeAmount`).
+  An order already placed pays its saved price.
+- **Add-ons:** price `order_bump_price` (in `get_product_order_bumps` and payment completion); visibility
+  `order_bump_on_sale` (function and the public `order_bumps` policy).
+- **Claim RPC:** required form fields need the account's `free_grant_contexts` row; coupon attempts 20/hour;
+  with a coupon it answers TRUE only when the coupon was used.
+- **Links:** `/auth/product-access` grants only with `free_grant`; `payment-status` without a payment never
+  grants. External sign-in saves the request in `/auth/callback` only when the free form set `sf_free_claim`.
+
+Tests: `tests/unit/free-rule.integration.test.ts`, `tests/free-and-minimum.spec.ts`.
 
 ## Bundle components: one grant path
 
@@ -140,9 +176,8 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
 - a deadline set by hand on a component afterwards wins over the link; a refund or dispute never removes the link;
 - the composition is the one at grant time; later changes of `bundle_items` do not apply;
 - a subscription-owned component is linked but not changed while the subscription lasts; when it ends (also a
-  subscription started after the grant), the webhook handler calls `release_subscription_bundle_component`: the access
-  leaves the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period,
-  instead of the handler writing the paid deadline or deleting the row;
+  subscription started after the grant), `release_subscription_access` (see temporal-access.md) takes the access off
+  the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period;
 - a free claim of a component the buyer holds only through the bundle records it as the buyer's own `add` period
   (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it.
   Only a claim open to anyone now does (`is_free_grantable_now`, no coupon): otherwise it succeeds without a source
@@ -154,3 +189,24 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
 
 Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-manual-subscription-end.integration.test.ts`,
 `tests/api/bundle-access-grant.test.ts`.
+
+## Holds of a payment session (2026.12.6)
+
+`coupon_reservations` rows with a `session_id` hold one coupon use and/or `sale_quantity` units for one Checkout Session
+(rows without one are the per-address reservations of `verify_coupon`). `hold_checkout_session` is the only writer:
+the holds of `p_session_id` never count against it, and it stores only with `p_store`. "Pay" (`update-payment-metadata`)
+holds; the embed holds when the session opens and first takes over the buyer's own hold (`takeOverHolds`: same e-mail,
+network, product; the old session is expired first, a paid one keeps its hold); opening the on-site checkout and the transfer
+form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). The hold takes
+the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
+session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
+closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own
+hold is free for them, never continued; `create-payment-intent` also expires it before it creates the new session, for a page whose last request was lost (a paid or bank-pending session stays). A pair the server refuses is forgotten and the checkout reopens once without it.
+Sessions with a code that has a total limit, or a limited sale, expire after 60 minutes. A per-person limit alone keeps
+the session; its hold ends after at most 60 minutes, and completion counts the person's redemptions again; the five-per-network cap applies to codes with a total limit. A trigger releases on
+`abandoned`/`cancelled` and on a coupon change; a successful completion deletes the hold. Unpaid transfers count as
+taken units (`sale_units_left`), checked at placement by the `check_transfer_sale_units` trigger. Orders carry
+`metadata.checkout_holds`; paid without a hold after the limit, they are held for the seller (`recordHeldPayment`).
+`payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. A coupon is checked at "Pay" for the address
+the session was opened with when there is one (Stripe keeps it); a session opened without an address takes the one the
+buyer types, and completion counts the per-person limit for the address that paid (over it: held for the seller). Tests: `tests/unit/holds/`.

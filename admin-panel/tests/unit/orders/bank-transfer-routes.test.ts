@@ -18,15 +18,22 @@ describe('transfer administration API', () => {
     const request = new NextRequest(`http://localhost/api/v1/payments/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const response = await handler(request, { params: Promise.resolve({ id }) });
     expect(auth).toHaveBeenCalledWith(request, ['payments:write']);
-    expect(operate).toHaveBeenCalledWith({}, 'session-actor', id, { ...body, action });
+    expect(operate).toHaveBeenCalledWith({}, 'session-actor', id, { ...body, action }, undefined);
     expect(response.status).toBe(200);
   });
   it('lets an integrator mark an externally issued invoice with payments:write', async () => {
     const request = new NextRequest(`http://localhost/api/v1/payments/${id}/invoice-issued`, { method: 'POST' });
     const response = await invoiceIssued(request, { params: Promise.resolve({ id }) });
     expect(auth).toHaveBeenCalledWith(request, ['payments:write']);
-    expect(operate).toHaveBeenCalledWith({}, 'session-actor', id, { action: 'invoice-issued' });
+    expect(operate).toHaveBeenCalledWith({}, 'session-actor', id, { action: 'invoice-issued' }, undefined);
     expect(response.status).toBe(200);
+  });
+  it.each([['mark-paid', markPaid, { amount: 9400, paidAt: '2026-01-01T00:00:00Z' }], ['cancel', cancel, { reason: 'Customer request' }],
+    ['invoice-issued', invoiceIssued, {}]] as const)('passes the API key of %s to the operation', async (action, handler, body) => {
+    auth.mockResolvedValue({ supabase: {}, admin: { userId: 'session-actor' }, method: 'api_key', apiKey: { id: 'key-1' } });
+    await handler(new NextRequest(`http://localhost/api/v1/payments/${id}/${action}`, { method: 'POST',
+      ...(action === 'invoice-issued' ? {} : { body: JSON.stringify(body) }) }), { params: Promise.resolve({ id }) });
+    expect(operate).toHaveBeenCalledWith({}, 'session-actor', id, { ...body, action }, 'key-1');
   });
   it('reports an amount rejection as validation error', async () => {
     operate.mockResolvedValue({ success: false, error: 'Amount mismatch' });

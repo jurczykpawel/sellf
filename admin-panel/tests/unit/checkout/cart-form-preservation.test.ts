@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
 import en from '@/messages/en.json';
 
-const state = vi.hoisted(() => ({ ready: true, verifying: false, coupon: null as null | { code: string; discount_type: string; discount_value: number }, mounts: 0, updates: 0, process: null as null | ((value: boolean) => void), deadline: undefined as number | undefined, delayRefresh: false, finishRefresh: null as null | (() => void), confirm: null as null | ((value: boolean) => void), restart: null as null | (() => Promise<void>) }));
+const state = vi.hoisted(() => ({ ready: true, verifying: false, coupon: null as null | { code: string; discount_type: string; discount_value: number }, mounts: 0, updates: 0, process: null as null | ((value: boolean) => void), deadline: undefined as number | undefined, delayRefresh: false, finishRefresh: null as null | (() => void), confirm: null as null | ((value: boolean) => void), restart: null as null | (() => Promise<void>), fieldErrors: undefined as undefined | Record<string, string>, refuseFields: null as null | ((errors: Record<string, string>) => void) }));
 const params = new URLSearchParams('email=buyer@example.com');
 vi.mock('next/navigation', () => ({ useSearchParams: () => params, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, isAdmin: false, loading: false }) }));
@@ -25,12 +25,14 @@ vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ de
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
 } }));
-vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => ({ default: ({ renderInSession, quantityInvalid, onRegisterServerUpdate, onProcessingChange, sessionDeadline, onConfirmationChange, onSessionExpired }: { renderInSession(stripeFields: React.ReactNode): React.ReactNode; quantityInvalid: boolean; onConfirmationChange(value: boolean): void; onSessionExpired(): Promise<void>; sessionDeadline?: number; onProcessingChange(value: boolean): void; onRegisterServerUpdate(runner: (update: () => Promise<unknown>) => Promise<void>): void }) => {
+vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => ({ default: ({ customFieldErrors, onCustomFieldErrorsChange, renderInSession, quantityInvalid, onRegisterServerUpdate, onProcessingChange, sessionDeadline, onConfirmationChange, onSessionExpired }: { customFieldErrors?: Record<string, string>; onCustomFieldErrorsChange(errors: Record<string, string>): void; renderInSession(stripeFields: React.ReactNode): React.ReactNode; quantityInvalid: boolean; onConfirmationChange(value: boolean): void; onSessionExpired(): Promise<void>; sessionDeadline?: number; onProcessingChange(value: boolean): void; onRegisterServerUpdate(runner: (update: () => Promise<unknown>) => Promise<void>): void }) => {
   React.useEffect(() => { if (!state.ready) return; onRegisterServerUpdate(async update => { state.updates++; await update(); if (state.delayRefresh) await new Promise<void>(resolve => { state.finishRefresh = resolve; }); }); }, [onRegisterServerUpdate, state.ready]);
   state.process = onProcessingChange;
   state.deadline = sessionDeadline;
   state.confirm = onConfirmationChange;
   state.restart = onSessionExpired;
+  state.fieldErrors = customFieldErrors;
+  state.refuseFields = onCustomFieldErrorsChange;
   return renderInSession(React.createElement('input', { 'aria-label': 'Card', disabled: quantityInvalid }));
 } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.ready = true; state.verifying = false; state.coupon = null; state.mounts = 0; state.updates = 0; state.delayRefresh = false; state.finishRefresh = null; });
@@ -71,6 +73,17 @@ it('locks cart controls and pauses updates throughout payment processing', async
   state.coupon = { code: 'QUARTER', discount_type: 'percentage', discount_value: 25 }; view.rerender(tree());
   await act(async () => { await Promise.resolve(); });
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the reason beside a field the server refused once the payment attempt ends', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ clientSecret: 'cs_test_open_secret_value', checkoutSessionId: 'cs_test_open' })));
+  const product = { id: 'product', slug: 'product', name: 'Product', price: 100, currency: 'PLN', is_active: true };
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>)));
+  await screen.findByLabelText('Card');
+  act(() => state.process!(true));
+  act(() => { state.refuseFields!({ _sellf_license_domain: 'shared_domain' }); state.process!(false); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(state.fieldErrors).toEqual({ _sellf_license_domain: 'shared_domain' });
 });
 
 it('bounds retries and stalled responses within the Stripe update timeout', async () => {

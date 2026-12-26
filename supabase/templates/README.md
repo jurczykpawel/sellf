@@ -36,6 +36,9 @@ Przy aktualizacji wgraj **oba** pliki HTML i ustaw tematy:
 
 - `mailer_subjects_confirmation`: `{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Confirm your email{{ else }}Potwierdź swój email{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ end }}`
 - `mailer_subjects_magic_link`: `{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Your sign-in link{{ else }}Twój link do logowania{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ end }}`
+- `mailer_subjects_email_change`: `Potwierdź zmianę email - Sellf`
+- `mailer_subjects_recovery`: `Zresetuj hasło - Sellf`
+- `mailer_subjects_invite`: `Zaproszenie do Sellf`
 
 Temat dopisuje nazwę produktu, gdy mail go dotyczy (zakup, darmowy produkt, przelew, klucz licencyjny).
 Nazwę w temacie bierze z `.Data.purchase_product_subject`: Supabase Auth zamienia w temacie znaki `& + ' " < >` na encje HTML
@@ -43,7 +46,7 @@ Nazwę w temacie bierze z `.Data.purchase_product_subject`: Supabase Auth zamien
 z `.Data.purchase_product`. Temat bez `purchase_product_subject` (np. starszy temat albo dane sprzed 2026.12.0) wraca do `.Data.purchase_product`.
 Dane do przelewu przychodzą jako obiekt `.Data.transfer` (`holder`, `account` w grupach po cztery cyfry, `bank`, `title`, `amount`, `due`) i są
 rysowane jako tabela; klucz licencyjny jako `.Data.license_key`, a komplet kluczy koszyka jako mapę nazwa → klucz w `.Data.license_keys`; potwierdzenie wpłaty jako `.Data.payment_received`.
-Termin licencji przychodzi jako `.Data.license_expires_at` (ISO) i `.Data.license_expires_text` (tekst daty w języku kupującego).
+`.Data.license_replaced` oznacza nowy klucz w miejsce unieważnionego. Termin licencji przychodzi jako `.Data.license_expires_at` (ISO) i `.Data.license_expires_text` (tekst daty w języku kupującego).
 Anulowanie pokazuje `.Data.cancel_reason_text` z notatki sprzedawcy. `prepare_event_mail` usuwa te pola przed kolejnym mailem.
 
 **Wdrożenie (krok obowiązkowy po aktualizacji 2026.10.7+):** wgraj do projektu Supabase oba pliki HTML
@@ -90,7 +93,7 @@ GOTRUE_MAILER_TEMPLATES_CONFIRMATION=https://twoja-domena-sellf/auth-email-templ
 GOTRUE_MAILER_TEMPLATES_RECOVERY=https://twoja-domena-sellf/auth-email-templates/recovery.html
 GOTRUE_MAILER_TEMPLATES_INVITE=https://twoja-domena-sellf/auth-email-templates/invite.html
 GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE=https://twoja-domena-sellf/auth-email-templates/email-change.html
-GOTRUE_URI_ALLOW_LIST=https://twoja-domena-sellf/*
+GOTRUE_URI_ALLOW_LIST=https://twoja-domena-sellf/auth/callback**,https://twoja-domena-sellf/pl/auth/callback**
 ```
 
 Pełny kontekst wdrożenia: [`full-stack.md`](https://docs.sellf.app/full-stack/#part-2--magic-link-email-templates).

@@ -165,7 +165,8 @@ describe('a component the buyer also has from a subscription or a claim of their
       VALUES('{buyer}','{forever}','{sub}','subscription');`;
   const endSubscription = (paidDays: number | null) => `UPDATE public.subscriptions SET status='canceled',
       paid_access_expires_at=${paidDays === null ? 'NULL' : `now()+interval '${paidDays} days'`} WHERE id='{sub}';
-    SELECT public.release_subscription_bundle_component((SELECT a.id ${where('forever')}),'{sub}');`;
+    SELECT public.release_subscription_access((SELECT a.id ${where('forever')}),'{sub}',
+      (SELECT paid_access_expires_at FROM public.subscriptions WHERE id='{sub}'));`;
   const asBuyer = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';`;
   const asService = `SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
   const claimFree = (product: string) => `UPDATE public.products SET price=0 WHERE id='{${product}}';
@@ -188,10 +189,8 @@ describe('a component the buyer also has from a subscription or a claim of their
       ${endSubscription(10)} ${endsIn('forever', 60)}`);
   });
 
-  it('leaves a subscription access no bundle links to the handler @W468a', () => {
-    passes(`${subscribed}
-      ${assert(`NOT public.release_subscription_bundle_component((SELECT a.id ${where('forever')}),'{sub}')`, 'Nothing to release without a bundle link')}
-      ${assert(`${field('forever', 'subscription_id')} = '{sub}'`, 'The subscription still owns the access')}`);
+  it('takes a subscription access no other source holds away with the subscription @W468a', () => {
+    passes(`${subscribed} ${endSubscription(null)} ${gone('forever')}`);
   });
 
   it('keeps a free component the buyer claimed during the bundle after the bundle is revoked @W468a', () => {
@@ -280,6 +279,6 @@ describe('a component that cannot be granted', () => {
       ${assert(`EXISTS(SELECT 1 FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}')`, 'The failure must be logged')}
       ${assert(`NOT EXISTS(SELECT 1 FROM public.rate_limits r WHERE r.function_name='log_admin_action_user' AND r.user_id='{buyer}')`, 'The log must not use the buyer limit')}
       DROP TRIGGER aa_w464_refuse ON public.user_product_access;
-      ${claim} ${permanent('forever')} ${endsIn('timed', 30)} ${endsIn('owned', 40)}`);
+      ${claim} ${permanent('forever')} ${endsIn('timed', 30)} ${endsIn('owned', 30)}`);
   });
 });

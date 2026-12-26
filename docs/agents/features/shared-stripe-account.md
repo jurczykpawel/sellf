@@ -1,5 +1,11 @@
 # Shared Stripe account (instance marker)
 
+**Webhook secret and env key (2026.12.6):** with `STRIPE_SECRET_KEY` the stored signing secret is used only when the
+row's `key_prefix` / `key_last_4` match that key (a row naming no key counts), or the key retrieves the registered
+endpoint from Stripe, which renames the row (`lib/stripe/webhook-secret-key.ts`; a miss is remembered for a minute).
+Otherwise the env secret applies and the panel shows the webhook as not registered. "Check permissions again" keeps the secret for
+a new key only after that key retrieved the endpoint from Stripe.
+
 Several installations may share one Stripe account, so every Stripe Checkout Session, PaymentIntent,
 subscription and refund Sellf creates carries `metadata.sellf_instance` (`stripeInstanceMetadata()` /
 `getStripeInstanceId()` in `src/lib/stripe/instance-marker.ts`: SHA-256 of `SELLF_INSTANCE_ID` when set,
