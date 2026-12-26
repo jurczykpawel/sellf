@@ -151,7 +151,7 @@ Sellf udostępnia te pliki. Jeśli adres jest niedostępny lub szablon niepopraw
 
 ### Bezpieczna zmiana wyglądu
 
-Możesz zmienić kolory, widoczny tekst, tematy i logo; dla nowego obrazka użyj pełnego adresu HTTPS. Zachowaj zmienne szablonów i linki uwierzytelniające dokładnie w dostarczonej postaci.
+Możesz zmienić kolory, widoczny tekst, tematy i logo; dla nowego obrazka użyj pełnego adresu HTTPS. Dołączone logo to plik `/auth-email-logo.png` w Twoim sklepie: programy pocztowe pobierają go z adresu **Site URL** ustawionego w Supabase. Zachowaj zmienne szablonów i linki uwierzytelniające dokładnie w dostarczonej postaci.
 
 Szablony **magic-link i confirmation** Sellfa używają `{{ .RedirectTo }}` i `{{ .TokenHash }}`. Nie zmieniaj pisowni, wielkości liter, nawiasów, parametrów `token_hash`, `type` ani separatorów `&`. `RedirectTo` zawiera już ścieżkę callback i parametry przekazane przez Sellfa. Nie zastępuj go `{{ .SiteURL }}` ani domyślnym `{{ .ConfirmationURL }}`.
 

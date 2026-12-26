@@ -151,7 +151,7 @@ Sellf serves these files. If a URL is unreachable or invalid, GoTrue falls back 
 
 ### Customise the appearance safely
 
-Change colours, visible text, subjects, and the logo; use an absolute HTTPS URL for a replacement image. Preserve template variables and authentication links exactly as supplied.
+Change colours, visible text, subjects, and the logo; use an absolute HTTPS URL for a replacement image. The supplied logo is `/auth-email-logo.png` in your shop: mail apps load it from the **Site URL** set in Supabase. Preserve template variables and authentication links exactly as supplied.
 
 Sellf's **magic-link and confirmation** templates use `{{ .RedirectTo }}` and `{{ .TokenHash }}`. Keep their spelling, case, braces, `token_hash`, `type`, and `&` separators unchanged. `RedirectTo` already includes the callback path and a query string supplied by Sellf. Do not substitute `{{ .SiteURL }}` or the stock `{{ .ConfirmationURL }}` for these links.
 
