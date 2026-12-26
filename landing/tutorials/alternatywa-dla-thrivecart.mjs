@@ -53,15 +53,19 @@ export default {
         await r.look(row.getByText(/49[.,]00/).first());
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height:none!important;zoom:.78 }' });
-        await r.click(r.page.getByText(m('admin.products.generateEmbedSnippet'), { exact: true }), { wide: true });
-        // The panel runs on localhost here; a seller sees the shop's own address, also after each option changes the code.
-        await r.page.locator('pre code').evaluate((el) => {
-          const fix = () => {
-            if (el.firstChild?.data.includes(location.origin)) el.firstChild.data = el.textContent.replace(location.origin, 'https://shop.example.com');
-          };
-          fix();
-          new MutationObserver(fix).observe(el, { childList: true, characterData: true, subtree: true });
-        });
+        const open = r.page.getByText(m('admin.products.generateEmbedSnippet'), { exact: true });
+        const act = async () => {
+          await open.click();
+          // The panel runs on localhost here; a seller sees the shop's own address, also after each option changes the code.
+          await r.page.locator('pre code').evaluate((el) => {
+            const fix = () => {
+              if (el.firstChild?.data.includes(location.origin)) el.firstChild.data = el.textContent.replace(location.origin, 'https://shop.example.com');
+            };
+            fix();
+            new MutationObserver(fix).observe(el, { childList: true, characterData: true, subtree: true });
+          });
+        };
+        await r.click(open, { act, wide: true });
       },
     },
     {

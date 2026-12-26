@@ -45,7 +45,7 @@ Ola ma też planer tygodnia w Notion za 39 zł. Oba osobno kosztują 78 zł, wi�
 2. W sekcji **Dostarczanie treści** kliknij **Dodaj element treści**. W polu **Rodzaj materiału** wybierz **Link zewnętrzny**.
 3. Wpisz tytuł „10 postów na Instagram” i wklej adres szablonu z https. W polu **Etykieta przycisku** wpisz „Dodaj do Canvy”. Zapisz produkt.
 
-<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/pl/krok-1.webp" class="phone" width="922" height="624" alt="Link zewnętrzny, tytuł, adres szablonu i etykieta Dodaj do Canvy" loading="lazy">
+<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/pl/krok-1.webp" class="phone" width="893" height="595" alt="Link zewnętrzny, tytuł, adres szablonu i etykieta Dodaj do Canvy" loading="lazy">
 
 **Link do pobrania** służy do [sprzedaży plików](/blog/sprzedaz-plikow-i-ebookow/) z wybranych serwisów, np. z Dropboxa. Domyślnie nie ma wśród nich Canvy ani Notion.
 
