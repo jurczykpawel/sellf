@@ -3,6 +3,7 @@
 
 'use client';
 
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
@@ -262,7 +263,7 @@ export default function PaymentTransactionsTable({
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
-                      {transaction.customer_email ?? t('unknownCustomer')}
+                      {!transaction.customer_email || transaction.customer_email === PENDING_GUEST_EMAIL ? t('unknownCustomer') : transaction.customer_email}
                   {transaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                     </div>
                     <div className="text-xs text-sf-muted">
@@ -402,7 +403,7 @@ export default function PaymentTransactionsTable({
                   {t('customer')}
                 </div>
                 <div className="text-sm text-sf-heading">
-                  {detailsTransaction.customer_email ?? t('unknownCustomer')}
+                  {!detailsTransaction.customer_email || detailsTransaction.customer_email === PENDING_GUEST_EMAIL ? t('unknownCustomer') : detailsTransaction.customer_email}
                   {detailsTransaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                 </div>
                 <div className="text-xs text-sf-muted">

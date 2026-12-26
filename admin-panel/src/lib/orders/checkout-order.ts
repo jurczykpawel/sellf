@@ -32,6 +32,7 @@ import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
 import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager';
+import { PENDING_GUEST_EMAIL } from './guest-email';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
 import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 import { signCheckoutBinding } from '@/lib/security/checkout-binding';
@@ -45,9 +46,6 @@ type OrderInsert = Database['public']['Tables']['payment_transactions']['Insert'
 type DataClient = SupabaseClient<Database>;
 
 export type CheckoutUiMode = 'elements' | 'embedded_page';
-/** Saved for a guest whose email Stripe collects; completion replaces it with the paid email. */
-export const PENDING_GUEST_EMAIL = 'pending@sellf.app';
-
 export interface CheckoutOrderProduct extends PaymentModeProduct {
   id: string; slug: string; name: string; description?: string | null; currency: string;
   vat_exempt?: boolean | null;

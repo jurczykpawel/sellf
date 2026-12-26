@@ -10,6 +10,7 @@ import { withAdminClient } from '@/lib/actions/admin-auth';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
 
 export interface FunnelCounts {
+  opened: number;
   started: number;
   paid: number;
   pending: number;

@@ -8432,6 +8432,8 @@ BEGIN
     SELECT pt.product_id,
       CASE
         WHEN pt.status IN ('completed', 'refunded', 'partially_refunded', 'disputed') THEN 'paid'
+        WHEN pt.status IN ('pending', 'abandoned') AND pt.metadata ? 'checkout_holds'
+          AND NOT pt.metadata ? 'form_confirmed' THEN 'opened'
         WHEN pt.status IN ('pending', 'abandoned') THEN pt.status
         ELSE 'other'
       END AS bucket,
@@ -8442,7 +8444,9 @@ BEGIN
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY pt.product_id, bucket
   ), per_product AS (
-    SELECT product_id, sum(attempts) AS started,
+    SELECT product_id,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'opened'), 0) AS opened,
+      COALESCE(sum(attempts) FILTER (WHERE bucket <> 'opened'), 0) AS started,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'paid'), 0) AS paid,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'pending'), 0) AS pending,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'abandoned'), 0) AS abandoned,
@@ -8454,13 +8458,14 @@ BEGIN
   )
   SELECT jsonb_build_object(
     'totals', (SELECT jsonb_build_object(
+      'opened', COALESCE(sum(opened), 0),
       'started', COALESCE(sum(started), 0), 'paid', COALESCE(sum(paid), 0),
       'pending', COALESCE(sum(pending), 0), 'abandoned', COALESCE(sum(abandoned), 0),
       'other', COALESCE(sum(other), 0)
     ) FROM per_product),
     'products', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
       'productId', t.product_id, 'name', p.name,
-      'started', t.started, 'paid', t.paid, 'pending', t.pending, 'abandoned', t.abandoned, 'other', t.other
+      'opened', t.opened, 'started', t.started, 'paid', t.paid, 'pending', t.pending, 'abandoned', t.abandoned, 'other', t.other
     ) ORDER BY t.started DESC, t.product_id), '[]'::jsonb)
     FROM top_products t LEFT JOIN public.products p ON p.id = t.product_id)
   ) INTO result;

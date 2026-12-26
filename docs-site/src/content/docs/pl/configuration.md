@@ -287,8 +287,9 @@ z podziałem na produkty. Obowiązuje filtr produktu z dashboardu. Okres dotyczy
 utworzenia rekordu; liczby pokazują bieżące statusy. `abandoned` oznacza rekord
 oznaczony jako porzucony po wygaśnięciu lub zamknięciu sesji. `pending` pozostaje
 osobną kategorią, także po terminie wygaśnięcia. Opłacone obejmują płatności zakończone,
-zwrócone, częściowo zwrócone i sporne; ich udział to liczba opłaconych / wszystkie
-rekordy z okresu.
+zwrócone, częściowo zwrócone i sporne; ich udział to liczba opłaconych / rozpoczęte płatności.
+
+**Nie kliknęli „Zapłać”** obejmuje otwarcia formularza sklepu bez jego zatwierdzenia, gdy zamówienie nadal oczekuje lub zostało porzucone. Pomijamy je w rozpoczętych, oczekujących i porzuconych oraz przy obliczaniu udziału opłaconych. Formularz osadzony i zamówienia sprzed wersji 2026.12.6 nie mają oznaczenia kliknięcia, więc nadal liczymy je od otwarcia. Gdy brakuje adresu gościa, lista i szczegóły pokazują **Nieznany klient**.
 
 To rekordy płatności, a nie unikalni kupujący ani pełny lejek wizyt lub sesji.
 Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne;
