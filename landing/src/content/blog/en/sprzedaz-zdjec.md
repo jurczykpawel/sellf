@@ -37,6 +37,8 @@ I’d start with stock if nobody knows my work yet. If people ask for your photo
 
 [Adobe Stock](https://helpx.adobe.com/stock/contributor/payments-earnings/royalties-pricing/royalty-rates-assets.html) pays 33% of the net price. Its example uses a $29.99 plan for ten photos. You earn $0.99 per photo. For large subscriptions, the minimum is $0.33 per download for your first 999 licenses.
 
+[Shutterstock](https://submit.shutterstock.com/help/en/articles/10594653-contributor-earnings-structure-faq) starts every contributor at 15% per photo from January 1, 2027. Contributors it picks after a yearly portfolio review get 25%.
+
 On a $20 sale in the US, [Stripe](https://stripe.com/pricing) charges 2.9% plus $0.30 for a domestic card. That leaves $19.12 before hosting and taxes. You’d need **20 downloads at $0.99 or 58 at $0.33** to match it.
 
 What if Kevin sells five photos a month? Take $4.40 in card fees and $6 for hosting out of $100. He keeps **$89.60** before taxes. Rates checked December 26, 2026.

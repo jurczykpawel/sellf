@@ -36,7 +36,9 @@ Jeśli dopiero zaczynasz i nikt jeszcze nie pyta Cię o zdjęcia, wybrałbym sto
 
 ## Ile zarobisz na jednym zdjęciu?
 
-[Adobe Stock](https://helpx.adobe.com/stock/contributor/payments-earnings/royalties-pricing/royalty-rates-assets.html) płaci za zdjęcie 33% ceny netto. W ich przykładzie abonament za 29,99 $ obejmuje 10 zdjęć. Tobie przypada 0,99 $ za jedno. Przy dużych abonamentach minimum do 999 sprzedanych licencji wynosi 0,33 $.
+[Adobe Stock](https://helpx.adobe.com/stock/contributor/payments-earnings/royalties-pricing/royalty-rates-assets.html) płaci za zdjęcie 33% ceny netto. W ich przykładzie abonament za 29,99 $ obejmuje 10 zdjęć. Tobie przypada 0,99 $ za jedno. Z dużych abonamentów masz co najmniej 0,33 $ za zdjęcie, dopóki nie przekroczysz 999 sprzedanych licencji.
+
+[Shutterstock](https://submit.shutterstock.com/help/en/articles/10594653-contributor-earnings-structure-faq) od 1 stycznia 2027 płaci na start 15% za zdjęcie. Autorzy, których wybierze po rocznym przeglądzie portfolio, dostają 25%.
 
 Policzmy w dolarach, bez VAT i kosztu serwera. Przy sprzedaży za 20 $ w USA [Stripe](https://stripe.com/pricing) pobiera za krajową kartę 2,9% i 0,30 $. Zostaje 19,12 $. Żeby uzbierać tyle na stocku, potrzebujesz **20 pobrań po 0,99 $ albo 58 po 0,33 $**.
 
