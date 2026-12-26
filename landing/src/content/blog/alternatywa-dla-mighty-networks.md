@@ -56,11 +56,11 @@ Załóżmy, że prowadzisz jak Marta klub fotografii. Ludzie codziennie pokazuj�
 2. Otwórz **Co dostaje klient**. Kliknij **Dodaj element treści**, wybierz **Link zewnętrzny** i wklej zaproszenie. Nazwij przycisk „Wejdź do grupy”.
 3. Dodaj **Tekst (Markdown)** z terminem spotkania i **Link do pobrania** z zadaniem miesiąca. Zapisz produkt.
 
-<img src="/assets/blog/alternatywa-dla-mighty-networks/pl/krok-1.webp" class="phone" width="880" height="1380" alt="Strona Klubu fotografii z ceną 149 zł miesięcznie" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-mighty-networks/pl/krok-1.webp" class="phone" width="1056" height="1486" alt="Strona Klubu fotografii z ceną 149 zł miesięcznie" loading="lazy">
 
 Anna płaci kartą i potwierdza adres e-mail. Jeśli zapomni, na kiedy ma przygotować zdjęcie, znajdzie termin obok zadania.
 
-<img src="/assets/blog/alternatywa-dla-mighty-networks/pl/krok-2.webp" class="phone" width="880" height="890" alt="Przycisk Wejdź do grupy, termin spotkania i plik z zadaniem miesiąca" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-mighty-networks/pl/krok-2.webp" class="phone" width="1037" height="782" alt="Przycisk Wejdź do grupy, termin spotkania i plik z zadaniem miesiąca" loading="lazy">
 
 ## Jak zabrać listę członków?
 

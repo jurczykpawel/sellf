@@ -44,11 +44,11 @@ Po miesiącu klientka pisze Bartkowi, że na pokój potrzeba 2,1 puszki farby, a
 2. Otwórz edycję „Wyceny zleceń”. W sekcji **Co dostaje klient** znajdź dotychczasowy link do pobrania.
 3. Zmień tytuł na „Wycena zleceń 1.1”, wklej nowy adres i kliknij **Aktualizuj produkt**.
 
-<img src="/assets/blog/sprzedaz-arkuszy-excel/pl/krok-1.webp" class="phone" width="880" height="530" alt="Materiał w edycji produktu z tytułem Wycena zleceń 1.1 i nowym adresem pliku" loading="lazy">
+<img src="/assets/blog/sprzedaz-arkuszy-excel/pl/krok-1.webp" class="phone" width="922" height="528" alt="Materiał w edycji produktu z tytułem Wycena zleceń 1.1 i nowym adresem pliku" loading="lazy">
 
 Klientka odświeża stronę zakupu i pobiera wersję 1.1. Plik, który ma już na komputerze, zostaje bez zmian. Napisz do kupujących samodzielnie, bo zmiana linku nie wysyła im maila.
 
-<img src="/assets/blog/sprzedaz-arkuszy-excel/pl/krok-2.webp" class="phone" width="880" height="224" alt="Wycena zleceń 1.1 z przyciskiem Pobierz na stronie klientki" loading="lazy">
+<img src="/assets/blog/sprzedaz-arkuszy-excel/pl/krok-2.webp" class="phone" width="1037" height="245" alt="Wycena zleceń 1.1 z przyciskiem Pobierz na stronie klientki" loading="lazy">
 
 ## Czy da się zabezpieczyć formuły?
 

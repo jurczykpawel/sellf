@@ -43,11 +43,11 @@ A month later, a buyer spots a problem. The room needs 2.1 cans of paint, but th
 2. Edit the original product. Under **What the buyer gets**, find the existing download.
 3. Change the title to “Job quote calculator 1.1”, replace the URL and click **Update Product**.
 
-<img src="/assets/blog/sprzedaz-arkuszy-excel/en/krok-1.webp" class="phone" width="880" height="530" alt="Download settings with the title Job quote calculator 1.1 and the new file URL" loading="lazy">
+<img src="/assets/blog/sprzedaz-arkuszy-excel/en/krok-1.webp" class="phone" width="922" height="528" alt="Download settings with the title Job quote calculator 1.1 and the new file URL" loading="lazy">
 
 The buyer refreshes her purchase page and downloads version 1.1. The copy on her computer stays as it was. Email buyers yourself when you fix a mistake, since replacing a link doesn’t send a notice.
 
-<img src="/assets/blog/sprzedaz-arkuszy-excel/en/krok-2.webp" class="phone" width="880" height="224" alt="Job quote calculator 1.1 with the Download button on the buyer’s page" loading="lazy">
+<img src="/assets/blog/sprzedaz-arkuszy-excel/en/krok-2.webp" class="phone" width="1037" height="245" alt="Job quote calculator 1.1 with the Download button on the buyer’s page" loading="lazy">
 
 ## Can you protect formulas?
 

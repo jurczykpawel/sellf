@@ -55,11 +55,11 @@ Imagine you run a photo club like Claire. Members share pictures on WhatsApp eve
 2. Open **What the buyer gets** and click **Add Content Item**. Choose **External link**, paste your invitation and label the button “Join the group”.
 3. Add **Text (Markdown)** with your meeting date and a **Download Link** for the monthly assignment. Save the product.
 
-<img src="/assets/blog/alternatywa-dla-mighty-networks/en/krok-1.webp" class="phone" width="880" height="1260" alt="Photo club membership page showing the monthly price of $39" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-mighty-networks/en/krok-1.webp" class="phone" width="1056" height="1294" alt="Photo club membership page showing the monthly price of $39" loading="lazy">
 
 Anna pays by card and confirms her email address. If she forgets when her photo is due, the meeting date is right beside the assignment.
 
-<img src="/assets/blog/alternatywa-dla-mighty-networks/en/krok-2.webp" class="phone" width="880" height="890" alt="Join the group button, meeting date and monthly assignment download" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-mighty-networks/en/krok-2.webp" class="phone" width="1037" height="782" alt="Join the group button, meeting date and monthly assignment download" loading="lazy">
 
 ## How do you take your member list with you?
 

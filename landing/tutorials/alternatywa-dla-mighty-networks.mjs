@@ -13,17 +13,17 @@ export default {
       slug: 'klub-fotografii', currency: 'PLN', price: 149, name: 'Klub fotografii', shop: 'Studio Marty', fan: ['anna', 'Anna Nowak'],
       about: 'Studio Marty. Co miesiąc nowe zadanie i wspólne omówienie zdjęć.',
       group: 'Rozmowy klubowe', label: 'Wejdź do grupy', note: 'Omówienie zdjęć',
-      text: '12 stycznia o 19:00. Przynieś jedno zdjęcie zrobione przy oknie.', file: 'Zadanie miesiąca',
+      text: '12 stycznia o 19:00. Przynieś jedno zdjęcie zrobione przy oknie.', file: 'Zadanie miesiąca', pdf: 'swiatlo-z-okna.pdf',
     },
     en: {
       slug: 'photo-club', currency: 'USD', price: 39, name: 'Photo club', shop: 'Claire’s Studio', fan: ['anna', 'Anna Smith'],
       about: 'Claire’s Studio. A new assignment and a group photo critique every month.',
       group: 'Club chat', label: 'Join the group', note: 'Photo critique',
-      text: 'January 12 at 7 pm. Bring one photo taken by a window.', file: 'Monthly assignment',
+      text: 'January 12 at 7 pm. Bring one photo taken by a window.', file: 'Monthly assignment', pdf: 'window-light.pdf',
     },
   },
 
-  async seed(db, { slug, currency, price, name, shop, fan, about, group, label, note, text, file }) {
+  async seed(db, { slug, currency, price, name, shop, fan, about, group, label, note, text, file, pdf }) {
     member = `${fan[0]}.${Date.now() % 100000}@example.com`;
     const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
     if (named.error) throw named.error;
@@ -34,7 +34,7 @@ export default {
     const items = [
       { id: 'group', type: 'external_link', title: group, order: 0, is_active: true, config: { url: 'https://club.example.com/invite', button_label: label } },
       { id: 'note', type: 'markdown_text', title: note, order: 1, is_active: true, config: { markdown: text } },
-      { id: 'file', type: 'download_link', title: file, order: 2, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=january', file_name: 'window-light.pdf' } },
+      { id: 'file', type: 'download_link', title: file, order: 2, is_active: true, config: { download_url: 'https://drive.google.com/uc?export=download&id=january', file_name: pdf } },
     ];
     const { error } = await db.from('products').insert({
       name, slug, price, currency, description: about, is_active: true, ...(currency === 'PLN' && { vat_rate: 23 }),
@@ -155,7 +155,8 @@ async function signInMember(r, userId) {
   await setAuthSession(r.page, member, password);
 }
 
-/** A panel on localhost gets no webhooks: fetch the member's real test events and deliver them signed, until the subscription is saved. */
+/** A panel on localhost gets no webhooks: fetch the member's real test events and deliver them signed, until the subscription is saved.
+ * Access follows when signInMember confirms the email. */
 async function deliverStripeEvents(db) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   for (const deadline = Date.now() + 90_000; Date.now() < deadline; await new Promise((done) => setTimeout(done, 3000))) {
@@ -170,7 +171,7 @@ async function deliverStripeEvents(db) {
       console.log(`delivered ${event.type}: ${response.status}`);
     }
     const { data: id } = await db.rpc('find_user_id_by_email', { p_email: member });
-    if (id && (await db.from('user_product_access').select('id').eq('user_id', id).not('subscription_id', 'is', null)).data?.length) return id;
+    if (id && (await db.from('subscriptions').select('id').eq('user_id', id)).data?.length) return id;
   }
   throw new Error(`no subscription for ${member} after delivering the events`);
 }
