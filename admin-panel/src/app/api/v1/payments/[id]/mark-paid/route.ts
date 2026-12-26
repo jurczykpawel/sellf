@@ -15,6 +15,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // details.code names the refusal. Over the seat limit the request is valid but conflicts with the current state:
     // 409, resend with acceptOversold: true. Every other refusal is a validation error.
     const status = result.code && CONFLICT_CODES.has(result.code) ? 'CONFLICT' : 'VALIDATION_ERROR';
-    return apiError(request, status, result.error!, result.code ? { code: [result.code] } : undefined);
+    return apiError(request, status, result.error!, result.code ? { code: [result.code] } : result.details);
   } catch (error) { return handleApiError(error, request); }
 }
