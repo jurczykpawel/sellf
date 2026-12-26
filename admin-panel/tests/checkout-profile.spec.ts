@@ -219,6 +219,28 @@ test('required profile fields receive inline errors and first-field focus', asyn
   }
   await expect(page.locator('[id="buyer.first_name"]')).toBeFocused();
 });
+test('correcting one field after a failed submit keeps the cursor and the page in place', async ({ page }) => {
+  expect((await db.from('products').update({ checkout_profile: profile }).eq('id', product.id)).error).toBeNull();
+  await open(page);
+  const field = (id: string) => page.locator(`[id="${id}"]`);
+  for (const id of ['buyer.first_name', 'buyer.last_name', 'phone']) await field(id).fill('');
+  await submit(page);
+  await expect(field('buyer.first_name')).toBeFocused();
+  await expect(field('phone')).toHaveAttribute('aria-invalid', 'true');
+  await page.waitForTimeout(700); // the smooth scroll to that field ends
+  const position = await page.evaluate(() => scrollY);
+  await page.keyboard.type('Anna', { delay: 60 });
+  await expect(field('buyer.first_name')).toHaveValue('Anna');
+  await expect(field('buyer.first_name')).toBeFocused();
+  await expect(field('buyer.first_name')).toHaveAttribute('aria-invalid', 'false');
+  expect(await page.evaluate(() => scrollY)).toBe(position);
+  await field('phone').click();
+  await page.keyboard.type('500100200', { delay: 60 });
+  await expect(field('phone')).toHaveValue('500100200');
+  await expect(field('phone')).toBeFocused();
+  await submit(page);
+  await expect(field('buyer.last_name')).toBeFocused();
+});
 test('shared profile displays online and transfer validation errors', async ({ page }) => {
   const saved = await db.from('bank_transfer_config').select('*').single();
   expect(saved.error).toBeNull();
