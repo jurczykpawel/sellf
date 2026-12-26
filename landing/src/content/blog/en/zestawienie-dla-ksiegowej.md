@@ -27,7 +27,7 @@ It’s January 2 and your accountant wants December’s orders. The last 30 days
 2. Open **Payments**, clear the search box and select **All Statuses**. Choosing **Completed** would leave out refunded orders.
 3. Pick **Last 90 days** and click **Export CSV**. You can run five exports per hour.
 
-<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/filtry.webp" alt="Sellf payment filters with Last 90 days selected and the Export CSV button" width="1344" height="583" loading="lazy"></figure>
+<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/filtry.webp" alt="Sellf payment filters with Last 90 days selected and the Export CSV button" width="1277" height="485" loading="lazy"></figure>
 
 ## How do you keep just one month?
 

@@ -28,7 +28,7 @@ Załóżmy, że jest 2 stycznia. Księgowa prosi Cię o grudzień. W panelu jest
 2. Otwórz **Płatności**. Wyczyść pole wyszukiwania i wybierz **Wszystkie statusy**. Jeśli wybierzesz tylko zakończone płatności, pominiesz zwroty.
 3. Ustaw **Ostatnie 90 dni** i kliknij **Eksportuj CSV**. Możesz pobrać plik pięć razy na godzinę.
 
-<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/pl/filtry.webp" alt="Płatności w Sellfie z zakresem Ostatnie 90 dni i przyciskiem Eksportuj CSV" width="1279" height="384" loading="lazy"></figure>
+<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/pl/filtry.webp" alt="Płatności w Sellfie z zakresem Ostatnie 90 dni i przyciskiem Eksportuj CSV" width="1212" height="286" loading="lazy"></figure>
 
 ## Jak wyciąć z pliku jeden miesiąc?
 
