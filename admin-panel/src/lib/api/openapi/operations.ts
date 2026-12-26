@@ -16,6 +16,9 @@ import { UpgradeStartResponse } from '@/lib/system/upgrade-response';
 import { z } from 'zod';
 import { API_SCOPES, type ApiScope } from '@/lib/api/scope-constants';
 import { ProductArchivedDTO, ProductCreateDTO, ProductDeletionImpactDTO, ProductRelationsDTO, ProductResponseDTO, ProductUpdateDTO } from '@/lib/api/dto/product';
+import { tagResponse } from '@/lib/api/dto/tag';
+import { bumpResponse, createdGroupResponse, groupResponse, offerResponse, savedOfferResponse } from '@/lib/api/dto/catalog-responses';
+import { couponResponse, couponStatsResponse } from '@/lib/coupons/api-responses';
 import { TAG_SORT_COLUMNS, TagCreateDTO, TagUpdateDTO } from '@/lib/api/dto/tag';
 import { cocreatorPutSchema, cocreatorResponseSchema } from '@/lib/affiliates/cocreator/model';
 import { attributionQuerySchema } from '@/lib/attribution/report';
@@ -274,49 +277,49 @@ const TEMPLATES: ApiOperation[] = [
 ];
 
 const CATALOG: ApiOperation[] = [
-  { operationId: 'list_tags', method: 'GET', path: '/tags', tag: 'Catalog', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List tags',
+  { operationId: 'list_tags', response: tagResponse, method: 'GET', path: '/tags', tag: 'Catalog', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List tags',
     query: z.object({ ...page, search: z.string().optional(), sort_by: z.enum(Object.keys(TAG_SORT_COLUMNS) as [string, ...string[]]).optional(), sort_order: sortOrder }) },
-  { operationId: 'create_tag', method: 'POST', path: '/tags', tag: 'Catalog', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create a tag', body: TagCreateDTO },
-  { operationId: 'get_tag', method: 'GET', path: '/tags/{id}', tag: 'Catalog', scope: S.PRODUCTS_READ, summary: 'Get a tag' },
-  { operationId: 'update_tag', method: 'PATCH', path: '/tags/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, summary: 'Update a tag', body: TagUpdateDTO },
+  { operationId: 'create_tag', response: tagResponse, method: 'POST', path: '/tags', tag: 'Catalog', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create a tag', body: TagCreateDTO },
+  { operationId: 'get_tag', response: tagResponse, method: 'GET', path: '/tags/{id}', tag: 'Catalog', scope: S.PRODUCTS_READ, summary: 'Get a tag' },
+  { operationId: 'update_tag', response: tagResponse, method: 'PATCH', path: '/tags/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, summary: 'Update a tag', body: TagUpdateDTO },
   { operationId: 'delete_tag', method: 'DELETE', path: '/tags/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a tag (product links are removed)' },
-  { operationId: 'list_variant_groups', method: 'GET', path: '/variant-groups', tag: 'Catalog', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List variant groups', query: z.object(page) },
-  { operationId: 'create_variant_group', method: 'POST', path: '/variant-groups', tag: 'Catalog', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create a variant group',
-    bodyHint: 'name?, slug?, products: [{ product_id, variant_name?, is_featured? }] (required)' },
-  { operationId: 'get_variant_group', method: 'GET', path: '/variant-groups/{id}', tag: 'Catalog', scope: S.PRODUCTS_READ, summary: 'Get a variant group' },
-  { operationId: 'update_variant_group', method: 'PATCH', path: '/variant-groups/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, summary: 'Update a variant group',
+  { operationId: 'list_variant_groups', response: groupResponse, method: 'GET', path: '/variant-groups', tag: 'Catalog', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List variant groups', query: z.object(page) },
+  { operationId: 'create_variant_group', response: createdGroupResponse, method: 'POST', path: '/variant-groups', tag: 'Catalog', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create a variant group',
+    bodyHint: 'name?, slug?, products: [{ product_id, variant_name?, is_featured? }] (at least two)' },
+  { operationId: 'get_variant_group', response: groupResponse, method: 'GET', path: '/variant-groups/{id}', tag: 'Catalog', scope: S.PRODUCTS_READ, summary: 'Get a variant group' },
+  { operationId: 'update_variant_group', response: groupResponse, method: 'PATCH', path: '/variant-groups/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, summary: 'Update a variant group',
     bodyHint: 'name?, slug?, products?: [{ product_id, variant_name?, display_order, is_featured? }]' },
   { operationId: 'delete_variant_group', method: 'DELETE', path: '/variant-groups/{id}', tag: 'Catalog', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a variant group' },
 ];
 
 const UPSELLS: ApiOperation[] = [
-  { operationId: 'list_order_bumps', method: 'GET', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List order bumps',
+  { operationId: 'list_order_bumps', response: bumpResponse, method: 'GET', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_READ, envelope: 'list', summary: 'List order bumps',
     query: z.object({ product_id: uuid.optional().describe('Filter by main product'), ...page }) },
-  { operationId: 'create_order_bump', method: 'POST', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create an order bump',
+  { operationId: 'create_order_bump', response: bumpResponse, method: 'POST', path: '/order-bumps', tag: 'Upsells', scope: S.PRODUCTS_WRITE, status: [201], summary: 'Create an order bump',
     description: 'Both products must use the same sales_mode.',
-    bodyHint: 'main_product_id, bump_product_id, bump_title (required); bump_price (number|null), bump_description, is_active (default true), display_order, access_duration_days' },
-  { operationId: 'get_order_bump', method: 'GET', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get an order bump' },
-  { operationId: 'update_order_bump', method: 'PATCH', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_WRITE, summary: 'Update an order bump',
+    bodyHint: 'main_product_id, bump_product_id, bump_title (required); bump_price (major currency units or null), bump_description, is_active (default true), display_order, access_duration_days, urgency_duration_minutes' },
+  { operationId: 'get_order_bump', response: bumpResponse, method: 'GET', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get an order bump' },
+  { operationId: 'update_order_bump', response: bumpResponse, method: 'PATCH', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_WRITE, summary: 'Update an order bump',
     description: 'Both products must use the same sales_mode.',
-    bodyHint: 'Any of: bump_product_id, bump_price, bump_title, bump_description, is_active, display_order, access_duration_days' },
+    bodyHint: 'Any of: bump_product_id, bump_price, bump_title, bump_description, is_active, display_order, access_duration_days, urgency_duration_minutes' },
   { operationId: 'delete_order_bump', method: 'DELETE', path: '/order-bumps/{id}', tag: 'Upsells', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204], summary: 'Delete an order bump' },
-  { operationId: 'get_product_oto', method: 'GET', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get the one-time offer shown after buying a product' },
-  { operationId: 'set_product_oto', method: 'PUT', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_WRITE, summary: 'Create or replace the one-time offer of a product',
-    bodyHint: 'oto_product_id (required); discount_type percentage|fixed (default percentage); discount_value (default 20); duration_minutes (default 15, max 10080)' },
+  { operationId: 'get_product_oto', response: offerResponse, method: 'GET', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_READ, summary: 'Get the one-time offer shown after buying a product' },
+  { operationId: 'set_product_oto', response: savedOfferResponse, method: 'PUT', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_WRITE, summary: 'Create or replace the one-time offer of a product',
+    bodyHint: 'oto_product_id (required); discount_type percentage|fixed (default percentage); discount_value (default 20); duration_minutes (default 15, max 10080), downsell_product_id, downsell_discount_type, downsell_discount_value, downsell_duration_minutes' },
   { operationId: 'delete_product_oto', method: 'DELETE', path: '/products/{id}/oto', tag: 'Upsells', scope: S.PRODUCTS_WRITE, envelope: 'empty', status: [204], summary: 'Remove the one-time offer of a product' },
 ];
 
 const COUPONS: ApiOperation[] = [
-  { operationId: 'list_coupons', method: 'GET', path: '/coupons', tag: 'Coupons', scope: S.COUPONS_READ, envelope: 'list', summary: 'List coupons',
+  { operationId: 'list_coupons', response: couponResponse, method: 'GET', path: '/coupons', tag: 'Coupons', scope: S.COUPONS_READ, envelope: 'list', summary: 'List coupons',
     query: z.object({ ...page, status: z.enum(['all', 'active', 'inactive', 'expired']).optional(), type: z.enum(['all', 'oto', 'regular']).optional(),
       search: z.string().max(200).optional().describe('Code or name'), sort: z.string().optional().describe("Default '-created_at'") }) },
-  { operationId: 'create_coupon', method: 'POST', path: '/coupons', tag: 'Coupons', scope: S.COUPONS_WRITE, status: [201], summary: 'Create a coupon',
-    bodyHint: 'code, discount_type (percentage|fixed|set_price), discount_value (required; amounts in major units); name, currency (required for fixed/set_price), is_active, starts_at, expires_at, usage_limit_global, usage_limit_per_user (default 1), allowed_emails[], allowed_product_ids[], exclude_order_bumps' },
-  { operationId: 'get_coupon', method: 'GET', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Get a coupon' },
-  { operationId: 'update_coupon', method: 'PATCH', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, summary: 'Update a coupon', bodyHint: 'Any field accepted on create; null clears expires_at and usage limits' },
+  { operationId: 'create_coupon', response: couponResponse, method: 'POST', path: '/coupons', tag: 'Coupons', scope: S.COUPONS_WRITE, status: [201], summary: 'Create a coupon',
+    bodyHint: 'code, discount_type (percentage|fixed|set_price), discount_value (required; amounts in major units); name, currency (required for fixed/set_price), is_active, is_public, starts_at, expires_at, usage_limit_global, usage_limit_per_user (default 1), allowed_emails[], allowed_product_ids[], exclude_order_bumps' },
+  { operationId: 'get_coupon', response: couponResponse, method: 'GET', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Get a coupon' },
+  { operationId: 'update_coupon', response: couponResponse, method: 'PATCH', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, summary: 'Update a coupon', bodyHint: 'Any field accepted on create; null clears expires_at and usage limits' },
   { operationId: 'delete_coupon', method: 'DELETE', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a coupon',
     description: '409 CONFLICT when error.details.reason contains order_linked (including unpaid orders) or affiliate_bound (partner binding). Deactivate the coupon instead.' },
-  { operationId: 'get_coupon_stats', method: 'GET', path: '/coupons/{id}/stats', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Usage statistics of a coupon',
+  { operationId: 'get_coupon_stats', response: couponStatsResponse, method: 'GET', path: '/coupons/{id}/stats', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Usage statistics of a coupon',
     description: 'Discounts are added up per order currency (a coupon without a currency is used in several): '
       + 'summary.total_discount_by_currency, daily_usage[].amount_by_currency and usage_by_product[].amount_by_currency list { currency, amount } in major units; '
       + 'each recent redemption carries its currency. total_discount_amount and amount hold the same sum only when all orders share one currency, otherwise null.' },
