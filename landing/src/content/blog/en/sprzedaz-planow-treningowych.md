@@ -23,7 +23,7 @@ Wondering how to sell workout plans online to a whole class? Put one exercise ta
 
 Take Dana, a trainer whose clients keep asking what they can do at home between classes. She writes one plan called “Home workout, 4 weeks.” Anna pays $19 for it. When she rolls out her mat, she can see the whole first session on her phone.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/plan.webp" alt="Workout A on Anna’s phone with 15 reps for squats" width="810" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/plan.webp" alt="Workout A on Anna’s phone with 15 reps for squats" width="816" height="698" loading="lazy" class="phone"></figure>
 
 ## What goes into a workout plan for sale?
 
@@ -65,7 +65,7 @@ Check the preview below the field. Replace the sample exercises and numbers with
 
 Dana meant to write 12 reps for squats. She opens the product, replaces 15 with 12 and checks the row in the preview.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/tekst.webp" alt="Text in Markdown and the table preview showing 12 reps for squats" width="1500" height="920" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/tekst.webp" alt="Text in Markdown and the table preview showing 12 reps for squats" width="1435" height="890" loading="lazy"></figure>
 
 Dana saves once. Anna refreshes the page and sees 12. Everyone else with access gets the same correction. If only Anna needs a different number, leave the shared table alone.
 

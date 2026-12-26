@@ -49,6 +49,8 @@ export default {
         const title = r.page.getByRole('heading', { name: data.name, exact: true }).first();
         await r.go('/' + locale + '/p/' + slug, title);
         await waitForHydration(r.page.getByPlaceholder('you@example.com').first());
+        // On a phone the Polish symbol breaks in the middle of "zł"; remove once the preset buttons keep their amount on one line.
+        await r.page.addStyleTag({ content: 'button.px-4.py-2.text-sm { white-space: nowrap; padding-inline: 12px }' });
         await r.look(title);
       },
     },

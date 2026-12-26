@@ -67,7 +67,7 @@ export default {
           await preview.getByRole('row').filter({ hasText: data.moves[0] }).getByText('12', { exact: true }).waitFor();
         } });
         await r.look(preview);
-        await r.shot(this.shot.name, [field, preview], 12, 800);
+        await r.shot(this.shot.name, [field, preview], 6, 800);
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         await r.click(save, { wide: true, act: async () => { await save.click(); await save.waitFor({ state: 'detached' }); } });
       },

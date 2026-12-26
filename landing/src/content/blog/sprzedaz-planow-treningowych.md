@@ -24,7 +24,7 @@ Sprzedaż planów treningowych w Sellfie pozwala Ci raz rozpisać ćwiczenia i s
 
 Weźmy przykład. Daria prowadzi zajęcia i po treningu słyszy od kilku osób to samo pytanie. „A co mam ćwiczyć w domu między zajęciami?”. Układa więc „Trening w domu, 4 tygodnie”. Anna kupuje plan za 59 zł. Gdy rozkłada matę, na ekranie telefonu ma już wszystko, czego potrzebuje na dziś.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/plan.webp" alt="Trening A w telefonie Anny, przy przysiadach 15 powtórzeń" width="810" height="960" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/plan.webp" alt="Trening A w telefonie Anny, przy przysiadach 15 powtórzeń" width="816" height="698" loading="lazy" class="phone"></figure>
 
 ## Co wpisać do planu treningowego na sprzedaż?
 
@@ -66,7 +66,7 @@ Pod polem zobaczysz, jak wygląda tabela. Podmień ćwiczenia i liczby na swoje.
 
 Daria zauważa, że przy przysiadach wpisała 15, a miało być 12. Otwiera produkt, zmienia jedną liczbę i sprawdza w podglądzie, czy trafiła we właściwy wiersz.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/tekst.webp" alt="Pole Tekst w Markdown i podgląd tabeli z 12 powtórzeniami przy przysiadach" width="1500" height="920" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/tekst.webp" alt="Pole Tekst w Markdown i podgląd tabeli z 12 powtórzeniami przy przysiadach" width="1435" height="890" loading="lazy"></figure>
 
 Daria zapisuje produkt. Anna odświeża stronę i widzi 12. Tak samo ma każda osoba z dostępem do planu. Jeśli poprawka dotyczy tylko Anny, zostaw wspólną tabelę w spokoju.
 

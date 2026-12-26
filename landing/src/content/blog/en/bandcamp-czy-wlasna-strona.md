@@ -76,15 +76,15 @@ Consider your own store in these cases.
 3. Put both files in cloud storage and copy a download link for each.
 4. Under **What the buyer gets**, click **Add Content Item**. Choose **Download Link**, enter “Album, MP3” and paste the link. Repeat for “Album, FLAC” and save.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/kwota.webp" alt="Three suggested amounts with $15 selected" width="880" height="540" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/kwota.webp" alt="Three suggested amounts with $15 selected" width="835" height="562" loading="lazy" class="phone"></figure>
 
 Anna picks $15. Once she pays and confirms her email, she can download either format.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/pliki.webp" alt="Album, MP3 and Album, FLAC downloads" width="820" height="650" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/pliki.webp" alt="Album, MP3 and Album, FLAC downloads" width="907" height="461" loading="lazy" class="phone"></figure>
 
 Owen sees her email address and $15 in **Payments**. Ask separately for permission to send marketing emails.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/wplata.webp" alt="Anna’s email and $15 payment in Payments" width="1600" height="180" loading="lazy"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/en/wplata.webp" alt="Anna’s email and $15 payment in Payments" width="710" height="259" loading="lazy"></figure>
 
 ## Can you use both?
 

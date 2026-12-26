@@ -77,15 +77,15 @@ Własny sklep przyda Ci się, gdy:
 3. Umieść oba pliki na swoim dysku w chmurze. Skopiuj linki, które pozwalają je pobrać.
 4. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**. Wybierz **Link do pobrania**, wpisz „Album, MP3” i wklej link. Powtórz dla „Album, FLAC”. Zapisz produkt.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/kwota.webp" alt="Trzy kwoty do wyboru, Anna wybiera 60 zł" width="880" height="540" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/kwota.webp" alt="Trzy kwoty do wyboru, Anna wybiera 60 zł" width="835" height="562" loading="lazy" class="phone"></figure>
 
 Anna wybiera 60 zł. Po płatności potwierdza adres e-mail i widzi oba pliki.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/pliki.webp" alt="Album, MP3 i Album, FLAC do pobrania" width="820" height="650" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/pliki.webp" alt="Album, MP3 i Album, FLAC do pobrania" width="907" height="461" loading="lazy" class="phone"></figure>
 
 Pieniądze trafiają na konto Stripe Igora. W **Płatnościach** Igor widzi 60 zł i adres Anny. Na wysyłkę reklam poproś o osobną zgodę.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/wplata.webp" alt="Wpłata 60 zł i e-mail Anny w Płatnościach" width="1600" height="180" loading="lazy"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/wplata.webp" alt="Wpłata 60 zł i e-mail Anny w Płatnościach" width="751" height="259" loading="lazy"></figure>
 
 ## Czy można mieć oba?
 
