@@ -39,7 +39,7 @@ export default function DashboardContent({ failedWebhooksCount }: DashboardConte
               {t('welcome')}
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap sm:justify-end">
             <button
               onClick={toggleHideValues}
               className="p-2 bg-sf-base border-2 border-sf-border-subtle hover:border-sf-border-medium text-sf-muted transition-colors"
