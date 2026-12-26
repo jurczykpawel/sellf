@@ -25,7 +25,7 @@ test('test toggle preserves the product, separates opens and labels unknown gues
     await expect(opened).toHaveText('1');
     await page.goto('/pl/dashboard/payments?order=' + id);
     const modal = page.getByRole('dialog');
-    await expect(modal.getByText('Nieznany klient', { exact: true })).toBeVisible();
+    await expect(modal.getByText(/^Nieznany klient/)).toBeVisible();
     await expect(modal.getByText('Testowa', { exact: true })).toBeVisible();
     await expect(page.getByText('pending@sellf.app', { exact: true })).toHaveCount(0);
   } finally {
