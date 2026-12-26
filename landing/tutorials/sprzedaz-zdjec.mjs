@@ -47,6 +47,7 @@ export default {
       },
       async run(r, ctx) {
         await r.look(r.page.getByTestId('product-price-display').first());
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await pay(r, ctx);
       },
     },
@@ -60,8 +61,8 @@ export default {
         await confirmBuyer(r, data.buyer[0]);
         const cards = [data.file, data.terms].map(title => r.page.getByText(title, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
         await r.go('/' + locale + '/p/' + data.slug, cards[0]);
-        const button = cards[0].getByText(m('digitalContent.download'), { exact: true });
-        await r.look(button);
+        await cards[0].getByText(m('digitalContent.download'), { exact: true }).waitFor();
+        await r.look(cards[0]);
         await r.look(cards[1]);
         await top(r);
         await r.shot(this.shot.name, cards, 12, phone.width);

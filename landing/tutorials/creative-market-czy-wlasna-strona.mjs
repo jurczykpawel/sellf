@@ -49,6 +49,7 @@ export default {
       },
       async run(r, ctx) {
         await r.look(r.page.getByTestId('bundle-savings'));
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await pay(r, ctx);
       },
     },
