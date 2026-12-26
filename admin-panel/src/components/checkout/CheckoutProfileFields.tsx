@@ -52,6 +52,8 @@ function recheckShownErrors(profile: CheckoutProfile, shown: FieldError[], befor
 
 export function useCheckoutProfileValues(profile: CheckoutProfile | null, invoice: UseInvoiceDataReturn, email: string, quantity: number) {
   const [errors, setErrorsState] = useState<FieldError[]>([]);
+  // Counts verdicts on a submit: only those move the buyer to the first field to fix.
+  const [verdict, setVerdict] = useState(0);
   const buyerConfig = profile?.modules.find(module => module.id === 'buyer');
   const [buyerType, setBuyerType] = useState<'person' | 'organization'>(buyerConfig?.types[0] ?? 'person');
   const [names, setNames] = useState<Partial<Person>>({});
@@ -64,7 +66,8 @@ export function useCheckoutProfileValues(profile: CheckoutProfile | null, invoic
   });
   const { applyServerErrors } = invoiceSection;
   // Module errors (client gate or server 422) also land on the invoice section fields.
-  const setErrors = useCallback((list: FieldError[]) => { setErrorsState(list); applyServerErrors(toSectionErrors(list)); }, [applyServerErrors]);
+  const showErrors = useCallback((list: FieldError[]) => { setErrorsState(list); applyServerErrors(toSectionErrors(list)); }, [applyServerErrors]);
+  const setErrors = useCallback((list: FieldError[]) => { showErrors(list); setVerdict(count => count + 1); }, [showErrors]);
   const [phone, setPhone] = useState('');
   const [participants, setParticipants] = useState<Record<number, Partial<Person>>>({});
   const [includeParticipants, setIncludeParticipants] = useState(false);
@@ -105,9 +108,9 @@ export function useCheckoutProfileValues(profile: CheckoutProfile | null, invoic
     if (previousKey === valuesKey) return;
     checkedKey.current = valuesKey;
     if (!profile || errors.length === 0) return;
-    setErrors(recheckShownErrors(profile, errors, JSON.parse(previousKey), JSON.parse(valuesKey), quantity));
-  }, [valuesKey, errors, profile, quantity, setErrors]);
-  return { validate, errors, setErrors, values, buyerType, setBuyerType, person, setNames, invoiceSection, phone, setPhone, people, setParticipants, includeParticipants, setIncludeParticipants, later, setLater };
+    showErrors(recheckShownErrors(profile, errors, JSON.parse(previousKey), JSON.parse(valuesKey), quantity));
+  }, [valuesKey, errors, profile, quantity, showErrors]);
+  return { validate, errors, setErrors, verdict, values, buyerType, setBuyerType, person, setNames, invoiceSection, phone, setPhone, people, setParticipants, includeParticipants, setIncludeParticipants, later, setLater };
 }
 
 type ModuleConfig = CheckoutProfile['modules'][number];
@@ -118,13 +121,17 @@ export default function CheckoutProfileFields({ profile, state, errors, disabled
   const disabled = !interactive || processing;
   const t = useTranslations('checkout.profile');
   const fieldsRef = useRef<HTMLDivElement>(null);
+  const { verdict } = state;
+  const handledVerdict = useRef(verdict);
   useEffect(() => {
-    if (errors.length && !disabled) {
+    if (disabled || handledVerdict.current === verdict) return;
+    handledVerdict.current = verdict;
+    if (errors.length) {
       const first = fieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
       first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       first?.focus({ preventScroll: true });
     }
-  }, [errors, disabled]);
+  }, [verdict, errors, disabled]);
   const inputClass = 'w-full rounded-lg border border-sf-border bg-sf-input px-3 py-2.5 text-sf-heading focus:outline-none focus:ring-2 focus:ring-sf-accent';
   const errorText = (field: string) => {
     const error = errors.find(error => error.field === field);

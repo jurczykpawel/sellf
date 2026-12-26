@@ -46,3 +46,15 @@ it.each([['en', en], ['pl', pl]] as const)('%s: phone and duplicate-email messag
   expect(screen.queryByText(errors.duplicate_email)).toBeNull();
   expect(document.getElementById('participants.1.email')!.getAttribute('aria-invalid')).toBe('false');
 });
+
+it('fixing one field keeps the cursor there; the next submit moves it to the first field left to fix', () => {
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(Harness)));
+  const focused = () => document.activeElement?.id;
+  fireEvent.click(screen.getByText('Continue'));
+  expect(focused()).toBe('phone');
+  document.getElementById('participants.0.last_name')!.focus();
+  type('participants.0.last_name', 'N');
+  expect(focused()).toBe('participants.0.last_name');
+  fireEvent.click(screen.getByText('Continue'));
+  expect(focused()).toBe('phone');
+});
