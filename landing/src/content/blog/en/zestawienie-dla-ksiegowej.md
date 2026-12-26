@@ -27,7 +27,7 @@ It’s January 2 and your accountant wants December’s orders. The last 30 days
 2. Open **Payments**, clear the search box and select **All Statuses**. Choosing **Completed** would leave out refunded orders.
 3. Pick **Last 90 days** and click **Export CSV**. You can run five exports per hour.
 
-<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/filtry.webp" alt="Sellf payment filters with Last 90 days selected and the Export CSV button" width="820" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/filtry.webp" alt="Sellf payment filters with Last 90 days selected and the Export CSV button" width="1344" height="583" loading="lazy"></figure>
 
 ## How do you keep just one month?
 
@@ -52,7 +52,7 @@ Leave out abandoned and unpaid orders. Flag disputes for your accountant. Copy t
 
 When Stripe supplies the total and tax, Sellf subtracts the tax to get the net amount. Missing figures can leave either field blank. A blank tax field doesn’t tell you the tax rate was zero.
 
-<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/tabela.webp" alt="Selected columns from Tom’s CSV showing preset sales and one refund" width="820" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/zestawienie-dla-ksiegowej/en/tabela.webp" alt="Selected columns from Tom’s CSV showing preset sales and one refund" width="1440" height="738" loading="lazy"></figure>
 
 ## How do you count refunds?
 

@@ -60,7 +60,7 @@ Podia daje 14 dni na próbę. Jeśli chcesz zacząć bez abonamentu, masz dwie o
 
 Hania wpisuje treść lekcji w produkcie. Kursantka płaci kartą, klika link logowania w mailu i czyta, ile mąki odważyć na pierwszy bochenek.
 
-<figure><img src="/assets/blog/alternatywa-dla-podia/pl/lekcja.webp" alt="Pierwsza lekcja kursu Hani z ilością mąki i wody po zakupie" width="820" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-podia/pl/lekcja.webp" alt="Pierwsza lekcja kursu Hani z ilością mąki i wody po zakupie" width="1440" height="324" loading="lazy"></figure>
 
 ## Kiedy opłaca się plan bez prowizji?
 

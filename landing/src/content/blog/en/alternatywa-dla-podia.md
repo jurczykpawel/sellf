@@ -59,7 +59,7 @@ Podia offers a 14-day trial. Two options in the table let you start without a mo
 
 Hannah adds the lesson text to her product. A new student pays by card, follows the sign-in link in her email and sees how much flour to weigh out for her first loaf.
 
-<figure><img src="/assets/blog/alternatywa-dla-podia/en/lekcja.webp" alt="Hannah’s first lesson showing flour and water quantities after purchase" width="820" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-podia/en/lekcja.webp" alt="Hannah’s first lesson showing flour and water quantities after purchase" width="1440" height="324" loading="lazy"></figure>
 
 ## When does a plan with no transaction fees pay off?
 
