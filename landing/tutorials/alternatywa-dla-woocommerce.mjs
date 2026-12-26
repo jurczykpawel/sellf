@@ -65,6 +65,7 @@ export default {
         const title = r.page.getByRole('heading', { name: data.name, exact: true }).first();
         await r.go('/' + locale + '/p/' + slug, title);
         await r.look(r.page.getByTestId('product-price-display').first());
+        await r.look(r.page.getByTestId('order-summary-total').last());
       },
     },
     {
@@ -122,7 +123,7 @@ export default {
         await signIn();
         const row = await showPayment(r, locale, data.buyer[0]);
         await row.getByText(m('admin.payments.transactions.statuses.completed'), { exact: true }).waitFor();
-        await r.look(row);
+        await r.look(row.locator('td').nth(2));
       },
     },
   ],

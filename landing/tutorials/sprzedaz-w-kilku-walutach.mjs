@@ -57,6 +57,7 @@ export default {
             if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
         }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go('/' + locale + '/dashboard/products', edit);
+        await r.look(r.page.getByRole('row').filter({ hasText: data.name + ' (' + data.currency + ')' }));
         await r.click(edit, { act: async () => { await edit.click(); await r.page.locator('#currency').waitFor(); }, wide: true });
         await r.page.addStyleTag({ content: '.sf-modal-overlay > div > div { zoom: .7; height: 128vh !important; max-height: none !important }' });
         // Replay the choice on the existing euro product without changing its sales history.
