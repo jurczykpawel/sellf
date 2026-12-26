@@ -143,7 +143,7 @@ it.each([['sellf_export',18],['sellf_export',0],['apply_migration',0]] as const)
       SERVICE_KEY=fixture SUPABASE_URL=http://127.0.0.1 LOG_FILE=$TMP_DIR/log
       log() { echo "$*" >>"$LOG_FILE"; }
       curl() {
-        echo '{"details":"Failing row contains (encrypted_password, buyer@example.test)","code":"23505"}' >"$TMP_DIR/migration-response.json"
+        echo '{"details":"Failing row contains (encrypted_password, buyer@example.test)","code":"23505","message":"duplicate key value"}' >"$TMP_DIR/migration-response.json"
         echo 500; return ${rc}
       }
       ${source.match(/migration_rpc\(\) \{[\s\S]*?\n\}/)?.[0]}
@@ -154,6 +154,9 @@ it.each([['sellf_export',18],['sellf_export',0],['apply_migration',0]] as const)
     expect(log).toContain(endpoint);
     expect(log).toContain('500');
     expect(log).toContain('curl exit ' + rc);
+    // Support needs the database error; only a complete response is trusted, never export messages.
+    expect(log.includes('23505')).toBe(rc === 0);
+    expect(log.includes('duplicate key value')).toBe(endpoint === 'apply_migration');
   });
 
 it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order number on manual return', () => {

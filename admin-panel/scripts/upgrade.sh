@@ -773,6 +773,10 @@ migration_rpc() {
   printf '%s %s\n' "$rc" "${http_status:-000}" > "$TMP_DIR/migration-response.status"
   if [ "$rc" -ne 0 ] || [ "$http_status" != "200" ]; then
     log "ERROR: $endpoint (curl exit $rc, HTTP ${http_status:-unknown})"
+    # Code and message only: DETAIL quotes rows, and an export message may quote a value.
+    [ "$rc" -ne 0 ] || jq -r --arg e "$endpoint" 'select(type == "object") | "  \(.code // "no code")" +
+      (if $e == "sellf_export" then "" else ": \(.message // "no message" | tostring | .[0:300])" end)' \
+      "$response_file" >>"$LOG_FILE" 2>/dev/null || true
     return 1
   fi
   cat "$response_file"
@@ -1781,9 +1785,9 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
   else
     MIGRATION_COUNT=0
     if [ -n "$MIGRATION_UNKNOWN" ]; then
-      log "ERROR: Migration outcome unknown for $LAST_MIGRATION"
+      log "ERROR: Migration outcome unknown: $MIGRATION_CAUSE"
     else
-      log "ERROR: Migrations rolled back"
+      log "ERROR: Migrations rolled back: $MIGRATION_CAUSE"
     fi
   fi
   log "Migrations complete: $MIGRATION_COUNT applied, $MIGRATION_SKIPPED already applied, $MIGRATION_ERRORS errors"
