@@ -64,7 +64,13 @@ export function detectTaxId(raw: string, { allowEu = true }: { allowEu?: boolean
 // ===== Submitted value (the browser sends exactly this; the server re-validates it) =====
 
 const text = z.string().max(400).default('');
-const partyInput = { tax_id: text, company_name: text, address: text, postal_code: text, city: text };
+function normalizeInvoiceLine(value: string): string {
+  // Leave other controls intact, including at the edges, for invalid_text.
+  return value.replace(/[\p{Z}\t\r\n]+/gu, ' ').replace(/^ | $/g, '');
+}
+
+export const invoiceLineSchema = z.string().transform(normalizeInvoiceLine).pipe(z.string().max(400)).default('');
+const partyInput = { tax_id: text, company_name: invoiceLineSchema, address: invoiceLineSchema, postal_code: text, city: invoiceLineSchema };
 export const invoiceSectionSchema = z.object({
   want: z.boolean(),
   mode: z.enum(['tax_id', 'manual']),
@@ -112,7 +118,8 @@ export function formatPolishPostalCode(value: string): string | null {
 function checkAddress(party: Record<AddressKey, string>, country: string, errors: InvoicePartyError[]): Record<AddressKey, string> {
   const out = {} as Record<AddressKey, string>;
   for (const [key, max] of Object.entries(ADDRESS_LIMITS) as [AddressKey, number][]) {
-    let value = (party[key] ?? '').trim();
+    const raw = party[key] ?? '';
+    let value = key === 'postal_code' ? raw.trim() : normalizeInvoiceLine(raw);
     if (!value) errors.push({ key, code: 'required' });
     else if (value.length > max) errors.push({ key, code: 'too_long' });
     else if (/[\u0000-\u001f\u007f<>]/.test(value)) errors.push({ key, code: 'invalid_text' });

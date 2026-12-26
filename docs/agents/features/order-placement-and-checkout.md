@@ -481,3 +481,5 @@ Free checkout announces sending and confirmation in a persistent status region a
 ProductPurchaseView owns the main landmark across templates, including embedded layout. PaymentStatusLayout and the variant selector each provide their own main-content target.
 
 When saving payment details or a Stripe payment step fails, CustomPaymentForm uses refuse() to focus the first invalid field or the payment error.
+
+Company name, street address and city share single-line normalization before invoice validation and storage in both checkout profiles and standard checkout.
