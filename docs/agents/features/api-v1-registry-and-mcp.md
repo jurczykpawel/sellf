@@ -1,6 +1,7 @@
 # API v1 operation registry (OpenAPI)
 
-Every `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
+The `[...path]` fallback returns JSON 404 and handles CORS preflight. It has no registry entry.
+Every other `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
 (`operationId`, group, `x-required-scope`, summary, query, body, response). Bodies, queries and
 responses reference the route's own zod validators — never a hand-written copy; routes that still
 validate by hand carry a short `bodyHint`. `src/lib/api/openapi/spec.ts` turns the registry into

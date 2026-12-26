@@ -315,6 +315,8 @@ function detect(impl: ts.Node, sf: ts.SourceFile, requestName: string | null, de
 
 export function inventoryRoutes(root = V1_DIR): RouteHandler[] {
   return walk(root).sort().flatMap((file) => {
+    // The JSON 404 fallback exposes no operation.
+    if (file === path.join(V1_DIR, '[...path]', 'route.ts')) return [];
     const sf = parse(file);
     return exportedHandlers(sf).flatMap(({ method, impl }) => {
       if (method === 'OPTIONS' && isPreflight(impl, sf)) return [];
