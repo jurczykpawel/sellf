@@ -72,9 +72,9 @@ You can still [send one person a link](/en/blog/oferta-dla-jednej-firmy/) with S
 2. Publish it. Open **Products** and click **Copy link** beside the guide.
 3. Paste the link into the chat. Anna pays on her phone and [confirms her email](/en/blog/zakup-bez-zakladania-konta/).
 
-<img src="/assets/blog/link-do-platnosci-czy-sklep/en/krok-1.webp" alt="Back exercises in the product list with the copy link button" width="1440" height="133" loading="lazy">
+<img src="/assets/blog/link-do-platnosci-czy-sklep/en/krok-1.webp" alt="Back exercises in the product list with the copy link button" width="1200" height="166" loading="lazy">
 
-<img src="/assets/blog/link-do-platnosci-czy-sklep/en/krok-2.webp" class="phone" alt="Back exercises with a Download button" width="936" height="1162" loading="lazy">
+<img src="/assets/blog/link-do-platnosci-czy-sklep/en/krok-2.webp" class="phone" alt="Back exercises with a Download button" width="907" height="235" loading="lazy">
 
 A month later Anna can sign in with a link from her email and download the guide again.
 
