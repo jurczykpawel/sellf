@@ -8410,10 +8410,10 @@ END $$;
 ALTER FUNCTION public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) OWNER TO postgres;
 
 --
--- Name: get_checkout_funnel(integer, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_checkout_funnel(integer, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8437,7 +8437,7 @@ BEGIN
       END AS bucket,
       count(*) AS attempts
     FROM public.payment_transactions pt
-    WHERE pt.created_at >= now() - make_interval(days => p_days)
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.created_at >= now() - make_interval(days => p_days)
       AND pt.created_at <= now()
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY pt.product_id, bucket
@@ -8469,7 +8469,7 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) OWNER TO postgres;
 
 --
 -- Name: get_cleanup_job_status(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8500,10 +8500,10 @@ COMMENT ON FUNCTION public.get_cleanup_job_status() IS 'Get status of cleanup cr
 
 
 --
--- Name: get_dashboard_stats(); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_dashboard_stats(boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_dashboard_stats() RETURNS jsonb
+CREATE FUNCTION public.get_dashboard_stats(p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8520,7 +8520,7 @@ BEGIN
   SELECT COUNT(*) INTO total_users FROM auth.users;
   SELECT COUNT(*) INTO total_products FROM public.products WHERE is_active = true;
   SELECT COALESCE(SUM(public.report_kept(pt)), 0) INTO total_revenue
-  FROM public.payment_transactions pt WHERE pt.status IN ('completed', 'partially_refunded');
+  FROM public.payment_transactions pt WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded');
 
   SELECT COUNT(DISTINCT user_id) INTO active_users_7d
   FROM public.user_product_access
@@ -8531,26 +8531,27 @@ BEGIN
     'totalUsers', total_users,
     'totalAccess', (SELECT COUNT(*) FROM public.user_product_access),
     'activeUsers', active_users_7d,
+    'testCount', (SELECT count(*) FROM public.payment_transactions t WHERE public.is_test_payment(t)),
     'totalRevenue', total_revenue
   );
 END;
 $$;
 
 
-ALTER FUNCTION public.get_dashboard_stats() OWNER TO postgres;
+ALTER FUNCTION public.get_dashboard_stats(p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_dashboard_stats(); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_dashboard_stats(p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_dashboard_stats() IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_dashboard_stats(p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
--- Name: get_detailed_revenue_stats(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_detailed_revenue_stats(uuid, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8569,7 +8570,7 @@ BEGIN
   FROM (
     SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
       AND (p_goal_start_date IS NULL OR pt.created_at >= p_goal_start_date)
     GROUP BY 1
@@ -8582,7 +8583,7 @@ BEGIN
   FROM (
     SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total, COUNT(*) as order_count
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND pt.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY 1
@@ -8590,7 +8591,7 @@ BEGIN
 
   SELECT pt.created_at INTO v_last_order_at
   FROM public.payment_transactions pt
-  WHERE pt.status IN ('completed', 'partially_refunded')
+  WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
     AND (p_product_id IS NULL OR pt.product_id = p_product_id)
   ORDER BY pt.created_at DESC
   LIMIT 1;
@@ -8605,13 +8606,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -8632,10 +8633,10 @@ END $$;
 ALTER FUNCTION public.get_guest_details() OWNER TO postgres;
 
 --
--- Name: get_hourly_revenue_stats(date, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_hourly_revenue_stats(date, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
+CREATE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8662,7 +8663,7 @@ BEGIN
       SUM(public.report_kept(pt)) AS total_amount,
       COUNT(*) AS total_orders
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND (pt.created_at AT TIME ZONE v_timezone)::DATE = p_target_date
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY 1, 2
@@ -8686,13 +8687,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) OWNER TO postgres;
+ALTER FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -8909,10 +8910,10 @@ COMMENT ON FUNCTION public.get_payment_statistics(start_date timestamp with time
 
 
 --
--- Name: get_payment_summary(timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_payment_summary(timestamp with time zone, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8925,6 +8926,7 @@ BEGIN
       CASE WHEN status IN ('completed', 'partially_refunded') THEN public.report_kept(pt) ELSE 0 END AS retained,
       status IN ('completed', 'partially_refunded') AS paid
     FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt))
   ), currencies AS (
     SELECT currency,
       count(*) FILTER (WHERE paid) AS transactions,
@@ -8955,13 +8957,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -9067,10 +9069,10 @@ COMMENT ON FUNCTION public.get_revenue_goal(p_product_id uuid) IS '@graphql({"in
 
 
 --
--- Name: get_revenue_groups(timestamp with time zone, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_revenue_groups(timestamp with time zone, timestamp with time zone, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -9083,7 +9085,7 @@ BEGIN
       sum(CASE WHEN status = 'refunded' THEN 0 ELSE public.report_kept(pt) END) AS amount,
       sum(public.report_returned(pt)) AS refunded_amount, count(*) AS transaction_count
     FROM public.payment_transactions pt
-    WHERE status IN ('completed', 'partially_refunded', 'refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND status IN ('completed', 'partially_refunded', 'refunded')
       AND (p_start IS NULL OR created_at >= p_start)
       AND (p_end IS NULL OR created_at <= p_end)
       AND (p_product_id IS NULL OR product_id = p_product_id)
@@ -9094,20 +9096,20 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
--- Name: get_sales_chart_data(timestamp with time zone, timestamp with time zone, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_sales_chart_data(timestamp with time zone, timestamp with time zone, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
+CREATE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -9135,7 +9137,7 @@ BEGIN
       SUM(public.report_kept(pt)) AS total,
       COUNT(*) AS orders
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND pt.created_at >= p_start_date
       AND pt.created_at <= p_end_date
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
@@ -9147,13 +9149,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) OWNER TO postgres;
+ALTER FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -11844,6 +11846,285 @@ COMMENT ON FUNCTION public.is_sale_price_active(p_sale_price numeric, p_sale_pri
 
 
 --
+-- Name: payment_transactions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.payment_transactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id text,
+    user_id uuid,
+    product_id uuid,
+    customer_email text NOT NULL,
+    amount numeric NOT NULL,
+    currency text NOT NULL,
+    stripe_payment_intent_id text,
+    status text DEFAULT 'completed'::text NOT NULL,
+    refunded_amount numeric DEFAULT 0,
+    refunded_at timestamp with time zone,
+    refunded_by uuid,
+    refund_id text,
+    refund_reason text,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    abandoned_at timestamp with time zone,
+    expires_at timestamp with time zone,
+    subscription_id uuid,
+    stripe_invoice_id text,
+    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    net_total integer,
+    tax_total integer,
+    tax_snapshot_status text DEFAULT 'none'::text NOT NULL,
+    fulfillment_pending boolean DEFAULT false NOT NULL,
+    order_details jsonb,
+    payment_provider text DEFAULT 'stripe'::text NOT NULL,
+    order_number bigint NOT NULL,
+    pricing_snapshot_version integer,
+    coupon_id uuid,
+    livemode boolean DEFAULT false NOT NULL,
+    payment_due_at timestamp with time zone,
+    paid_at timestamp with time zone,
+    transfer_details jsonb,
+    order_placed_notified_at timestamp with time zone,
+    order_cancelled_notified_at timestamp with time zone,
+    order_overdue_notified_at timestamp with time zone,
+    transfer_mail_sent_at timestamp with time zone,
+    refund_status text,
+    reminder_at timestamp with time zone,
+    release_at timestamp with time zone,
+    cancel_reason text,
+    transfer_declared_at timestamp with time zone,
+    transfer_declared_note text,
+    invoice_hold_at timestamp with time zone,
+    reopened_at timestamp with time zone,
+    order_reminder_notified_at timestamp with time zone,
+    order_transfer_declared_notified_at timestamp with time zone,
+    order_invoice_issued_notified_at timestamp with time zone,
+    order_reopened_notified_at timestamp with time zone,
+    reminder_mail_sent_at timestamp with time zone,
+    cancelled_mail_sent_at timestamp with time zone,
+    settled_via text,
+    participants_mail_sent_at timestamp with time zone,
+    participants_completed_at timestamp with time zone,
+    participants_reminder2_sent_at timestamp with time zone,
+    transfer_paid_mail_sent_at timestamp with time zone,
+    cancel_note text,
+    product_name text,
+    bundle_components_recorded_at timestamp with time zone,
+    access_terms jsonb DEFAULT '{}'::jsonb NOT NULL,
+    transfer_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    reminder_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    cancelled_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    transfer_paid_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    transfer_paid_mail_retry_at timestamp with time zone,
+    transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
+    refund_policy_is_refundable boolean,
+    refund_policy_period_days integer,
+    source_system text,
+    source_ref text,
+    source_gateway text,
+    import_batch_id uuid,
+    provider_payment_ref text,
+    held_coupon_id uuid,
+    held_sale_quantity integer DEFAULT 0 NOT NULL,
+    participants_mail_retry_at timestamp with time zone,
+    notice_mail_attempts integer DEFAULT 0 NOT NULL,
+    notice_mail_retry_at timestamp with time zone,
+    base_currency text,
+    base_amount numeric,
+    fx_rate numeric(18,8),
+    fx_rate_mid numeric(18,8),
+    fx_margin_bps integer,
+    fx_source text,
+    fx_rate_at timestamp with time zone,
+    sales_mode text,
+    presentment_amount bigint,
+    presentment_currency text,
+    tax_liability text,
+    fulfillment_claimed_at timestamp with time zone,
+    delivery_consent jsonb,
+    delivery_consent_mailed_at timestamp with time zone,
+    invoice_livemode boolean,
+    CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
+    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
+    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND (((amount > (0)::numeric) AND (payment_provider <> 'free'::text)) OR ((amount = (0)::numeric) AND ((payment_provider = 'free'::text) OR ((subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))))),
+    CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
+    CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
+    CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
+    CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
+    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount >= (0)::numeric) AND (base_amount = trunc(base_amount)) AND ((base_amount > (0)::numeric) OR (amount = (0)::numeric)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
+    CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
+    CONSTRAINT payment_transactions_managed_fx CHECK (((sales_mode IS DISTINCT FROM 'managed'::text) OR (fx_rate IS NULL))),
+    CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
+    CONSTRAINT payment_transactions_presentment_pair CHECK (((presentment_amount IS NULL) = (presentment_currency IS NULL))),
+    CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
+    CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
+    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
+    CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
+    CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
+    CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
+    CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
+    CONSTRAINT payment_transactions_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
+    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
+    CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
+    CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
+    CONSTRAINT payment_transactions_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
+    CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
+    CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
+    CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
+    CONSTRAINT payment_transactions_tax_liability_check CHECK ((tax_liability = ANY (ARRAY['stripe'::text, 'shop'::text, 'review'::text]))),
+    CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
+    CONSTRAINT payment_transactions_transfer_declared_note_check CHECK ((length(transfer_declared_note) <= 200)),
+    CONSTRAINT valid_refund_amount CHECK ((refunded_amount <= amount))
+);
+
+ALTER TABLE ONLY public.payment_transactions REPLICA IDENTITY FULL;
+
+
+ALTER TABLE public.payment_transactions OWNER TO postgres;
+
+--
+-- Name: COLUMN payment_transactions.status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.status IS 'Payment status flow:
+- pending: Payment Intent created, awaiting payment
+- completed: Payment successful
+- abandoned: Payment expired or user left without paying
+- refunded: Payment was refunded
+- disputed: Payment disputed (chargeback)';
+
+
+--
+-- Name: COLUMN payment_transactions.abandoned_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.abandoned_at IS 'Timestamp when payment was marked as abandoned (either manually or automatically after expiration)';
+
+
+--
+-- Name: COLUMN payment_transactions.expires_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.expires_at IS 'When this pending payment expires (typically 24 hours after creation). NULL for non-pending statuses.';
+
+
+--
+-- Name: COLUMN payment_transactions.custom_field_values; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.custom_field_values IS 'Map of field_id → buyer-typed string. Validated against the buying product''s custom_checkout_fields before insert.';
+
+
+--
+-- Name: COLUMN payment_transactions.net_total; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.net_total IS 'MINOR units (cents); Stripe amount_subtotal.';
+
+
+--
+-- Name: COLUMN payment_transactions.tax_total; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.tax_total IS 'MINOR units (cents); matches Stripe total_details.amount_tax verbatim.';
+
+
+--
+-- Name: COLUMN payment_transactions.tax_snapshot_status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.tax_snapshot_status IS 'none = no tax line; captured = full per-line snapshot; partial = totals only (line match failed); unavailable = tax not computable.';
+
+
+--
+-- Name: COLUMN payment_transactions.fulfillment_pending; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.fulfillment_pending IS 'Explicitly unfinished fulfillment; existing and directly inserted completed orders default to fulfilled.';
+
+
+--
+-- Name: COLUMN payment_transactions.order_details; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.order_details IS 'Versioned order module details (max 65536 bytes).';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_status IS 'Status returned by Stripe for refund_id; NULL when not observed. Never inferred from payment status.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.12.0, read the product.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
+
+
+--
+-- Name: COLUMN payment_transactions.provider_payment_ref; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
+
+
+--
+-- Name: COLUMN payment_transactions.base_amount; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
+
+
+--
+-- Name: COLUMN payment_transactions.fx_rate; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
+
+
+--
+-- Name: COLUMN payment_transactions.delivery_consent; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.delivery_consent IS 'What the buyer accepted at Pay: {required:false} or {required:true, acceptedAt, locale, items:[{text, version, productIds, productNames}]}. NULL: no record.';
+
+
+--
+-- Name: is_test_payment(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_test_payment(pt public.payment_transactions) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE
+    WHEN starts_with(pt.session_id, 'cs_test_') THEN true
+    WHEN pt.invoice_livemode IS NOT NULL THEN NOT pt.invoice_livemode
+    WHEN pt.subscription_id IS NOT NULL AND starts_with(pt.session_id, 'in_') THEN EXISTS (
+      SELECT 1 FROM public.payment_transactions first_order
+      WHERE first_order.subscription_id = pt.subscription_id
+        AND starts_with(first_order.session_id, 'cs_test_'))
+    WHEN pt.settled_via = 'stripe' THEN EXISTS (
+      SELECT 1 FROM public.order_payment_attempts a WHERE a.transaction_id = pt.id
+        AND a.status = 'completed' AND starts_with(a.stripe_session_id, 'cs_test_'))
+    ELSE false END
+$$;
+
+
+ALTER FUNCTION public.is_test_payment(pt public.payment_transactions) OWNER TO postgres;
+
+--
 -- Name: issue_license_with_audit(jsonb, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12282,260 +12563,6 @@ $$;
 
 
 ALTER FUNCTION public.license_mail_is_current(p_email text, p_keys jsonb) OWNER TO postgres;
-
---
--- Name: payment_transactions; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.payment_transactions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    session_id text,
-    user_id uuid,
-    product_id uuid,
-    customer_email text NOT NULL,
-    amount numeric NOT NULL,
-    currency text NOT NULL,
-    stripe_payment_intent_id text,
-    status text DEFAULT 'completed'::text NOT NULL,
-    refunded_amount numeric DEFAULT 0,
-    refunded_at timestamp with time zone,
-    refunded_by uuid,
-    refund_id text,
-    refund_reason text,
-    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    abandoned_at timestamp with time zone,
-    expires_at timestamp with time zone,
-    subscription_id uuid,
-    stripe_invoice_id text,
-    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
-    net_total integer,
-    tax_total integer,
-    tax_snapshot_status text DEFAULT 'none'::text NOT NULL,
-    fulfillment_pending boolean DEFAULT false NOT NULL,
-    order_details jsonb,
-    payment_provider text DEFAULT 'stripe'::text NOT NULL,
-    order_number bigint NOT NULL,
-    pricing_snapshot_version integer,
-    coupon_id uuid,
-    livemode boolean DEFAULT false NOT NULL,
-    payment_due_at timestamp with time zone,
-    paid_at timestamp with time zone,
-    transfer_details jsonb,
-    order_placed_notified_at timestamp with time zone,
-    order_cancelled_notified_at timestamp with time zone,
-    order_overdue_notified_at timestamp with time zone,
-    transfer_mail_sent_at timestamp with time zone,
-    refund_status text,
-    reminder_at timestamp with time zone,
-    release_at timestamp with time zone,
-    cancel_reason text,
-    transfer_declared_at timestamp with time zone,
-    transfer_declared_note text,
-    invoice_hold_at timestamp with time zone,
-    reopened_at timestamp with time zone,
-    order_reminder_notified_at timestamp with time zone,
-    order_transfer_declared_notified_at timestamp with time zone,
-    order_invoice_issued_notified_at timestamp with time zone,
-    order_reopened_notified_at timestamp with time zone,
-    reminder_mail_sent_at timestamp with time zone,
-    cancelled_mail_sent_at timestamp with time zone,
-    settled_via text,
-    participants_mail_sent_at timestamp with time zone,
-    participants_completed_at timestamp with time zone,
-    participants_reminder2_sent_at timestamp with time zone,
-    transfer_paid_mail_sent_at timestamp with time zone,
-    cancel_note text,
-    product_name text,
-    bundle_components_recorded_at timestamp with time zone,
-    access_terms jsonb DEFAULT '{}'::jsonb NOT NULL,
-    transfer_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    reminder_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    cancelled_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    transfer_paid_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    transfer_paid_mail_retry_at timestamp with time zone,
-    transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
-    refund_policy_is_refundable boolean,
-    refund_policy_period_days integer,
-    source_system text,
-    source_ref text,
-    source_gateway text,
-    import_batch_id uuid,
-    provider_payment_ref text,
-    held_coupon_id uuid,
-    held_sale_quantity integer DEFAULT 0 NOT NULL,
-    participants_mail_retry_at timestamp with time zone,
-    notice_mail_attempts integer DEFAULT 0 NOT NULL,
-    notice_mail_retry_at timestamp with time zone,
-    base_currency text,
-    base_amount numeric,
-    fx_rate numeric(18,8),
-    fx_rate_mid numeric(18,8),
-    fx_margin_bps integer,
-    fx_source text,
-    fx_rate_at timestamp with time zone,
-    sales_mode text,
-    presentment_amount bigint,
-    presentment_currency text,
-    tax_liability text,
-    fulfillment_claimed_at timestamp with time zone,
-    delivery_consent jsonb,
-    delivery_consent_mailed_at timestamp with time zone,
-    CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
-    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
-    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND (((amount > (0)::numeric) AND (payment_provider <> 'free'::text)) OR ((amount = (0)::numeric) AND ((payment_provider = 'free'::text) OR ((subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))))),
-    CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
-    CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
-    CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
-    CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
-    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount >= (0)::numeric) AND (base_amount = trunc(base_amount)) AND ((base_amount > (0)::numeric) OR (amount = (0)::numeric)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
-    CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
-    CONSTRAINT payment_transactions_managed_fx CHECK (((sales_mode IS DISTINCT FROM 'managed'::text) OR (fx_rate IS NULL))),
-    CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
-    CONSTRAINT payment_transactions_presentment_pair CHECK (((presentment_amount IS NULL) = (presentment_currency IS NULL))),
-    CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
-    CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
-    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
-    CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
-    CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
-    CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
-    CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
-    CONSTRAINT payment_transactions_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
-    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
-    CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
-    CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
-    CONSTRAINT payment_transactions_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
-    CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
-    CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
-    CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
-    CONSTRAINT payment_transactions_tax_liability_check CHECK ((tax_liability = ANY (ARRAY['stripe'::text, 'shop'::text, 'review'::text]))),
-    CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
-    CONSTRAINT payment_transactions_transfer_declared_note_check CHECK ((length(transfer_declared_note) <= 200)),
-    CONSTRAINT valid_refund_amount CHECK ((refunded_amount <= amount))
-);
-
-ALTER TABLE ONLY public.payment_transactions REPLICA IDENTITY FULL;
-
-
-ALTER TABLE public.payment_transactions OWNER TO postgres;
-
---
--- Name: COLUMN payment_transactions.status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.status IS 'Payment status flow:
-- pending: Payment Intent created, awaiting payment
-- completed: Payment successful
-- abandoned: Payment expired or user left without paying
-- refunded: Payment was refunded
-- disputed: Payment disputed (chargeback)';
-
-
---
--- Name: COLUMN payment_transactions.abandoned_at; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.abandoned_at IS 'Timestamp when payment was marked as abandoned (either manually or automatically after expiration)';
-
-
---
--- Name: COLUMN payment_transactions.expires_at; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.expires_at IS 'When this pending payment expires (typically 24 hours after creation). NULL for non-pending statuses.';
-
-
---
--- Name: COLUMN payment_transactions.custom_field_values; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.custom_field_values IS 'Map of field_id → buyer-typed string. Validated against the buying product''s custom_checkout_fields before insert.';
-
-
---
--- Name: COLUMN payment_transactions.net_total; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.net_total IS 'MINOR units (cents); Stripe amount_subtotal.';
-
-
---
--- Name: COLUMN payment_transactions.tax_total; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.tax_total IS 'MINOR units (cents); matches Stripe total_details.amount_tax verbatim.';
-
-
---
--- Name: COLUMN payment_transactions.tax_snapshot_status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.tax_snapshot_status IS 'none = no tax line; captured = full per-line snapshot; partial = totals only (line match failed); unavailable = tax not computable.';
-
-
---
--- Name: COLUMN payment_transactions.fulfillment_pending; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.fulfillment_pending IS 'Explicitly unfinished fulfillment; existing and directly inserted completed orders default to fulfilled.';
-
-
---
--- Name: COLUMN payment_transactions.order_details; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.order_details IS 'Versioned order module details (max 65536 bytes).';
-
-
---
--- Name: COLUMN payment_transactions.refund_status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_status IS 'Status returned by Stripe for refund_id; NULL when not observed. Never inferred from payment status.';
-
-
---
--- Name: COLUMN payment_transactions.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.12.0, read the product.';
-
-
---
--- Name: COLUMN payment_transactions.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
-
-
---
--- Name: COLUMN payment_transactions.provider_payment_ref; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
-
-
---
--- Name: COLUMN payment_transactions.base_amount; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
-
-
---
--- Name: COLUMN payment_transactions.fx_rate; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
-
-
---
--- Name: COLUMN payment_transactions.delivery_consent; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.delivery_consent IS 'What the buyer accepted at Pay: {required:false} or {required:true, acceptedAt, locale, items:[{text, version, productIds, productNames}]}. NULL: no record.';
-
 
 --
 -- Name: license_order_references(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
@@ -29509,22 +29536,22 @@ function | public.get_admin_refund_requests(status_filter text, limit_param inte
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | postgres | EXECUTE | postgres | -
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | service_role | EXECUTE | postgres | -
-function | public.get_checkout_funnel(p_days integer, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.get_checkout_funnel(p_days integer, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_cleanup_job_status() | postgres | EXECUTE | postgres | -
 function | public.get_cleanup_job_status() | service_role | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | authenticated | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | postgres | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | service_role | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | service_role | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_guest_details() | authenticated | EXECUTE | postgres | -
 function | public.get_guest_details() | postgres | EXECUTE | postgres | -
 function | public.get_guest_details() | service_role | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | postgres | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | service_role | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | anon | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | authenticated | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | postgres | EXECUTE | postgres | -
@@ -29538,9 +29565,9 @@ function | public.get_oto_coupon_info(coupon_code_param text, email_param text) 
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | authenticated | EXECUTE | postgres | -
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | service_role | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | authenticated | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | anon | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | postgres | EXECUTE | postgres | -
@@ -29552,12 +29579,12 @@ function | public.get_public_integrations_config() | service_role | EXECUTE | po
 function | public.get_revenue_goal(p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_revenue_goal(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.get_revenue_goal(p_product_id uuid) | service_role | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | authenticated | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | service_role | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | authenticated | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | postgres | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | service_role | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | service_role | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_telemetry_metrics() | postgres | EXECUTE | postgres | -
 function | public.get_telemetry_metrics() | service_role | EXECUTE | postgres | -
 function | public.get_user_payment_history(user_id_param uuid) | authenticated | EXECUTE | postgres | -
@@ -29657,6 +29684,8 @@ function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | postgres | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | service_role | EXECUTE | postgres | -
+function | public.is_test_payment(pt payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.is_test_payment(pt payment_transactions) | service_role | EXECUTE | postgres | -
 function | public.issue_license_with_audit(p_license jsonb, p_performed_by uuid, p_audit_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.issue_license_with_audit(p_license jsonb, p_performed_by uuid, p_audit_values jsonb) | service_role | EXECUTE | postgres | -
 function | public.jsonschema_subset_matches(schema json, instance jsonb) | postgres | EXECUTE | postgres | -

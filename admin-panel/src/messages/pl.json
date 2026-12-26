@@ -1942,6 +1942,7 @@
       "notRequired": "Zgoda: nie dotyczy"
     },
     "dashboard": {
+      "includeTest": "Uwzględnij płatności testowe ({count})",
       "checkoutFunnel": {
         "title": "Lejek porzuconych płatności",
         "period": "Okres",
@@ -3760,6 +3761,7 @@
         "payment": "Płatność",
         "userId": "ID użytkownika",
         "guestUser": "Zakup gościnny",
+        "testPayment": "Testowa",
         "unknownCustomer": "Nieznany klient",
         "unknownProduct": "Nieznany produkt",
         "stripePaymentIntent": "Stripe Payment Intent",

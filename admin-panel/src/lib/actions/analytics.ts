@@ -21,9 +21,10 @@ export interface ChartDataPoint {
   orders: number
 }
 
-export async function getRevenueStats(productId?: string, goalStartDate?: Date): Promise<RevenueStats | null> {
+export async function getRevenueStats(productId?: string, goalStartDate?: Date, includeTest = false): Promise<RevenueStats | null> {
   const result = await withAdminClient(async ({ dataClient }) => {
     const { data, error } = await (dataClient as any).rpc('get_detailed_revenue_stats', {
+      p_include_test: includeTest,
       p_product_id: productId || null,
       p_goal_start_date: goalStartDate ? goalStartDate.toISOString() : null
     })
@@ -40,7 +41,7 @@ export async function getRevenueStats(productId?: string, goalStartDate?: Date):
   return result.data ?? null
 }
 
-export async function getSalesChartData(days: number = 30, customStart?: Date, customEnd?: Date, productId?: string, timezone?: string): Promise<ChartDataPoint[]> {
+export async function getSalesChartData(days: number = 30, customStart?: Date, customEnd?: Date, productId?: string, timezone?: string, includeTest = false): Promise<ChartDataPoint[]> {
   const result = await withAdminClient(async ({ dataClient }) => {
     let startDate: Date
     let endDate: Date
@@ -55,6 +56,7 @@ export async function getSalesChartData(days: number = 30, customStart?: Date, c
     }
 
     const { data, error } = await (dataClient as any).rpc('get_sales_chart_data', {
+      p_include_test: includeTest,
       p_start_date: startDate.toISOString(),
       p_end_date: endDate.toISOString(),
       p_product_id: productId || null,
@@ -80,9 +82,10 @@ export async function getSalesChartData(days: number = 30, customStart?: Date, c
   return result.data!
 }
 
-export async function getHourlyRevenueStats(timezone?: string, productId?: string): Promise<{ hour: number, amount: CurrencyAmount, orders: number }[]> {
+export async function getHourlyRevenueStats(timezone?: string, productId?: string, includeTest = false): Promise<{ hour: number, amount: CurrencyAmount, orders: number }[]> {
   const result = await withAdminClient(async ({ dataClient }) => {
     const { data, error } = await (dataClient as any).rpc('get_hourly_revenue_stats', {
+      p_include_test: includeTest,
       p_target_date: getDateInTimezone(timezone),
       p_product_id: productId || null,
       p_timezone: timezone || 'UTC'

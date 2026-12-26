@@ -46,23 +46,23 @@ function | public.find_auto_apply_coupon(customer_email_param text, product_id_p
 function | public.free_grant_context(p_product_id uuid, p_request_id uuid) | authenticated | definer
 function | public.get_admin_refund_requests(status_filter text, limit_param integer, offset_param integer) | authenticated | definer
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | authenticated | definer
-function | public.get_dashboard_stats() | authenticated | definer
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | definer
+function | public.get_dashboard_stats(p_include_test boolean) | authenticated | definer
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | authenticated | definer
 function | public.get_guest_details() | authenticated | definer
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | definer
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | definer
 function | public.get_maintenance_mode() | anon | definer
 function | public.get_maintenance_mode() | authenticated | definer
 function | public.get_oto_coupon_info(coupon_code_param text, email_param text) | anon | definer
 function | public.get_oto_coupon_info(coupon_code_param text, email_param text) | authenticated | definer
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | authenticated | definer
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | authenticated | definer
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | authenticated | definer
 function | public.get_product_order_bumps(product_id_param uuid) | anon | definer
 function | public.get_product_order_bumps(product_id_param uuid) | authenticated | definer
 function | public.get_public_integrations_config() | anon | definer
 function | public.get_public_integrations_config() | authenticated | definer
 function | public.get_revenue_goal(p_product_id uuid) | authenticated | definer
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | authenticated | definer
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | authenticated | definer
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | authenticated | definer
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | definer
 function | public.get_user_payment_history(user_id_param uuid) | authenticated | definer
 function | public.get_user_profile(user_id_param uuid) | authenticated | definer
 function | public.get_user_purchases_with_refund_status(user_id_param uuid) | authenticated | definer

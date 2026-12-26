@@ -1942,6 +1942,7 @@
       "notRequired": "Consent: not applicable"
     },
     "dashboard": {
+      "includeTest": "Include test payments ({count})",
       "checkoutFunnel": {
         "title": "Abandoned checkout funnel",
         "period": "Period",
@@ -3760,6 +3761,7 @@
         "payment": "Payment",
         "userId": "User ID",
         "guestUser": "Guest purchase",
+        "testPayment": "Test",
         "unknownCustomer": "Unknown customer",
         "unknownProduct": "Unknown product",
         "stripePaymentIntent": "Stripe Payment Intent",

@@ -263,6 +263,7 @@ export default function PaymentTransactionsTable({
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
                       {transaction.customer_email ?? t('unknownCustomer')}
+                  {transaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                     </div>
                     <div className="text-xs text-sf-muted">
                       {transaction.user_id
@@ -402,6 +403,7 @@ export default function PaymentTransactionsTable({
                 </div>
                 <div className="text-sm text-sf-heading">
                   {detailsTransaction.customer_email ?? t('unknownCustomer')}
+                  {detailsTransaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                 </div>
                 <div className="text-xs text-sf-muted">
                   {detailsTransaction.user_id

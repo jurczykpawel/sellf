@@ -270,6 +270,10 @@ Buyers sign in with a link. A password works only when an administrator sets it,
 
 A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.
 
+## Test payments
+
+Revenue, goals, charts, the funnel and payment summaries exclude known Stripe test payments and their refunds by default. If your shop has any, open **⋯** next to the product filter and select **Include test payments**. The dashboard URL remembers the choice. The payment list and details show a **Test** label. Orders of unknown mode still count.
+
 ## Abandoned checkout funnel
 
 The admin dashboard shows recorded payment attempts for the last 7, 30 or 90 days,

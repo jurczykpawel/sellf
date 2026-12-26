@@ -17,23 +17,24 @@ const metrics = ['started', ...buckets] as const;
 export default function CheckoutFunnel() {
   const t = useTranslations('admin.dashboard.checkoutFunnel');
   const format = useFormatter();
+  const includeTest = useSearchParams().get('includeTest') === '1';
   const productId = useSearchParams().get('productId') || undefined;
   const { hideValues } = useUserPreferences();
   const [days, setDays] = useState(30);
   const [retry, setRetry] = useState(0);
-  const requestKey = `${days}:${productId ?? ''}:${retry}`;
+  const requestKey = `${days}:${productId ?? ''}:${includeTest}:${retry}`;
   const [state, setState] = useState<{ key?: string; data?: CheckoutFunnelStats; error: boolean }>({ error: false });
   const loading = state.key !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
-    getCheckoutFunnel(days, productId).then(result => {
+    getCheckoutFunnel(days, productId, includeTest).then(result => {
       if (!cancelled) setState({ key: requestKey, data: result.success ? result.data : undefined, error: !result.success || !result.data });
     }).catch(() => {
       if (!cancelled) setState({ key: requestKey, error: true });
     });
     return () => { cancelled = true; };
-  }, [days, productId, requestKey]);
+  }, [days, productId, includeTest, requestKey]);
 
   const number = (value: number) => hideValues ? '•••' : format.number(value);
   const share = (paid: number, total: number) => hideValues ? '•••' : total ? format.number(paid / total, { style: 'percent', maximumFractionDigits: 1 }) : '—';

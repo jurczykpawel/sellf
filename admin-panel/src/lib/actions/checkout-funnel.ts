@@ -36,12 +36,14 @@ const inputSchema = z.object({
 export async function getCheckoutFunnel(
   days: number = 30,
   productId?: string,
+  includeTest = false,
 ): Promise<ActionResponse<CheckoutFunnelStats>> {
   return withAdminClient(async ({ dataClient }) => {
     const input = inputSchema.safeParse({ days, productId });
     if (!input.success) return { success: false, error: 'Invalid funnel filters' };
 
     const { data, error } = await dataClient.rpc('get_checkout_funnel', {
+      ...(includeTest === true && { p_include_test: true }),
       p_days: days,
       p_product_id: productId ?? null,
     });

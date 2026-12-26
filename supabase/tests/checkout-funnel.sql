@@ -19,9 +19,9 @@ ANALYZE public.payment_transactions;
 -- Explicit function privileges and internal role checks.
 DO $$
 BEGIN
-  IF has_function_privilege('anon', 'public.get_checkout_funnel(integer,uuid)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.get_checkout_funnel(integer,uuid)', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.get_checkout_funnel(integer,uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('anon', 'public.get_checkout_funnel(integer,uuid,boolean)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.get_checkout_funnel(integer,uuid,boolean)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.get_checkout_funnel(integer,uuid,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Unexpected function grants';
   END IF;
   PERFORM set_config('request.jwt.claims', '{"role":"authenticated"}', true);

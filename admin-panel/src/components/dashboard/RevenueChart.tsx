@@ -31,6 +31,7 @@ export default function RevenueChart() {
   const t = useTranslations('admin.dashboard');
   const locale = useLocale();
   const searchParams = useSearchParams();
+  const includeTest = searchParams.get('includeTest') === '1' ? '1' : undefined;
   const productId = searchParams.get('productId') || undefined;
   const { addRefreshListener, removeRefreshListener } = useRealtime();
   const { hideValues, currencyViewMode, displayCurrency } = useUserPreferences();
@@ -72,13 +73,13 @@ export default function RevenueChart() {
   const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
       if (viewMode === 'hourly') {
-        setData(await readDashboard<any[]>('hourly', { productId, timezone: getUserTimezone() }, signal));
+        setData(await readDashboard<any[]>('hourly', { includeTest, productId, timezone: getUserTimezone() }, signal));
       } else if (dateRange.start && dateRange.end) {
         setData(await readDashboard<ChartDataPoint[]>('chart', {
-          days: 0, start: dateRange.start.toISOString(), end: dateRange.end.toISOString(), productId, timezone: getUserTimezone(),
+          days: 0, start: dateRange.start.toISOString(), end: dateRange.end.toISOString(), includeTest, productId, timezone: getUserTimezone(),
         }, signal));
       } else {
-        setData(await readDashboard<ChartDataPoint[]>('chart', { days: 30, productId, timezone: getUserTimezone() }, signal));
+        setData(await readDashboard<ChartDataPoint[]>('chart', { days: 30, includeTest, productId, timezone: getUserTimezone() }, signal));
       }
     } catch (err) {
       if (signal?.aborted) return;
@@ -91,10 +92,10 @@ export default function RevenueChart() {
     viewMode,
     dateRange.start,
     dateRange.end,
-    productId
+    productId, includeTest
   ]);
 
-  const requestKey = JSON.stringify([viewMode, dateRange.start?.getTime(), dateRange.end?.getTime(), productId]);
+  const requestKey = JSON.stringify([viewMode, dateRange.start?.getTime(), dateRange.end?.getTime(), includeTest, productId]);
   const [previousKey, setPreviousKey] = useState(requestKey);
   if (previousKey !== requestKey) {
     setPreviousKey(requestKey);

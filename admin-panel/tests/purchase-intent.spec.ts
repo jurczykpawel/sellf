@@ -20,7 +20,7 @@ test('automatically records an online-only checkout attempt', async ({ page }) =
     await page.goto(`/pl/p/${row.data!.slug}`);
     const body = await (await startNativeCheckout(page)).json(); sessionId = body.checkoutSessionId;
     await expect(page.getByRole('button', { name: 'Przejdź do płatności', exact: true })).toHaveCount(0);
-    const funnel = await db.rpc('get_checkout_funnel', { p_days: 30, p_product_id: row.data!.id });
+    const funnel = await db.rpc('get_checkout_funnel', { p_days: 30, p_include_test: true, p_product_id: row.data!.id });
     expect(funnel.error).toBeNull();
     expect(funnel.data.totals).toEqual({ started: 1, paid: 0, pending: 1, abandoned: 0, other: 0 });
   } finally {
