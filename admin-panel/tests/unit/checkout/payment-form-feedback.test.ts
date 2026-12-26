@@ -266,7 +266,8 @@ it('keeps the buyer fields and clears session messages when a new session replac
 it('gives a signed-in buyer the account address when they sign in on an open checkout', () => {
   const view = form('en', { email: 'guest@example.com', isGuest: true });
   view.rerender(tree('en', { email: 'account@example.com', accountEmail: 'account@example.com', isGuest: false }));
-  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('account@example.com');
+  expect(view.container.querySelector('#checkoutEmail')).toBeNull();
+  expect(screen.getByText('account@example.com')).toBeTruthy();
 });
 
 it.each([true, false])('reads the seller banner again at Pay (marketing %s) and stops when saving fails', async marketing => {
@@ -290,4 +291,17 @@ it.each([true, false])('reads the seller banner again at Pay (marketing %s) and 
     stop();
     setExternalConsentMode(false);
   }
+});
+
+it('submits the account email over a different link email and focuses the account on rejection', async () => {
+  const request = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ code: 'invalid_email', detail: 'INVALID_EMAIL_FORMAT' }, { status: 400 }));
+  vi.stubGlobal('fetch', request);
+  const view = form('en', { accountEmail: 'account@example.com', isGuest: false });
+  const pay = view.container.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  await waitFor(() => expect(pay.disabled).toBe(false));
+  fireEvent.click(pay);
+  await screen.findByText(en.checkout.emailInvalidFormat);
+  expect(JSON.parse(String(request.mock.calls[0][1].body)).email).toBe('account@example.com');
+  expect(document.activeElement?.id).toBe('buyer.email');
 });

@@ -171,8 +171,6 @@ export default function CustomPaymentForm({
     setPreviousEmail(email);
     setLinkEmail(email ?? '');
   }
-  const [emailConfirmed, setEmailConfirmed] = useState(false);
-  const emailMismatch = !!(accountEmail && linkEmail && linkEmail.toLowerCase() !== accountEmail.toLowerCase());
 
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -254,14 +252,9 @@ export default function CustomPaymentForm({
     const checkout = stripeCheckout.current;
     if (!checkout || !paymentElementReady) return;
 
-    const finalEmail = linkEmail || email;
+    const finalEmail = accountEmail || linkEmail || email;
     if (!finalEmail) {
       refuse(t('emailRequired', { defaultValue: 'Email is required' }));
-      return;
-    }
-
-    if (emailMismatch && !emailConfirmed) {
-      refuse(t('confirmEmailRequired', { defaultValue: 'Please confirm the product assignment to your account' }));
       return;
     }
 
@@ -357,7 +350,7 @@ export default function CustomPaymentForm({
               : detail === 'INVALID_EMAIL_FORMAT' ? 'emailInvalidFormat'
               : detail === 'DISPOSABLE_EMAIL' ? 'emailDisposable' : 'invalidEmail';
             setEmailError(t(key));
-            document.getElementById('checkoutEmail')?.focus();
+            document.getElementById(accountEmail ? 'buyer.email' : 'checkoutEmail')?.focus();
             setIsProcessing(false);
             return;
           }
@@ -479,7 +472,7 @@ export default function CustomPaymentForm({
         <DemoCheckoutNotice />
 
         {/* Email */}
-        <div data-test-email={linkEmail || email || ''}>
+        <div data-test-email={accountEmail || linkEmail || email || ''}>
           {accountEmail && onChangeAccount && (
             <div className="flex justify-end mb-1">
               <button
@@ -491,7 +484,7 @@ export default function CustomPaymentForm({
               </button>
             </div>
           )}
-          {profile && accountEmail ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
+          {accountEmail ? <div id="buyer.email" aria-describedby={emailError ? 'checkout-email-error' : undefined} tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
           <label htmlFor="checkoutEmail" className="block text-sm font-medium text-sf-body mb-2">
             Email
           </label>
@@ -512,24 +505,6 @@ export default function CustomPaymentForm({
 
         {emailError && <p id="checkout-email-error" role="alert" className="text-sm text-sf-danger">{emailError}</p>}
         {moduleErrors.filter(error => error.field === 'buyer.email').map(error => <p id="buyer.email-error" key={error.field} role="alert" className="text-sm text-sf-danger">{t('profile.errors.invalid')}</p>)}
-
-        {/* Email mismatch warning */}
-        {emailMismatch && (
-          <div className="p-3 bg-sf-warning-soft border border-sf-warning/20 rounded-lg">
-            <div className="flex items-start gap-2">
-              <svg className="w-4 h-4 text-sf-warning flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-              <p className="text-xs text-sf-warning">
-                {t('emailMismatchWarning', {
-                  accountEmail,
-                  purchaseEmail: linkEmail,
-                  defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${accountEmail}. The product will be linked to your account.`,
-                })}
-              </p>
-            </div>
-          </div>
-        )}
 
         {/* Full Name */}
         {!profile && <div>
@@ -633,23 +608,6 @@ export default function CustomPaymentForm({
           />
         )}
 
-        {/* Confirm Email — when logged-in user uses different email */}
-        {emailMismatch && (
-          <div className="py-1">
-            <label className="flex items-start cursor-pointer group">
-              <input
-                type="checkbox"
-                checked={emailConfirmed}
-                onChange={(e) => setEmailConfirmed(e.target.checked)}
-                className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
-              />
-              <span className="ml-3 text-sm text-sf-body">
-                {t('confirmEmailLabel', { accountEmail, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${accountEmail}). Receipt will be sent to ${linkEmail}.` })}
-              </span>
-            </label>
-          </div>
-        )}
-
         {/* Submit Button */}
         {!trialDays && getTrialDays(product) && (
           <p role="status" className="my-3 text-sm font-semibold text-sf-body">{t('trial.payToday', { amount: formatPrice(totalPayable, product.currency, locale) })}</p>
@@ -657,7 +615,7 @@ export default function CustomPaymentForm({
         {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
         <button
           type="submit"
-          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError || (emailMismatch && !emailConfirmed)}
+          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError}
           // Session readiness can precede the Element's interactive DOM. Keep
           // initialization distinct from processing and validation restrictions.
           {...(stripeState !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}
