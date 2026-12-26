@@ -26,6 +26,12 @@ export function recorder(page, { shotsDir, db }) {
   async function settle(ms = 500) {
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(ms);
+    // An edit form opens behind a "Loading…" layer until its record arrives.
+    const loading = page.locator('.fixed.inset-0 .animate-spin').first();
+    if (await loading.isVisible()) {
+      await loading.waitFor({ state: 'hidden', timeout: 60_000 });
+      await page.waitForTimeout(ms);
+    }
     await tidy();
   }
   /** React can swap the element for a new one while the page starts, and the helper would watch the old one forever: look it up again every 5 s. */

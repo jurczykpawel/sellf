@@ -75,6 +75,8 @@ export default {
         await r.go(`/${locale}/p/${data.slug}`, note);
         const block = note.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
         await r.look(block);
+        await r.look(r.page.getByRole('heading', { name: data.name, exact: true }).first());
+        await r.look(block);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [block], 12, 410);
       },

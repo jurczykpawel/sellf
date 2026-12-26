@@ -34,7 +34,7 @@ Załóżmy, że tak jak Basia sprzedajesz wzór swetra za 39 zł. Klientka druku
 2. Otwórz edycję produktu. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**.
 3. Wybierz **Link do pobrania**. Wpisz tytuł, wklej adres pliku i zapisz produkt. Wystarczy [darmowa wersja Sellfa](/#pricing).
 
-<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/pl/krok-1.webp" alt="Link do pobrania z tytułem Wzór swetra 2 i nowym adresem na Dysku Google" width="934" height="406" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/bezpieczne-pliki-do-pobrania/pl/krok-1.webp" alt="Link do pobrania z tytułem Wzór swetra 2 i nowym adresem na Dysku Google" width="914" height="398" loading="lazy" class="phone"></figure>
 
 Otwórz stronę produktu w prywatnym oknie przeglądarki. Zobaczysz opis i cenę. Dopiero gdy klientka się zaloguje i ma ważny dostęp, zobaczy **Pobierz**. Sam adres z Dysku Google otworzy jednak każdy, kto go dostanie.
 
