@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -46,7 +47,9 @@ test.describe('Currency Conversion Feature', () => {
     await page.waitForTimeout(1000);
   };
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin, true);
     // Ensure ECB (free, no key needed) is the currency provider for tests
     // Use update (not upsert) to preserve other fields like sellf_license
     await supabaseAdmin.from('integrations_config').update({
@@ -57,8 +60,7 @@ test.describe('Currency Conversion Feature', () => {
       currency_api_key_tag: null,
     }).eq('id', 1);
 
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `test-currency-${Date.now()}-${randomStr}@example.com`;
+    adminEmail = `test-currency-${crypto.randomUUID()}@example.com`;
 
     // Create admin user
     const { data: { user }, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -78,7 +80,7 @@ test.describe('Currency Conversion Feature', () => {
       .from('products')
       .insert({
         name: 'Currency Test Product',
-        slug: `currency-test-${Date.now()}`,
+        slug: `currency-test-${crypto.randomUUID()}`,
         price: 5000,
         currency: 'USD',
         description: 'Test product for currency conversion',
@@ -92,15 +94,15 @@ test.describe('Currency Conversion Feature', () => {
 
     // Create test transactions in multiple currencies
     const transactions = [
-      { amount: 9900, currency: 'USD', email: 'usd-test@example.com' },
-      { amount: 8500, currency: 'EUR', email: 'eur-test@example.com' },
-      { amount: 7500, currency: 'GBP', email: 'gbp-test@example.com' },
-      { amount: 39900, currency: 'PLN', email: 'pln-test@example.com' },
+      { amount: 9900, currency: 'USD', email: `usd-${crypto.randomUUID()}@example.com` },
+      { amount: 8500, currency: 'EUR', email: `eur-${crypto.randomUUID()}@example.com` },
+      { amount: 7500, currency: 'GBP', email: `gbp-${crypto.randomUUID()}@example.com` },
+      { amount: 39900, currency: 'PLN', email: `pln-${crypto.randomUUID()}@example.com` },
     ];
 
     for (const tx of transactions) {
       await supabaseAdmin.from('payment_transactions').insert({
-        session_id: `cs_test_currency_${Date.now()}_${Math.random()}`,
+        session_id: `cs_test_currency_${crypto.randomUUID()}`,
         product_id: productId,
         customer_email: tx.email,
         amount: tx.amount,
@@ -114,6 +116,7 @@ test.describe('Currency Conversion Feature', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (productId) {
       await supabaseAdmin.from('payment_transactions').delete().eq('product_id', productId);
       await supabaseAdmin.from('products').delete().eq('id', productId);
