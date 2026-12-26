@@ -62,11 +62,11 @@ Zostań też przy Wix, jeśli kursantki mają rozwiązywać testy, widzieć post
 2. Dodaj nagranie do materiałów dla klientki. Zapisz produkt i skopiuj adres jego strony.
 3. Na stronie studia w Wix dodaj przycisk „Dołącz do klubu”. Wklej adres produktu jako cel przycisku. Płatność odbywa się w Sellfie, więc do samego przycisku wystarczy Light.
 
-<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/pl/krok-1-strona.webp" width="780" height="700" alt="Strona studia Kasi z przyciskiem Dołącz do klubu">
+<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/pl/krok-1-strona.webp" width="936" height="701" alt="Strona studia Kasi z przyciskiem Dołącz do klubu">
 
 Klientka klika przycisk, widzi miesięczną cenę i płaci kartą. Po potwierdzeniu adresu e-mail ma dostęp do nagrania. Kolejne zajęcia znajdzie w tym samym miejscu, dopóki opłaca klub.
 
-<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/pl/krok-2-klub.webp" width="780" height="460" alt="Materiały klubowiczki z nagraniem porannej jogi do pobrania">
+<img class="phone" src="/assets/blog/wix-produkty-cyfrowe/pl/krok-2-klub.webp" width="917" height="576" alt="Materiały klubowiczki z nagraniem porannej jogi do pobrania">
 
 Jeśli dopiero zbierasz chętne na pierwsze zajęcia, możesz zacząć od [formularza zapisu na stronie](/blog/formularz-zapisu-na-wlasnej-stronie/).
 

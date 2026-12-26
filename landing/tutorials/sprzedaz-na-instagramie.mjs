@@ -57,7 +57,7 @@ export default {
           await cards[0].scrollIntoViewIfNeeded();
         } });
         for (const i of [0, 2, 1]) await r.look(cards[i]);
-        await r.shot(this.shot.name, cards, 12, phone.width);
+        await r.shot(this.shot.name, cards, 32, phone.width);
       },
     },
     {

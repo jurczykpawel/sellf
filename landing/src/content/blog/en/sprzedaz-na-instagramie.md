@@ -34,7 +34,7 @@ Take Sophie, a crochet designer in this example. She posts a reel showing how sh
 3. Open your shop’s home page in a private tab on your phone. Check that you can see all three patterns. Copy the address.
 4. On Instagram go to **Edit profile**, then **Links**. Paste the address and call it “PDF crochet patterns”.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-1-profil.webp" width="780" height="720" alt="Sophie’s profile with a single link to PDF crochet patterns">
+<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-1-profil.webp" width="917" height="648" alt="Sophie’s profile with a single link to PDF crochet patterns">
 
 To see which sales came through that link, [add a short tag](/en/blog/skad-przychodza-kupujacy/) to the end of the address, `?utm_source=instagram`.
 
@@ -42,11 +42,11 @@ To see which sales came through that link, [add a short tag](/en/blog/skad-przyc
 
 A tap on the link opens the shop. The free pattern and the paid patterns appear in separate groups. You get this layout with the default Sellf shop, even without Pro.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-2-sklep.webp" width="780" height="2400" alt="Sophie’s free heart pattern and paid bag and blanket patterns">
+<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-2-sklep.webp" width="878" height="1210" alt="Sophie’s free heart pattern and paid bag and blanket patterns">
 
 Your buyer picks the bag, enters her email and pays by card. She opens the sign-in link in her email and taps **Download** next to the file. You can keep working on the blanket.
 
-<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-3-plik.webp" width="780" height="220" alt="Bag pattern PDF with a Download button">
+<img class="phone" src="/assets/blog/sprzedaz-na-instagramie/en/krok-3-plik.webp" width="907" height="235" alt="Bag pattern PDF with a Download button">
 
 ## Why offer a free pattern alongside the paid ones?
 
