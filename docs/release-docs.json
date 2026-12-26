@@ -2672,5 +2672,7 @@
   "3c8e77f8236da5f6a72ca18ce31888b64c90e0bd": ["ui-upgrades.md"],
   "e31e2b969e87c53bf197d45d5f8a9a1289282c73": ["ui-upgrades.md"],
   "3868a0d023ed7685307b4fc352f349992a0f1b9a": ["ui-upgrades.md"],
-  "0056730778ec14a9dad6254a29a3959e5169a04f": ["none — Public EN and PL guides do not list request quotas for embedded checkout, CAPTCHA or sitemap chunks."]
+  "0056730778ec14a9dad6254a29a3959e5169a04f": ["none — Public EN and PL guides do not list request quotas for embedded checkout, CAPTCHA or sitemap chunks."],
+  "7b6906c28405eb1b6a47a8cd11ae3f9ce103dfe9": ["none — Public EN and PL guides do not describe how the language of a license mail is chosen."],
+  "63c737a78b7214a887f6efd09e7611cd3dc33528": ["foreign-sales.md"]
 }
