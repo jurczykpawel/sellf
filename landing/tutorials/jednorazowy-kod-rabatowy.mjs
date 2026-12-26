@@ -77,7 +77,7 @@ export default {
       },
       shot: { name: 'used', alt: { pl: 'Cena 120 zł i komunikat o nieprawidłowym kodzie pod polem kuponu', en: 'The $32 price and the invalid code message below the coupon field' } },
       async run(r, ctx) {
-        await r.page.context().clearCookies();
+        await r.page.context().clearCookies({ name: /^sb-/ });
         await r.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await checkout(r, ctx, true, this.shot.name);
       },
