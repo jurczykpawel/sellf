@@ -76,3 +76,6 @@ registry entry**; hide one with `mcpExclude: true`.
   client against the running app). OAuth (Claude.ai / ChatGPT connectors) is not implemented yet.
 
 The 202 response for `start_upgrade` includes the token and its server log path (`log_file`) in `UpgradeStartResponse`.
+
+For `export_payments`, the license and hourly quota errors keep their v1 codes and include
+`error.details.reason` with one item, `license_required` or `rate_limited`, respectively.

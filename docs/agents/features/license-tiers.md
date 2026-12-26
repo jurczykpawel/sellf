@@ -29,3 +29,7 @@ revocation list (4-character hash prefix of `order`) and keeps the answer for an
 reads it without network, saving a license (`save-config.ts`) asks at once. No answer or a broken one keeps the
 last known result, and without one the license works. A revoked license in the panel gives way to a valid
 `SELLF_LICENSE_KEY`. `features.ts` does not re-export the resolver: it would pull server code into the browser.
+
+Payment CSV export reports missing registration (403, `license_required`) and the five-per-hour
+limit (429, `rate_limited`) in the admin route's `code`. PaymentFilters uses v1 and reads
+`error.details.reason[0]` to distinguish these from other refusals, including other 403s.

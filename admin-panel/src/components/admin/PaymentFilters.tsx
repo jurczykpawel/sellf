@@ -3,6 +3,7 @@
 
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -112,7 +113,19 @@ export default function PaymentFilters({
         window.URL.revokeObjectURL(url);
         toast.success(t('exportSuccess'));
       } else {
-        toast.error(t('exportError'));
+        const reason = (await response.json())?.error?.details?.reason?.[0];
+        if (response.status === 403 && reason === 'license_required') {
+          toast.error(
+            <span>
+              {t('exportLicenseRequired')}{' '}
+              <Link className="underline" href="/dashboard/settings?tab=license">{t('exportLicenseLink')}</Link>
+            </span>
+          );
+        } else if (response.status === 429 && reason === 'rate_limited') {
+          toast.error(t('exportRateLimited'));
+        } else {
+          toast.error(t('exportError'));
+        }
       }
     } catch {
       toast.error(t('exportError'));

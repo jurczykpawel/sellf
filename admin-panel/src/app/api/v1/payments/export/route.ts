@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
     // CSV export requires at least Registered Free license
     const tier = await resolveCurrentTier();
     if (!hasFeature(tier, 'csv-export')) {
-      return apiError(request, 'FORBIDDEN', 'CSV export requires a Sellf license. Register at sellf.app to get a free key.');
+      return apiError(request, 'FORBIDDEN', 'CSV export requires a Sellf license. Register at sellf.app to get a free key.', { reason: ['license_required'] });
     }
 
     const parsed = exportFiltersSchema.safeParse(await parseJsonBody<unknown>(request));
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       );
 
       if (!rateLimitOk) {
-        return apiError(request, 'RATE_LIMITED', 'Rate limit exceeded. Maximum 5 exports per hour.');
+        return apiError(request, 'RATE_LIMITED', 'Rate limit exceeded. Maximum 5 exports per hour.', { reason: ['rate_limited'] });
       }
     }
 
