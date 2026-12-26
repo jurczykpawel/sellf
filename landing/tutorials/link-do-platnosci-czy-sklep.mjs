@@ -18,6 +18,7 @@ export default {
         await r.page.context().grantPermissions(['clipboard-write']);
         await r.go('/' + ctx.locale + '/dashboard/products', button);
         await r.page.addStyleTag({ content: 'table { zoom: .78 } html body [data-sonner-toaster] { display: block !important }' });
+        await r.look(button.locator('xpath=ancestor::tr[1]').getByText(ctx.data.name, { exact: true }).first());
         await r.look(button);
         await r.shot(this.shot.name, [button.locator('xpath=ancestor::tr[1]')], 8, 520);
       },
@@ -42,7 +43,7 @@ export default {
       async run(r, ctx) {
         await hideEmptyFrame(r.page);
         await openPhone(r, ctx);
-        await r.look(r.page.getByTestId('order-summary-total'));
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await pay(r, ctx);
       },
     },

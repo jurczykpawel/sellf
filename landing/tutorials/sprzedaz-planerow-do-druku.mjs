@@ -39,6 +39,7 @@ export default {
       },
       async run(r, ctx) {
         await r.look(r.page.getByText(ctx.m('checkout.saleEndsAt').split('{date}')[0].trim()).first());
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await pay(r, ctx);
       },
     },
@@ -93,7 +94,7 @@ export async function downloads(r, { locale, data, m }) {
   for (const card of cards) await card.getByText(m('digitalContent.download'), { exact: true }).waitFor();
   await top(r);
   await r.shot(this.shot.name, cards, 10, phone.width);
-  await r.look(cards.at(-1));
+  for (const card of cards) await r.look(card);
 }
 
 async function signInBuyer(r, email) {
