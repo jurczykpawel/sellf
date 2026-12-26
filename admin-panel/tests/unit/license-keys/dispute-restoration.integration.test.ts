@@ -158,6 +158,41 @@ describe('two disputes on one payment', () => {
   expect(result).toMatchObject({payment:{statusAfter:'completed'},dispute:{licenseRestored:true}});
   expect(await paymentStatus()).toBe('completed');
  });
+ const live=async()=>{
+  const grant=await db.from('user_product_access').select('access_expires_at').eq('user_id',buyer).eq('product_id',product).single();
+  expect(grant.error).toBeNull();
+  return grant.data!.access_expires_at===null||Date.parse(grant.data!.access_expires_at)>Date.now();
+ };
+ it.each(['A','B'])('gives the buyer the access back after both wins, %s first',async first=>{
+  const access=randomUUID();
+  sql(`BEGIN; SET LOCAL request.jwt.claims='{"role":"service_role"}';
+   DELETE FROM public.user_product_access WHERE user_id='${buyer}' AND product_id='${product}';
+   UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+    public.access_order_term(now()-interval '1 day',now()+interval '30 days',1,now()+interval '30 days','${access}')) WHERE id='${transaction}';
+   INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at,access_duration_days)
+    VALUES('${access}','${buyer}','${product}',now()-interval '1 day',now()+interval '30 days',30); COMMIT;`);
+  const [a,b]=await openBoth();
+  expect(await live()).toBe(false);
+  await dispute(first==='A'?a:b,'won');
+  expect(await live()).toBe(false);
+  const result=await dispute(first==='A'?b:a,'won');
+  expect(await live()).toBe(true);
+  expect(result).toMatchObject({dispute:{accessRestored:true,restoredAccess:[{productId:product,userId:buyer}]}});
+ });
+ it.each(['A','B'])('gives a guest the unclaimed purchase back after both wins, %s first',async first=>{
+  expect((await db.from('user_product_access').delete().eq('user_id',buyer)).error).toBeNull();
+  expect((await db.from('payment_transactions').update({user_id:null}).eq('id',transaction)).error).toBeNull();
+  const guest='guest-'+product+'@example.com';
+  expect((await db.from('guest_purchases').insert({product_id:product,customer_email:guest,session_id:order,transaction_id:transaction,transaction_amount:wonCharge.amount})).error).toBeNull();
+  const purchases=async()=>(await db.from('guest_purchases').select('id').eq('transaction_id',transaction)).data!.length;
+  const [a,b]=await openBoth();
+  expect(await purchases()).toBe(0);
+  await dispute(first==='A'?a:b,'won');
+  expect(await purchases()).toBe(0);
+  const result=await dispute(first==='A'?b:a,'won');
+  expect(await purchases()).toBe(1);
+  expect(result).toMatchObject({dispute:{accessRestored:true}});
+ });
  it('keeps access and the key suspended while B is open',async()=>{
   const [a]=await openBoth();
   const result=await dispute(a,'won');

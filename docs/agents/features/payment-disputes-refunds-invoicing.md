@@ -41,6 +41,8 @@ See `tests/unit/license-keys/won-mail.integration.test.ts`.
 
 Except for refunded or cancelled orders, the payment stays disputed while any dispute is open or lost.
 The last seller win sets the status from the refunded amount and restores keys still owned by any of the order's winning disputes.
+It also takes over the account and guest access the order's other disputes had saved: a later dispute finds that access
+already suspended, so its own snapshot is empty.
 See the two-dispute cases in `dispute-restoration.integration.test.ts`; manual/refund decisions take precedence and the signed token and expiry remain unchanged. The signed delivery queue deduplicates each
 provider dispute/status. Unmatched events check local product/subscription bindings
 through Stripe before requesting redelivery; a confirmed local binding stays

@@ -4190,6 +4190,18 @@ BEGIN
     WHEN coalesce(t.refunded_amount,0)>=t.amount THEN 'refunded'
     WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded'
     ELSE 'completed' END;
+  IF public.dispute_kept_by_seller(p_status) AND next_status IN ('completed','partially_refunded') THEN
+    -- The last win also gives back what the order's other disputes had suspended.
+    SELECT d.account_access||coalesce(jsonb_agg(o.item),'[]') INTO d.account_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.account_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) n WHERE n->>'id'=o.item->>'id');
+    SELECT d.guest_access||coalesce(jsonb_agg(o.item),'[]') INTO d.guest_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.guest_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) n WHERE n->>'id'=o.item->>'id');
+    UPDATE public.payment_disputes SET account_access=d.account_access,guest_access=d.guest_access WHERE stripe_dispute_id=p_dispute_id;
+  END IF;
   -- The order and dispute state first: the access below is recomputed from it.
   UPDATE public.payment_transactions SET status=next_status,updated_at=stamp,
     metadata=coalesce(metadata,'{}')||jsonb_build_object('dispute_id',p_dispute_id,'dispute_reason',p_reason,
