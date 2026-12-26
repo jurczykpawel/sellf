@@ -635,20 +635,12 @@ describe('mark_expired_pending_payments', () => {
   });
 
   it('marks expired pending payments as abandoned', async () => {
-    // Record baseline of already-abandoned rows before calling the function
-    const baselineCount = await execSql(`
-      SELECT COUNT(*) FROM public.payment_transactions
-      WHERE status = 'abandoned'
-    `);
-    const baseline = parseInt(baselineCount);
-
+    // The shop's own cron job may have marked the row first, so the row counts, not the returned number.
     const { data, error } = await serviceClient.rpc(
       'mark_expired_pending_payments',
     );
     expect(error).toBeNull();
     expect(typeof data).toBe('number');
-    // Verify the delta: at least our 1 test row was marked
-    expect(data).toBeGreaterThanOrEqual(1);
 
     // Verify the expired pending payment was marked as abandoned
     const status = await execSql(`
@@ -663,13 +655,6 @@ describe('mark_expired_pending_payments', () => {
       WHERE session_id = 'cs_expired_pending_${TEST_ID}'
     `);
     expect(abandonedAt).toBe('t');
-
-    // Verify the total abandoned count increased by at least 1 from baseline
-    const afterCount = await execSql(`
-      SELECT COUNT(*) FROM public.payment_transactions
-      WHERE status = 'abandoned'
-    `);
-    expect(parseInt(afterCount) - baseline).toBeGreaterThanOrEqual(1);
   });
 
   it('does NOT mark active pending payments (future expiry)', async () => {
