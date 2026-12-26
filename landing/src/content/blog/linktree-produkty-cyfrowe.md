@@ -41,7 +41,7 @@ Załóżmy, że Lena pokazuje krótkie ćwiczenia między spotkaniami. Kto chce 
 | Darmowe Linktree i serwer dla Sellfa za ok. 6 $ miesięcznie | 72 $ | 216 $ |
 | Linktree Pro z góry za rok | 168 $ | 504 $ |
 | Linktree Pro co miesiąc | 204 $ | 612 $ |
-| Linktree Premium z góry za rok | 360 $ | 1 080 $ |
+| Linktree Premium z góry za rok | 360 $ | 1080 $ |
 
 Zakładam stałe ceny. Opłaty Stripe za kartę są podobne w obu sklepach, więc pomijam je w tabeli. Możesz je doliczyć, kiedy liczysz [pełny koszt sprzedaży plików](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
@@ -54,11 +54,11 @@ Lena chce dać obserwującym 20% rabatu na e-book. Ma już [Sellfa na swoim serw
 3. Kopiuje adres produktu. Na końcu dopisuje `?coupon=LENA20`.
 4. W darmowym Linktree dodaje link „E-book dla obserwujących” i wkleja cały adres.
 
-<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/pl//linki.webp" width="390" height="355" alt="Trzy linki Leny, w tym E-book dla obserwujących">
+<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/pl/linki.webp" width="390" height="355" alt="Trzy linki Leny, w tym E-book dla obserwujących">
 
 Kto kliknie ten przycisk, od razu zobaczy 12 $ zamiast 15 $. Nie musi pamiętać kodu ani szukać [pola na rabat](/blog/pole-na-kod-rabatowy/).
 
-<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/pl//kasa.webp" width="390" height="480" alt="Kasa Leny z kodem LENA20, rabatem 20% i kwotą 12 $">
+<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/pl/kasa.webp" width="390" height="480" alt="Kasa Leny z kodem LENA20, rabatem 20% i kwotą 12 $">
 
 Każdy może przekazać taki link znajomym. Jeśli chcesz sprawdzić, [skąd przychodzą kupujący](/blog/skad-przychodza-kupujacy/), oznacz osobno linki z profilu i z newslettera.
 

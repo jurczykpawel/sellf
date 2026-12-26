@@ -43,7 +43,7 @@ Print the dimensions right next to the square. For example, [ikatee](https://ika
 
 If it measures 2.8 cm, turn off “Fit to page” and try that first sheet again.
 
-## How to sell sewing patterns online?
+## How do you sell sewing patterns online?
 
 1. Save the three PDFs in Google Drive. Open each link in a private window to check that a buyer can download the file without asking for permission.
 2. Add a product called “Circle skirt” and set the price to $10.
@@ -56,11 +56,11 @@ A buyer can pass on a downloaded PDF. See [how file delivery works](/en/blog/spr
 
 Anna pays on her commute. That evening she opens the shop on her laptop, enters the email address she used at checkout and follows the sign-in link in her inbox. The skirt is under **My Products**.
 
-<img class="phone" src="/assets/blog/sprzedaz-wykrojow-krawieckich/en//lista.webp" width="440" height="320" alt="Circle skirt in Anna’s My Products list">
+<img class="phone" src="/assets/blog/sprzedaz-wykrojow-krawieckich/en/lista.webp" width="440" height="320" alt="Circle skirt in Anna’s My Products list">
 
 She opens the pattern and clicks **Download** next to A4. She can keep the guide open on her phone while she sews.
 
-<img src="/assets/blog/sprzedaz-wykrojow-krawieckich/en//pliki.webp" width="800" height="330" alt="Separate Download buttons for the A4 pattern, A0 sheet and sewing guide">
+<img src="/assets/blog/sprzedaz-wykrojow-krawieckich/en/pliki.webp" width="800" height="330" alt="Separate Download buttons for the A4 pattern, A0 sheet and sewing guide">
 
 Access has no expiry unless you set one. Add A0 to the same product a month later and Anna can get it too. If [the purchase is missing](/en/blog/klient-zaplacil-i-nie-ma-dostepu/), check the email address first.
 

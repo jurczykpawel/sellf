@@ -55,11 +55,11 @@ Pobrany PDF można przekazać dalej. Więcej o tym, [jak udostępniać pliki po 
 
 Anna płaci w tramwaju. Wieczorem otwiera sklep na komputerze i podaje ten sam adres e-mail co przy zakupie. Klika link logowania w poczcie. W zakładce **Moje produkty** czeka na nią spódnica.
 
-<img class="phone" src="/assets/blog/sprzedaz-wykrojow-krawieckich/pl//lista.webp" width="440" height="320" alt="Spódnica z koła w zakładce Moje produkty">
+<img class="phone" src="/assets/blog/sprzedaz-wykrojow-krawieckich/pl/lista.webp" width="440" height="320" alt="Spódnica z koła w zakładce Moje produkty">
 
 Anna otwiera wykrój i klika **Pobierz** przy A4. Instrukcję może czytać na telefonie, kiedy przy maszynie zabraknie miejsca na kolejne kartki.
 
-<img src="/assets/blog/sprzedaz-wykrojow-krawieckich/pl//pliki.webp" width="800" height="330" alt="Wykrój A4, arkusz A0 i instrukcja szycia z osobnymi przyciskami Pobierz">
+<img src="/assets/blog/sprzedaz-wykrojow-krawieckich/pl/pliki.webp" width="800" height="330" alt="Wykrój A4, arkusz A0 i instrukcja szycia z osobnymi przyciskami Pobierz">
 
 Jeśli nie ustawisz terminu, dostęp nie wygasa. Nawet jeśli dodasz A0 miesiąc później do tego samego produktu, Anna też go zobaczy. Gdy napisze, że [nie widzi zakupu](/blog/klient-zaplacil-i-nie-ma-dostepu/), sprawdźcie najpierw adres e-mail.
 
