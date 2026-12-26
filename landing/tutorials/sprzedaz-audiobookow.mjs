@@ -38,6 +38,7 @@ export const path = ({ locale, data }) => '/' + locale + '/p/' + data.slug;
 
 export async function purchase(r, ctx) {
   const { data, m } = ctx;
+  await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
   const sent = await buy(r.page, path(ctx) + (data.code ? '?coupon=' + data.code : ''), m, data.email, data.buyer);
   await r.look(sent.locator('..'));
   await signInBuyer(r, data.email);
@@ -95,7 +96,8 @@ export default {
         await serveLesson(r.page, ctx.data.chapter);
         const chapter = material(r.page, ctx.data.chapter);
         const file = material(r.page, ctx.data.file);
-        await r.go(path(ctx), chapter);
+        await r.go(path(ctx), r.page.getByRole('heading', { name: ctx.data.name }).first());
+        await chapter.waitFor();
         const player = chapter.locator('player-stack');
         await player.waitFor();
         await r.page.waitForFunction(() => !!customElements.get('player-stack'));

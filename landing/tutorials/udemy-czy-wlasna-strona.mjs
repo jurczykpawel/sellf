@@ -33,7 +33,7 @@ export default {
         const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('..');
         await r.go(path(ctx) + '?coupon=' + data.code, applied);
         await r.look(title);
-        await r.look(r.page.getByTestId('order-summary-total').last());
+        await r.look(applied.locator('..'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, applied.locator('..'), total], 16, 440);
       },
