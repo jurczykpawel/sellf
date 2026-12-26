@@ -35,7 +35,7 @@ export default {
         await r.go('/' + locale + '/dashboard/payments', dates);
         if (await status.inputValue() !== 'all') await r.select(status, 'all');
         await r.select(dates, '90');
-        await r.shot(this.shot.name, [status, dates, exportButton(r.page, m)], 28, 860);
+        await r.shot(this.shot.name, [status, dates, exportButton(r.page, m)], 10, 860);
       },
     },
     {
