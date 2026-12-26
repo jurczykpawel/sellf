@@ -65,7 +65,7 @@ Nie. Darmowa aplikacja [Digital Products](https://help.shopify.com/en/manual/pro
 2. W Sellfie dodaj produkt za 19 $. W sekcji **Co dostaje klient** dodaj **Link do pobrania** i wklej adres pliku.
 3. Otwórz stronę na telefonie. Kup zestaw, kliknij link logowania w mailu i sprawdź, czy pod **Pobierz** jest właściwy plik.
 
-<figure><img src="/assets/blog/alternatywa-dla-shopify/pl/phone.webp" alt="Strona szablonów Igi na telefonie z ceną i polem na e-mail" width="840" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-shopify/pl/phone.webp" alt="Strona szablonów Igi na telefonie z ceną i polem na e-mail" width="1056" height="1198" loading="lazy" class="phone"></figure>
 
 Do przeniesienia starych zamówień potrzebujesz darmowej licencji Registered i klucza API. [Import historii](https://docs.sellf.app/pl/import-history/) działa przez API albo agenta AI. W panelu nie ma pola do wgrania CSV. Zanim wyłączysz stary sklep, sprawdź dostęp osoby, która kupiła szablony wcześniej.
 

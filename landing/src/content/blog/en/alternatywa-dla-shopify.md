@@ -64,7 +64,7 @@ No. Shopify’s free [Digital Products app](https://help.shopify.com/en/manual/p
 2. Add the $19 pack in Sellf. Under **What the buyer gets**, add a download link and paste the file address.
 3. Open the product page on your phone. Buy the pack, follow the sign-in link in your email and check that **Download** opens the correct file.
 
-<figure><img src="/assets/blog/alternatywa-dla-shopify/en/phone.webp" alt="Ivy’s template pack on a phone with the price and email field" width="840" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-shopify/en/phone.webp" alt="Ivy’s template pack on a phone with the price and email field" width="1056" height="1198" loading="lazy" class="phone"></figure>
 
 To bring over old orders, get a free Registered licence and create an API key. [Import your history](https://docs.sellf.app/import-history/) through the API or a connected AI agent. There’s no CSV upload in the dashboard. Check that a past buyer can still access the pack before closing the old store.
 
