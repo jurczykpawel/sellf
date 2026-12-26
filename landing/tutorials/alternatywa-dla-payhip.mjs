@@ -65,7 +65,9 @@ export default {
         const email = r.page.getByPlaceholder('you@example.com').first();
         await r.go(link(locale, data), title);
         await email.waitFor();
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await r.look(title);
         await r.shot(this.shot.name, [title, email], 60, 440);
       },
     },
@@ -75,6 +77,7 @@ export default {
         en: 'She picks the twelve dollar pack, enters her email and pays by card. The link goes straight to her inbox.',
       },
       async run(r, { locale, data, m }) {
+        await r.look(r.page.getByPlaceholder('you@example.com').first());
         const sent = await buy(r.page, link(locale, data), m, ...data.buyer);
         await r.look(sent.locator('..'));
       },
@@ -90,7 +93,9 @@ export default {
         const row = await showPayment(r, locale, data.buyer[0]);
         const buyer = row.locator('td').filter({ hasText: data.buyer[0] });
         const amount = buyer.locator('xpath=following-sibling::td[1]');
+        await r.look(buyer);
         await r.look(amount);
+        await r.look(row);
         await r.shot(this.shot.name, [buyer, amount], 6);
       },
     },
