@@ -1203,3 +1203,24 @@ describe('aggregation correctness', () => {
     expect(hourlyOrdersTotal).toBe(chartOrdersTotal);
   });
 });
+
+it('counts 1100 PLN toward a 1200 PLN goal unless test payments are included', async () => {
+  const pid = crypto.randomUUID();
+  await supabaseAdmin.from('products').insert({ id: pid, name: 'Mode', slug: 'mode-' + pid, price: 100, currency: 'PLN' }).throwOnError();
+  try {
+    await supabaseAdmin.from('payment_transactions').insert([90000, 20000, 10000].map((amount, i) => ({
+      product_id: pid, amount, status: 'completed', currency: 'PLN', customer_email: pid + '@example.com',
+      pricing_snapshot_version: i === 1 ? 1 : null, payment_provider: i === 1 ? 'bank_transfer' : 'stripe', livemode: false,
+      session_id: i === 1 ? null : (i ? 'cs_test_' : 'cs_live_') + pid.replaceAll('-', ''),
+    }))).throwOnError();
+    const revenue = async (include: boolean) => (await supabaseAdmin.rpc('get_detailed_revenue_stats', {
+      p_product_id: pid, p_goal_start_date: '2020-01-01', p_include_test: include,
+    }).throwOnError()).data.totalRevenue.PLN;
+    expect(await revenue(false)).toBe(110000);
+    expect(Math.round(await revenue(false) / 1200)).toBe(92);
+    expect(await revenue(true)).toBe(120000);
+  } finally {
+    await supabaseAdmin.from('payment_transactions').delete().eq('product_id', pid).throwOnError();
+    await supabaseAdmin.from('products').delete().eq('id', pid).throwOnError();
+  }
+});

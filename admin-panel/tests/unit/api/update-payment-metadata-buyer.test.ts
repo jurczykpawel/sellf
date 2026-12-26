@@ -591,3 +591,32 @@ it('refuses a shared domain ending as the license domain before the payment is c
   expect(response.status).toBe(400);
   expect((await response.json()).details).toEqual({ _sellf_license_domain: 'shared_domain' });
 });
+
+it('starts the funnel on Pay even without extra checkout fields', async () => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const pid = crypto.randomUUID();
+  const id = 'cs_test_' + pid.replaceAll('-', '');
+  const email = pid + '@example.com';
+  mocks.sessionsRetrieve.mockResolvedValue({ id, status: 'open', metadata: { product_id: pid }, customer: null });
+  mocks.adminRpc.mockImplementation((name, args) => name === 'refresh_checkout_consent' ? { data: 1, error: null } : db.rpc(name, args));
+  const counts = async () => (await db.rpc('get_checkout_funnel', {
+    p_product_id: pid, p_include_test: true,
+  }).throwOnError()).data.totals;
+  await db.from('products').insert({ id: pid, slug: 'pay-' + pid, name: 'Pay', price: 10, currency: 'PLN' }).throwOnError();
+  try {
+    await db.from('payment_transactions').insert({
+      product_id: pid, session_id: id, amount: 1000, currency: 'PLN', customer_email: email,
+      status: 'pending', metadata: { checkout_holds: true },
+    }).throwOnError();
+    const before = await counts();
+    const response = await POST(makeRequest(id, { productId: pid, email, needsInvoice: false, nip: '', companyName: '' }));
+    expect(response.status).toBe(200);
+    const order = await db.from('payment_transactions').select('metadata').eq('session_id', id).single().throwOnError();
+    expect(order.data?.metadata.form_confirmed).toBe(true);
+    expect(before).toMatchObject({ opened: 1, started: 0, pending: 0 });
+    expect(await counts()).toMatchObject({ opened: 0, started: 1, pending: 1 });
+  } finally {
+    await db.from('payment_transactions').delete().eq('product_id', pid).throwOnError();
+    await db.from('products').delete().eq('id', pid).throwOnError();
+  }
+});

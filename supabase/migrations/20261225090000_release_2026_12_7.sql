@@ -3844,3 +3844,354 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.search_order_accesses(text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.search_order_accesses(text) TO service_role;
+
+
+-- NULL means no verified invoice mode. Historical livemode defaults to false.
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS invoice_livemode boolean;
+
+CREATE OR REPLACE FUNCTION public.is_test_payment(pt public.payment_transactions) RETURNS boolean
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+  SELECT CASE
+    WHEN starts_with(pt.session_id, 'cs_test_') THEN true
+    WHEN pt.invoice_livemode IS NOT NULL THEN NOT pt.invoice_livemode
+    WHEN pt.subscription_id IS NOT NULL AND starts_with(pt.session_id, 'in_') THEN EXISTS (
+      SELECT 1 FROM public.payment_transactions first_order
+      WHERE first_order.subscription_id = pt.subscription_id
+        AND starts_with(first_order.session_id, 'cs_test_'))
+    WHEN pt.settled_via = 'stripe' THEN EXISTS (
+      SELECT 1 FROM public.order_payment_attempts a WHERE a.transaction_id = pt.id
+        AND a.status = 'completed' AND starts_with(a.stripe_session_id, 'cs_test_'))
+    ELSE false END
+$$;
+REVOKE ALL ON FUNCTION public.is_test_payment(public.payment_transactions) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_test_payment(public.payment_transactions) TO service_role;
+
+DROP FUNCTION IF EXISTS public.get_checkout_funnel(p_days integer, p_product_id uuid);
+CREATE OR REPLACE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  IF COALESCE((SELECT auth.role()), '') <> 'service_role'
+     AND NOT COALESCE((SELECT public.is_admin()), false) THEN
+    RAISE EXCEPTION 'Admin access required' USING ERRCODE = '42501';
+  END IF;
+  IF p_days IS NULL OR p_days < 1 OR p_days > 365 THEN
+    RAISE EXCEPTION 'Invalid funnel period' USING ERRCODE = '22023';
+  END IF;
+
+  WITH buckets AS (
+    SELECT pt.product_id,
+      CASE
+        WHEN pt.status IN ('completed', 'refunded', 'partially_refunded', 'disputed') THEN 'paid'
+        WHEN pt.status IN ('pending', 'abandoned') AND pt.metadata ? 'checkout_holds'
+          AND NOT pt.metadata ? 'form_confirmed' THEN 'opened'
+        WHEN pt.status IN ('pending', 'abandoned') THEN pt.status
+        ELSE 'other'
+      END AS bucket,
+      count(*) AS attempts
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.created_at >= now() - make_interval(days => p_days)
+      AND pt.created_at <= now()
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY pt.product_id, bucket
+  ), per_product AS (
+    SELECT product_id,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'opened'), 0) AS opened,
+      COALESCE(sum(attempts) FILTER (WHERE bucket <> 'opened'), 0) AS started,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'paid'), 0) AS paid,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'pending'), 0) AS pending,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'abandoned'), 0) AS abandoned,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'other'), 0) AS other
+    FROM buckets
+    GROUP BY product_id
+  ), top_products AS (
+    SELECT * FROM per_product ORDER BY started DESC, product_id LIMIT 100
+  )
+  SELECT jsonb_build_object(
+    'totals', (SELECT jsonb_build_object(
+      'opened', COALESCE(sum(opened), 0),
+      'started', COALESCE(sum(started), 0), 'paid', COALESCE(sum(paid), 0),
+      'pending', COALESCE(sum(pending), 0), 'abandoned', COALESCE(sum(abandoned), 0),
+      'other', COALESCE(sum(other), 0)
+    ) FROM per_product),
+    'products', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'productId', t.product_id, 'name', p.name,
+      'opened', t.opened, 'started', t.started, 'paid', t.paid, 'pending', t.pending, 'abandoned', t.abandoned, 'other', t.other
+    ) ORDER BY t.started DESC, t.product_id), '[]'::jsonb)
+    FROM top_products t LEFT JOIN public.products p ON p.id = t.product_id)
+  ) INTO result;
+  RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) TO service_role;
+
+DROP FUNCTION IF EXISTS public.get_dashboard_stats();
+CREATE OR REPLACE FUNCTION public.get_dashboard_stats(p_include_test boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  total_users INTEGER;
+  total_products INTEGER;
+  total_revenue NUMERIC;
+  active_users_7d INTEGER;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COUNT(*) INTO total_users FROM auth.users;
+  SELECT COUNT(*) INTO total_products FROM public.products WHERE is_active = true;
+  SELECT COALESCE(SUM(public.report_kept(pt)), 0) INTO total_revenue
+  FROM public.payment_transactions pt WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded');
+
+  SELECT COUNT(DISTINCT user_id) INTO active_users_7d
+  FROM public.user_product_access
+  WHERE created_at > NOW() - INTERVAL '7 days';
+
+  RETURN jsonb_build_object(
+    'totalProducts', total_products,
+    'totalUsers', total_users,
+    'totalAccess', (SELECT COUNT(*) FROM public.user_product_access),
+    'activeUsers', active_users_7d,
+    'testCount', (SELECT count(*) FROM public.payment_transactions t WHERE public.is_test_payment(t)),
+    'totalRevenue', total_revenue
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_dashboard_stats(p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_dashboard_stats(p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_dashboard_stats(p_include_test boolean) IS '@graphql({"include": false})';
+
+DROP FUNCTION IF EXISTS public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone);
+CREATE OR REPLACE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_total_revenue_by_currency JSONB;
+  v_today_revenue_by_currency JSONB;
+  v_today_orders INTEGER;
+  v_last_order_at TIMESTAMPTZ;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb)
+  INTO v_total_revenue_by_currency
+  FROM (
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+      AND (p_goal_start_date IS NULL OR pt.created_at >= p_goal_start_date)
+    GROUP BY 1
+  ) sub;
+
+  SELECT
+    COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb),
+    COALESCE(SUM(order_count), 0)::INTEGER
+  INTO v_today_revenue_by_currency, v_today_orders
+  FROM (
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total, COUNT(*) as order_count
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
+      AND pt.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1
+  ) sub;
+
+  SELECT pt.created_at INTO v_last_order_at
+  FROM public.payment_transactions pt
+  WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
+    AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+  ORDER BY pt.created_at DESC
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'totalRevenue', v_total_revenue_by_currency,
+    'todayRevenue', v_today_revenue_by_currency,
+    'todayOrders', v_today_orders,
+    'lastOrderAt', v_last_order_at
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
+
+DROP FUNCTION IF EXISTS public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text);
+CREATE OR REPLACE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_timezone TEXT;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT tz.name FROM pg_catalog.pg_timezone_names tz WHERE tz.name = p_timezone),
+    'UTC'
+  ) INTO v_timezone;
+
+  RETURN QUERY
+  WITH hours AS (
+    SELECT generate_series(0, 23) AS h
+  ),
+  sales AS (
+    SELECT
+      EXTRACT(HOUR FROM pt.created_at AT TIME ZONE v_timezone)::INTEGER AS sale_hour,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total_amount,
+      COUNT(*) AS total_orders
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
+      AND (pt.created_at AT TIME ZONE v_timezone)::DATE = p_target_date
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1, 2
+  ),
+  aggregated_sales AS (
+    SELECT
+      sale_hour,
+      jsonb_object_agg(currency, total_amount) AS amount_by_currency,
+      SUM(total_orders)::INTEGER AS total_orders
+    FROM sales
+    GROUP BY sale_hour
+  )
+  SELECT
+    hours.h,
+    COALESCE(aggregated_sales.amount_by_currency, '{}'::jsonb),
+    COALESCE(aggregated_sales.total_orders, 0)::INTEGER
+  FROM hours
+  LEFT JOIN aggregated_sales ON hours.h = aggregated_sales.sale_hour
+  ORDER BY hours.h ASC;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
+
+DROP FUNCTION IF EXISTS public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone);
+CREATE OR REPLACE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result jsonb;
+BEGIN
+  IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
+  IF p_today_start IS NULL OR p_month_start IS NULL THEN RAISE EXCEPTION 'Date boundaries are required'; END IF;
+  WITH amounts AS (
+    SELECT upper(coalesce(base_currency, currency)) AS currency, status, created_at, public.report_returned(pt) AS refunded,
+      CASE WHEN status IN ('completed', 'partially_refunded') THEN public.report_kept(pt) ELSE 0 END AS retained,
+      status IN ('completed', 'partially_refunded') AS paid
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt))
+  ), currencies AS (
+    SELECT currency,
+      count(*) FILTER (WHERE paid) AS transactions,
+      count(*) FILTER (WHERE paid AND created_at >= p_today_start) AS today_transactions,
+      count(*) FILTER (WHERE paid AND created_at >= p_month_start) AS month_transactions,
+      coalesce(sum(retained), 0) AS revenue,
+      coalesce(sum(retained) FILTER (WHERE created_at >= p_today_start), 0) AS today,
+      coalesce(sum(retained) FILTER (WHERE created_at >= p_month_start), 0) AS month,
+      coalesce(sum(refunded) FILTER (WHERE refunded > 0), 0) AS refunds,
+      count(*) FILTER (WHERE status = 'pending') AS pending
+    FROM amounts GROUP BY currency
+  )
+  SELECT jsonb_build_object(
+    'total_transactions', coalesce(sum(transactions), 0),
+    'total_revenue', coalesce(sum(revenue), 0),
+    'today_revenue', coalesce(sum(today), 0),
+    'this_month_revenue', coalesce(sum(month), 0),
+    'refunded_amount', coalesce(sum(refunds), 0),
+    'pending_count', coalesce(sum(pending), 0),
+    'total_revenue_by_currency', coalesce(jsonb_object_agg(currency, revenue) FILTER (WHERE transactions > 0), '{}'::jsonb),
+    'today_revenue_by_currency', coalesce(jsonb_object_agg(currency, today) FILTER (WHERE today_transactions > 0), '{}'::jsonb),
+    'this_month_revenue_by_currency', coalesce(jsonb_object_agg(currency, month) FILTER (WHERE month_transactions > 0), '{}'::jsonb),
+    'refunded_amount_by_currency', coalesce(jsonb_object_agg(currency, refunds) FILTER (WHERE refunds > 0), '{}'::jsonb),
+    'by_currency', coalesce(jsonb_object_agg(currency, jsonb_build_object('total_revenue', revenue, 'transaction_count', transactions)) FILTER (WHERE transactions > 0), '{}'::jsonb)
+  ) INTO result FROM currencies;
+  RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
+
+DROP FUNCTION IF EXISTS public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid);
+CREATE OR REPLACE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result jsonb;
+BEGIN
+  IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(groups)), '[]'::jsonb) INTO result FROM (
+    SELECT product_id, upper(coalesce(base_currency, currency)) AS currency, status,
+      date_trunc('day', created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS created_at,
+      sum(CASE WHEN status = 'refunded' THEN 0 ELSE public.report_kept(pt) END) AS amount,
+      sum(public.report_returned(pt)) AS refunded_amount, count(*) AS transaction_count
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND status IN ('completed', 'partially_refunded', 'refunded')
+      AND (p_start IS NULL OR created_at >= p_start)
+      AND (p_end IS NULL OR created_at <= p_end)
+      AND (p_product_id IS NULL OR product_id = p_product_id)
+    GROUP BY product_id, upper(coalesce(base_currency, currency)), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
+  ) groups;
+  RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) IS '@graphql({"include": false})';
+
+DROP FUNCTION IF EXISTS public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text);
+CREATE OR REPLACE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_timezone TEXT;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT tz.name FROM pg_catalog.pg_timezone_names tz WHERE tz.name = p_timezone),
+    'UTC'
+  ) INTO v_timezone;
+
+  RETURN QUERY
+  SELECT
+    per_currency.day,
+    COALESCE(jsonb_object_agg(per_currency.currency, per_currency.total), '{}'::jsonb),
+    SUM(per_currency.orders)::INTEGER
+  FROM (
+    SELECT
+      TO_CHAR(pt.created_at AT TIME ZONE v_timezone, 'YYYY-MM-DD') AS day,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total,
+      COUNT(*) AS orders
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
+      AND pt.created_at >= p_start_date
+      AND pt.created_at <= p_end_date
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1, 2
+  ) per_currency
+  GROUP BY per_currency.day
+  ORDER BY per_currency.day ASC;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) TO authenticated, service_role;
+COMMENT ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';

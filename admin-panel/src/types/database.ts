@@ -2998,6 +2998,7 @@ export type Database = {
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null
+          invoice_livemode: boolean | null
           livemode: boolean
           metadata: Json
           net_total: number | null
@@ -3094,6 +3095,7 @@ export type Database = {
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
+          invoice_livemode?: boolean | null
           livemode?: boolean
           metadata?: Json
           net_total?: number | null
@@ -3190,6 +3192,7 @@ export type Database = {
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
+          invoice_livemode?: boolean | null
           livemode?: boolean
           metadata?: Json
           net_total?: number | null
@@ -7094,7 +7097,11 @@ export type Database = {
         Returns: Json
       }
       get_checkout_funnel: {
-        Args: { p_days?: number; p_product_id?: string }
+        Args: {
+          p_days?: number
+          p_include_test?: boolean
+          p_product_id?: string
+        }
         Returns: Json
       }
       get_cleanup_job_status: {
@@ -7107,14 +7114,19 @@ export type Database = {
           schedule: string
         }[]
       }
-      get_dashboard_stats: { Args: never; Returns: Json }
+      get_dashboard_stats: { Args: { p_include_test?: boolean }; Returns: Json }
       get_detailed_revenue_stats: {
-        Args: { p_goal_start_date?: string; p_product_id?: string }
+        Args: {
+          p_goal_start_date?: string
+          p_include_test?: boolean
+          p_product_id?: string
+        }
         Returns: Json
       }
       get_guest_details: { Args: never; Returns: Json }
       get_hourly_revenue_stats: {
         Args: {
+          p_include_test?: boolean
           p_product_id?: string
           p_target_date?: string
           p_timezone?: string
@@ -7143,7 +7155,11 @@ export type Database = {
         Returns: Json
       }
       get_payment_summary: {
-        Args: { p_month_start: string; p_today_start: string }
+        Args: {
+          p_include_test?: boolean
+          p_month_start: string
+          p_today_start: string
+        }
         Returns: Json
       }
       get_product_order_bumps: {
@@ -7177,12 +7193,18 @@ export type Database = {
         }[]
       }
       get_revenue_groups: {
-        Args: { p_end?: string; p_product_id?: string; p_start?: string }
+        Args: {
+          p_end?: string
+          p_include_test?: boolean
+          p_product_id?: string
+          p_start?: string
+        }
         Returns: Json
       }
       get_sales_chart_data: {
         Args: {
           p_end_date: string
+          p_include_test?: boolean
           p_product_id?: string
           p_start_date: string
           p_timezone?: string
@@ -7625,6 +7647,12 @@ export type Database = {
           p_sale_price_until: string
           p_sale_quantity_limit: number
           p_sale_quantity_sold: number
+        }
+        Returns: boolean
+      }
+      is_test_payment: {
+        Args: {
+          pt: Database["public"]["Tables"]["payment_transactions"]["Row"]
         }
         Returns: boolean
       }
@@ -8686,6 +8714,7 @@ export type Database = {
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null
+          invoice_livemode: boolean | null
           livemode: boolean
           metadata: Json
           net_total: number | null

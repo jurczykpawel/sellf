@@ -15,9 +15,10 @@ export interface PaymentStatistics {
   refunded_amount_by_currency: Record<string, number>;
   by_currency: Record<string, { total_revenue: number; transaction_count: number }>;
 }
-export async function getPaymentStatistics(db: SupabaseClient<Database>): Promise<PaymentStatistics> {
+export async function getPaymentStatistics(db: SupabaseClient<Database>, includeTest = false): Promise<PaymentStatistics> {
   const now = new Date();
   const { data, error } = await db.rpc('get_payment_summary', {
+    p_include_test: includeTest,
     p_today_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString(),
     p_month_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(),
   });
@@ -34,8 +35,9 @@ export interface RevenueGroup {
   refunded_amount: number;
   transaction_count: number;
 }
-export async function getRevenueGroups(db: SupabaseClient<Database>, filters: { start?: Date; end?: Date; productId?: string | null } = {}): Promise<RevenueGroup[]> {
+export async function getRevenueGroups(db: SupabaseClient<Database>, filters: { includeTest?: boolean; start?: Date; end?: Date; productId?: string | null } = {}): Promise<RevenueGroup[]> {
   const { data, error } = await db.rpc('get_revenue_groups', {
+    p_include_test: filters.includeTest,
     p_start: filters.start?.toISOString(), p_end: filters.end?.toISOString(), p_product_id: filters.productId || undefined,
   });
   if (error || !data) throw new Error('Revenue statistics unavailable');
@@ -45,6 +47,7 @@ export function countRevenueOrders(groups: RevenueGroup[]): number {
   return groups.reduce((sum, group) => sum + group.transaction_count, 0);
 }
 
+export const paymentStatsQuery = z.object({ includeTest: z.literal('1').optional() });
 const currencyTotals = z.record(z.string(), z.number());
 export const paymentStatsResponse = z.looseObject({
   total_transactions: z.number(), total_revenue: z.number(), today_revenue: z.number(),

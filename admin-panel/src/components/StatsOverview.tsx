@@ -15,6 +15,7 @@ import NewOrderNotification from './dashboard/NewOrderNotification';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 interface DashboardStats {
+  testCount: number;
   totalProducts: number;
   totalUsers: number;
   totalAccess: number;
@@ -28,10 +29,11 @@ interface NewOrder {
   id: string; // unique ID to force re-render
 }
 
-export default function StatsOverview() {
+export default function StatsOverview({ onTestCount }: { onTestCount?: (count: number) => void }) {
   const t = useTranslations('admin.dashboard');
   const locale = useLocale();
   const searchParams = useSearchParams();
+  const includeTest = searchParams.get('includeTest') === '1' ? '1' : undefined;
   const productId = searchParams.get('productId') || undefined;
   const { addRefreshListener, removeRefreshListener } = useRealtime();
   const { hideValues, currencyViewMode, displayCurrency } = useUserPreferences();
@@ -54,12 +56,12 @@ export default function StatsOverview() {
     const request = ++statsRequest.current;
     try {
       const [dashboardData, revenueData] = await Promise.all([
-        readDashboard<DashboardStats | null>('overview', {}, signal), // Currently global
-        readDashboard<RevenueStats | null>('stats', { productId }, signal), // Filtered by product
+        readDashboard<DashboardStats | null>('overview', { includeTest }, signal), // Currently global
+        readDashboard<RevenueStats | null>('stats', { includeTest, productId }, signal), // Filtered by product
       ]);
 
       if (request !== statsRequest.current) return;
-      if (dashboardData) setStats(dashboardData);
+      if (dashboardData) { setStats(dashboardData); onTestCount?.(dashboardData.testCount); }
       if (revenueData) {
         setRevenueStats(revenueData);
 
@@ -102,11 +104,12 @@ export default function StatsOverview() {
         isInitialLoadRef.current = false;
       }
     }
-  }, [productId]);
+  }, [includeTest, productId, onTestCount]);
 
-  const [previousProductId, setPreviousProductId] = useState(productId);
-  if (previousProductId !== productId) {
-    setPreviousProductId(productId);
+  const scope = JSON.stringify([productId, includeTest]);
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (previousScope !== scope) {
+    setPreviousScope(scope);
     setLoading(true);
   }
 
@@ -114,6 +117,7 @@ export default function StatsOverview() {
     const requestState = statsRequest;
     const controller = new AbortController();
     const load = () => { void fetchAllStats(controller.signal); };
+    isInitialLoadRef.current = true;
     // Initial fetch
     load();
 

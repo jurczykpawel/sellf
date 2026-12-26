@@ -8,5 +8,5 @@ it('matches database UTC day and month boundaries even when Node uses another ti
   vi.setSystemTime(new Date('2026-11-07T23:30:00Z'));
   const rpc = vi.fn().mockResolvedValue({ data: {}, error: null });
   await getPaymentStatistics({ rpc } as unknown as SupabaseClient<Database>);
-  expect(rpc).toHaveBeenCalledWith('get_payment_summary', { p_today_start: '2026-11-07T00:00:00.000Z', p_month_start: '2026-11-01T00:00:00.000Z' });
+  expect(rpc).toHaveBeenCalledWith('get_payment_summary', { p_include_test: false, p_today_start: '2026-11-07T00:00:00.000Z', p_month_start: '2026-11-01T00:00:00.000Z' });
 });

@@ -82,3 +82,5 @@ For `POST /payments/export`, the license and hourly quota errors keep their v1 c
 `error.details.reason` with one item, `license_required` or `rate_limited`, respectively.
 
 DELETE /coupons/{id} returns 409 CONFLICT with error.details.reason containing affiliate_bound for a partner binding or order_linked for an order reference, including unpaid orders.
+
+Payment list and detail include `is_test_payment`. Payment statistics exclude known test orders and refunds unless requested with `includeTest=1`.

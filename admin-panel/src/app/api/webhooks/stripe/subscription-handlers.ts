@@ -1190,6 +1190,8 @@ export async function handleInvoicePaid(
       // Subscription renewals don't have a Checkout Session; use the invoice id
       // directly (allowed by the extended session_id regex in subscriptions_mvp migration).
       session_id: invoice.id!,
+      invoice_livemode: invoice.livemode,
+      livemode: invoice.livemode,
       custom_field_values: customFieldValues,
       stripe_payment_intent_id: paymentIntentId,
       // payment_transactions.amount is stored in minor units to match one-time

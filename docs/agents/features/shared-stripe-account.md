@@ -43,3 +43,5 @@ When the session lookup is empty, check the saved PaymentIntent ID for an unmark
 
 An unmatched refund or dispute for a managed intent carrying this installation's marker also
 needs redelivery while the session lookup is empty. See `lib/stripe/pending-payment.ts`.
+
+Dashboard and payment summaries use `is_test_payment` (also a computed field on admin reads). A completed quick payment uses the linked attempt. Renewal invoices persist Stripe's explicit `invoice_livemode` separately from the legacy default. Unknown modes count toward revenue.
