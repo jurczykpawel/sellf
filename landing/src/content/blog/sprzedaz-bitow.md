@@ -37,7 +37,7 @@ Przy zwykłej licencji bit zostaje Twój. W umowie piszesz, gdzie Anna może opu
 
 Anna zabiera do studia plik WAV. Realizator prosi o osobne ścieżki, bo chce ściszyć stopę pod wokalem. Anna otwiera swój zakup i pobiera też paczkę ZIP. Obok ma tekst umowy. Jej treść przygotuj wcześniej, najlepiej z prawnikiem.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/pl/files.webp" alt="Plik WAV, paczka ścieżek i tekst umowy w zakupach Anny" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/pl/files.webp" alt="Plik WAV, paczka ścieżek i tekst umowy w zakupach Anny" width="1037" height="802" loading="lazy" class="phone"></figure>
 
 ## Jak wystawić bit w swoim sklepie?
 
@@ -52,11 +52,11 @@ Tu zobaczysz, [jak udostępnić pliki](/blog/sprzedaz-plikow-i-ebookow/) i [jak 
 
 Gdy zobaczysz wpłatę w **Płatnościach**, od razu otwórz **Produkty**. Przy bicie wybierz **Usuń**, potem **Przenieś do archiwum**. Zdejmij też pozostałe oferty tego bitu. Do tego czasu ktoś jeszcze może zapłacić. Gdyby tak się stało, zwróć drugą wpłatę.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/pl/archive.webp" alt="Okno przenoszenia bitu do archiwum z informacją o dostępie kupujących" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/pl/archive.webp" alt="Okno przenoszenia bitu do archiwum z informacją o dostępie kupujących" width="802" height="787" loading="lazy" class="phone"></figure>
 
 Samo wyłączenie produktu zamknęłoby Annie dostęp. Po [przeniesieniu do archiwum](/blog/archiwum-zamiast-usuwania/) nadal może wrócić po ścieżki. W sklepie zostały „Mokry asfalt” i „Ostatni autobus”.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/pl/store.webp" alt="Sklep Filipa z dwoma bitami po sprzedaży Nocnej zmiany" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/pl/store.webp" alt="Sklep Filipa z dwoma bitami po sprzedaży Nocnej zmiany" width="1008" height="859" loading="lazy" class="phone"></figure>
 
 ## Ile zostaje z bitu za 800 zł?
 

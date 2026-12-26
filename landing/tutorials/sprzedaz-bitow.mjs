@@ -92,7 +92,7 @@ export default {
         if (await sold.count()) throw new Error('Archived beat still listed in catalogue');
         await r.arrive(remaining[0].locator('..'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, remaining, 14, 440);
+        await r.shot(this.shot.name, remaining, 32, 440);
         await openPurchase(r, data, locale);
       },
     },

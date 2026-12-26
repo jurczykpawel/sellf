@@ -50,7 +50,7 @@ Since January 2026 you can [close the form after 12 responses](https://workspace
 
 Sellf holds a seat for 30 minutes while the buyer pays. When you [set up workshop bookings](/en/blog/sprzedaz-miejsc-na-warsztaty/), enable the scheduled task on your server that releases unpaid holds.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/session.webp" alt="Sourdough bread workshop date with one seat left" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/session.webp" alt="Sourdough bread workshop date with one seat left" width="864" height="1135" loading="lazy" class="phone"></figure>
 
 ## When is a form enough?
 
@@ -62,15 +62,15 @@ Use a form for free events, feedback or a few friends who pay at the door. If yo
 2. Open **Checkout details**, click **Add field** and select **Text**. Under **Label**, enter “Do you have a food allergy?” Only ask for health information if you need it to prepare the class.
 3. Save and send Olive the Sellf checkout page link. The embedded checkout on another site won’t show this question.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/question.webp" alt="Olive’s answer to the food allergy question at checkout" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/question.webp" alt="Olive’s answer to the food allergy question at checkout" width="874" height="293" loading="lazy" class="phone"></figure>
 
 Once Olive pays, the next visitor sees **No seats available**.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/full.webp" alt="No seats available under the workshop date" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/full.webp" alt="No seats available under the workshop date" width="763" height="533" loading="lazy" class="phone"></figure>
 
 Open **Payments** and choose **Details** for Olive’s order. Look for her answer under **Checkout data**.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/order.webp" alt="Olive’s answer in the order details" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/en/order.webp" alt="Olive’s answer in the order details" width="826" height="163" loading="lazy" class="phone"></figure>
 
 ## Can you keep the form and add a payment link?
 

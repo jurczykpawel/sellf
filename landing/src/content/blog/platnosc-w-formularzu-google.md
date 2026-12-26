@@ -49,7 +49,7 @@ Od stycznia 2026 możesz [zamknąć formularz po 12 odpowiedziach](https://works
 
 W Sellfie miejsce czeka 30 minut na wpłatę. Jeśli klient nie zapłaci, serwer zwalnia rezerwację. Przy [sprzedaży miejsc na warsztaty](/blog/sprzedaz-miejsc-na-warsztaty/) włącz na serwerze cykliczne zwalnianie rezerwacji.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/session.webp" alt="Termin warsztatu Chleb na zakwasie z jednym wolnym miejscem" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/session.webp" alt="Termin warsztatu Chleb na zakwasie z jednym wolnym miejscem" width="823" height="1063" loading="lazy" class="phone"></figure>
 
 ## Kiedy wystarczy sam formularz?
 
@@ -61,15 +61,15 @@ Gdy spotkanie jest darmowe, zbierasz opinie albo znasz wszystkich i przyjmujesz 
 2. Otwórz **Dane w koszyku** i kliknij **Dodaj pole**. Wybierz **Tekst**. W polu **Etykieta** wpisz „Masz alergię pokarmową?”. Pytaj o to tylko wtedy, gdy potrzebujesz odpowiedzi do przygotowania zajęć, bo chodzi o zdrowie.
 3. Zapisz produkt i wyślij Oli link do strony zakupu w Sellfie. Koszyk wklejony na inną stronę nie pokaże tego pytania.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/question.webp" alt="Pytanie o alergię pokarmową z odpowiedzią Oli" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/question.webp" alt="Pytanie o alergię pokarmową z odpowiedzią Oli" width="874" height="293" loading="lazy" class="phone"></figure>
 
 Po wpłacie Oli następna osoba widzi **Brak wolnych miejsc**.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/full.webp" alt="Komunikat Brak wolnych miejsc przy terminie warsztatu" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/full.webp" alt="Komunikat Brak wolnych miejsc przy terminie warsztatu" width="763" height="533" loading="lazy" class="phone"></figure>
 
 W **Płatnościach** otwórz **Szczegóły** zamówienia. Odpowiedź znajdziesz w sekcji **Dane z koszyka**.
 
-<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/order.webp" alt="Odpowiedź Oli w szczegółach zamówienia" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-w-formularzu-google/pl/order.webp" alt="Odpowiedź Oli w szczegółach zamówienia" width="826" height="163" loading="lazy" class="phone"></figure>
 
 ## Czy można zostawić formularz i dodać link do płatności?
 

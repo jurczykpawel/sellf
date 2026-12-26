@@ -83,6 +83,14 @@ export default {
         await page.locator('[id="buyer.first_name"]').fill(first);
         await page.locator('[id="buyer.last_name"]').fill(last);
         const field = page.getByLabel(data.question).first();
+        // Stripe unfolds more fields after the email and pushes the question down: film it once it has stayed put for 3 s.
+        await page.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor({ timeout: 120_000 });
+        for (let still = 0, last; still < 6;) {
+          await page.waitForTimeout(500);
+          const top = (await field.boundingBox())?.y;
+          still = top === last ? still + 1 : 0;
+          last = top;
+        }
         await r.type(field, data.answer);
         await r.look(field);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

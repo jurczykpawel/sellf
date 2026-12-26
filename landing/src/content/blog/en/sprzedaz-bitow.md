@@ -36,7 +36,7 @@ With a nonexclusive license you keep the beat. Spell out where the artist can re
 
 Anna brings a WAV file to the studio. The engineer wants to turn down the kick under her vocals. She opens her purchase on her phone and finds the ZIP of individual tracks right beside the WAV. The agreement is there too. Have a lawyer help you prepare the terms before you list the beat.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/en/files.webp" alt="Anna’s WAV file, ZIP of stems and license text" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/en/files.webp" alt="Anna’s WAV file, ZIP of stems and license text" width="1037" height="802" loading="lazy" class="phone"></figure>
 
 ## How do you list a beat in your store?
 
@@ -51,11 +51,11 @@ See [how to deliver files](/en/blog/sprzedaz-plikow-i-ebookow/) and [how to show
 
 As soon as you see the sale in **Payments**, go to **Products**. Choose **Delete** next to the beat, then **Move to archive**. Take down every other listing for the same beat. Someone else could still pay until you do. Refund the second payment if that happens.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/en/archive.webp" alt="Archive confirmation explaining what happens to existing buyers" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/en/archive.webp" alt="Archive confirmation explaining what happens to existing buyers" width="802" height="787" loading="lazy" class="phone"></figure>
 
 Disabling the product would lock Anna out. [Archiving it](/en/blog/archiwum-zamiast-usuwania/) lets her come back for the stems. New visitors see just Wet Asphalt and Last Bus.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/en/store.webp" alt="Finn’s store with Wet Asphalt and Last Bus left for sale" width="880" height="760" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/en/store.webp" alt="Finn’s store with Wet Asphalt and Last Bus left for sale" width="1008" height="742" loading="lazy" class="phone"></figure>
 
 ## How much do you keep on a $250 beat?
 
