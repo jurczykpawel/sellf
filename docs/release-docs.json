@@ -1,4 +1,5 @@
 {
+  "30595ec6e825292c491acc1deb76bfe97a3a352a": ["api.md"],
   "48f8ebc9034da7bf583cecb3665bd594872cf01c": ["email-setup.md"],
   "f6cef460e3df60d13965565edbf4b5bf19fd94b4": ["ui-upgrades.md"],
   "e430d0823ce70ea7de8f75770920a4aa1c9ba36f": ["none — corrects a missing guard inside the statistics change of this release, no change for the seller"],
