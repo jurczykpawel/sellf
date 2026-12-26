@@ -69,7 +69,7 @@ describe('Auth mail templates of this release', () => {
 
 function show(locale: 'en' | 'pl') {
   return render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en },
-    React.createElement(AuthEmailTemplatesNotice)));
+    React.createElement('main', { id: 'main-content', tabIndex: -1 }, React.createElement(AuthEmailTemplatesNotice))));
 }
 
 describe('dashboard notice', () => {
@@ -111,6 +111,7 @@ describe('dashboard notice', () => {
     show(locale);
     fireEvent.click(screen.getByRole('button', { name: messages.authEmailTemplates.confirm }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith(messages.authEmailTemplates.confirmed));
+    expect(document.activeElement?.id).toBe('main-content');
     expect(messages.authEmailTemplates.confirmed).toBeTruthy();
   });
 });

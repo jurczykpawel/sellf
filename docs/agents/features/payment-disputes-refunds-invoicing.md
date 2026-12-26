@@ -179,3 +179,5 @@ An invoice brought over by the import (`import_history_items`) is stored `issued
 `release_transfer_access` then ends only the access in the order's `access_terms` (independent access stays).
 `snapshot_refund_policy` saves it as not refundable and `check_refund_eligibility` answers
 `product_not_refundable`, so the buyer cannot request a refund (owner decision 14.12).
+
+After a refund decision removes the dialog opener, focus returns to the request row after refresh or to the page heading if the request is no longer listed.

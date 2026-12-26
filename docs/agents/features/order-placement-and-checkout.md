@@ -479,3 +479,5 @@ Card checkout localizes all invalid_email responses at the address field and foc
 Free checkout announces sending and confirmation in a persistent status region and failures as alerts.
 
 ProductPurchaseView owns the main landmark across templates, including embedded layout. PaymentStatusLayout and the variant selector each provide their own main-content target.
+
+When saving payment details or a Stripe payment step fails, CustomPaymentForm uses refuse() to focus the first invalid field or the payment error.
