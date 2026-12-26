@@ -1,4 +1,5 @@
 {
+  "e430d0823ce70ea7de8f75770920a4aa1c9ba36f": ["none — corrects a missing guard inside the statistics change of this release, no change for the seller"],
   "d3222baaa7af256f1cda15d2d31501860b7c2857": ["configuration.md"],
   "a45d693336fbbfe47ead3fe0e362db0a3556c88a": ["configuration.md"],
   "33b15f704dbb083f36946f632600bf878e07c4ee": ["none — przywraca dotychczasowe zachowanie trasy sprzed zmian w tym wydaniu"],
