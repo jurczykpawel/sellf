@@ -110,6 +110,7 @@ async function showPurchase(r, { locale, data, m }, version, address) {
   const card = title.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
   const link = card.getByRole('link', { name: m('digitalContent.download'), exact: true });
   if (await link.getAttribute('href') !== address) throw new Error('Unexpected workbook link');
+  await r.look(r.page.getByRole('heading', { name: data.name }).first());
   await r.look(card);
   return card;
 }
