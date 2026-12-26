@@ -23,6 +23,28 @@ ALLOWED_SKIPS = {
     ('variants-admin-ui.spec.ts', 'should toggle featured status'),
     # Needs a server without E2E_MODE (which unlocks Pro); no gate lane starts one (W474).
     ('consent-panel.spec.ts', 'without Pro the banner from your site is locked'),
+    # Opt-in (MANAGED_SANDBOX=1): real Managed Payments purchases, run separately before a release candidate.
+    *(
+        ('managed-checkout.spec.ts', title)
+        for title in (
+            *(f'{view}: terms and fields come before the Stripe page' for view in ('pl 390px', 'pl 1280px', 'en 390px', 'en 1280px')),
+            'two tabs, an add-on change and a reload keep one open session',
+            'a refused session shows the retry in the same mode',
+            'sandbox purchase with an add-on ends on the status page',
+        )
+    ),
+    *(
+        ('managed-embed.spec.ts', title)
+        for title in (
+            *(
+                f"{view}: the Stripe page opens on the seller's page"
+                for view in ('pl 390px inline', 'pl 1280px modal', 'en 390px modal', 'en 1280px inline')
+            ),
+            'a purchase from the seller page saves the order, shows the offer in the other mode and grants access',
+        )
+    ),
+    ('managed-switch-off.spec.ts', '(a) a frame opened before the switch is paid after it, and (c) a later refund settles'),
+    ('managed-switch-off.spec.ts', '(b) paid before the switch, the webhook arrives after it, and (c) a later dispute settles'),
 }
 # These candidate specs exercise the sandbox directly or through the Sellf checkout. The second and third lines: paid
 # checkout pages that only render their payment step with a working key (GHA 45596098511; variants-e2e in 45737339050
@@ -41,6 +63,7 @@ stripe-webhook subscription-checkout-ui tip-jar-template tracking-events v1-refu
 checkout-theme-settings coupons funnel-mechanics funnel-test-preview funnel-test-redirect mobile-pwyw-cookies
 variants-e2e checkout-template-dispatch quantity-stepper checkout-remembered-email checkout-remembered-email-after-purchase
 checkout-guest-email-typing consent-external checkout-holds free-and-minimum payment-status-redirect
+buyer-currency checkout-account-email offer-decline
 '''.split()
 STRIPE_FILTER = r'(?:^|/)(?:' + '|'.join(STRIPE_SPECS) + r')\.spec\.ts$'
 FAKE_STRIPE = {
