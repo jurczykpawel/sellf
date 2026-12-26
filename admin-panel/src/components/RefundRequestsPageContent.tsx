@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import { formatAdminDate } from '@/lib/timezone';
@@ -78,7 +78,23 @@ export default function RefundRequestsPageContent() {
     loadRequests();
   }, [loadRequests]);
 
-  const openActionModal = (request: RefundRequest, action: 'approve' | 'reject') => {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusAfterClose = useRef<{ id: string; opener: HTMLButtonElement } | null>(null);
+  useEffect(() => {
+    const target = focusAfterClose.current;
+    if (actionModalOpen || !target) return;
+    // Keep focus on the heading while the refreshed rows are absent.
+    if (loading) {
+      heading.current?.focus();
+      return;
+    }
+    focusAfterClose.current = null;
+    if (target.opener.isConnected) return; // BaseModal restores the opener.
+    (document.getElementById(`refund-request-${target.id}`) ?? heading.current)?.focus();
+  }, [actionModalOpen, loading]);
+
+  const openActionModal = (opener: HTMLButtonElement, request: RefundRequest, action: 'approve' | 'reject') => {
+    focusAfterClose.current = { id: request.id, opener };
     setSelectedRequest(request);
     setActionType(action);
     setAdminResponse('');
@@ -99,7 +115,7 @@ export default function RefundRequestsPageContent() {
         <div className="flex gap-2 justify-end">
           {actions.includes('approve') && (
             <button
-              onClick={() => openActionModal(request, 'approve')}
+              onClick={event => openActionModal(event.currentTarget, request, 'approve')}
               disabled={processingId === request.id}
               className="px-3 py-1.5 bg-green-700 text-white text-xs rounded-md hover:bg-green-800 disabled:opacity-50"
             >
@@ -108,7 +124,7 @@ export default function RefundRequestsPageContent() {
           )}
           {actions.includes('reject') && (
             <button
-              onClick={() => openActionModal(request, 'reject')}
+              onClick={event => openActionModal(event.currentTarget, request, 'reject')}
               disabled={processingId === request.id}
               className="px-3 py-1.5 bg-red-600 text-white text-xs rounded-md hover:bg-red-700 disabled:opacity-50"
             >
@@ -257,7 +273,7 @@ export default function RefundRequestsPageContent() {
   return (
     <div className="p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-sf-heading">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold text-sf-heading">
           {t('title', { defaultValue: 'Refund Requests' })}
         </h1>
         <p className="text-sf-body mt-1">
@@ -332,7 +348,7 @@ export default function RefundRequestsPageContent() {
             </thead>
             <tbody className="divide-y divide-sf-border">
               {requests.map((request) => (
-                <tr key={request.id} className="hover:bg-sf-hover">
+                <tr key={request.id} id={`refund-request-${request.id}`} tabIndex={-1} className="hover:bg-sf-hover">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
                       {request.product_name}

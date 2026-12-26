@@ -15,7 +15,7 @@ const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
 import RefundRequestsPage from '@/components/RefundRequestsPageContent';
 
-const pending = { id: 'request', transaction_id: 'order', user_id: 'buyer', customer_email: 'buyer@example.com', product_id: 'product',
+const pending = { id: crypto.randomUUID(), transaction_id: 'order', user_id: 'buyer', customer_email: 'buyer@example.com', product_id: 'product',
   reason: null, status: 'pending', requested_amount: 4700, currency: 'PLN', admin_id: null, admin_response: null, processed_at: null,
   created_at: '2026-11-29T10:00:00Z', updated_at: '2026-11-29T10:00:00Z', product_name: 'Card course', purchase_date: '2026-11-29T09:00:00Z',
   refundable_amount: 4700, approval_amount: 4700, refund_method: 'stripe', payment_status: 'completed' };
@@ -42,7 +42,7 @@ const show = (locale: 'pl' | 'en') => {
 };
 
 it.each(['pl', 'en'] as const)('confirms an approved request with the refunded amount in %s', async locale => {
-  server.patch = () => new Response(JSON.stringify({ data: { id: 'request', status: 'approved', refunded_amount: 4700 } }), { status: 200 });
+  server.patch = () => new Response(JSON.stringify({ data: { id: pending.id, status: 'approved', refunded_amount: 4700 } }), { status: 200 });
   const t = show(locale);
   fireEvent.click(await screen.findByRole('button', { name: t.approve }));
   fireEvent.click(screen.getByRole('button', { name: t.confirmApprove }));
@@ -51,7 +51,7 @@ it.each(['pl', 'en'] as const)('confirms an approved request with the refunded a
 });
 
 it.each(['pl', 'en'] as const)('confirms a rejected request in %s', async locale => {
-  server.patch = () => new Response(JSON.stringify({ data: { id: 'request', status: 'rejected' } }), { status: 200 });
+  server.patch = () => new Response(JSON.stringify({ data: { id: pending.id, status: 'rejected' } }), { status: 200 });
   const t = show(locale);
   fireEvent.click(await screen.findByRole('button', { name: t.reject }));
   fireEvent.click(screen.getByRole('button', { name: t.confirmReject }));
@@ -102,4 +102,30 @@ it.each(['pl', 'en'] as const)('a refund still being processed is named, not rep
   expect((confirm as HTMLButtonElement).disabled).toBe(true);
   expect(toasts.error).not.toHaveBeenCalled();
   expect(toasts.success).not.toHaveBeenCalled();
+});
+
+it.each(['escape', 'elsewhere', 'approved', 'filtered'])('returns focus after %s', async mode => {
+  server.patch = () => {
+    server.list = mode === 'filtered' ? [] : [{ ...pending, status: 'approved' }];
+    return mode === 'elsewhere'
+      ? Response.json({ error: { details: { reason: ['request_not_open'] } } }, { status: 409 })
+      : Response.json({ data: server.list[0] });
+  };
+  const t = show('en');
+  const opener = await screen.findByRole('button', { name: t.approve });
+  opener.focus();
+  fireEvent.click(opener);
+  const confirm = screen.getByRole('button', { name: t.confirmApprove });
+  confirm.focus();
+  if (mode !== 'escape') {
+    fireEvent.click(confirm);
+    if (mode === 'elsewhere') await screen.findByText(t.requestAlreadyDecided.replace('{status}', t.approved));
+    else await waitFor(() => expect(toasts.success).toHaveBeenCalled());
+  }
+  if (mode === 'escape' || mode === 'elsewhere') fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => {
+    const target = mode === 'escape' ? opener : mode === 'filtered' ? screen.getByRole('heading', { level: 1 })
+      : screen.getByText(pending.product_name).closest('tr');
+    expect(document.activeElement === target).toBe(true);
+  });
 });
