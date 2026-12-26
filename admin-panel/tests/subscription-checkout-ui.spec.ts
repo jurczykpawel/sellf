@@ -312,7 +312,7 @@ test.describe('guest checkout variants', () => {
     if ((await termsCb.count()) > 0) await termsCb.check();
     await page.getByRole('button', { name: /Zapłać|Pay|Subskrybuj|Subscribe/i }).click();
 
-    await expect(page.getByText('Disposable email addresses are not allowed')).toBeVisible();
+    await expect(page.getByText('Podaj stały adres e-mail, żeby otrzymać potwierdzenie zakupu.')).toBeVisible();
   });
 
   test('yearly subscription guest shows yearly recurring price @J134', async ({ page }) => {

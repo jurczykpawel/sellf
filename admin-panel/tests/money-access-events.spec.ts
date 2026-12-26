@@ -6,6 +6,7 @@ import { supabaseAdmin as db, createTestAdmin } from './helpers/admin-auth';
 import { insertTestApiKey } from './helpers/api-key';
 import type { ReceivedWebhook } from './helpers/webhook-receiver';
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
+import { moveEventsToQueueFront } from './helpers/business-event-queue';
 import { waitForEmail, extractMagicLink, followMagicLinkWith } from './helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
@@ -21,6 +22,7 @@ async function queuedEvents(request: APIRequestContext, productId: string, email
   let events: ReceivedWebhook[] = [];
   await expect.poll(async () => {
     // The cron processes a shared backlog. Only this buyer's deliveries determine readiness.
+    await moveEventsToQueueFront(db, productId);
     const response = await request.get('/api/cron?job=business-events', {
       headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` },
     });
