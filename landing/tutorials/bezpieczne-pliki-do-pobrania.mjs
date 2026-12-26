@@ -32,6 +32,8 @@ export default {
         await r.page.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor({ timeout: 120_000 });
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.arrive(title);
+        await r.look(r.page.getByTestId('product-price-display').first());
+        await r.look(r.page.getByTestId('order-summary-total').last());
         await r.look(title);
         if (await download(r, m).count()) throw new Error('Unexpected guest download');
       },
