@@ -840,6 +840,7 @@ retry() {
   shift
   for ((i = 0; i < attempts; i++)); do
     if "$@" > /dev/null 2>&1; then return 0; fi
+    if [ "$1" = probe_health ] && ! kill -0 "$PROBE_PID" 2>/dev/null; then return 1; fi
     sleep "${HEALTH_WAIT_SECONDS:-5}"
   done
   return 1
@@ -873,6 +874,30 @@ save_pm2() {
   return 1
 }
 # app-start:end
+
+# .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
+# preserves Stackpilot's environment contract in the downloaded runner too.
+load_pm2_environment() {
+  # The started app reads the maintenance file this update manages (same rule, resolved above).
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
+  [ -f "$INSTALL_DIR/.env.local" ] || return 0
+  local environment_file="$TMP_DIR/pm2-environment" key value
+  if ! "${NODE_BIN:-node}" -e '
+    const { readFileSync } = require("node:fs");
+    const { parseEnv } = require("node:util");
+    for (const [key, value] of Object.entries(parseEnv(readFileSync(process.argv[1], "utf8")))) {
+      process.stdout.write(key + "\0" + value + "\0");
+    }
+  ' "$INSTALL_DIR/.env.local" > "$environment_file"; then
+    log "ERROR: Could not parse PM2 environment"
+    return 1
+  fi
+  while IFS= read -r -d '' key && IFS= read -r -d '' value; do
+    export "$key=$value"
+  done < "$environment_file"
+  rm -f "$environment_file"
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
+}
 
 # Read Supabase connection info from .env.local
 if ! SUPABASE_URL=$(read_env_value SUPABASE_URL) || ! SERVICE_KEY=$(read_env_value SUPABASE_SERVICE_ROLE_KEY); then
@@ -1078,39 +1103,41 @@ if [ -n "$PM2_STOP_PROBLEM" ]; then
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
-# ===== STEP 7: SWAP FILES =====
+# ===== STEP 6b: TRIAL START =====
+write_progress "startup_check" 60 "Checking that the new version starts..."
+PROBE_PID=""
+stop_probe() {
+  [ -n "$PROBE_PID" ] || return 0
+  # The disposable server has no work to drain, even if its event loop hangs.
+  kill -KILL "$PROBE_PID" 2>/dev/null || true
+  wait "$PROBE_PID" 2>/dev/null || true
+  PROBE_PID=""
+}
 
-write_progress "installing" 65 "Installing new version..."
-log "Swapping files..."
+probe_failed() {
+  trap '' HUP INT TERM
+  stop_probe
+  tail -n 40 "$TMP_DIR/probe.log" >> "$LOG_FILE" 2>/dev/null || true
+  local message="The new version failed its trial start. The update was cancelled."
+  "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  if [ "$(pm2_status || true)" != online ]; then
+    fail_unchanged startup_check_failed_offline "$message" app_stopped 1 \
+      note "The shop may be offline. Check 'pm2 status $PM2_NAME' and start it with 'pm2 start $PM2_NAME' if stopped."
+  fi
+  fail_unchanged startup_check_failed "$message"
+}
+trap 'stop_probe; maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
+trap probe_failed HUP INT TERM
 
-# Keep the launcher outside the build tree that is about to be replaced.
-cd "$INSTALL_DIR"
-
-# Remove old build artifacts
-rm -rf "$INSTALL_DIR/.next"
-rm -rf "$INSTALL_DIR/public"
-
-# Copy new files
-cp -r "$EXTRACT_DIR/.next" "$INSTALL_DIR/"
-cp -r "$EXTRACT_DIR/public" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/package.json" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/bun.lock" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/version.txt" "$INSTALL_DIR/" 2>/dev/null || true
-
-# Copy upgrade script itself (self-update)
-if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
-  mkdir -p "$INSTALL_DIR/scripts"
-  cp "$EXTRACT_DIR/scripts/upgrade.sh" "$INSTALL_DIR/scripts/upgrade.sh.next"
-  chmod +x "$INSTALL_DIR/scripts/upgrade.sh.next"
-  mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
+# Separate the first appended setting from an unterminated operator value.
+if [ -s "$INSTALL_DIR/.env.local" ] && [ -n "$(tail -c 1 "$INSTALL_DIR/.env.local")" ]; then
+  for setting in CHECKOUT_BINDING_SECRET LOGINWALL_SECRET CRON_SECRET TRUSTED_PROXY SELLF_PM2_MAX_MEMORY SELLF_NODE_MAX_OLD_SPACE; do
+    if ! grep -q "^$setting=" "$INSTALL_DIR/.env.local"; then
+      printf '\n' >> "$INSTALL_DIR/.env.local" || probe_failed
+      break
+    fi
+  done
 fi
-
-# Replace supabase/ as a whole: files left by earlier releases must not survive.
-rm -rf "$INSTALL_DIR/supabase.next"
-cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
-rm -rf "$INSTALL_DIR/supabase"
-mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
-
 
 # Ensure CHECKOUT_BINDING_SECRET exists (production refuses to boot without
 # it). Self-hosters upgrading from an older version may not have generated
@@ -1150,23 +1177,118 @@ fi
 
 if [ -f "$INSTALL_DIR/.env.local" ] && ! grep -q "^SELLF_PM2_MAX_MEMORY=" "$INSTALL_DIR/.env.local"; then
   printf "SELLF_PM2_MAX_MEMORY=512M\n" >> "$INSTALL_DIR/.env.local"
-  printf "SELLF_NODE_MAX_OLD_SPACE=400\n" >> "$INSTALL_DIR/.env.local"
-  echo "  → set SELLF_PM2_MAX_MEMORY=512M + SELLF_NODE_MAX_OLD_SPACE=400 (raise to 1G/800 on prod)"
 fi
-
-# Copy .env.local into standalone dir
-STANDALONE_DIR="$INSTALL_DIR/.next/standalone/admin-panel"
-if [ -d "$STANDALONE_DIR" ] && [ -f "$INSTALL_DIR/.env.local" ]; then
-  cp "$INSTALL_DIR/.env.local" "$STANDALONE_DIR/.env.local"
+if [ -f "$INSTALL_DIR/.env.local" ] && ! grep -q "^SELLF_NODE_MAX_OLD_SPACE=" "$INSTALL_DIR/.env.local"; then
+  printf "SELLF_NODE_MAX_OLD_SPACE=400\n" >> "$INSTALL_DIR/.env.local"
+  echo "  → set SELLF_NODE_MAX_OLD_SPACE=400"
 fi
 
 # Link static assets and public into standalone dir. The build archive ships real
 # directories there; "ln" into one would nest the link (public/public), so replace it.
 link_into_standalone() {
   [ -d "$1" ] || return 0
-  [ -L "$2" ] || rm -rf "$2"
+  mkdir -p "$(dirname "$2")" || return 1
+  [ -L "$2" ] || rm -rf "$2" || return 1
   ln -sfn "$1" "$2" 2>/dev/null || cp -R "$1" "$2"
 }
+
+# Read PORT from .env.local and validate
+PORT=$(read_env_value PORT || true)
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then
+  PORT=3333
+fi
+
+probe_health() {
+  local status
+  status=$(curl --noproxy '*' -s --max-time "${PROBE_HTTP_TIMEOUT:-3}" -o /dev/null -w '%{http_code}' "http://127.0.0.1:$probe_port/api/health") || return 1
+  [ "$status" = 200 ] && kill -0 "$PROBE_PID"
+}
+
+trial_start() {
+  local dir="$EXTRACT_DIR/.next/standalone/admin-panel" probe_port
+  [ -f "$dir/server.js" ] || dir="$EXTRACT_DIR/.next/standalone"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    install -m 600 "$INSTALL_DIR/.env.local" "$dir/.env.local" || return 1
+  fi
+  link_into_standalone "$EXTRACT_DIR/.next/static" "$dir/.next/static" || return 1
+  link_into_standalone "$EXTRACT_DIR/public" "$dir/public" || return 1
+
+  # Keep the trial off the reverse proxy even if the shop uses an ephemeral port.
+  probe_port=$("${NODE_BIN:-node}" -e '
+    const net = require("node:net");
+    function choose() {
+      const server = net.createServer();
+      server.listen(0, "127.0.0.1", () => {
+        const { port } = server.address();
+        server.close(() => port === Number(process.argv[1]) ? choose() : console.log(port));
+      });
+    }
+    choose();
+  ' "$PORT" 2>>"$LOG_FILE") || return 1
+  # Defer signals across fork until the cleanup trap knows the child PID.
+  local interrupted=false
+  trap 'interrupted=true' HUP INT TERM
+  (
+    cd "$dir" || exit 1
+    load_pm2_environment || exit 1
+    export SELLF_STARTUP_PROBE=1 HOSTNAME=127.0.0.1 PORT="$probe_port"
+    exec "${NODE_BIN:-node}" --max-old-space-size="${SELLF_NODE_MAX_OLD_SPACE:-400}" server.js
+  ) > "$TMP_DIR/probe.log" 2>&1 &
+  PROBE_PID=$!
+  trap probe_failed HUP INT TERM
+  [ "$interrupted" = false ] || return 1
+  retry 12 probe_health
+}
+trial_start || probe_failed
+stop_probe
+# The trial used a separate port. Confirm the shop can bind its own before swapping files.
+"${NODE_BIN:-node}" -e '
+  const server = require("node:net").createServer();
+  server.listen(Number(process.argv[1]), "127.0.0.1", () => server.close());
+' "$PORT" 2>>"$LOG_FILE" || probe_failed
+trap - HUP INT TERM
+
+# ===== STEP 7: SWAP FILES =====
+
+write_progress "installing" 65 "Installing new version..."
+log "Swapping files..."
+
+# Keep the launcher outside the build tree that is about to be replaced.
+cd "$INSTALL_DIR"
+
+# Remove old build artifacts
+rm -rf "$INSTALL_DIR/.next"
+rm -rf "$INSTALL_DIR/public"
+
+# Copy new files
+cp -r "$EXTRACT_DIR/.next" "$INSTALL_DIR/"
+cp -r "$EXTRACT_DIR/public" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/package.json" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/bun.lock" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/version.txt" "$INSTALL_DIR/" 2>/dev/null || true
+
+# Copy upgrade script itself (self-update)
+if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
+  mkdir -p "$INSTALL_DIR/scripts"
+  cp "$EXTRACT_DIR/scripts/upgrade.sh" "$INSTALL_DIR/scripts/upgrade.sh.next"
+  chmod +x "$INSTALL_DIR/scripts/upgrade.sh.next"
+  mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
+fi
+
+# Replace supabase/ as a whole: files left by earlier releases must not survive.
+rm -rf "$INSTALL_DIR/supabase.next"
+cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
+rm -rf "$INSTALL_DIR/supabase"
+mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
+
+
+# Copy .env.local into standalone dir
+STANDALONE_DIR="$INSTALL_DIR/.next/standalone/admin-panel"
+[ -f "$STANDALONE_DIR/server.js" ] || STANDALONE_DIR="$INSTALL_DIR/.next/standalone"
+if [ -d "$STANDALONE_DIR" ] && [ -f "$INSTALL_DIR/.env.local" ]; then
+  cp "$INSTALL_DIR/.env.local" "$STANDALONE_DIR/.env.local"
+fi
+
 if [ -d "$STANDALONE_DIR" ]; then
   link_into_standalone "$INSTALL_DIR/.next/static" "$STANDALONE_DIR/.next/static"
   link_into_standalone "$INSTALL_DIR/public" "$STANDALONE_DIR/public"
@@ -1175,30 +1297,6 @@ fi
 log "Files swapped"
 
 # ===== STEP 8: RUN MIGRATIONS =====
-
-# .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
-# preserves Stackpilot's environment contract in the downloaded runner too.
-load_pm2_environment() {
-  # The started app reads the maintenance file this update manages (same rule, resolved above).
-  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
-  [ -f "$INSTALL_DIR/.env.local" ] || return 0
-  local environment_file="$TMP_DIR/pm2-environment" key value
-  if ! "${NODE_BIN:-node}" -e '
-    const { readFileSync } = require("node:fs");
-    const { parseEnv } = require("node:util");
-    for (const [key, value] of Object.entries(parseEnv(readFileSync(process.argv[1], "utf8")))) {
-      process.stdout.write(key + "\0" + value + "\0");
-    }
-  ' "$INSTALL_DIR/.env.local" > "$environment_file"; then
-    log "ERROR: Could not parse PM2 environment"
-    return 1
-  fi
-  while IFS= read -r -d '' key && IFS= read -r -d '' value; do
-    export "$key=$value"
-  done < "$environment_file"
-  rm -f "$environment_file"
-  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
-}
 
 # Restore only code/configuration. A failed migration batch is rolled back by the
 # database itself; migrations of a successful batch stay applied.
@@ -1452,7 +1550,7 @@ if [ -n "$MIGRATION_UNKNOWN" ]; then
 fi
 
 if [ "$MIGRATION_ERRORS" -gt 0 ]; then
-  log "ERROR: Migrations failed; restoring previous code before any new-version startup"
+  log "ERROR: Migrations failed; restoring previous code before restarting the shop"
   write_progress "rolling_back" 85 "Database migration failed. Restoring previous code..."
   MIGRATION_MESSAGE="Database migration failed: ${MIGRATION_CAUSE%.}."
   if [ "$MIGRATION_PENDING_COUNT" -gt 0 ]; then
@@ -1493,12 +1591,6 @@ if [ ! -f "$SERVER_JS" ]; then
   fi
   rm -rf "$TMP_DIR"
   exit 1
-fi
-
-# Read PORT from .env.local and validate
-PORT=$(read_env_value PORT || true)
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then
-  PORT=3333
 fi
 
 # Delete old PM2 entry and start fresh

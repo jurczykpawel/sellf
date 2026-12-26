@@ -19,6 +19,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
 
 const execute = promisify(execFile);
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -149,6 +150,7 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   await new Promise<void>(resolve => health.listen(0, '127.0.0.1', resolve));
   const address = health.address();
   if (!address || typeof address === 'string') throw new Error('Missing health address');
+  const port = await freePort();
   const install = path.join(dir, 'install');
   const release = path.join(dir, 'release');
   const bin = path.join(dir, 'bin');
@@ -157,18 +159,19 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   for (const [folder, code] of [[install, 'old-code'], [release, 'new-code']]) {
     mkdirSync(path.join(folder, '.next/standalone/admin-panel'), { recursive: true });
     mkdirSync(path.join(folder, 'supabase/migrations'), { recursive: true });
-    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), code);
+    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), folder === release ? probeServer : code);
     writeFileSync(path.join(folder, 'version.txt'), code === 'old-code' ? '2026.11.1\n' : '2026.11.2\n');
   }
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
-  writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${address.port}\n`, { mode: 0o600 });
-  writeFileSync(path.join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep, { mode: 0o755 });
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
-if [ "$1" = start ]; then cat "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" >> "$FIXTURE_DIR/started"; fi
+if [ "$1" = start ]; then head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; fi
 if [ "$1" = jlist ]; then echo '[]'; fi
 `, { mode: 0o755 });
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
+${pm2Health(address.port)}
 INSTALL_DIR="$FIXTURE_DIR/install"
 EXTRACT_DIR="$FIXTURE_DIR/release"
 TMP_DIR="$FIXTURE_DIR/scratch"
