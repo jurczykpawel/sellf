@@ -31,7 +31,7 @@ const h = vi.hoisted(() => ({
   // Stripe shim returned by getStripeServer(); set per test.
   stripe: null as unknown as Stripe,
   // stripe-signature header value; null = header absent.
-  signature: 'test_sig' as string | null,
+  signature: 't=1,v1=test_sig' as string | null,
   // checkRateLimit return.
   rateLimitAllowed: true,
 }));
@@ -56,7 +56,7 @@ vi.mock('@/lib/stripe/server', () => ({
 
 vi.mock('@/lib/rate-limiting', async (orig) => {
   const actual = await orig<typeof import('@/lib/rate-limiting')>();
-  return { ...actual, checkRateLimit: vi.fn(async () => h.rateLimitAllowed) };
+  return { ...actual, checkRateLimit: vi.fn(async () => h.rateLimitAllowed), getRateLimitIdentifier: async () => 'ip:203.0.113.7' };
 });
 
 vi.mock('@/lib/tracking', async (orig) => {
@@ -130,7 +130,7 @@ afterAll(async () => {
 
 let triggerSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
-  h.signature = 'test_sig';
+  h.signature = 't=1,v1=test_sig';
   h.rateLimitAllowed = true;
   h.stripe = makeStripeShim();
   vi.mocked(verifyWebhookSignature).mockImplementation(async (body: string) => JSON.parse(body));

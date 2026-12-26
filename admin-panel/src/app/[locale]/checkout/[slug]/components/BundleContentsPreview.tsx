@@ -1,28 +1,18 @@
 'use client';
 
-import { useMemo } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
-import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
-import type { BundleComponentPrice } from '@/lib/services/bundle-pricing';
+import type { BundleAnchor } from '@/lib/services/bundle-pricing';
 
-/**
- * A single bundle component as surfaced on the public checkout page. The price
- * fields mirror BundleComponentPrice (consumed by computeBundleAnchor) plus the
- * display-only fields needed to render the list row.
- */
-export interface BundleComponentSummary extends BundleComponentPrice {
-  id: string;
-  name: string;
-  icon: string;
+/** What the public checkout shows of a bundle: names, icons and the server-computed saving. */
+export interface BundleContents {
+  components: Array<{ id: string; name: string; icon: string }>;
+  anchor: BundleAnchor;
 }
 
-interface BundleContentsPreviewProps {
-  /** The bundle's effective (sale-aware) unit price — used as the anchor. */
-  bundlePrice: number;
+interface BundleContentsPreviewProps extends BundleContents {
   /** Currency code shared by the bundle and its components. */
   currency: string;
-  components: BundleComponentSummary[];
 }
 
 /**
@@ -37,17 +27,12 @@ interface BundleContentsPreviewProps {
  * The component list is always rendered regardless of mode.
  */
 export default function BundleContentsPreview({
-  bundlePrice,
   currency,
   components,
+  anchor,
 }: BundleContentsPreviewProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
-
-  const anchor = useMemo(
-    () => computeBundleAnchor(bundlePrice, components),
-    [bundlePrice, components],
-  );
 
   return (
     <div className="mb-8" data-testid="bundle-contents-preview">

@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { configuredProvider, readInvoiceConfig } from '@/lib/invoicing/config';
 import { buildInvoiceInput, invoiceDate } from '@/lib/invoicing/input';
 import { PAYMENT_PROVIDERS, providerKind } from '@/lib/payments/providers';
-import type { InvoiceInput, InvoiceProvider, IssueResult } from '@/lib/invoicing/provider';
+import { issueInvoice, type InvoiceInput, type InvoiceProvider, type IssueResult } from '@/lib/invoicing/provider';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export function retryDelayMs(attempts: number): number | null { return attempts >= 5 ? null : 60000 * 2 ** (attempts - 1); }
@@ -32,15 +32,19 @@ export async function issuedInvoice(transactionId: string, client: SupabaseClien
   if (order && linkIssuesDocument(order)) return null;
   return data?.number && data.view_url ? { number: data.number, viewUrl: data.view_url } : null;
 }
-export async function issueInvoiceForTransaction(transactionId: string, options: { manual?: boolean; retry?: boolean; client?: SupabaseClient } = {}): Promise<IssueResult | null> {
+export type ManualIssueResult = IssueResult & { reason?: 'missing' | 'unconfigured' | 'busy' | 'audit' };
+export async function issueInvoiceForTransaction(transactionId: string, options: { manual?: boolean; retry?: boolean; client?: SupabaseClient } = {}): Promise<ManualIssueResult | null> {
   try {
     const client = options.client ?? createAdminClient();
-    const { data: tx } = await client.from('payment_transactions').select('*').eq('id', transactionId).single();
+    const { data: tx, error } = await client.from('payment_transactions').select('*').eq('id', transactionId).maybeSingle();
+    if (error) throw error;
     if (tx && linkIssuesDocument(tx)) {
       return options.manual ? { success: false, code: 'linkDocument', error: 'Link issues the document for this order' } : null;
     }
     const config = await readInvoiceConfig(client);
-    if (!config || config.provider === 'none' || (!options.manual && !options.retry && config.mode !== 'auto')) return null;
+    if (options.manual && !tx) return { success: false, reason: 'missing', error: config && config.provider !== 'none' ? 'Order is not invoiceable' : undefined };
+    if (!config || config.provider === 'none') return options.manual ? { success: false, reason: 'unconfigured' } : null;
+    if (!options.manual && !options.retry && config.mode !== 'auto') return null;
     // An order paid outside Sellf (history import) was invoiced, if at all, where it was paid.
     if (!tx || !['completed','partially_refunded','awaiting_payment'].includes(tx.status) || providerKind(tx.payment_provider) === 'external') {
       return { success: false, error: 'Order is not invoiceable' };
@@ -52,9 +56,9 @@ export async function issueInvoiceForTransaction(transactionId: string, options:
     if (existing && (existing.provider_domain !== config.domain || (existing.attempts >= 5 && existing.status !== 'issuing'))) return { success: false, error: 'Invoice requires provider review' };
     let input: InvoiceInput | undefined, resolved: InvoiceProvider | null = null;
     const provider: InvoiceProvider = {
-      id: config.provider,
+      id: config.provider, exchangeCurrencies: [],
       findByExternalKey: async key => { resolved = await configuredProvider(config); return resolved ? resolved.findByExternalKey(key) : { success: false, error: 'Invoice provider not configured' }; },
-      issue: async value => resolved ? resolved.issue(value) : { success: false, error: 'Invoice provider not configured' },
+      issue: async value => resolved ? issueInvoice(resolved, value) : { success: false, error: 'Invoice provider not configured' },
     };
     const externalKey = existing?.external_key ?? `${config.instance_id}:${tx.order_number}`;
     const recoveryOnly = Boolean(existing && existing.attempts >= 5);

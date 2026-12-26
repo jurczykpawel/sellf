@@ -1,6 +1,7 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import AppToaster from '@/components/AppToaster';
+import GuestDetailsNotice from '@/components/guest-details/GuestDetailsNotice';
 import SessionExpiryNotice from '@/components/SessionExpiryNotice';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { locales, Locale } from '@/lib/locales';
@@ -47,6 +48,7 @@ export default async function LocaleLayout({
           </div>
         </WhitelabelProvider>
         <AppToaster />
+        <GuestDetailsNotice />
       </AuthProvider>
     </NextIntlClientProvider>
   );

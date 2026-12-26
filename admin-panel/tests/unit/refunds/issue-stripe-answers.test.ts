@@ -25,14 +25,14 @@ vi.mock('@/lib/services/subscription-refund-cancel', () => ({ scheduleSubscripti
 import { issueRefund } from '@/lib/refunds/issue';
 
 /** The order as the second request sees it: read before the first recorded, updated after. */
-function db() {
+function db(recorded: { id: string }[] = []) {
   const read = { eq: () => read, maybeSingle: async () => ({ data: mocks.order, error: null }) };
   const reread = { eq: () => reread, maybeSingle: async () => ({ data: mocks.stored, error: null }) };
-  const update = { eq: () => update, select: async () => ({ data: [], error: null }) };
+  const update = { eq: () => update, select: async () => ({ data: recorded, error: null }) };
   return { from: () => ({ select: (columns: string) => (columns === '*' ? read : reread), update: () => update }) } as never;
 }
-const request = () => issueRefund({
-  db: db(), transactionId: 'tx-1', source: 'api', adminId: 'admin', actor: { type: 'api_key', id: 'key-1' }, idempotencyKey: 'order-1001-refund',
+const request = (recorded: { id: string }[] = []) => issueRefund({
+  db: db(recorded), transactionId: 'tx-1', source: 'api', adminId: 'admin', actor: { type: 'api_key', id: 'key-1' }, idempotencyKey: 'order-1001-refund',
 });
 
 beforeEach(() => {
@@ -73,6 +73,18 @@ it.each([
     expect(mocks.revoke).toHaveBeenCalledTimes(calls);
     expect(mocks.cancel).toHaveBeenCalledTimes(calls);
   } finally { Object.assign(mocks.order, saved); }
+});
+
+it('a refund that Stripe made stays a success when telling the receivers fails, and still ends the subscription', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.stripe.refunds.create.mockResolvedValue({ id: 're_1', amount: 1000, currency: 'pln', status: 'succeeded', reason: null });
+  mocks.emit.mockRejectedValueOnce(new Error('Could not confirm refund notification'));
+
+  const result = await request([{ id: 'tx-1' }]);
+
+  expect(mocks.emit).toHaveBeenCalledTimes(1);
+  expect(result).toMatchObject({ ok: true, replayed: false, recorded: true, paymentStatus: 'refunded', refund: { id: 're_1', amount: 1000 } });
+  expect(mocks.cancel).toHaveBeenCalledTimes(1);
 });
 
 it('answers "in progress" while the first request with the key is still running in Stripe', async () => {
@@ -122,5 +134,27 @@ describe('a repeat found among the Stripe refunds answers what that refund left,
       // Not a full refund by this request: nothing to finish.
       expect(mocks.revoke).not.toHaveBeenCalled();
     } finally { Object.assign(mocks.order, saved); }
+  });
+});
+
+describe('a refund that does not go through says whether Stripe may have it', () => {
+  const approval = () => issueRefund({ db: db(), transactionId: 'tx-1', source: 'refund_request', refundRequestId: 'rr-1',
+    adminId: 'admin', actor: { type: 'user', id: 'admin' } });
+
+  it.each([
+    ['the earlier refunds cannot be read', () => mocks.stripe.refunds.list.mockRejectedValue(new Error('network'))],
+    ['Stripe refuses the refund', () => mocks.stripe.refunds.create.mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({ type: 'invalid_request_error', message: 'no' }))],
+  ])('%s: nothing was refunded', async (_, arrange) => {
+    arrange();
+    expect(await approval()).toEqual({ ok: false, error: 'provider_failed' });
+  });
+
+  it.each([
+    ['the connection breaks', new Stripe.errors.StripeConnectionError({ type: 'api_error', message: 'socket hang up' })],
+    ['Stripe fails while answering', new Stripe.errors.StripeAPIError({ type: 'api_error', message: 'oops' })],
+  ])('%s: the outcome is unknown', async (_, error) => {
+    mocks.stripe.refunds.create.mockRejectedValue(error);
+    expect(await approval()).toEqual({ ok: false, error: 'outcome_unknown' });
   });
 });

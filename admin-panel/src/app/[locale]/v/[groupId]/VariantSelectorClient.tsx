@@ -1,5 +1,6 @@
 'use client';
 
+import SkipToContent from '@/components/ui/SkipToContent';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -8,6 +9,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import { isSalePriceActive, getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { useConfig } from '@/components/providers/config-provider';
+import OmnibusPrice from '@/components/OmnibusPrice';
 import SellfBranding from '@/components/SellfBranding';
 import FloatingToolbar from '@/components/FloatingToolbar';
 
@@ -125,15 +127,15 @@ export default function VariantSelectorClient({ groupId, licenseValid }: Variant
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-sf-deep flex items-center justify-center">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-sf-deep flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sf-accent"></div>
-      </div>
+      </main>
     );
   }
 
   if (error || variants.length === 0) {
     return (
-      <div className="min-h-screen bg-sf-deep flex items-center justify-center px-4">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-sf-deep flex items-center justify-center px-4">
         <div
           data-testid="variant-not-found"
           className="bg-sf-base border border-sf-border rounded-2xl shadow-[var(--sf-shadow-accent)] p-10 max-w-sm w-full text-center"
@@ -150,14 +152,15 @@ export default function VariantSelectorClient({ groupId, licenseValid }: Variant
             {t('notFound.description')}
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
     <div className="min-h-screen bg-sf-deep py-12 px-4">
+      <SkipToContent />
       <FloatingToolbar position="top-right" />
-      <main className="max-w-3xl mx-auto">
+      <main id="main-content" tabIndex={-1} className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="text-center mb-10">
           <h1 className="text-3xl md:text-4xl font-bold text-sf-heading mb-3">
@@ -284,6 +287,12 @@ export default function VariantSelectorClient({ groupId, licenseValid }: Variant
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                           </svg>
                           {t('saleQuantityRemaining', { count: saleQuantityRemaining })}
+                        </div>
+                      )}
+                      {/* The lowest price of the last 30 days, as at checkout. Its help button must not pick the variant. */}
+                      {isSaleActive && (
+                        <div className="flex justify-center sm:justify-end" onClick={event => event.stopPropagation()}>
+                          <OmnibusPrice productId={variant.id} currentPrice={effectivePrice} currency={variant.currency} />
                         </div>
                       )}
                     </div>

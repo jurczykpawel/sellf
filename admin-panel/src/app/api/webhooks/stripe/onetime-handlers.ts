@@ -184,7 +184,8 @@ export async function handlePaymentIntentSucceeded(
 ): Promise<{ processed: boolean; message: string }> {
   if (paymentIntent.metadata?.product_type === 'subscription') return { processed: true, message: 'Subscription payment handled by invoice events' };
   const productId = paymentIntent.metadata?.product_id;
-  const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
+  // The address the shop saved: a buyer can rewrite receipt_email with the publishable key.
+  const customerEmail = paymentIntent.metadata?.email || paymentIntent.receipt_email;
 
   if (paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
     const checkout = await resolveIntentCheckout(await getStripeServer(), supabase, paymentIntent);

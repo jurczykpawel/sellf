@@ -67,7 +67,7 @@ function run(body: string, withFixture = true): string {
 const assert = (condition: string, message: string) =>
   `DO $test$ BEGIN IF (${condition}) IS DISTINCT FROM true THEN RAISE EXCEPTION '${message}'; END IF; END $test$;`;
 const refund = (amount: number | 'NULL', tag: string) =>
-  `SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'admin','${tag}',${amount},NULL,'Returned outside Sellf');`;
+  `SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'admin','${tag}',${amount},NULL,'Returned outside Sellf',p_has_slot=>true);`;
 const tx = (column: string) => `(SELECT ${column} FROM public.payment_transactions WHERE id='${ids.tx}')`;
 const accessExists = (id: string) => `EXISTS(SELECT 1 FROM public.user_product_access WHERE id='${id}')`;
 const affiliateWork = `(SELECT count(*) FROM public.affiliate_work WHERE payment_id='${ids.tx}')`;

@@ -214,6 +214,27 @@ test.describe('Waitlist Feature', () => {
   });
 
   test.describe('Checkout Page - Waitlist Form', () => {
+    for (const [state, window, heading] of [
+      ['not started', { available_from: new Date(Date.now() + 86_400_000).toISOString() }, /Coming Soon|Wkrótce|Join the Waitlist|Dołącz do listy/i],
+      ['ended', { available_until: new Date(Date.now() - 86_400_000).toISOString() }, /Offer Expired|Oferta wygasła|Join the Waitlist|Dołącz do listy/i],
+    ] as const) {
+      test(`should give a guest the waitlist of an active product that has ${state}`, async ({ page }) => {
+        const slug = `waitlist-window-${state.replace(' ', '-')}-${Date.now()}`;
+        const { id } = await createTestProduct({ name: slug, slug, isActive: true, enableWaitlist: true });
+        try {
+          await supabaseAdmin.from('products').update(window).eq('id', id).throwOnError();
+          for (const path of [`/pl/p/${slug}`, `/pl/checkout/${slug}`]) {
+            const response = await page.goto(path);
+            expect(response?.status()).toBe(200);
+            await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible({ timeout: 15000 });
+            await expect(page.locator('input[type="email"]')).toBeVisible();
+          }
+        } finally {
+          await deleteTestProduct(id);
+        }
+      });
+    }
+
     test('should show 404 for inactive product WITHOUT waitlist enabled', async ({ page }) => {
       // test-no-redirect is an inactive product without waitlist enabled.
       // Use the request context so we can read the HTTP status — Next.js 16

@@ -2,6 +2,7 @@
 import 'server-only';
 import { createHash, createPublicKey, createVerify } from 'node:crypto';
 import { z } from 'zod';
+import { isOrderListed } from '@/lib/license-keys/revocation-list';
 import { decryptSecret } from '@/lib/services/secret-encryption';
 import { createPlatformClient } from '@/lib/supabase/admin';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
@@ -47,26 +48,6 @@ function reportRefreshFailure(stage: string, error: unknown, templateId?: Templa
     stage, cause: name === 'SyntaxError' ? 'invalid-json' : name === 'ZodError' ? 'invalid-data' : 'operation-failed',
     error: name, ...(templateId ? { templateId } : {}),
   });
-}
-
-async function revoked(url: string, order: string): Promise<boolean> {
-  const hash = createHash('sha256').update(order).digest('hex');
-  const target = new URL(url); target.searchParams.set('prefix', hash.slice(0, 4));
-  await assertSafeOutboundUrl(target.toString());
-  const response = await fetch(target, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000) });
-  if (!response.ok || !response.body) throw new Error('Unavailable');
-  const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      length += value.byteLength;
-      if (length > 131072) { await reader.cancel(); throw new Error('Unavailable'); }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const body = z.strictObject({ order_hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(1800) })
-    .parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))));
-  return body.order_hashes.includes(hash);
 }
 
 /** Pinned operator configuration is separate from submitted credentials and recipes. */
@@ -123,7 +104,11 @@ export function refreshTemplateLicenseSnapshot(): Promise<void> {
                 expiry = claims.exp == null ? Infinity : claims.exp * 1000;
                 if (signed && matchesTemplateLicensePolicy(policy, 'pro', { state: 'verified', issuerId: pin.issuerId, claims: { ...claims, exp: null } }, runtimeHost, Math.floor(readAt / 1000))) {
                   credentialStage = 'revocation';
-                  status = readAt >= expiry ? 'expired' : await revoked(policy.revocationUrl, claims.order) ? 'revoked' : 'valid';
+                  if (readAt >= expiry) status = 'expired';
+                  else {
+                    await assertSafeOutboundUrl(policy.revocationUrl);
+                    status = await isOrderListed(policy.revocationUrl, claims.order) ? 'revoked' : 'valid';
+                  }
                 }
               }
             }

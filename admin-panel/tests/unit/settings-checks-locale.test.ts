@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getSecurityAudit, runSecurityAudit } from '@/lib/actions/security-audit';
 
-const { withAdminClient } = vi.hoisted(() => ({ withAdminClient: vi.fn(async (run: () => Promise<unknown>) => run()) }));
+const { withAdminClient } = vi.hoisted(() => ({ withAdminClient: vi.fn(async (run: (ctx: unknown) => Promise<unknown>) => run({ user: {} })) }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient }));
-beforeEach(() => { withAdminClient.mockImplementation(async run => run()); });
+beforeEach(() => { withAdminClient.mockImplementation(async run => run({ user: {} })); });
 vi.mock('@/lib/config/runtime-env', () => ({ getRuntimeSupabaseUrl: () => 'https://db.example.test', getRuntimeSupabaseAnonKey: () => 'anon' }));
 vi.mock('@/lib/utils/canonical-url', () => ({ getCanonicalOriginOrNull: () => 'https://shop.example.test' }));
 vi.mock('@/lib/stripe/internal-config', () => ({ getStripeWebhookSecretStatus: async () => ({ envConfigured: true }) }));

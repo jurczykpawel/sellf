@@ -13,17 +13,7 @@
           <!-- Header -->
           <tr>
             <td align="center" style="padding: 30px 40px; background: linear-gradient(135deg, #111B2E 0%, #0D2E50 100%); border-radius: 16px 16px 0 0;">
-              <div style="width: 64px; height: 64px; background-color: rgba(0,120,187,0.15); border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px;">
-                <!--[if !mso]><!-->
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" style="display: block;">
-                  <rect width="32" height="32" rx="6" fill="#0078BB"/>
-                  <path d="M8 6h16v20H8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
-                  <line x1="16" y1="6" x2="16" y2="26" stroke="#fff" stroke-width="1.5"/>
-                  <path d="M19 13l4 3-4 3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="12" cy="16" r="2" fill="#fff"/>
-                </svg>
-                <!--<![endif]-->
-              </div>
+              <img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt="" style="display: block; margin: 0 auto 16px; border: 0;">
               <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">Sellf</h1>
             </td>
           </tr>
@@ -46,7 +36,7 @@
               </p>
               {{ end }}
               {{ if not (or .Data.payment_received .Data.license_key .Data.mail_kind) }}<p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                {{ if eq .Data.locale "en" }}Click the button below to sign in. The link is valid for 1 hour.{{ else }}Kliknij poniższy przycisk, aby się zalogować. Link jest ważny przez 1 godzinę.{{ end }}
+                {{ if eq .Data.locale "en" }}Click the button below to sign in. The link is valid for 30 minutes.{{ else }}Kliknij poniższy przycisk, aby się zalogować. Link jest ważny przez 30 minut.{{ end }}
               </p>{{ end }}
 
               {{ if .Data.release_text }}<p style="color: #ffffff; font-weight: 600;">{{ .Data.release_text }}</p>{{ end }}
@@ -79,8 +69,14 @@
               {{ end }}
               {{ end }}
               {{ if and .Data.license_key .Data.license_expires_text }}<p style="color: #ffffff;">{{ if eq .Data.locale "en" }}License valid until{{ else }}Licencja ważna do{{ end }}: {{ .Data.license_expires_text }}</p>{{ end }}
+              {{ if and .Data.license_key .Data.license_replaced }}<p style="color: #ffffff;">{{ if eq .Data.locale "en" }}Your previous license key stopped working. Enter the new key from this message.{{ else }}Poprzedni klucz licencyjny przestał działać. Wpisz nowy klucz z tej wiadomości.{{ end }}</p>{{ end }}
               {{ if .Data.event_date }}<p style="color: #ffffff;">{{ .Data.event_date }}</p>{{ end }}
               {{ if .Data.event_online_url }}<p><a style="color: #2090D0;" href="{{ .Data.event_online_url }}">{{ if eq .Data.locale "en" }}Join online{{ else }}Dołącz online{{ end }}</a></p>{{ end }}
+              {{ if .Data.lead_consent }}<p style="margin: 0 0 8px 0; color: #94a3b8; font-size: 14px;">{{ if eq .Data.locale "en" }}By clicking the link you also confirm this consent:{{ else }}Klikając link, potwierdzasz też zgodę:{{ end }}</p>
+              <p style="margin: 0 0 24px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">{{ .Data.lead_consent }}</p>{{ end }}
+              {{ if .Data.delivery_consent }}<p style="margin: 0 0 8px 0; color: #94a3b8; font-size: 14px;">{{ if eq .Data.locale "en" }}Your consent, given on{{ else }}Twoja zgoda z{{ end }} {{ .Data.delivery_consent.at }}:</p>
+              {{ range .Data.delivery_consent.items }}<p style="margin: 0 0 4px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">{{ if eq $.Data.locale "en" }}“{{ .text }}”{{ else }}„{{ .text }}”{{ end }}</p><p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 13px;">{{ if eq $.Data.locale "en" }}Applies to{{ else }}Dotyczy{{ end }}: {{ .products }}</p>
+              {{ end }}<p style="margin: 0 0 24px 0; font-size: 14px;"><a style="color: #2090D0;" href="{{ .Data.delivery_consent.terms_url }}">{{ if eq .Data.locale "en" }}Terms of service{{ else }}Regulamin{{ end }}</a> · <a style="color: #2090D0;" href="{{ .Data.delivery_consent.privacy_url }}">{{ if eq .Data.locale "en" }}Privacy policy{{ else }}Polityka prywatności{{ end }}</a></p>{{ end }}
               {{ if not (eq .Data.mail_kind "order_cancelled") }}
               <!-- Button -->
               <table role="presentation" style="width: 100%; border-collapse: collapse;">

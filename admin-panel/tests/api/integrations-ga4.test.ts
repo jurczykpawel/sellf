@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ALL_SCOPES } from '@/lib/api';
 import { API_URL } from './setup';
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -26,7 +27,7 @@ beforeAll(async () => {
   key = `sf_test_${randomBytes(32).toString('hex')}`;
   const row = await db.from('api_keys').insert({
     name: `integrations-ga4-${randomUUID()}`, key_prefix: key.slice(0, 12), key_hash: createHash('sha256').update(key).digest('hex'),
-    admin_user_id: adminId, scopes: ['integrations:read', 'integrations:write'], rate_limit_per_minute: 1000,
+    admin_user_id: adminId, scopes: [...ALL_SCOPES], rate_limit_per_minute: 1000,
   }).select('id').single();
   expect(row.error).toBeNull();
   keyId = row.data!.id;

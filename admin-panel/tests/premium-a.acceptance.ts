@@ -224,7 +224,7 @@ test('purchase started on premium storefront and free access finish after downgr
   expect(session.livemode).toBe(false); expect(session.payment_status).toBe('paid'); expect(session.amount_total).toBe(1000);
   await expect.poll(async () => {
     const events = await stripe.events.list({ type: 'checkout.session.completed', limit: 100 });
-    const event = events.data.find(e => e.data.object.id === sessionId);
+    const event = events.data.find(e => e.type === 'checkout.session.completed' && e.data.object.id === sessionId);
     return !!event && readFileSync(`${root}stripe.log`, 'utf8').split('\n').some(line => line.includes('[200] POST') && line.includes(event.id));
   }, { timeout: 90000, intervals: [3000] }).toBe(true);
   await verifyAccess(page, email, paid.data!); record('purchase-and-buyer-access-complete'); await buyer.close();
@@ -241,6 +241,11 @@ test('purchase started on premium storefront and free access finish after downgr
   await storePlatform(credentials.platform); writeFileSync(`${root}issuer-state.json`, JSON.stringify({ offline: false, revoked: [] }));
 });
 
+const categoryId = crypto.randomUUID();
+const categoryName = `B acceptance ${categoryId}`;
+if (trial === 'b') test.afterAll(async () => {
+  await db.from('categories').delete().eq('id', categoryId).throwOnError();
+});
 if (trial === 'b') test('B uses bounded search, category and cursor controls at 100k, with both details routes', async ({ browser }) => {
   await storePlatform(credentials.platform); await saveCredential(credentials.b); await waitPremium();
   const { execFileSync } = await import('node:child_process');
@@ -248,15 +253,16 @@ if (trial === 'b') test('B uses bounded search, category and cursor controls at 
   expect(execFileSync('docker', ['port', 'supabase_kong_sellf-t213', '8000/tcp'], { encoding: 'utf8' })).toContain(':55441');
   execFileSync('docker', ['exec', '-i', 'supabase_db_sellf-t213', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input: `
     BEGIN;
+    INSERT INTO public.categories(id,name,slug) VALUES ('${categoryId}','${categoryName}','b-${categoryId}');
     ALTER TABLE public.product_price_history DISABLE TRIGGER cleanup_price_history_trigger;
     INSERT INTO public.products(id,name,slug,price,currency,is_active,is_listed,created_at)
     SELECT ('21300000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'B acceptance '||lpad(n::text,6,'0'),'t213-catalogue-'||n,10,'USD',true,true,'2026-10-01'::timestamptz FROM generate_series(1,100000) n WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id=('21300000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid) ON CONFLICT DO NOTHING;
     ALTER TABLE public.product_price_history ENABLE TRIGGER cleanup_price_history_trigger;
     INSERT INTO public.product_categories(product_id,category_id)
-    SELECT ('21300000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,(SELECT id FROM public.categories ORDER BY id LIMIT 1) FROM generate_series(2,100000,2) n ON CONFLICT DO NOTHING;
+    SELECT ('21300000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'${categoryId}'::uuid FROM generate_series(2,100000,2) n ON CONFLICT DO NOTHING;
     COMMIT;
   `, stdio: ['pipe', 'pipe', 'pipe'] });
-  const category = await db.from('categories').select('id').order('id').limit(1).single(); expect(category.error).toBeNull();
+  const category = await db.from('categories').select('id').eq('id', categoryId).single(); expect(category.error).toBeNull();
   const current = (await call('config')).body;
   const config = structuredClone(current.published); config.settingsByTemplate[templateId].taskCategories = [category.data!.id];
   expect((await call('draft', { expectedRevision: current.revision, config }, 'PUT')).status).toBe(200);
@@ -274,7 +280,7 @@ if (trial === 'b') test('B uses bounded search, category and cursor controls at 
   const search = page.locator('[data-variant="search-hero"] input[type="search"]');
   await search.fill('B acceptance'); await search.press('Enter');
   await expect.poll(() => batches.at(-1)?.search).toBe('B acceptance'); await expect(search).toBeFocused();
-  await page.locator('[data-variant="search-hero"] nav a').first().click();
+  await page.locator('[data-variant="search-hero"] nav a').filter({ hasText: categoryName }).click();
   await expect.poll(() => batches.at(-1)?.categoryIds).toEqual([category.data!.id]);
   await expect(page.locator('#catalogue article')).toHaveCount(24);
   await page.locator('#catalogue button').filter({ hasText: 'More products' }).click();

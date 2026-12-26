@@ -4,6 +4,8 @@ name: Public text guard
 # doubtful ones for review. A thread with other people's comments is redacted and closed, not deleted.
 # The original is always copied to the private moderation repository first.
 # Rules catch secrets; Jev (TypeSafe) judges the meaning; public_text_guard_jev.py decides.
+# An author with more than 20 runs in an hour gets the rules only. Reviews and commit comments are
+# read by public-text-guard-sweep.yml.
 # .github/scripts/public_text_guard.py is generated from the maintainer's canonical scanner
 # (`public-text-guard --sync`); do not edit it here.
 #
@@ -27,6 +29,7 @@ on:
     types: [created, edited]
 
 permissions:
+  actions: read
   contents: read
   issues: write
   pull-requests: write

@@ -7,7 +7,8 @@ Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged.
 "Delete" never removes sales records. `remove_product_as` (service role, row-locked) deletes a
 product without history and archives one with orders, licenses, buyer access, subscriptions or
 affiliate rules (`archived_at` set, `is_active=false`, enforced by `products_archived_not_active`).
-`DELETE /api/v1/products/:id?permanent=true` deletes only archived products; `payment_transactions`,
+`impact.orders` counts placed orders only; opened and abandoned checkouts are left out of the number but
+still count as history (`hasHistory`), so such a product is archived. `DELETE /api/v1/products/:id?permanent=true` deletes only archived products; `payment_transactions`,
 `payment_line_items`, `refund_requests` and `issued_licenses` use `ON DELETE SET NULL` and keep the
 purchase-time `product_name` (orders, licenses, subscriptions). Bundle membership blocks archiving
 and deletion (2BP01); `impact.bundleReferences` identifies the containing bundles. Active subscriptions

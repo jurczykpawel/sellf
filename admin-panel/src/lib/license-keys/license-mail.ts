@@ -8,13 +8,15 @@ import { separateLicenseLink } from '@/lib/auth/magic-link/license-link';
 import { ADDRESS_LIMIT_CODE, deferForAddressLimit } from '@/lib/auth/magic-link/retry';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
+import { localizedFromConfig } from '@/lib/products/localized-metadata';
+import { localizedProductName } from '@/lib/products/localized-read';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * `landing`: where the mail's sign-in link leads. `product` (default) suits a license that comes with
  * product access; `account` suits a license issued on its own, whose buyer has no access to open.
  */
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean }
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean; replaced?: boolean; bundleBatch?: string }
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
@@ -42,15 +44,19 @@ export type LicenseMailDelivery = 'sent' | 'skipped' | 'pending' | 'failed';
 export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInput): Promise<LicenseMailDelivery> {
   if (isDemoMode()) return 'failed';
   let retryId: string | undefined;
-  let locale: 'pl' | 'en' = input.locale ?? 'en';
   try {
-    const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
-    locale = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
+    // Without a language of its own the mail uses the buyer's: their latest order, then their account.
+    const locale: 'pl' | 'en' = input.locale ?? ((await db.rpc('buyer_mail_locale', { p_email: input.email })).data === 'pl' ? 'pl' : 'en');
+    const productName = input.keys ? input.productName : await localizedProductName(db, input.productSlug, locale, input.productName);
+    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}), ...(input.replaced ? { license_replaced: 'true' } : {}) };
     delete data.purchase_mail_pending;
     // A key re-signed under the same order with a new end is mailed once per end, not once per order.
     const claims = parseLicenseClaims(input.token);
-    const mailKey = licenseMailKey(input.email, input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}` : claims?.order ?? input.token);
+    // A key that replaces a revoked one is mailed once per license and signing key: licenses of one order share its id.
+    const identity = input.replaced && claims ? `${claims.order}@${claims.product}@${claims.kid}`
+      : input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}`
+      : input.bundleBatch ?? claims?.order ?? input.token;
+    const mailKey = licenseMailKey(input.email, identity);
     const redirect = new URL(input.landing === 'account'
       ? buildLoginMagicLinkRedirect(getSellfBaseUrl(), undefined, locale)
       : buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale, sessionId: undefined, paymentIntentId: undefined }));
@@ -86,12 +92,6 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     console.error('[license-mail] Delivery failed');
     // A claimed mail keeps its queue row, so the retry worker still delivers it.
     return retryId ? 'pending' : 'failed';
-  } finally {
-    if (retryId) {
-      // The key must not linger in account data once the mail was rendered; the buyer's language stays.
-      const cleared = await db.rpc('prepare_event_mail', { p_email: input.email, p_data: { locale } }).then(r => r, () => ({ error: true }));
-      if (cleared.error) console.error('[license-mail] License key cleanup failed');
-    }
   }
 }
 
@@ -107,12 +107,14 @@ export async function pendingLicenseMail(db: SupabaseClient, email: string, toke
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */
-export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string> }): Promise<LicenseMailDelivery | undefined> {
+export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string>; bundleBatch?: string }): Promise<LicenseMailDelivery | undefined> {
   if (!input.licenses.length) return;
   try {
-    const { data: products, error } = await db.from('products').select('id,slug,name').in('id', [...new Set(input.licenses.map(l => l.productId))]);
-    if (error || !products?.length) throw new Error('Order products unavailable');
-    const byId = new Map(products.map((p: { id: string; slug: string; name: string }) => [p.id, p]));
+    const { data: rows, error } = await db.from('products').select('id,slug,name,content_config').in('id', [...new Set(input.licenses.map(l => l.productId))]);
+    if (error || !rows?.length) throw new Error('Order products unavailable');
+    const products = rows.map((p: { id: string; slug: string; name: string; content_config?: unknown }) => ({ ...p,
+      name: (input.locale && localizedFromConfig(p.content_config, input.locale).name) || p.name }));
+    const byId = new Map(products.map(p => [p.id, p]));
     const keys: Record<string, string> = {};
     for (const license of input.licenses) {
       const product = byId.get(license.productId);
@@ -122,7 +124,7 @@ export async function mailOrderLicenses(db: SupabaseClient, input: { email: stri
     const first = byId.get(input.licenses[0].productId)!;
     return await sendLicenseMail(db, { userId: input.userId, email: input.email, productSlug: first.slug,
       productName: products.map(p => p.name).join(', ').slice(0, 500), mailData: input.mailData, token: input.licenses[0].token,
-      ...(input.licenses.length > 1 ? { keys } : {}), ...(input.locale ? { locale: input.locale } : {}) });
+      ...(input.licenses.length > 1 ? { keys } : {}), ...(input.bundleBatch ? { bundleBatch: input.bundleBatch } : {}), ...(input.locale ? { locale: input.locale } : {}) });
   } catch {
     console.error('[license-mail] Order license mail failed');
     return 'failed';

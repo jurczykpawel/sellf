@@ -9,7 +9,7 @@ vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: mocks.captcha }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ collect_terms_of_service: mocks.collect }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: mocks.event }));
 vi.mock('@/lib/events/checkout', () => ({ resolveEventCheckout: vi.fn() }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true, validateTemporalAvailability: vi.fn() } }));
@@ -60,7 +60,8 @@ describe('public bank transfer endpoint', () => {
       p_lines: [expect.objectContaining({ quantity: 2, unit_price: 100, total_price: 200, vat_rate: 23, tax_behavior: 'exclusive' })],
     }));
     expect((await response.json()).amount).toBe(24600);
-    expect(mocks.identity).toHaveBeenCalledTimes(2);
+    // E-mail and NIP, each counted for the network and in total.
+    expect(mocks.identity).toHaveBeenCalledTimes(4);
   });
   it('schedules automatic invoicing after the response and includes an order link token', async () => {
     const response = await POST(request(body));
@@ -156,6 +157,17 @@ describe('order size', () => {
   });
 });
 
+it('refuses a shared domain ending as the license domain before placing the order', async () => {
+  const fields = product.custom_checkout_fields;
+  try {
+    Object.assign(product, { custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] });
+    const response = await POST(request({ ...body, customFieldValues: { _sellf_license_domain: 'com.pl' } }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).fieldErrors).toEqual({ _sellf_license_domain: 'shared_domain' });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
+  } finally { product.custom_checkout_fields = fields; }
+});
+
 it('refuses a managed product before placing a transfer', async () => {
   const query = { select: () => query, eq: () => query, single: async () => ({ data: { ...product, sales_mode: 'managed' } }) };
   mocks.from.mockReturnValueOnce(query);
@@ -171,4 +183,28 @@ it('requires product currency on a traditional bank transfer', async () => {
   expect(await result.json()).toMatchObject({ code: 'PRODUCT_CURRENCY_REQUIRED' });
   expect(mocks.rpc).not.toHaveBeenCalled();
   expect((await POST(request({ ...body, currency: 'PLN' }))).status).toBe(200);
+});
+
+// #166: the countdown of an add-on ends its special price for a transfer too.
+it('refuses a transfer that would silently drop a shown special price, then charges the regular price', async () => {
+  const bumpId = '10000000-0000-4000-8000-000000000002';
+  mocks.rpc.mockImplementation(async (name: string) => name === 'get_product_order_bumps'
+    ? { data: [{ bump_id: 'ob-1', bump_product_id: bumpId, bump_currency: 'PLN', bump_price: 49, original_price: 79,
+        urgency_duration_minutes: 30, bump_access_duration: null }], error: null }
+    : { data: { transaction_id: productId, order_number: 1, amount: 32339, currency: 'PLN', transfer: {} }, error: null });
+  mocks.from.mockImplementation((table: string) => {
+    const data = table === 'products' ? product : { bank_transfer_enabled: true, bank_account_holder: 'Example', bank_account_number: 'PL61109010140000071219812874' };
+    const query = { select: () => query, eq: () => query, single: async () => ({ data, error: null }),
+      in: () => ({ eq: async () => ({ data: [{ id: bumpId, name: 'Addon', currency: 'PLN', vat_rate: 0, price_includes_vat: true }], error: null }) }) };
+    return query;
+  });
+  const selected = { ...body, bumpProductIds: [bumpId] };
+  const refused = await POST(request({ ...selected, shownBumpOffers: [bumpId] }));
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: 'BUMP_OFFER_ENDED', endedBumpOffers: [bumpId] });
+  expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
+  expect((await POST(request(selected))).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledWith('bank_transfer_order', expect.objectContaining({
+    p_lines: expect.arrayContaining([expect.objectContaining({ item_type: 'order_bump', unit_price: 79 })]),
+  }));
 });

@@ -13,8 +13,9 @@ import { POST } from '@/app/api/public/products/[slug]/grant-access/route';
 const product = { id: 'product-free', slug: 'free-guide', name: 'Free guide', price: 0, currency: 'PLN', is_active: true,
   custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: { en: 'Domain', pl: 'Domena' }, required: true, max_length: 253 }] };
 const user = { id: 'buyer', email: 'buyer@example.com' };
-function request(body?: unknown) {
-  return new NextRequest('http://localhost/api/public/products/free-guide/grant-access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const accepted = `sellf_consent_v3=${encodeURIComponent(JSON.stringify({ categories: ['marketing'] }))}`;
+function request(body?: unknown, cookie = '') {
+  return new NextRequest('http://localhost/api/public/products/free-guide/grant-access', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 }
 const context = { params: Promise.resolve({ slug: product.slug }) };
 describe('free grant route', () => {
@@ -39,8 +40,11 @@ describe('free grant route', () => {
     expect((await POST(request(), context)).status).toBe(200);
     expect(mocks.grant.mock.calls[0][2]).not.toHaveProperty('customFieldValues');
   });
-  it('Lead carries the consent the buyer declared at signup (W465)', async () => {
+  it('Lead carries the consent of the banner cookie, not the one the form declares (W465)', async () => {
     expect((await POST(request({ attribution: { v: 1, consent: 'marketing', mode: 'url' } }), context)).status).toBe(200);
+    expect(mocks.track.mock.calls[0][0]).toMatchObject({ eventName: 'Lead', hasConsent: false });
+    mocks.track.mockClear();
+    expect((await POST(request(undefined, accepted), context)).status).toBe(200);
     expect(mocks.track.mock.calls[0][0]).toMatchObject({ eventName: 'Lead', hasConsent: true });
     mocks.track.mockClear();
     expect((await POST(request(), context)).status).toBe(200);

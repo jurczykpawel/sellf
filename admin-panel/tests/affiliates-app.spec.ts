@@ -7,6 +7,7 @@ import { createTestUser, supabaseAdmin } from './helpers/admin-auth';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 const member = 'af000000-0000-4000-a000-000000000001';
+const partnerChoice = 'Demo Partner · buyer@demo.sellf.app · demo-partner';
 test('keeps affiliate pages and CSV private for signed-out visitors', async ({ request }) => {
   for (const path of ['/my-affiliate', '/affiliates/apply', '/dashboard/affiliates']) {
     const response = await request.get(path, { maxRedirects: 0 });
@@ -36,7 +37,7 @@ for (const locale of ['en', 'pl'] as const) for (const width of [1440, 390]) {
       expect(response?.headers()['x-robots-tag']).toContain('noindex');
       for (const meta of await page.locator('meta[name="robots"]').all()) await expect(meta).toHaveAttribute('content', /noindex/);
       await expect(page.locator('main h1').first()).toBeVisible();
-      if (name === 'payouts') { const picker = page.getByRole('combobox').first(); await picker.fill('Demo'); await page.getByRole('option', { name: 'Demo Partner', exact: true }).click(); await expect(picker).toHaveValue('Demo Partner'); await expect(page.locator('main dl dd').first()).toHaveText(locale === 'pl' ? '0,00 PLN' : '0.00 PLN'); }
+      if (name === 'payouts') { const picker = page.getByRole('combobox').first(); await picker.fill('Demo'); await page.getByRole('option', { name: partnerChoice, exact: true }).click(); await expect(picker).toHaveValue(partnerChoice); await expect(page.locator('main dl dd').first()).toHaveText(locale === 'pl' ? '0,00 PLN' : '0.00 PLN'); }
       if (name === 'apply') await expect(page.getByRole('heading', { name: (locale === 'en' ? en : pl).affiliates.admin.alreadyPartner })).toBeVisible();
       if (name === 'earnings') await expect(page.getByRole('combobox')).toHaveValue('Demo Partner');
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

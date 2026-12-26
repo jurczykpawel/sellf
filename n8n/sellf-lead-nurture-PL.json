@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Zaopiekuj leady z darmowych produktów Sellfa: Listmonk + follow-up\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `lead.captured`, gdy ktoś bierze darmowy produkt (lead magnet). Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu, zapisuje lead na listę [Listmonka](https://listmonk.app) (z produktem w atrybutach), czeka trzy dni i wysyła osobisty follow-up przez Twój SMTP - dokładnie wtedy, gdy lead zdążył skonsumować prezent.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API i zanotuj id listy.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, dane Listmonka i adres nadawcy.\n4. Podłącz SMTP w **Send Follow-up Email** i przepisz temat/treść po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nZmień odstęp (domyślnie 3 dni) w **Wait 3 Days**. Chcesz całą sekwencję w Listmonku? Usuń wait + email i oddaj robotę serii kampanii. Swap Listmonka na MailerLite/Mailchimpa = jedna podmiana node'a."
+        "content": "## Zaopiekuj leady z darmowych produktów Sellfa: Listmonk + follow-up\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `lead.captured`, gdy ktoś bierze darmowy produkt (lead magnet). Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu, zapisuje lead na listę [Listmonka](https://listmonk.app) (z produktem w atrybutach), czeka trzy dni i wysyła osobisty follow-up przez Twój SMTP - dokładnie wtedy, gdy lead zdążył skonsumować prezent.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API i zanotuj id listy.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Listmonka, id listy i adres nadawcy. W **Add to Listmonk** wybierz poświadczenie Header Auth: Name `Authorization`, Value `token <użytkownik API>:<token API>`.\n4. Podłącz SMTP w **Send Follow-up Email** i przepisz temat/treść po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nZmień odstęp (domyślnie 3 dni) w **Wait 3 Days**. Chcesz całą sekwencję w Listmonku? Usuń wait + email i oddaj robotę serii kampanii. Swap Listmonka na MailerLite/Mailchimpa = jedna podmiana node'a.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -126,18 +126,6 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "listmonkUser",
-              "value": "api-user-name",
-              "type": "string"
-            },
-            {
-              "id": "a4",
-              "name": "listmonkToken",
-              "value": "paste-the-api-user-token",
-              "type": "string"
-            },
-            {
               "id": "a5",
               "name": "listmonkListId",
               "value": 1,
@@ -156,7 +144,7 @@
           "stripBinary": false
         }
       },
-      "notes": "webhookSecret from Sellf admin -> Settings -> Webhooks. listmonk* = an API user + list id from your Listmonk."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Add to Listmonk): Name Authorization, Value token <użytkownik API>:<token API>."
     },
     {
       "id": "verify-1",
@@ -168,7 +156,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nif (t && sigs.length && config.webhookSecret) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n}\n\nreturn [{ json: { valid, body: JSON.parse(rawBody) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst config = $('Configuration (EDIT ME)').first().json;\nconst item = $input.first();\n\nconst header = (item.json.headers && item.json.headers['x-sellf-signature']) || '';\nconst rawBody = item.binary && item.binary.data\n  ? Buffer.from(item.binary.data.data, 'base64').toString('utf8')\n  : JSON.stringify(item.json.body || {});\n\n// Header format (Stripe/Svix style): t=<unix>,v1=<hex>[,v1=<hex2 during secret rotation>]\nlet t = null;\nconst sigs = [];\nfor (const part of header.split(',')) {\n  const eq = part.indexOf('=');\n  if (eq === -1) continue;\n  const key = part.slice(0, eq).trim();\n  const value = part.slice(eq + 1).trim();\n  if (key === 't') t = value;\n  else if (key === 'v1') sigs.push(value);\n}\n\nlet valid = false;\nlet signature = null;\nconst secret = String(config.webhookSecret || '').trim();\nconst secretSet = secret !== '' && secret !== 'paste-the-endpoint-signing-secret';\nif (!secretSet) console.warn('Webhook refused: paste the endpoint signing secret (Sellf admin -> Settings -> Webhooks) into Configuration (EDIT ME).');\nif (t && sigs.length && secretSet) {\n  const expected = crypto.createHmac('sha256', config.webhookSecret).update(`${t}.${rawBody}`).digest('hex');\n  const withinTolerance = Math.abs(Math.floor(Date.now() / 1000) - Number(t)) <= 300;\n  valid = withinTolerance && sigs.some((v1) =>\n    v1.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)));\n  if (valid) signature = expected;\n}\n\nreturn [{ json: { valid, signature, body: JSON.parse(rawBody) } }];"
       }
     },
     {
@@ -305,10 +293,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'token ' + $('Configuration (EDIT ME)').item.json.listmonkUser + ':' + $('Configuration (EDIT ME)').item.json.listmonkToken }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             }
@@ -325,7 +309,9 @@
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "statusCode 200 = subscribed, 409 = already on the list (safe to ignore)."
     },
@@ -358,9 +344,43 @@
         "toEmail": "={{ $('Extract Lead').item.json.email }}",
         "subject": "={{ 'How is ' + ($('Extract Lead').item.json.productName || 'the freebie') + ' working for you?' }}",
         "text": "={{ 'Hi ' + ($('Extract Lead').item.json.firstName || 'there') + ',\\n\\nA few days ago you grabbed ' + ($('Extract Lead').item.json.productName || 'one of my free resources') + ' - I hope it is already useful.\\n\\nIf anything is unclear, just hit reply. And if you want to go deeper, check what else I have for you.\\n\\nTalk soon!' }}",
-        "options": {}
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials and make this email yours - the default copy is a starting point."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('Verify Signature').first().json.body.id || $('Verify Signature').first().json.signature }}",
+        "options": {
+          "scope": "node"
+        }
+      },
+      "id": "a35b09bf-85e4-565b-9bed-8b21ea800e0e",
+      "name": "Skip Repeated Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        650,
+        580
+      ],
+      "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "jsCode": "// 409 means the address is already on the list. Any other refusal ends the run as failed, so it is saved.\nconst response = $('Add to Listmonk').first().json;\nif ((response.statusCode < 200 || response.statusCode > 299) && response.statusCode !== 409) {\n  throw new Error(`Listmonk did not add ${$('Extract Lead').first().json.email}: HTTP ${response.statusCode} ${JSON.stringify(response.body).slice(0, 300)}. Add this address in Listmonk by hand: Retry does not send it again.`);\n}\nreturn $input.all();"
+      },
+      "id": "b477d825-163b-514f-b43f-6916b44a5ecc",
+      "name": "Check Listmonk Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        400
+      ],
+      "notes": "Błąd Listmonka kończy bieg błędem z adresem do dodania ręcznie."
     }
   ],
   "connections": {
@@ -419,7 +439,7 @@
       "main": [
         [
           {
-            "node": "Is Lead Captured?",
+            "node": "Skip Repeated Deliveries",
             "type": "main",
             "index": 0
           }
@@ -469,10 +489,34 @@
           }
         ]
       ]
+    },
+    "Skip Repeated Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Is Lead Captured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up Email": {
+      "main": [
+        [
+          {
+            "node": "Check Listmonk Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

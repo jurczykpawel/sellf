@@ -1,7 +1,8 @@
 /** Validated free-checkout answers retained before email and bound to the eventual grant. */
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import 'server-only';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
-import { validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 
@@ -12,7 +13,7 @@ export async function validateFreeGrantFields(db: SupabaseClient<Database>, slug
   if (product.error || !product.data?.is_active) return { ok: false, code: 'invalid_request' };
   const definitions = validateCustomFieldDefinitions(product.data.custom_checkout_fields ?? []);
   if (!definitions.ok) return { ok: false, code: 'invalid_request' };
-  const fields = validateCustomFieldValues(definitions.value, input ?? {});
+  const fields = validateOrderFieldValues(definitions.value, input ?? {});
   return fields.ok ? { ok: true, productId: product.data.id, productName: product.data.name, values: fields.values } : { ok: false, code: 'invalid_request', fieldErrors: fields.errors };
 }
 /** Records a NEW free-product request, so none is recorded while the shop is down for maintenance. */

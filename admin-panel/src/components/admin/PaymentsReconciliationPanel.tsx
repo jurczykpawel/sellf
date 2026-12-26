@@ -4,17 +4,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { getPaymentsNeedingReconciliation, resolvePaymentReconciliation } from '@/lib/actions/payments-reconciliation';
+import { disputeStatusLabel } from '@/lib/payments/dispute-status';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
-import type { PaymentReconciliationReason, PaymentToReconcile, RecordedDispute } from '@/lib/stripe/payment-reconciliation';
+import type { PaymentReconciliationReason, PaymentToReconcile } from '@/lib/stripe/payment-reconciliation';
 
 const REASON_LABELS = {
   product_deleted: 'reasons.productDeleted', coupon_not_redeemed: 'reasons.couponNotRedeemed',
   price_changed: 'reasons.priceChanged', bump_unavailable: 'reasons.bumpUnavailable',
   currency_changed: 'reasons.currencyChanged', below_minimum: 'reasons.belowMinimum', order_mismatch: 'reasons.orderMismatch',
 } as const satisfies Record<PaymentReconciliationReason, string>;
-/** Stripe dispute statuses with a label; any other status is shown as Stripe names it. */
-const DISPUTE_STATUSES: ReadonlySet<string> = new Set(['warning_needs_response', 'warning_under_review', 'warning_closed',
-  'needs_response', 'under_review', 'won', 'lost', 'prevented']);
 
 export default function PaymentsReconciliationPanel() {
   const t = useTranslations('admin.payments.reconciliation');
@@ -52,7 +50,6 @@ export default function PaymentsReconciliationPanel() {
   };
   const date = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Warsaw' });
   const money = (p: { amount: number; currency: string }) => format.number(fromMinorUnits(p.amount, p.currency), { style: 'currency', currency: p.currency.toUpperCase() });
-  const disputeStatus = (d: RecordedDispute) => DISPUTE_STATUSES.has(d.status) ? t(`disputeStatuses.${d.status}`) : d.status;
   return (
     <details className="border-2 border-sf-border-subtle bg-sf-base" data-testid="payments-reconciliation" open>
       <summary ref={summaryRef} className="cursor-pointer p-4 font-semibold text-sf-heading">{payments.length === 0 ? t('allResolved') : t('title', { count: payments.length })}</summary>
@@ -67,12 +64,13 @@ export default function PaymentsReconciliationPanel() {
           <tbody>{payments.map(p => <tr key={p.id} className="border-b border-sf-border-subtle">
             <th scope="row" tabIndex={-1} ref={cell => { if (cell) rowHeaders.current.set(p.id, cell); else rowHeaders.current.delete(p.id); }}
               className="text-left p-2 font-mono text-xs break-all">{p.paymentId}</th>
-            <td className="p-2">{p.customerEmail}</td><td className="p-2 tabular-nums">{money(p)}</td>
+            <td className="p-2">{p.customerEmail}</td><td className="p-2 tabular-nums">{money(p)}{p.refundedAmount > 0 &&
+              <span className="block text-sf-muted" data-testid="reconciliation-refunded">{t('refunded', { amount: money({ amount: p.refundedAmount, currency: p.currency }) })}</span>}</td>
             <td className="p-2">{p.productName ?? <span className="text-sf-muted">{t('productDeleted')}</span>}</td>
             <td className="p-2">{t(REASON_LABELS[p.reason] ?? REASON_LABELS.product_deleted)}{p.orderNumber !== null && <>
               {' '}{/* Full load: the payments dashboard reads `?order=` when it mounts. */}<a className="underline" href={`?order=${p.orderNumber}`}>{t('openOrder', { number: p.orderNumber })}</a></>}
               {p.disputes.length > 0 && <ul className="mt-1 text-sf-danger">{p.disputes.map(d => <li key={d.id} data-testid="reconciliation-dispute">
-                {t('dispute', { status: disputeStatus(d), amount: money(d), reason: d.reason, date: date(d.created) })}</li>)}</ul>}</td>
+                {t('dispute', { status: disputeStatusLabel(d.status, t), amount: money(d), reason: d.reason, date: date(d.created) })}</li>)}</ul>}</td>
             <td className="p-2">{date(p.recordedAt)}</td>
             <td className="p-2">{p.disputeOpen ? <span className="text-sf-muted">{t('disputeOpen')}</span>
               : <button type="button" className="underline disabled:opacity-50" disabled={resolving !== null}

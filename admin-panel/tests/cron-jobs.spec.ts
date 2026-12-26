@@ -334,7 +334,8 @@ test.describe('Cron job: webhook-deliveries-retry', () => {
   });
 
   test('processes due retries, advances state, and reports counts', async ({ request }) => {
-    const past = new Date(Date.now() - 5_000).toISOString();
+    // The job takes the 50 longest overdue rows: ours must come before retries left by other suites.
+    const past = '2000-01-01T00:00:00Z';
     const { data: row } = await supabaseAdmin
       .from('webhook_logs')
       .insert({
@@ -368,18 +369,31 @@ test.describe('Cron job: webhook-deliveries-retry', () => {
     expect(['success', 'pending_retry', 'permanently_failed']).toContain(updated!.status);
   });
 
-  test('returns processed=0 when no rows are due', async ({ request }) => {
-    const future = new Date(Date.now() + 60_000).toISOString();
-    await supabaseAdmin
+  test('leaves a delivery alone until its retry is due', async ({ request }) => {
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    const { data: row } = await supabaseAdmin
       .from('webhook_logs')
-      .update({ next_retry_at: future })
-      .eq('endpoint_id', endpointId)
-      .eq('status', 'pending_retry');
+      .insert({
+        endpoint_id: endpointId,
+        event_type: 'purchase.completed',
+        payload: { event: 'purchase.completed', timestamp: new Date().toISOString(), data: { test: true } },
+        status: 'pending_retry',
+        attempt_count: 1,
+        max_attempts: 5,
+        next_retry_at: future,
+        http_status: 503,
+        duration_ms: 0,
+      })
+      .select('id, next_retry_at')
+      .single()
+      .throwOnError();
+    insertedLogIds.push(row!.id);
 
     const res = await request.get(cronUrl('webhook-deliveries-retry'), { headers: authHeader() });
     expect(res.status()).toBe(200);
-    const body = await res.json();
-    expect(body.processed).toBe(0);
+    const { data: untouched } = await supabaseAdmin
+      .from('webhook_logs').select('status, attempt_count, next_retry_at').eq('id', row!.id).single().throwOnError();
+    expect(untouched).toEqual({ status: 'pending_retry', attempt_count: 1, next_retry_at: row!.next_retry_at });
   });
 
   test('reports webhook-deliveries-retry in JOB_REGISTRY listing', async ({ request }) => {

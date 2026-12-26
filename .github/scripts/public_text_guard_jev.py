@@ -12,6 +12,7 @@ MODEL = "jev-1.16.0"
 VULNERABILITY_REMOVE = 0.85
 VULNERABILITY_REVIEW = 0.30
 OWNER_DATA_REVIEW = 0.60
+PEOPLE = 3  # distinct e-mail and public IP addresses
 # UTF-8 bytes: a token is at least one byte, so a chunk plus title and question stays under the
 # 32k-token per-question context (docs.typesafe.ai/models) in any script.
 CHUNK, OVERLAP = 24000, 500
@@ -92,11 +93,13 @@ def decide(hits, answers, failed=False):
         return "remove"
     private = any(rule.startswith("private-") for _, rule, _ in hits)
     doubtful = private or "possible-secret" in categories
+    # Several different people's addresses look like a pasted log; one is how to reach the reporter.
+    personal = len({fragment.lower() for _, rule, fragment in hits if rule in ("email", "public-ip")}) >= PEOPLE
     if answers is None:
-        return "review" if failed or doubtful or "security" in categories else "keep"
+        return "review" if failed or doubtful or personal or "security" in categories else "keep"
     if answers["vulnerability"] >= VULNERABILITY_REMOVE:
         return "remove"
     if (answers["vulnerability"] >= VULNERABILITY_REVIEW
-            or answers["owner_data"] >= OWNER_DATA_REVIEW or doubtful):
+            or answers["owner_data"] >= OWNER_DATA_REVIEW or doubtful or personal):
         return "review"
     return "keep"

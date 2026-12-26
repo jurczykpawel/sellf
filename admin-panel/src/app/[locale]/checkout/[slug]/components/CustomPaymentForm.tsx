@@ -1,5 +1,8 @@
 'use client';
 
+import DeliveryConsentFields, { type DeliveryConsentState } from '@/components/checkout/DeliveryConsent';
+import { DELIVERY_CONSENT_CODE } from '@/lib/orders/delivery-consent';
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
@@ -13,7 +16,7 @@ import { isExternalConsentMode, settleConsentLevel } from '@/lib/consent/browser
 import { useTracking } from '@/hooks/useTracking';
 import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import InvoiceSection from '@/components/checkout/InvoiceSection';
-import { useInvoiceSection } from '@/hooks/useInvoiceSection';
+import type { usePaymentDetails } from '@/hooks/usePaymentDetails';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import { getTrialDays } from '@/lib/checkout/trial-display';
@@ -91,9 +94,9 @@ interface CustomPaymentFormProps {
   expressCheckoutConfig?: ExpressCheckoutConfig;
   taxMode?: TaxMode;
   collectTermsOfService: boolean;
-  /** Shop setting: offer a different invoice recipient (institutions, always with a NIP). */
-  collectInvoiceRecipient?: boolean;
+  details: ReturnType<typeof usePaymentDetails>;
   termsAccepted: boolean;
+  consent?: DeliveryConsentState;
   onTermsAcceptedChange(value: boolean): void;
   isGuest?: boolean;
   customFieldDefs?: CustomFieldDefinition[];
@@ -104,7 +107,12 @@ interface CustomPaymentFormProps {
   onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
+  /** The sale price has only `left` units free for this buyer. */
+  onSaleUnits?: (left: number) => void;
   onSessionExpired?: () => void;
+  trialDays?: number | null;
+  /** The typed address already had this product's trial. */
+  onTrialUsed?: (email: string) => void;
   onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
 }
 
@@ -125,8 +133,9 @@ export default function CustomPaymentForm({
   expressCheckoutConfig,
   taxMode,
   collectTermsOfService,
-  collectInvoiceRecipient = false,
+  details: { invoiceSection, showSupporterName, setShowSupporterName },
   termsAccepted,
+  consent,
   onTermsAcceptedChange: setTermsAccepted,
   isGuest = true,
   customFieldDefs = [],
@@ -134,7 +143,8 @@ export default function CustomPaymentForm({
   onCustomFieldValuesChange,
   customFieldErrors,
   onCustomFieldErrorsChange,
-  onCouponUnavailable, onSessionExpired, onRegisterServerUpdate,
+  onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
+  trialDays: buyerTrialDays, onTrialUsed,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
@@ -149,7 +159,8 @@ export default function CustomPaymentForm({
   }, []);
 
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  const isTipJar = product.checkout_template === 'tip-jar';
+  const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const intervalLabel = isSubscription
     ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)
     : '';
@@ -160,8 +171,6 @@ export default function CustomPaymentForm({
     setPreviousEmail(email);
     setLinkEmail(email ?? '');
   }
-  const [emailConfirmed, setEmailConfirmed] = useState(false);
-  const emailMismatch = !!(accountEmail && linkEmail && linkEmail.toLowerCase() !== accountEmail.toLowerCase());
 
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -208,14 +217,6 @@ export default function CustomPaymentForm({
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
   // The "check the marked fields" summary lasts only while a field is marked (an import or edit can fix them all).
   const shownError = errorMessage === t('profile.fixFields') && moduleErrors.length === 0 ? '' : errorMessage;
-  // Invoice section of the standard checkout; a saved profile company opens it filled in.
-  const invoiceSection = useInvoiceSection({
-    // A subscription has no order row to keep a recipient on, so it never offers one.
-    recipientEnabled: collectInvoiceRecipient && !isSubscription,
-    prefill: !profile && (invoice.nip || invoice.companyName)
-      ? { taxId: invoice.nip, companyName: invoice.companyName, address: invoice.address, postalCode: invoice.postalCode, city: invoice.city, country: invoice.country }
-      : null,
-  });
   const invoiceBuyer = invoiceSection.want ? invoiceSection.buyer.fields : null;
 
   const { basePrice, totalPayable } = pricing;
@@ -251,14 +252,9 @@ export default function CustomPaymentForm({
     const checkout = stripeCheckout.current;
     if (!checkout || !paymentElementReady) return;
 
-    const finalEmail = linkEmail || email;
+    const finalEmail = accountEmail || linkEmail || email;
     if (!finalEmail) {
       refuse(t('emailRequired', { defaultValue: 'Email is required' }));
-      return;
-    }
-
-    if (emailMismatch && !emailConfirmed) {
-      refuse(t('confirmEmailRequired', { defaultValue: 'Please confirm the product assignment to your account' }));
       return;
     }
 
@@ -274,6 +270,11 @@ export default function CustomPaymentForm({
 
     if (showTos && !termsAccepted) {
       refuse(t('termsRequired', { defaultValue: 'Please accept Terms and Conditions' }));
+      return;
+    }
+
+    if (consent && !consent.complete) {
+      consent.flag();
       return;
     }
 
@@ -311,7 +312,9 @@ export default function CustomPaymentForm({
             locale,
             moduleValues: profile ? profileForm.values : undefined,
             fullName: invoice.fullName,
+            showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
+            deliveryConsent: consent?.accepted,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
             ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
             customFieldValues:
@@ -335,16 +338,25 @@ export default function CustomPaymentForm({
             setIsProcessing(false);
             return;
           }
+          if (errorBody?.code === DELIVERY_CONSENT_CODE) {
+            consent?.refuse(errorBody.deliveryConsent);
+            setIsProcessing(false);
+            return;
+          }
           // The server that saves the order details decides whether the address is accepted.
           if (errorBody?.code === 'invalid_email') {
             const detail = errorBody.detail;
-            if (detail === 'EMAIL_TOO_LONG' || detail === 'INVALID_EMAIL_FORMAT') {
-              setEmailError(t(detail === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
-              document.getElementById('checkoutEmail')?.focus();
-            } else {
-              setErrorMessage(errorBody.error || t('detailsNotSaved'));
-            }
+            const key = detail === 'EMAIL_TOO_LONG' ? 'emailTooLong'
+              : detail === 'INVALID_EMAIL_FORMAT' ? 'emailInvalidFormat'
+              : detail === 'DISPOSABLE_EMAIL' ? 'emailDisposable' : 'invalidEmail';
+            setEmailError(t(key));
+            document.getElementById(accountEmail ? 'buyer.email' : 'checkoutEmail')?.focus();
             setIsProcessing(false);
+            return;
+          }
+          if (errorBody?.code === 'trial_used' && onTrialUsed) {
+            setIsProcessing(false);
+            onTrialUsed(finalEmail);
             return;
           }
           if (errorBody?.code === 'checkout_session_expired') {
@@ -358,8 +370,13 @@ export default function CustomPaymentForm({
             onCouponUnavailable();
             return;
           }
+          if (errorBody?.code === SALE_UNITS_CODE && onSaleUnits) {
+            setIsProcessing(false);
+            onSaleUnits((errorBody as unknown as { left: number }).left);
+            return;
+          }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
-          setErrorMessage(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : updateResponse.status === 429 ? 'tooManyAttempts' : 'detailsNotSaved'));
+          refuse(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : updateResponse.status === 429 ? 'tooManyAttempts' : 'detailsNotSaved'));
           setIsProcessing(false);
           return;
         }
@@ -370,7 +387,7 @@ export default function CustomPaymentForm({
       if (currentSessionEmail !== finalEmail) {
         const emailUpdate = await checkout.updateEmail(finalEmail);
         if (emailUpdate.type === 'error') {
-          setErrorMessage(emailUpdate.error.message || t('emailRequired', { defaultValue: 'Email is required' }));
+          refuse(emailUpdate.error.message || t('emailRequired', { defaultValue: 'Email is required' }));
           setIsProcessing(false);
           return;
         }
@@ -379,7 +396,7 @@ export default function CustomPaymentForm({
       // Track add_payment_info
       const items = [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: basePrice,
         quantity: 1,
       }];
@@ -418,13 +435,13 @@ export default function CustomPaymentForm({
         },
       });
       if (billingAddressUpdate.type === 'error') {
-        setErrorMessage(billingAddressUpdate.error.message || t('paymentFailed'));
+        refuse(billingAddressUpdate.error.message || t('paymentFailed'));
         setIsProcessing(false);
         return;
       }
 
       if (currentCart.current.quantityInvalid || currentCart.current.cartSignature !== cartSignature) {
-        setErrorMessage(t('cartChanged'));
+        refuse(t('cartChanged'));
         setIsProcessing(false);
         return;
       }
@@ -433,12 +450,12 @@ export default function CustomPaymentForm({
 
       if (result.type === 'error') {
         onConfirmationChange?.(false);
-        setErrorMessage(result.error.message || t('paymentFailed'));
+        refuse(result.error.message || t('paymentFailed'));
         setIsProcessing(false);
       }
     } catch (err) {
       onConfirmationChange?.(false);
-      setErrorMessage(err instanceof Error ? err.message : t('unexpectedError'));
+      refuse(err instanceof Error ? err.message : t('unexpectedError'));
       setIsProcessing(false);
     } finally {
       submitting.current = false;
@@ -455,7 +472,7 @@ export default function CustomPaymentForm({
         <DemoCheckoutNotice />
 
         {/* Email */}
-        <div data-test-email={linkEmail || email || ''}>
+        <div data-test-email={accountEmail || linkEmail || email || ''}>
           {accountEmail && onChangeAccount && (
             <div className="flex justify-end mb-1">
               <button
@@ -467,7 +484,7 @@ export default function CustomPaymentForm({
               </button>
             </div>
           )}
-          {profile && accountEmail ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
+          {accountEmail ? <div id="buyer.email" aria-describedby={emailError ? 'checkout-email-error' : undefined} tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
           <label htmlFor="checkoutEmail" className="block text-sm font-medium text-sf-body mb-2">
             Email
           </label>
@@ -489,24 +506,6 @@ export default function CustomPaymentForm({
         {emailError && <p id="checkout-email-error" role="alert" className="text-sm text-sf-danger">{emailError}</p>}
         {moduleErrors.filter(error => error.field === 'buyer.email').map(error => <p id="buyer.email-error" key={error.field} role="alert" className="text-sm text-sf-danger">{t('profile.errors.invalid')}</p>)}
 
-        {/* Email mismatch warning */}
-        {emailMismatch && (
-          <div className="p-3 bg-sf-warning-soft border border-sf-warning/20 rounded-lg">
-            <div className="flex items-start gap-2">
-              <svg className="w-4 h-4 text-sf-warning flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-              <p className="text-xs text-sf-warning">
-                {t('emailMismatchWarning', {
-                  accountEmail,
-                  purchaseEmail: linkEmail,
-                  defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${accountEmail}. The product will be linked to your account.`,
-                })}
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* Full Name */}
         {!profile && <div>
           <label htmlFor="fullName" className="block text-sm font-medium text-sf-body mb-2">
@@ -527,6 +526,18 @@ export default function CustomPaymentForm({
           {invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH && <p id="fullName-error" role="alert" className="mt-1 text-sm text-sf-danger">{t('profile.errors.tooLong', { max: BUYER_FULL_NAME_MAX_LENGTH })}</p>}
         </div>}
         {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
+
+        {isTipJar && (
+          <label className="flex items-start cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showSupporterName}
+              onChange={(e) => setShowSupporterName(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50"
+            />
+            <span className="ml-3 text-sm text-sf-body">{t('showSupporterName')}</span>
+          </label>
+        )}
 
         {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
         {showTos && (
@@ -556,6 +567,7 @@ export default function CustomPaymentForm({
             </label>
           </div>
         )}
+        {consent && <DeliveryConsentFields consent={consent} />}
       </>}
 
       {/* Payment Element: stays mounted after expiry, so a cart change can still open a new session */}
@@ -596,28 +608,14 @@ export default function CustomPaymentForm({
           />
         )}
 
-        {/* Confirm Email — when logged-in user uses different email */}
-        {emailMismatch && (
-          <div className="py-1">
-            <label className="flex items-start cursor-pointer group">
-              <input
-                type="checkbox"
-                checked={emailConfirmed}
-                onChange={(e) => setEmailConfirmed(e.target.checked)}
-                className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
-              />
-              <span className="ml-3 text-sm text-sf-body">
-                {t('confirmEmailLabel', { accountEmail, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${accountEmail}). Receipt will be sent to ${linkEmail}.` })}
-              </span>
-            </label>
-          </div>
-        )}
-
         {/* Submit Button */}
+        {!trialDays && getTrialDays(product) && (
+          <p role="status" className="my-3 text-sm font-semibold text-sf-body">{t('trial.payToday', { amount: formatPrice(totalPayable, product.currency, locale) })}</p>
+        )}
         {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
         <button
           type="submit"
-          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError || (emailMismatch && !emailConfirmed)}
+          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError}
           // Session readiness can precede the Element's interactive DOM. Keep
           // initialization distinct from processing and validation restrictions.
           {...(stripeState !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}

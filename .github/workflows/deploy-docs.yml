@@ -20,13 +20,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # The build runs npm dependency code and gets no secret; the publishing job runs none of it.
+  build:
+    # A manual run from another branch must not publish to docs.sellf.app.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: docs-site
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -38,10 +43,27 @@ jobs:
 
       - run: npm run build
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-dist
+          path: docs-site/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: docs
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-dist
+          path: dist
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4 trufflehog:ignore -- commit SHA, not a token
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: docs-site
-          command: pages deploy dist --project-name=sellf-docs --branch=main
+          command: pages deploy dist --project-name=sellf-docs --branch=main --commit-hash=${{ github.sha }}

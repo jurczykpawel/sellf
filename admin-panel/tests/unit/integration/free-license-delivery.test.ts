@@ -11,10 +11,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const state = vi.hoisted(() => ({ client: null as unknown as SupabaseClient, adminId: '' }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => state.client }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: state.adminId } }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => process.env.SITE_URL }));
 vi.mock('@/lib/tracking', () => ({ trackServerSideConversion: async () => {} }));
 vi.mock('@/lib/utils/canonical-url', () => ({ getCanonicalOriginOrNull: () => 'https://license-fixture.example.test', getCanonicalOrigin: () => process.env.SITE_URL }));
@@ -49,9 +49,6 @@ let sellerId: string, endpointId: string, server: Server, savedPlatformLicense: 
 beforeAll(async () => {
   expect(new URL(process.env.SUPABASE_URL!).hostname).toBe('127.0.0.1');
   server = createServer(async (request, response) => {
-    if (request.url === '/platform-jwks') {
-      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ keys: [{ kid: platformKey.kid, alg: 'ES256', pem: platformKey.publicKeyPem }] })); return;
-    }
     let raw = ''; for await (const chunk of request) raw += chunk;
     if (!verifyWebhookSignature(secret, raw, String(request.headers['x-sellf-signature']))) { response.writeHead(401).end(); return; }
     messages.push(JSON.parse(raw)); response.writeHead(200).end('ok');
@@ -60,7 +57,9 @@ beforeAll(async () => {
   const address = server.address(); if (!address || typeof address === 'string') throw Error('Receiver port unavailable');
   const origin = `http://127.0.0.1:${address.port}`;
   vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('E2E_MODE', 'false'); vi.stubEnv('DEMO_MODE', 'false');
-  vi.stubEnv('SELLF_PLATFORM_JWKS_URL', `${origin}/platform-jwks`);
+  // A production build trusts only the publisher, so the stand-in answers its address with this key.
+  vi.stubEnv('TEST_LICENSE_ISSUER_JWKS', JSON.stringify({ keys: [{ kid: platformKey.kid, alg: 'ES256', pem: platformKey.publicKeyPem }] }));
+  await import('../../helpers/license-issuer-mock.mjs');
   vi.stubEnv('SELLF_LICENSE_KEY', signLicense({ v: 1, kid: platformKey.kid, product: 'sellf-pro', email: 'seller@example.com', order: 'local-platform-fixture', tier: 'pro', iat: Math.floor(Date.now() / 1000), exp: null, domain: 'license-fixture.example.test' }, platformKey.privateKeyPem));
   const config = await db.from('integrations_config').select('sellf_license').eq('id', 1).single(); expect(config.error).toBeNull(); savedPlatformLicense = config.data!.sellf_license;
   expect((await db.from('integrations_config').update({ sellf_license: null }).eq('id', 1)).error).toBeNull();
@@ -95,7 +94,7 @@ it.each((['magic-link', 'signed-in', 'pending'] as const).flatMap(flow => [false
     expect(request.status).toBe(200);
     const mail = await waitForEmail(email), link = new URL(extractMagicLink(mail.HTML!)!);
     expect(mail.HTML?.includes('buyer-license.example.org')).toBe(false);
-    expect(mail.Subject).toBe('Potwierdź swój email: Registered access');
+    expect(mail.Subject).toMatch(/^Twoje zamówienie: Registered access( \(.+\))?$/);
     expect(mail.HTML).toContain('Registered access');
     productReturn = new URL(link.searchParams.get('redirect_to')!, process.env.SITE_URL).href;
     const verified = await state.client.auth.verifyOtp({ token_hash: link.searchParams.get('token_hash')!, type: 'signup' }); expect(verified.error).toBeNull(); users.push(verified.data.user!.id);
@@ -176,7 +175,7 @@ it('does not let another authenticated account read or consume a checkout contex
   const client = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
   const rows = await client.rpc('free_grant_context', { p_product_id: p.data!.id, p_request_id: request.data! }); expect(rows.error).toBeNull(); expect(rows.data).toEqual([]);
-  const grant = await client.rpc('grant_free_with_context', { product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
+  const grant = await db.rpc('grant_free_for_user', { p_user_id: reader.data.user!.id, product_slug_param: p.data!.slug, p_request_id: request.data! }); expect(grant.error).toBeNull(); expect(grant.data).toBe(false);
   expect((await client.from('free_grant_contexts').select('*')).error).not.toBeNull();
 });
 it('manual issuance accepts the required domain when it is supplied @J21', async () => {
@@ -253,12 +252,14 @@ it.each(['guest', 'coupon', 'mixed', 'failure', 'unlicensed', 'parent'])('delive
     await claim();
   }
   const userId = (await state.client.auth.getUser()).data.user!.id;
-  const order = `free_${userId}_${bundle.id}`;
-  const read = async () => (await db.from('issued_licenses').select('product_id,license_key').eq('order_id', order).order('product_id').throwOnError()).data;
+  // Each license goes under its own product's claim number.
+  const orderOf = (productId: string) => `free_${userId}_${productId}`;
+  const read = async () => (await db.from('issued_licenses').select('product_id,order_id,license_key').eq('user_id', userId).order('product_id').throwOnError()).data;
   const expected = flow === 'unlicensed' ? [] : ['mixed', 'failure'].includes(flow) ? [b] : flow === 'parent' ? [bundle, a, b] : [a, b];
   if (flow === 'failure') expect(log).toHaveBeenCalledWith('[free-access] License issuance failed', a.id, 'issueLicense: Invalid custom field values');
   const rows = await read();
   expect(rows).toHaveLength(expected.length);
+  for (const row of rows) expect(row.order_id).toBe(orderOf(row.product_id));
   const access = await db.from('user_product_access').select('product_id').eq('user_id', userId).in('product_id', [bundle.id, a.id, b.id]).throwOnError();
   expect(access.data).toHaveLength(3);
   const leads = () => messages.filter(entry => entry.data.customer.email === email);
@@ -276,7 +277,7 @@ it.each(['guest', 'coupon', 'mixed', 'failure', 'unlicensed', 'parent'])('delive
     expect(verified.valid).toBe(true);
     if (!verified.valid) throw Error('Invalid license');
     const exp = verified.claims.iat + item.days * 86400;
-    expect(verified.claims).toMatchObject({ order, product: item.slug, exp });
+    expect(verified.claims).toMatchObject({ order: orderOf(item.id), product: item.slug, exp });
     expect(payload).toMatchObject({ licenses: expect.arrayContaining([expect.objectContaining({
       productId: item.id, token, kid: sellerKey.kid, jwksUrl: expect.stringContaining(sellerId), expiresAt: new Date(exp * 1000).toISOString(),
     })]) });

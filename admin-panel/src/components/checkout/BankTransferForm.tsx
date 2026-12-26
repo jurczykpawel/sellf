@@ -1,11 +1,14 @@
 'use client';
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
+import { BUMP_OFFER_ENDED } from '@/lib/checkout/bump-offer-code';
 import { emailFormatProblem } from '@/lib/validations/email-format';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import CaptchaWidget from '@/components/captcha/CaptchaWidget';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
+import DeliveryConsentFields, { type DeliveryConsentState } from '@/components/checkout/DeliveryConsent';
+import { DELIVERY_CONSENT_CODE } from '@/lib/orders/delivery-consent';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { useCaptcha } from '@/hooks/useCaptcha';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
@@ -14,16 +17,17 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
+export default function BankTransferForm({ consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
+  onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
+  consent?: DeliveryConsentState;
   termsAccepted: boolean; onTermsAcceptedChange(value: boolean): void; onProcessingChange?(value: boolean): void;
   moduleErrors?: FieldError[];
   disabled: boolean; onModuleErrors(errors: FieldError[]): void;
   product: Product; email: string; lockedEmail?: boolean; onEmailChange(value: string): void; moduleValues: Record<string, unknown>; sessionId: string | null;
-  bumpIds: string[]; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
+  bumpIds: string[]; shownBumpOffers?: string[]; onBumpOffersEnded?(bumpProductIds: string[]): void; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
 }) {
   const t = useTranslations('bankTransfer'), ct = useTranslations('checkout'), locale = useLocale(), captcha = useCaptcha();
-  const router = useRouter();
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   useEffect(() => { onProcessingChange?.(busy); }, [busy, onProcessingChange]);
@@ -43,15 +47,21 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
     try {
       const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, couponCode,
-        customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution,
+        saleSoldOut: saleSoldOut || undefined,
+        productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, shownBumpOffers, couponCode,
+        customFieldValues: values, termsAccepted: accepted, deliveryConsent: consent?.accepted, captchaToken: captcha.token, locale, attribution,
       }) });
       const result = await response.json();
       // Server module errors (422) land in the fields, the same way as in the online payment.
       if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
+      // The summary shows the regular price now; the buyer places the order again.
+      if (result.code === BUMP_OFFER_ENDED) { onBumpOffersEnded?.(result.endedBumpOffers); setError(ct('bumpOfferEnded')); captcha.reset(); setBusy(false); return; }
+      if (result.code === DELIVERY_CONSENT_CODE) { consent?.refuse(result.deliveryConsent); captcha.reset(); setBusy(false); return; }
+      if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
-      router.push(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);
+      // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.
+      window.location.assign(new URL(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`, window.location.origin));
     } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }
   }
   return <form onSubmit={submit} className="space-y-4 mt-4">
@@ -64,6 +74,7 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
       setFieldErrors(result.ok ? {} : result.errors);
     }} errors={fieldErrors} disabled={busy} />
     {showTos && <label className="flex gap-2"><input type="checkbox" required checked={accepted} onChange={e => setAccepted(e.target.checked)} /><span>{ct('iAgree')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/terms`} target="_blank" rel="noreferrer">{ct('termsOfService')}</a> {ct('and')} <a className="underline" href={`${locale === 'pl' ? '/pl' : ''}/privacy`} target="_blank" rel="noreferrer">{ct('privacyPolicy')}</a></span></label>}
+    {consent && <DeliveryConsentFields consent={consent} />}
     <CaptchaWidget onVerify={captcha.onVerify} onError={captcha.onError} onTimeout={captcha.onTimeout} resetTrigger={captcha.resetTrigger} />
     {error && !!showSummary && <p role="alert" className="text-sf-danger">{error}</p>}
     <button disabled={disabled || busy || !captcha.token || (showTos && !accepted)} className="w-full rounded-xl bg-sf-accent-bg text-sf-inverse p-4 font-semibold disabled:opacity-50">{busy ? ct('processing') : t('placeOrder')}</button>

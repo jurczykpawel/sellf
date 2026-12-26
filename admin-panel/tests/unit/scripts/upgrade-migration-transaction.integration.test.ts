@@ -12,13 +12,14 @@
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
 
 const execute = promisify(execFile);
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -97,6 +98,9 @@ async function releaseMigrations(brokenSecond: boolean) {
 }
 
 interface ProxyOptions {
+  returnFault?: 'before' | 'after';
+  checkReturn?: () => void;
+  timeoutPage?: boolean;
   /** Close the apply_migration connection unanswered once the real call returned. */
   dropAfterCommit?: boolean;
   /** Replace the real apply_migration answer once the real call returned. */
@@ -106,16 +110,31 @@ interface ProxyOptions {
 }
 
 /** Forwards RPC calls to the real API, optionally replacing what the updater receives. */
-async function startProxy({ dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
+async function startProxy({ timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
   let applied = false;
   const proxy = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (timeoutPage && request.url?.endsWith('/sellf_export') && JSON.parse(body).tbl.startsWith('public__')) {
+      response.writeHead(500);
+      response.end(JSON.stringify({ code: '57014', details: 'private row contents' }));
+      return;
+    }
+    const returning = request.url?.endsWith('/sellf_return');
+    if (returning) checkReturn?.();
+    if (returning && returnFault === 'before') {
+      request.socket.destroy();
+      return;
+    }
     const upstream = await fetch(`${SUPABASE_URL}${request.url}`, {
       method: 'POST', body,
       headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
     });
     const text = await upstream.text();
+    if (returning && returnFault === 'after') {
+      request.socket.destroy();
+      return;
+    }
     if (request.url?.endsWith('/apply_migration')) {
       applied = true;
       if (dropAfterCommit) {
@@ -141,7 +160,7 @@ async function startProxy({ dropAfterCommit, replyAfterCommit, registryAfterComm
   return { url: `http://127.0.0.1:${address.port}`, close: () => new Promise<void>(resolve => proxy.close(() => resolve())) };
 }
 
-async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL) {
+async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, testReturn = false) {
   const source = readFileSync(scriptPath, 'utf8');
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-migration-tx-'));
   directories.push(dir);
@@ -149,6 +168,7 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   await new Promise<void>(resolve => health.listen(0, '127.0.0.1', resolve));
   const address = health.address();
   if (!address || typeof address === 'string') throw new Error('Missing health address');
+  const port = await freePort();
   const install = path.join(dir, 'install');
   const release = path.join(dir, 'release');
   const bin = path.join(dir, 'bin');
@@ -157,18 +177,28 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   for (const [folder, code] of [[install, 'old-code'], [release, 'new-code']]) {
     mkdirSync(path.join(folder, '.next/standalone/admin-panel'), { recursive: true });
     mkdirSync(path.join(folder, 'supabase/migrations'), { recursive: true });
-    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), code);
+    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), folder === release ? probeServer : code);
     writeFileSync(path.join(folder, 'version.txt'), code === 'old-code' ? '2026.11.1\n' : '2026.11.2\n');
   }
+  if (testReturn) {
+    cpSync('../supabase/upgrade', path.join(release, 'supabase/upgrade'), { recursive: true });
+    writeFileSync(path.join(install, 'version.txt'), '2026.12.6\n');
+  }
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
-  writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${address.port}\n`, { mode: 0o600 });
-  writeFileSync(path.join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep, { mode: 0o755 });
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
-if [ "$1" = start ]; then cat "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" >> "$FIXTURE_DIR/started"; fi
+if [ "$1" = start ]; then head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; fi
 if [ "$1" = jlist ]; then echo '[]'; fi
 `, { mode: 0o755 });
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
+${pm2Health(address.port)}
+${testReturn ? `curl() {
+  if [[ "$*" == *"http://localhost:"* ]]; then
+    grep -q old-code "$FIXTURE_DIR/started"
+  else command curl "$@"; fi
+}` : ''}
 INSTALL_DIR="$FIXTURE_DIR/install"
 EXTRACT_DIR="$FIXTURE_DIR/release"
 TMP_DIR="$FIXTURE_DIR/scratch"
@@ -291,4 +321,99 @@ DROP SCHEMA IF EXISTS ${foreignSchema};`);
       await proxy.close();
     }
   });
+});
+
+// Opt-in only. Start from the disposable 12.6 stack without seed data.
+describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return on failed startup', () => {
+  it.each(['before', 'after'] as const)('settles a dropped response %s commit', async fault => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    const version = '20261225090000_release_2026_12_7';
+    const original = await registry();
+    expect(original.some(row => row.startsWith('20261225090000'))).toBe(false);
+    const token = randomUUID().replaceAll('-', '');
+    const email = `${token}@kb2.test`;
+    const order = (suffix: string) => `insert into public.payment_transactions(order_number,customer_email,amount,currency,session_id,provider_payment_ref)
+      values (${randomInt(10000000, 20000000)},'${email}',100,'PLN','cs_${token}${suffix}','pi_${token}${suffix}')`;
+    psql(`begin; ${order('a')};
+      insert into public.products(name,slug) values ('fixture','${token}');
+      insert into public.shop_config(shop_name) values ('${token}'); commit;`);
+    cleanupSql.push(`delete from public.payment_transactions where customer_email='${email}';
+      delete from public.products where slug='${token}'; delete from public.shop_config where shop_name='${token}';`);
+    const checks: string[] = [];
+    const proxy = await startProxy({ returnFault: fault, timeoutPage: fault === 'after', checkReturn() {
+      for (const change of [
+        order('b'),
+        `update public.payment_transactions set refunded_amount=10 where customer_email='${email}'`,
+        `insert into auth.users(id,email) values(gen_random_uuid(),'${email}')`,
+        `update public.products set price=5 where slug='${token}'`,
+        `update public.shop_config set shop_name='changed' where shop_name='${token}'`,
+        `delete from public.products where slug='${token}'`,
+        'create table public.seller_extra(id int)',
+        'alter table public.products add column seller_note text',
+        'create function public.seller_extra() returns int language sql as $$select 1$$',
+      ]) {
+        checks.push(psql(`begin; set local request.jwt.claim.role='service_role'; ${change};
+          do $check$ begin perform public.sellf_return(false);
+          exception when raise_exception then perform set_config('test.refusal',sqlerrm,true); end $check$;
+          select current_setting('test.refusal',true); rollback;`));
+      }
+      checks.push(psql(`begin; set local request.jwt.claim.role='service_role';
+        do $check$ declare shown jsonb := public.sellf_return(true); begin
+          ${order('late')};
+          begin perform public.sellf_return(false,shown);
+          exception when raise_exception then perform set_config('test.refusal',sqlerrm,true); end;
+        end $check$;
+        select current_setting('test.refusal',true); rollback;`));
+      checks.push(psql(`select bool_and(not has_schema_privilege(r,'sellf_backup','usage')
+        and not has_function_privilege(r,'public.sellf_return(boolean,jsonb)','execute'))
+        from unnest(array['anon','authenticated']) r`));
+    } });
+    try {
+      const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, true);
+      if (fault === 'after') expect(result.log).toContain('SQLSTATE 57014');
+      expect(result.log).not.toContain('private row contents');
+      expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');
+      expect(result.started).toBe('new-codeold-code');
+      expect(checks.pop()).toBe('t');
+      expect(checks.pop()).toContain('Data changed since preview');
+      expect(checks).toHaveLength(9);
+      for (const check of checks.slice(0, 6)) expect(check).toMatch(/Data changed/);
+      for (const check of checks.slice(6)) expect(check).toMatch(/Structure changed: .*seller_/);
+      if (fault === 'before') {
+        // The lost request left the upgraded shop running. Accept a later
+        // return explicitly and verify that the new account still signs in.
+        const password = randomUUID() + 'aA1!';
+        const headers = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
+        const account = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+          method: 'POST', headers, body: JSON.stringify({ email, password, email_confirm: true }),
+        });
+        expect(account.ok).toBe(true);
+        const { id } = await account.json();
+        try {
+          psql(`${order('manual')};`);
+          const summary = psql(`begin; set local request.jwt.claim.role='service_role';
+            select public.sellf_return(true); commit;`);
+          expect(summary).toContain('"orders": 1');
+          expect(summary).toContain('"accounts": 1');
+          psql(`begin; set local request.jwt.claim.role='service_role'; set local client_min_messages=error;
+            select public.sellf_return(false,public.sellf_return(true)); commit;`);
+          const login = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+            method: 'POST', headers, body: JSON.stringify({ email, password }),
+          });
+          expect(login.ok).toBe(true);
+          expect((await login.json()).user.id).toBe(id);
+        } finally {
+          const removed = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers });
+          expect(removed.ok).toBe(true);
+        }
+      }
+    } finally {
+      await proxy.close();
+      if ((await registry()).includes(version)) {
+        psql("begin; set local request.jwt.claim.role='service_role'; select public.sellf_return(false); commit;");
+      }
+    }
+    expect(await registry()).toEqual(original);
+    expect(psql(`select count(*),sum(amount) from public.payment_transactions where customer_email='${email}'`)).toBe('1|100');
+  }, 120_000);
 });

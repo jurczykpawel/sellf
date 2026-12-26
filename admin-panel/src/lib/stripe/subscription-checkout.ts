@@ -6,7 +6,7 @@
  * and the service-layer path (`services/checkout.ts`) call this so the
  * subscription shape lives in exactly one place.
  *
- * Subscriptions intentionally bypass coupons / bumps / Pay-What-You-Want in MVP
+ * Subscriptions intentionally bypass coupons / bumps in MVP
  * (recurring discounts use Stripe coupons via `discounts` in Phase 4+).
  *
  * @see https://docs.stripe.com/api/checkout/sessions/create
@@ -17,6 +17,7 @@ import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
 import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
 import { STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
+import { toMinorUnits } from '@/lib/currency/minor-units';
 
 export interface SubscriptionSessionInput {
   product: ValidatedProduct;
@@ -26,7 +27,12 @@ export interface SubscriptionSessionInput {
    * The webhook handler verifies sub.items.data[0].price.id matches this exact id
    * (persisted on products.stripe_price_id) to prove product identity.
    */
-  stripePriceId: string;
+  stripePriceId?: string;
+  /**
+   * The amount a "pay what you want" buyer chose (major units), priced inline on the product's Stripe
+   * Product, so no Price piles up per amount. Given instead of `stripePriceId`.
+   */
+  customPrice?: { amount: number; stripeProductId: string };
   returnUrl: string;
   locale?: string;
   email?: string;
@@ -43,7 +49,7 @@ export interface SubscriptionSessionInput {
 export function buildSubscriptionSessionConfig(
   input: SubscriptionSessionInput
 ): Record<string, unknown> {
-  const { product, customerId, stripePriceId, returnUrl, email, userId, checkoutConfig, taxRateId } = input;
+  const { product, customerId, stripePriceId, customPrice, returnUrl, email, userId, checkoutConfig, taxRateId } = input;
   const uiMode = input.uiMode ?? 'embedded_page';
 
   if (product.product_type !== 'subscription') {
@@ -52,9 +58,22 @@ export function buildSubscriptionSessionConfig(
   if (!product.recurring_price || !product.billing_interval || !product.billing_interval_count) {
     throw new Error('buildSubscriptionSessionConfig: missing recurring fields');
   }
-  if (!stripePriceId) {
-    throw new Error('buildSubscriptionSessionConfig: stripePriceId is required');
+  if (!stripePriceId && !customPrice) {
+    throw new Error('buildSubscriptionSessionConfig: stripePriceId or customPrice is required');
   }
+  const price = customPrice
+    ? {
+        price_data: {
+          currency: product.currency.toLowerCase(),
+          unit_amount: toMinorUnits(customPrice.amount, product.currency),
+          tax_behavior: product.price_includes_vat ? 'inclusive' : 'exclusive',
+          recurring: { interval: product.billing_interval, interval_count: product.billing_interval_count },
+          product: customPrice.stripeProductId,
+        },
+      }
+    // use the persisted Stripe Price id (durable binding) instead
+    // of inline price_data, so subscription items have a verifiable price.id.
+    : { price: stripePriceId };
 
   const sessionConfig: Record<string, unknown> = {
     ui_mode: uiMode,
@@ -62,9 +81,7 @@ export function buildSubscriptionSessionConfig(
     ...(customerId ? { customer: customerId } : {}),
     line_items: [
       {
-        // use the persisted Stripe Price id (durable binding) instead
-        // of inline price_data, so subscription items have a verifiable price.id.
-        price: stripePriceId,
+        ...price,
         ...(taxRateId && { tax_rates: [taxRateId] }),
         quantity: 1,
       },
@@ -77,6 +94,8 @@ export function buildSubscriptionSessionConfig(
       product_slug: product.slug,
       ...(input.locale === 'pl' || input.locale === 'en' ? { locale: input.locale } : {}),
       product_type: 'subscription',
+      // Read back when the buyer pays: a session opened without an address is checked again then.
+      ...(product.trial_days && product.trial_days > 0 ? { trial_days: String(product.trial_days) } : {}),
       ...(input.attributionRef ? { sf_attr_ref: input.attributionRef } : {}),
       user_id: userId || null,
       [STRIPE_INSTANCE_METADATA_KEY]: input.instanceId,

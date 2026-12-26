@@ -22,7 +22,7 @@ import subscriptionFixture from '../../fixtures/stripe/subscription_before_cance
 type AdminFactory = typeof import('@/lib/supabase/admin').createAdminClient;
 const h = vi.hoisted(() => ({ stripe: null as unknown as Stripe, admin: null as null | ((real: AdminFactory) => unknown) }));
 
-vi.mock('next/headers', () => ({ headers: vi.fn(async () => ({ get: (k: string) => (k === 'stripe-signature' ? 'test_sig' : null) })) }));
+vi.mock('next/headers', () => ({ headers: vi.fn(async () => ({ get: (k: string) => (k === 'stripe-signature' ? 't=1,v1=test_sig' : null) })) }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: vi.fn(async (body: string) => JSON.parse(body)),

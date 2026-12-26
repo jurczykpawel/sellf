@@ -17,21 +17,37 @@ import { getTrialDays } from '@/lib/checkout/trial-display';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import BundleContentsPreview from './BundleContentsPreview';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
+import type { BundleContents } from './BundleContentsPreview';
+import { CurrencyHint, CurrencySelect } from './BuyerCurrencyControls';
+import type { BuyerCurrency } from '@/hooks/useBuyerCurrency';
+import { buyerPrice } from '@/lib/fx/buyer';
 
 interface ProductShowcaseProps {
+  /** Prices in the buyer currency. */
   product: Product;
+  /** The same product in its own currency. */
+  baseProduct?: Product;
+  buyer?: BuyerCurrency;
+  disabled?: boolean;
   taxMode?: TaxMode;
   /** Bundle components when product.is_bundle; renders the "includes" block. */
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
+  /** The buyer's trial as the checkout answered; the product's setting when not given. */
+  trialDays?: number | null;
+  /** A coupon covers the whole cart: the price is struck and zero stands next to it. */
+  freeWithCoupon?: boolean;
 }
 
-export default function ProductShowcase({ product, taxMode, bundleComponents }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, freeWithCoupon }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
+  const tCurrency = useTranslations('buyerCurrency');
   const locale = useLocale();
+  const ready = buyer?.ready ?? true;
+  const quote = buyer?.quote ?? null;
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const recurringPriceDisplay = formatRecurringProductPrice(product, locale);
 
   // Check if sale price is active (considers both time and quantity limits).
@@ -89,7 +105,7 @@ export default function ProductShowcase({ product, taxMode, bundleComponents }: 
         <div className="relative w-full aspect-video mb-6 rounded-2xl overflow-hidden bg-sf-raised">
           <Image
             src={product.image_url}
-            alt={product.name}
+            alt={product.imageAlt ?? product.name}
             fill
             className="object-cover"
             priority
@@ -124,15 +140,24 @@ export default function ProductShowcase({ product, taxMode, bundleComponents }: 
       {!product.event_mode && !product.allow_custom_price && (
         <div className="mb-8">
           {/* Strikethrough regular price if on sale */}
-          {isSaleActive && (
-            <div className="text-2xl font-medium text-sf-muted line-through mb-1">
-              {formatPrice(product.price, product.currency, locale)}
+          {isSaleActive && (!quote || product.price > grossPrice) && (
+            <div className={`text-2xl font-medium text-sf-muted mb-1 ${ready ? 'line-through' : ''}`}>
+              {ready ? formatPrice(product.price, product.currency, locale) : '\u00a0'}
             </div>
           )}
 
-          <div data-testid="product-price-display" className="text-5xl font-bold text-sf-heading mb-2 tracking-tight">
-            {trialDays ? `${t('trial.today')}: ${formatPrice(0, product.currency, locale)}` : recurringPriceDisplay ?? (grossPrice === 0 ? tView('free') : formatPrice(grossPrice, product.currency, locale))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div data-testid="product-price-display" aria-busy={!ready} className="text-5xl font-bold text-sf-heading mb-2 tracking-tight">
+            {!ready ? '\u00a0' : freeWithCoupon && !isSubscription && grossPrice > 0 ? <>
+              <s className="mr-3 inline-block whitespace-nowrap text-2xl font-medium text-sf-muted">{formatPrice(grossPrice, product.currency, locale)}</s>
+              <span className="inline-block whitespace-nowrap">{formatPrice(0, product.currency, locale)}</span>
+            </> : trialDays ? `${t('trial.today')}: ${formatPrice(0, product.currency, locale)}` : recurringPriceDisplay ?? (grossPrice === 0 ? tView('free') : formatPrice(grossPrice, product.currency, locale))}
           </div>
+          {buyer && <CurrencySelect buyer={buyer} disabled={disabled} />}
+          </div>
+          {(!ready || (buyer && buyer.options.length > 1)) && <div className="min-h-5 text-sm text-sf-muted">
+            {quote && tCurrency('equivalent', { amount: formatPrice(getEffectiveUnitPrice(baseProduct), quote.base, locale) })}
+          </div>}
           {trialDays && <TrialTerms days={trialDays} amount={product.recurring_price ?? 0} currency={product.currency} intervalLabel={formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)} />}
 
           {vatDisplay.kind === 'rate' && (
@@ -191,9 +216,12 @@ export default function ProductShowcase({ product, taxMode, bundleComponents }: 
                 productId={product.id}
                 currentPrice={grossPrice}
                 currency={product.currency}
+                ready={ready}
+                quote={quote}
               />
             </div>
           )}
+          {buyer && <CurrencyHint buyer={buyer} />}
         </div>
       )}
 
@@ -251,12 +279,14 @@ export default function ProductShowcase({ product, taxMode, bundleComponents }: 
       )}
 
       {/* Bundle contents + adaptive savings (only for bundles with components) */}
-      {bundleComponents && bundleComponents.length > 0 && (
+      {ready && bundleContents && (
         <div className="mt-8">
+          {/* The saving follows the price shown here, which drops the sale once its units run out. */}
           <BundleContentsPreview
-            bundlePrice={getEffectiveUnitPrice(product)}
             currency={product.currency}
-            components={bundleComponents}
+            components={bundleContents.components}
+            anchor={computeBundleAnchor(getEffectiveUnitPrice(product), [{
+              price: quote ? buyerPrice(bundleContents.anchor.componentsSum, quote) : bundleContents.anchor.componentsSum, currency: product.currency }], product.currency)}
           />
         </div>
       )}

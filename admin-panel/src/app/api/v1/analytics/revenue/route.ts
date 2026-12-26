@@ -18,6 +18,14 @@ import {
 
 import { getRevenueGroups, countRevenueOrders } from '@/lib/payments/statistics';
 
+/** Entries one report may carry (ten years by day), as in the attribution report. */
+const MAX_BUCKETS = 3660;
+
+function bucketCount(start: Date, end: Date, groupBy: string | null): number {
+  if (groupBy === 'month') return (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth() + 1;
+  return Math.floor((end.getTime() - start.getTime()) / (groupBy === 'week' ? 7 * 86_400_000 : 86_400_000)) + 1;
+}
+
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
 }
@@ -102,6 +110,9 @@ export async function GET(request: NextRequest) {
     }
 
     if (startDate > endDate) return apiError(request, 'INVALID_INPUT', 'start_date must be before end_date');
+    if (bucketCount(startDate, endDate, groupBy) > MAX_BUCKETS) {
+      return apiError(request, 'INVALID_INPUT', `Date range is too long (max ${MAX_BUCKETS} entries). Choose a shorter period or group_by=week|month.`);
+    }
 
     const groups = await getRevenueGroups(auth.supabase, { start: startDate, end: endDate, productId });
     const allTx = groups.filter(tx => tx.status !== 'refunded');

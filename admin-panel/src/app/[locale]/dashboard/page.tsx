@@ -1,13 +1,16 @@
+import { verifyAdminAccess } from '@/lib/auth-server';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getOverdueTransferCount } from '@/lib/orders/bank-transfer-actions';
 import { isAuthEmailTemplatesNoticeNeeded } from '@/lib/actions/auth-email-templates';
 import AuthEmailTemplatesNotice from '@/components/dashboard/AuthEmailTemplatesNotice';
 import DashboardContent from '@/components/dashboard/DashboardContent';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
+  await verifyAdminAccess();
+  // Webhook tables are readable by the server only; the administrator was checked above.
+  const supabase = createAdminClient();
   
   // Fetch failed webhooks count server-side for initial render
   let failedCount = 0;

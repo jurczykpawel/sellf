@@ -111,7 +111,6 @@ export const PRODUCT_PAGE_FIELDS = [
   'sale_price', 'sale_price_until', 'sale_quantity_limit', 'sale_quantity_sold',
   'available_from', 'available_until', 'auto_grant_duration_days',
   'content_delivery_type',
-  'success_redirect_url', 'pass_params_to_redirect',
   'is_refundable', 'refund_period_days',
   'enable_waitlist',
   'issue_license_on_purchase', 'license_duration_days',

@@ -18,7 +18,7 @@ async function attemptsUntilFailure(options: Record<string, unknown>): Promise<{
   let attempts = 0;
   server = createServer(socket => { attempts += 1; sockets.add(socket); });
   await new Promise<void>(ready => server!.listen(0, '127.0.0.1', ready));
-  const stripe = new Stripe('sk_test_51Abcdefghijklmnopqrstuvwxyz1234', {
+  const stripe = new Stripe('sk_test_sample', {
     apiVersion: STRIPE_API_VERSION, host: '127.0.0.1', port: (server.address() as AddressInfo).port, protocol: 'http', ...options,
   } as ConstructorParameters<typeof Stripe>[1]);
   const started = Date.now();

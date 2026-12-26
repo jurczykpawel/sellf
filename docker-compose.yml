@@ -16,7 +16,8 @@
 
 services:
   sellf:
-    image: ghcr.io/jurczykpawel/sellf:${SELLF_VERSION:-2026.12.5}
+    # SELLF_IMAGE: a full address with digest, printed by scripts/verify-image.sh.
+    image: ${SELLF_IMAGE:-ghcr.io/jurczykpawel/sellf:${SELLF_VERSION:-2026.12.6}}
     restart: unless-stopped
     ports:
       - "${SELLF_BIND:-127.0.0.1}:${SELLF_PORT:-3000}:3000"
@@ -29,6 +30,8 @@ services:
       TRUSTED_PROXY: "true"
 
       SITE_URL: "${SITE_URL:?Set SITE_URL to your public https URL, e.g. https://shop.example.com}"
+      # Recommended: only this address can become the administrator of a shop that has none.
+      SELLF_ADMIN_EMAIL: "${SELLF_ADMIN_EMAIL:-}"
       SUPABASE_URL: "${SUPABASE_URL:?Set SUPABASE_URL to your Supabase project URL (server-reachable; see PUBLIC_SUPABASE_URL below if it differs from the public one)}"
       SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY:?Set SUPABASE_ANON_KEY from your Supabase project API settings}"
       SUPABASE_SERVICE_ROLE_KEY: "${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY from your Supabase project API settings, never expose this to a browser}"

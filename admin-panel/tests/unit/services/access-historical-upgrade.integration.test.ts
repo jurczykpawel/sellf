@@ -12,7 +12,8 @@ const work = mkdtempSync(path.join(tmpdir(), 'sellf-historical-'));
 const project = process.env.HISTORICAL_UPGRADE_PROJECT || `sellf-historical-${process.pid}`;
 if (!/^sellf-(?:historical-\d+|w\d+-upgrade)$/.test(project)) throw new Error('Disposable upgrade project required');
 const cli = process.env.SUPABASE_BIN || process.env.SUPABASE_CLI_BINARY_OVERRIDE || 'supabase';
-const env = { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' };
+// The npm launcher starts whatever the override names, so it must not inherit it.
+const env = { ...process.env, SUPABASE_CLI_BINARY_OVERRIDE: undefined, SUPABASE_TELEMETRY_DISABLED: '1' };
 const run = (cmd: string, args: string[], input?: string) => execFileSync(cmd, args, {
   input, encoding: 'utf8', env, cwd: root, maxBuffer: 32 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
 });

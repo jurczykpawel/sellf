@@ -2,7 +2,9 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { claimEventRegistration } from '@/lib/services/free-event-order';
 
 /**
  * Pending free-product grants.
@@ -71,9 +73,15 @@ export async function claimPendingFreeGrants({
 
   const adminClient = createAdminClient();
   let granted = 0;
+  const events = await eventProductIds(adminClient, rows);
   for (const row of rows) {
     if (row.slug === skipSlug) continue;
     try {
+      if (events.has(row.product_id)) {
+        const claimed = await claimEventRegistration(adminClient, { userId: user.id, email: user.email ?? '', productId: row.product_id, ...(row.request_id ? { requestId: row.request_id } : {}) });
+        if (claimed.ok) granted += 1;
+        continue;
+      }
       const result = await grantFreeProductAccess(userClient, adminClient, {
         product: { id: row.product_id, slug: row.slug },
         user: { id: user.id, email: user.email ?? '' },
@@ -85,6 +93,29 @@ export async function claimPendingFreeGrants({
     }
   }
   return granted;
+}
+
+/** Which of the waiting products are events: those are claimed as registrations. */
+async function eventProductIds(db: ReturnType<typeof createAdminClient>, rows: PendingProductRow[]): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  try {
+    const { data } = await db.from('products').select('id').in('id', rows.map(row => row.product_id)).eq('event_mode', true);
+    return new Set((data ?? []).map(product => product.id));
+  } catch (err) {
+    console.error('[claimPendingFreeGrants] Product lookup error:', err instanceof Error ? err.message : 'Unknown error');
+    return new Set();
+  }
+}
+
+/**
+ * A free claim started with an external sign-in knows no address before the visitor leaves: the request of the
+ * clicked product is saved for the signed-in address and carried in the link.
+ */
+export async function attachFreeGrantRequest(path: string, email: string, clickedSlug: string | undefined): Promise<string> {
+  const slug = productSlugHandledByRedirect(path);
+  if (!slug || slug !== clickedSlug || /[?&]free_grant=/.test(path)) return path;
+  const prepared = await prepareFreeGrantRequest(createAdminClient(), email, slug, {});
+  return prepared.ok && prepared.requestId ? `${path}&free_grant=${prepared.requestId}` : path;
 }
 
 /** Slug the post-login redirect will grant on its own, if it goes to /auth/product-access. */

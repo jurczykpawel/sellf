@@ -8,8 +8,8 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { Product } from '@/types';
 import type { AppliedCoupon } from '@/types/coupon';
-const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn() }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn(), search: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, isAdmin: false, loading: false }) }));
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ stripePublishableKey: 'pk_test_example' }) }));
 vi.mock('@/components/providers/theme-provider', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
@@ -35,7 +35,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
   },
 }));
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
-afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; });
+afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
 it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a separate continue step', async locale => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -126,22 +126,19 @@ it('keeps the order breakdown and decline action available before, during and af
   mocks.fetch.mockImplementation(() => new Promise(resolve => { finishRequest = resolve; }));
   mocks.coupon = { code: 'SAVE20', discount_type: 'percentage', discount_value: 20 };
   vi.stubGlobal('fetch', mocks.fetch);
-  const decline = vi.fn();
+  mocks.search = 'oto=1&downsell_slug=cheaper&downsell_coupon=LESS';
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
     product: { id: 'test-product', name: 'Course', slug: 'course', price: 100, currency: 'USD', vat_rate: 0 } as Product,
     collectTermsOfService: false,
-    afterCheckoutSlot: React.createElement('button', { type: 'button', 'data-testid': 'oto-decline-button', onClick: decline }, 'No thanks'),
   })));
   function expectDecisionControls() {
     expect(screen.getAllByText('Total', { exact: true })).toHaveLength(1);
     expect(screen.getByText('Discount (SAVE20)', { exact: true })).toBeTruthy();
     expect(screen.getByText('-$20.00', { exact: true })).toBeTruthy();
     expect(screen.getByTestId('order-summary-total').textContent).toBe('$80.00');
-    expect(screen.getAllByTestId('oto-decline-button')).toHaveLength(1);
+    expect(screen.getByTestId('oto-decline-button').getAttribute('href')).toBe('/en/checkout/cheaper?coupon=LESS&oto=1');
   }
   expectDecisionControls();
-  fireEvent.click(screen.getByTestId('oto-decline-button'));
-  expect(decline).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(mocks.fetch.mock.calls.filter(call => call[0] === '/api/create-payment-intent')).toHaveLength(1));
   expectDecisionControls();
   await act(async () => finishRequest({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) }));

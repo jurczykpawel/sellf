@@ -14,6 +14,7 @@ import {
   successResponse,
   API_SCOPES,
 } from '@/lib/api';
+import { canReadBuyers } from '@/lib/api/api-keys';
 import { validateUUID } from '@/lib/validations/product';
 
 interface RouteParams {
@@ -108,13 +109,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const uniqueUsers = uniqueEmails.size;
 
     // Recent redemptions (last 10)
+    const buyers = canReadBuyers(auth.scopes);
     const recentRedemptions = allRedemptions.slice(0, 10).map(r => ({
       id: r.id,
-      customer_email: r.customer_email,
+      customer_email: buyers ? r.customer_email : null,
       discount_amount: r.discount_amount,
       currency: currencyOf(r),
       redeemed_at: r.redeemed_at,
-      transaction_id: r.transaction_id,
+      transaction_id: buyers ? r.transaction_id : null,
     }));
 
     // Daily usage (last 30 days)

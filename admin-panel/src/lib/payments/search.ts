@@ -47,5 +47,13 @@ export function parseOrderNumberQuery(search: string): number | null {
 
 /** Uses a POST body for literal text; the result remains filterable as a transaction table. */
 export function paymentSearchQuery(supabase: SupabaseClient<Database>, search: string) {
-  return search ? supabase.rpc('search_payment_transactions', { p_search: search }) : supabase.from('payment_transactions');
+  // PostgREST exposes computed fields on both table and SETOF reads.
+  // The generated schema only lists them under Functions.
+  type Row = Database['public']['Tables']['payment_transactions']['Row'] & { is_test_payment: boolean };
+  type Reads = Database & { public: {
+    Tables: { payment_transactions: { Row: Row } };
+    Functions: { search_payment_transactions: { Returns: Row[] } };
+  } };
+  const db = supabase as SupabaseClient<Reads>;
+  return search ? db.rpc('search_payment_transactions', { p_search: search }) : db.from('payment_transactions');
 }

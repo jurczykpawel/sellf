@@ -58,19 +58,19 @@ afterAll(async () => {
 describe('daily per-address limit on queued purchase mails @J292', () => {
   it('a link parked past the limit is not delivered on the same day and stays queued for the next day @J292', async () => {
     const email = `retry-limit-${run}@example.com`; emails.push(email);
-    // Five links for other purchases use up the inbox's daily limit.
-    for (let i = 0; i < 5; i++) expect(await otherLink(email, i)).toEqual({ ok: true });
+    // Twenty links for other purchases use up the inbox's daily limit.
+    for (let i = 0; i < 20; i++) expect(await otherLink(email, i)).toEqual({ ok: true });
     const parked = await paidLink(email);
     // The page is told when the inbox limit lets the queued link out, not "within minutes" (U3).
     expect(parked).toEqual({ ok: false, code: 'address_rate_limited', queued: true, retryAfterSeconds: expect.any(Number) });
     const retryAfter = (parked as { retryAfterSeconds: number }).retryAfterSeconds;
     expect(Math.abs(retryAfter - addressMailRetryAfterSeconds())).toBeLessThanOrEqual(5);
-    expect(callsFor(email)).toHaveLength(5);
+    expect(callsFor(email)).toHaveLength(20);
 
     await db.from('auth_mail_retries').update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
     await runRetriesUntilClaimed(email);
 
-    expect(callsFor(email)).toHaveLength(5);
+    expect(callsFor(email)).toHaveLength(20);
     // The delivered links left sent markers (W336); the parked link is the row for its own redirect.
     const row = (await db.from('auth_mail_retries').select('*').eq('email', email).eq('redirect_to', redirectTo).single()).data!;
     expect(row).toMatchObject({ given_up_at: null, attempts: 0, last_error: 'address_rate_limited' });
@@ -80,11 +80,11 @@ describe('daily per-address limit on queued purchase mails @J292', () => {
 
   it('a purchase whose link already reached the inbox is not parked past the limit nor sent the next day (U3)', async () => {
     const email = `retry-limit-same-${run}@example.com`; emails.push(email);
-    for (let i = 0; i < 5; i++) expect(await paidLink(email)).toEqual({ ok: true });
+    for (let i = 0; i < 20; i++) expect(await paidLink(email)).toEqual({ ok: true });
     expect(await paidLink(email)).toEqual({ ok: true, skipped: true });
     await db.from('auth_mail_retries').update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
     await runRetriesUntilClaimed(email);
-    expect(callsFor(email)).toHaveLength(5);
+    expect(callsFor(email)).toHaveLength(20);
     expect((await db.from('auth_mail_retries').select('id').eq('email', email).is('given_up_at', null)).data).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ describe('checkout funnel view', () => {
     expect(screen.getByText(/unique buyers/)).toBeTruthy();
     expect(screen.getAllByText(/40%/)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: '7' } });
-    await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith(7, 'p1'));
+    await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith(7, 'p1', false));
   });
 
   it('offers retry on a failed read instead of displaying zeros', async () => {

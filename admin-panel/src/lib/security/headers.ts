@@ -31,17 +31,19 @@ export const EMBEDDABLE_RESOURCE_PATHS = [
 ] as const;
 
 /**
- * Of the paths above, these two also carry their own short public
- * `Cache-Control` (set in the route handler) that the generic
- * `/api/:path*` no-store rule in next.config.ts would otherwise win —
- * next.config header rules apply in array order with the last matching
- * rule winning per header key, so this list must be re-applied after that
- * generic rule (mirrors the route handlers' own `Cache-Control`).
+ * Public routes that set `Cache-Control` themselves: `public` on 200/304, `no-store` on every other
+ * answer. next.config.ts must not set it for them, because a config header applies to every status.
  */
-export const EMBEDDABLE_PUBLIC_CACHE_PATHS = [
+export const SELF_CACHED_API_PATHS = [
+  '/api/licenses/jwks',
+  '/api/v1/openapi.json',
   '/api/loginwall/login.js',
   '/api/loginwall/gate.js',
 ] as const;
+
+/** Every other /api path: the generic no-store rule. */
+export const API_NO_STORE_SOURCE = `/api/:path((?!${SELF_CACHED_API_PATHS
+  .map(path => `${path.slice('/api/'.length).replaceAll('.', '\\.')}$`).join('|')}).*)`;
 
 interface CspBuildOptions {
   isDev?: boolean;
@@ -176,16 +178,5 @@ export function buildApiSecurityHeaders(): HeaderEntry[] {
   return [
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate' },
-  ];
-}
-
-/**
- * Short public caching for endpoints that are safe to cache at the edge:
- * license verification material (JWKS, revocation list) and the
- * login-wall / gating loader scripts (`EMBEDDABLE_PUBLIC_CACHE_PATHS`).
- */
-export function buildPublicCacheHeaders(): HeaderEntry[] {
-  return [
-    { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=300' },
   ];
 }

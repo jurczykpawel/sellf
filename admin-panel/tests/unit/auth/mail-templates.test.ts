@@ -37,3 +37,15 @@ it('purchase mail subjects thank for the purchase in config and the deployment g
     expect(readme.split(`mailer_subjects_${template}\``)[1].split('\n')[0]).toContain(purchase);
   }
 });
+
+// Mail clients remove inline SVG, so the logo is a PNG served by the shop.
+it.each(['confirmation', 'email-change', 'invite', 'magic-link', 'recovery'])('%s shows the logo as an image file of the shop', name => {
+  const html = readFileSync(path.resolve(__dirname, `../../../../supabase/templates/${name}.html`), 'utf8');
+  expect(html).not.toContain('<svg');
+  const file = html.match(/<img src="\{\{ \.SiteURL \}\}\/([\w-]+\.png)" width="64" height="64" alt=""/)?.[1];
+  expect(file).toBeDefined();
+  const png = readFileSync(path.resolve(__dirname, '../../../public', file!));
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([128, 128]);
+  expect(html).toBe(readFileSync(path.resolve(__dirname, `../../../public/auth-email-templates/${name}.html`), 'utf8'));
+});

@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { query, createPublicClient } = vi.hoisted(() => {
   const query = { select: vi.fn(), eq: vi.fn(), or: vi.fn(), gt: vi.fn(), order: vi.fn(), limit: vi.fn() };
   return { query, createPublicClient: vi.fn(() => ({ from: vi.fn(() => query) })) };
 });
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true }));
 vi.mock('@/lib/supabase/server', () => ({ createPublicClient }));
 import { getSitemapProducts, renderSitemap, renderSitemapIndex } from '@/lib/seo/sitemap';
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -51,8 +51,9 @@ function fakeDb() {
       resolve({ data: matches ? [{ id: ID }] : [], error: null });
     },
   };
-  return { from: () => query, rpc: vi.fn(async () => {
+  return { from: () => query, rpc: vi.fn(async (_name: string, args: { p_has_slot?: boolean }) => {
     const replayed = mocks.transferRefunds.length > 0;
+    if (!replayed && !args.p_has_slot) return { data: { success: false, error: 'limit_required' }, error: null };
     mocks.transferRefunds.push({ id: 'tr-1' });
     return { data: { success: true, replayed, refundId: 'tr-1', amount: 3000, currency: 'PLN', status: 'partially_refunded', totalRefunded: 3000 }, error: null };
   }) };

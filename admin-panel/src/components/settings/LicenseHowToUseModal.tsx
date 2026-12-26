@@ -5,26 +5,13 @@ import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import BaseModal from '@/components/ui/BaseModal';
+import { VERIFY_CODE, WEBHOOK_PAYLOAD_EXAMPLE } from './license-verify-example';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   jwksUrl: string | null;
 }
-
-const WEBHOOK_PAYLOAD_EXAMPLE = `{
-  "event": "purchase.completed",
-  "licenses": [
-    {
-      "productId": "...",
-      "token": "eyJ2IjoxLCJraWQiOiJhYmNkZWYxMjM0NTY3ODkwIn0.abc...",
-      "kid": "abcdef0123456789",
-      "jwksUrl": "https://yourdomain.com/api/licenses/jwks?seller=uuid"
-    }
-  ],
-  "product": { "id": "...", "slug": "my-product" },
-  "customer": { "email": "customer@example.com" }
-}`;
 
 const JWKS_EXAMPLE = (jwksUrl: string) =>
   `// event.licenses[0].jwksUrl comes straight from the webhook payload.
@@ -40,32 +27,6 @@ const JWKS_PLACEHOLDER = `// event.licenses[0].jwksUrl comes straight from the w
 const res = await fetch(event.licenses[0].jwksUrl);
 const { keys } = await res.json();
 // keys = [{ kid, alg, pem, status }, ...] — status: 'active' or 'retired'; both verify`;
-
-const VERIFY_CODE = `import { createVerify } from 'node:crypto';
-
-// token = event.licenses[i].token from the purchase.completed webhook
-function verifyLicense(token, publicKeyPem) {
-  const dot = token.indexOf('.');
-  const payload = token.slice(0, dot);
-  const sig = Buffer.from(token.slice(dot + 1), 'base64url');
-
-  const ok = createVerify('SHA256')
-    .update(payload)
-    .end()
-    .verify(publicKeyPem, sig);
-  if (!ok) return { valid: false, reason: 'invalid_signature' };
-
-  const claims = JSON.parse(
-    Buffer.from(payload, 'base64url').toString()
-  );
-  if (claims.exp && claims.exp < Math.floor(Date.now() / 1000)) {
-    return { valid: false, reason: 'expired' };
-  }
-  return { valid: true, claims };
-}
-
-// claims shape:
-// { v, kid, product, email, order, tier, iat, exp }`;
 
 function CodeBlock({ code, label, t }: { code: string; label: string; t: (k: string) => string }) {
   const [copied, setCopied] = useState(false);
@@ -177,6 +138,14 @@ export default function LicenseHowToUseModal({ isOpen, onClose, jwksUrl }: Props
               label={t('verifyCodeLabel')}
               t={t}
             />
+            <a
+              href={`https://docs.sellf.app/${locale === 'pl' ? 'pl/' : ''}license-integration/`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-sf-accent underline"
+            >
+              {t('verifyGuideLink')}
+            </a>
           </section>
 
           {/* Key rotation */}

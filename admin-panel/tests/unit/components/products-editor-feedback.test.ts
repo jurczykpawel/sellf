@@ -38,7 +38,8 @@ vi.mock('@/components/ProductFormModal/wizard/ProductCreationWizard', () => ({
       createElement('button', { onClick: () => { void onSubmit({ ...product }).catch(() => {}); } }, 'save')),
 }));
 
-const product = { id: 'p1', name: 'Course', slug: 'course', price: 50 } as unknown as Product;
+const ID = 'aaaaaaaa-0000-4000-a000-000000000001';
+const product = { id: ID, name: 'Course', slug: 'course', price: 50 } as unknown as Product;
 const page = { data: [product], pagination: { has_more: false, next_cursor: null, total: 1 } };
 const messages = { en, pl } as const;
 const show = (locale: 'en' | 'pl') => render(createElement(NextIntlClientProvider, { locale, messages: messages[locale] as never, onError: () => {} },
@@ -98,7 +99,7 @@ it.each([
 ] as const)('a refused save (%s, %s) is worded in the panel language', async (locale, code, text) => {
   mocks.get.mockResolvedValue(product);
   mocks.update.mockRejectedValue(new ApiError('CONFLICT', 'Restore it from the archive first', 409, { code: [code] }));
-  mocks.params = new URLSearchParams('open=p1');
+  mocks.params = new URLSearchParams(`open=${ID}`);
   const view = show(locale);
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
@@ -108,8 +109,8 @@ it.each([
 
 it('closing an editor opened from a link removes ?open= from the URL and focuses that product row', async () => {
   mocks.get.mockResolvedValue(product);
-  mocks.params = new URLSearchParams('open=p1&page=2');
-  window.history.replaceState(null, '', '/pl/dashboard/products?open=p1&page=2');
+  mocks.params = new URLSearchParams(`open=${ID}&page=2`);
+  window.history.replaceState(null, '', `/pl/dashboard/products?open=${ID}&page=2`);
   const length = window.history.length;
   const view = show('pl');
   await act(async () => {});
@@ -117,14 +118,14 @@ it('closing an editor opened from a link removes ?open= from the URL and focuses
   expect(view.queryByRole('dialog')).toBeNull();
   expect(window.location.pathname + window.location.search).toBe('/pl/dashboard/products?page=2');
   expect(window.history.length).toBe(length);
-  expect(document.activeElement).toBe(document.getElementById('product-edit-p1'));
+  expect(document.activeElement).toBe(document.getElementById(`product-edit-${ID}`));
 });
 
 it('when that product is not on the list, focus goes to the page heading', async () => {
   mocks.listed = false;
   mocks.get.mockResolvedValue(product);
-  mocks.params = new URLSearchParams('open=p1');
-  window.history.replaceState(null, '', '/pl/dashboard/products?open=p1');
+  mocks.params = new URLSearchParams(`open=${ID}`);
+  window.history.replaceState(null, '', `/pl/dashboard/products?open=${ID}`);
   const view = show('pl');
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'close' })); });
@@ -134,14 +135,14 @@ it('when that product is not on the list, focus goes to the page heading', async
 it('saving an editor opened from a link removes ?open= from the URL and focuses that product row', async () => {
   mocks.get.mockResolvedValue(product);
   mocks.update.mockResolvedValue(product);
-  mocks.params = new URLSearchParams('open=p1&page=2');
-  window.history.replaceState(null, '', '/pl/dashboard/products?open=p1&page=2');
+  mocks.params = new URLSearchParams(`open=${ID}&page=2`);
+  window.history.replaceState(null, '', `/pl/dashboard/products?open=${ID}&page=2`);
   const view = show('pl');
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
   expect(view.queryByRole('dialog')).toBeNull();
   expect(window.location.pathname + window.location.search).toBe('/pl/dashboard/products?page=2');
-  expect(document.activeElement).toBe(document.getElementById('product-edit-p1'));
+  expect(document.activeElement).toBe(document.getElementById(`product-edit-${ID}`));
 });
 
 it.each([
@@ -150,7 +151,7 @@ it.each([
 ] as const)('a slug another product uses points at the slug field (%s)', async (locale, text) => {
   mocks.get.mockResolvedValue(product);
   mocks.update.mockRejectedValue(new ApiError('ALREADY_EXISTS', 'A product with this slug already exists', 409, { slug: ['taken'] }));
-  mocks.params = new URLSearchParams('open=p1');
+  mocks.params = new URLSearchParams(`open=${ID}`);
   const view = show(locale);
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
@@ -163,7 +164,7 @@ it.each([
 ] as const)('a save with parts not written warns instead of reporting success (%s)', async (locale, text) => {
   mocks.get.mockResolvedValue(product);
   mocks.update.mockResolvedValue({ ...product, _warnings: ['failed to attach one or more tags'] });
-  mocks.params = new URLSearchParams('open=p1');
+  mocks.params = new URLSearchParams(`open=${ID}`);
   const view = show(locale);
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
@@ -176,7 +177,7 @@ it('a one-time offer that could not be saved is reported too', async () => {
   mocks.get.mockResolvedValue({ ...product, oto_enabled: true, oto_product_id: 'p3' });
   mocks.update.mockResolvedValue(product);
   mocks.putCustom.mockRejectedValue(new ApiError('INTERNAL_ERROR', 'boom', 500));
-  mocks.params = new URLSearchParams('open=p1');
+  mocks.params = new URLSearchParams(`open=${ID}`);
   const view = show('en');
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });

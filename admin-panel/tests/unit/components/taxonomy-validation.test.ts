@@ -32,3 +32,16 @@ for (const [locale, messages] of Object.entries({ en, pl })) {
     });
   }
 }
+
+it.each([
+  ['category', 'Żłobek', 'zlobek'], ['category', 'Łódź', 'lodz'], ['category', 'React & Vue!', 'react-vue'],
+  ['tag', 'Żłobek', 'zlobek'], ['tag', 'Café Łódź', 'cafe-lodz'],
+])('new %s "%s" suggests the address %s', (kind, name, slug) => {
+  const close = vi.fn();
+  render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, children: kind === 'category'
+    ? React.createElement(CategoryFormModal, { isOpen: true, onClose: close, category: null })
+    : React.createElement(TagFormModal, { isOpen: true, onClose: close, tag: null }) }));
+  const [nameInput, slugInput] = document.querySelectorAll('input');
+  fireEvent.change(nameInput, { target: { value: name } });
+  expect(slugInput.value).toBe(slug);
+});

@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import Stripe from 'stripe';
 import { resolveEventCheckout } from '@/lib/events/checkout';
 import { checkoutCurrency, checkoutFX, currencyUnavailable, productCurrencyRequired } from '@/lib/fx/checkout';
-import { getClientIp } from '@/lib/security/client-ip';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
+import { holdCheckout, saleUnitsRefusal, LIMITED_SESSION_SECONDS } from '@/lib/checkout/holds';
+import { COUPON_REJECTED_MESSAGE, couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
+import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
-import { validateCustomAmount } from '@/lib/payment/custom-amount';
+import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
+import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
 import { getStripeServer } from '@/lib/stripe/server';
+import { bumpOfferCookie } from '@/lib/orders/bump-offer';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
@@ -20,7 +27,6 @@ import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { normalizeBumpIds, validateUUID } from '@/lib/validations/product';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import {
   ProductValidationService,
@@ -29,14 +35,14 @@ import {
 } from '@/lib/services/product-validation';
 import type { PaymentMethodConfig } from '@/types/payment-config';
 import { paymentModeProblem, salesMode } from '@/lib/orders/payment-mode';
+import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { resolveLocalSubscriptionTaxRateId } from '@/lib/stripe/tax-rate-manager';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
-import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dynamic-price';
 import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
-import { getStripeInstanceId, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
+import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { getCanonicalOrigin } from '@/lib/utils/canonical-url';
 import { boundCheckoutSessionId, signCheckoutBinding } from '@/lib/security/checkout-binding';
 import { canRenewExpiredLicenseWithActiveAccess } from '@/lib/license-keys/renewal';
@@ -45,19 +51,18 @@ import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { beginPendingOrderUpdate, finishPendingOrderUpdate } from '@/lib/orders/place-order';
 import {
-  buildCheckoutSessionParams, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, validateCheckoutAmount, verifyCheckoutCoupon,
+  buildCheckoutSessionParams, checkoutAmounts, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, validateCheckoutAmount, verifyCheckoutCoupon,
   type CheckoutOrderCoupon, type CheckoutOrderInput,
 } from '@/lib/orders/checkout-order';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, recordFreeAttribution, storeCheckoutAttribution } from '@/lib/attribution/store';
+import { orderDeviceMetadata } from '@/lib/auth/magic-link/device-binding';
 import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
+import { sanitizeMetadataField } from '@/lib/stripe/security';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 
 const OWNED_PRODUCT_FREE_COUPON_ERROR = 'This coupon cannot be used for a product you already have access to';
-
-function extractStripeObjectId(clientSecret: string): string | null {
-  return clientSecret.split('_secret_')[0] || null;
-}
 
 type CheckoutSessionCreateParams = NonNullable<Parameters<Stripe['checkout']['sessions']['create']>[0]>;
 
@@ -66,6 +71,10 @@ function stripeMetadataValue(value: unknown): string {
 }
 
 export async function POST(request: NextRequest) {
+  // The session cookie authorises this request, so only the shop's own pages may send it.
+  if (!isOwnPageWrite(request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -79,21 +88,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Reject non-JSON Content-Type to prevent blind CSRF via text/plain simple requests
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      return NextResponse.json(
-        { error: 'Content-Type must be application/json' },
-        { status: 415 }
-      );
-    }
-
     const body = await readJsonBody<any>(request);
     const {
       productId,
       sessionId: eventSessionId,
       clientSecret,
       bindingToken: previousBindingToken,
+      ownSession,
       expireOnly,
       email,
       firstName,
@@ -113,8 +114,10 @@ export async function POST(request: NextRequest) {
       locale,
       quantity = 1,
       customAmount,  // Pay What You Want
+      saleSoldOut,   // The buyer accepts the regular price after the sale units ran out
       customFieldValues, // Phase 3a: buyer-typed values for product.custom_checkout_fields
       repurchase: rawRepurchase,
+      moduleValues, // Managed only: profile answers Sellf collects before the Stripe frame
       attribution, // Purchase source collected by the checkout page (untrusted labels; normalized server-side)
     } = body;
     // One reference per checkout attempt links the order to its source (@see lib/attribution/store.ts).
@@ -222,7 +225,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds);
+    const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds,
+      bumpId => request.cookies.get(bumpOfferCookie(bumpId))?.value);
+    // Told to the page, so it shows the regular price before the buyer pays.
+    const endedBumpOffers = bumps.filter(bump => bump.offerEnded).map(bump => bump.product.id);
     const choice = checkoutCurrency.safeParse(body.currency);
     if (!choice.success) return NextResponse.json(currencyUnavailable, { status: 400 });
     const currency = choice.data ?? product.currency;
@@ -231,7 +237,13 @@ export async function POST(request: NextRequest) {
       p.event_mode || p.product_type === 'subscription' || salesMode(p) === 'managed')) {
       return NextResponse.json(productCurrencyRequired, { status: 400 });
     }
-    const problem = await paymentModeProblem(dataClient, product, { entry: 'page', locale: checkoutLocale, bumps, customAmount });
+    // Managed Payments has no "Pay" step on our side: everything Sellf collects is checked and saved while the session opens.
+    const managed = salesMode(product) === 'managed';
+    const managedConfig = managed ? await getCheckoutConfig() : null;
+    const problem = await paymentModeProblem(dataClient, product, {
+      entry: 'page', locale: checkoutLocale, bumps, customAmount, termsAccepted, signedIn: !!user,
+      collectTerms: managedConfig?.collect_terms_of_service, taxMode: managedConfig?.tax_mode,
+    });
     if (problem) return NextResponse.json({ code: problem.code, error: problem.error }, { status: problem.status });
 
     const profile = product.checkout_profile == null ? null : storedCheckoutProfileSchema.safeParse(product.checkout_profile);
@@ -246,10 +258,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid order quantity' }, { status: 400 });
     }
 
-    const eventIp = getClientIp(request);
+    const eventIp = rateLimitSource(getClientIp(request));
+    // The buyer's own session behind this checkout: what it holds is free for them.
+    // A page that came back names a session it closed: recognised as their own, never continued.
+    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
+      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId });
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
-      replacing: boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId }),
+      replacing: ownSessionId,
     }) : null;
     if (eventCheckout && !eventCheckout.success) {
       return NextResponse.json({ error: eventCheckout.error }, { status: eventCheckout.status });
@@ -282,10 +298,10 @@ export async function POST(request: NextRequest) {
     // the "required" check so the pending payment_transactions row can be
     // created. Final required check happens at /api/update-payment-metadata
     // (submit-time) before checkout.confirm().
-    const customFieldValuesResult = validateCustomFieldValues(
+    const customFieldValuesResult = validateOrderFieldValues(
       productCustomFieldDefs.value,
       customFieldValues ?? {},
-      { requireAll: false },
+      { requireAll: managed },
     );
     if (!customFieldValuesResult.ok) {
       return NextResponse.json(
@@ -294,6 +310,17 @@ export async function POST(request: NextRequest) {
       );
     }
     const validatedCustomFieldValues = customFieldValuesResult.values;
+
+    // Invoice modules stay with Stripe; the rest of the profile is saved with the managed order.
+    let managedDetails: Record<string, unknown> | null = null;
+    const ownModules = managed && profile?.success
+      ? profile.data.modules.filter(module => module.id !== 'buyer' && module.id !== 'recipient') : [];
+    if (ownModules.length) {
+      const answers = Object.fromEntries(ownModules.map(module => [module.id, module.id === 'quantity' ? quantity : moduleValues?.[module.id]]));
+      const result = validateCheckoutModules({ v: 1, modules: ownModules }, answers, { locale: checkoutLocale, currency: product.currency, termsAccepted });
+      if (!result.success) return NextResponse.json({ errors: result.errors }, { status: result.status });
+      managedDetails = result.details;
+    }
 
     let canRenewLicense = false;
     let canRepurchaseTipJar = false;
@@ -362,13 +389,14 @@ export async function POST(request: NextRequest) {
         stripe_price_id: product.stripe_price_id,
       };
 
-      // PWYW subscriptions (subscription product + allow_custom_price=true)
-      // skip the fixed Checkout Session path and use stripe.subscriptions.create
-      // with dynamic price_data, so the buyer can pick their monthly amount
-      // and we don't accumulate one Stripe Price per donation level. Coupons
-      // + bumps + custom amount remain incompatible with the fixed flow.
+      // A "pay what you want" subscription opens the same Checkout Session, priced inline with the
+      // chosen amount. Coupons, bumps and a custom amount stay refused on a fixed price.
       const isPwywSubscription =
         subscriptionProduct.allow_custom_price === true && customAmount !== undefined;
+
+      const lowRecurring = customAmount === undefined
+        ? belowSellerMinimum(product.recurring_price ?? product.price, product) : null;
+      if (lowRecurring) return NextResponse.json({ error: lowRecurring }, { status: 400 });
 
       if (!isPwywSubscription && (requestedBumpIds.length > 0 || couponCode || customAmount !== undefined)) {
         return NextResponse.json(
@@ -383,6 +411,18 @@ export async function POST(request: NextRequest) {
           { error: 'Payment system not configured. Please configure Stripe in admin settings.' },
           { status: 503 }
         );
+      }
+
+      if (isPwywSubscription) {
+        const v = validateCustomAmount(customAmount, product);
+        if (!v.ok) {
+          return NextResponse.json({ error: v.error }, { status: 400 });
+        }
+        // The seller's minimum may sit below the smallest amount Stripe charges.
+        const smallest = minimumChargeAmount(product.currency);
+        if (toMinorUnits(customAmount as number, product.currency) < toMinorUnits(smallest, product.currency)) {
+          return NextResponse.json({ error: `Amount must be at least ${smallest} ${product.currency}`, code: 'AMOUNT_BELOW_MINIMUM' }, { status: 400 });
+        }
       }
 
       const checkoutConfig = await getCheckoutConfig();
@@ -401,70 +441,23 @@ export async function POST(request: NextRequest) {
         vatExempt: subscriptionProduct.vat_exempt,
       });
 
-      if (isPwywSubscription) {
-        const v = validateCustomAmount(customAmount, product);
-        if (!v.ok) {
-          return NextResponse.json({ error: v.error }, { status: 400 });
-        }
-        if (!customerId) {
-          return NextResponse.json(
-            { error: 'Email is required for recurring support' },
-            { status: 400 },
-          );
-        }
-        const stripeProductId = await ensureStripeProduct({
+      const trialDays = await eligibleTrialDays(subscriptionProduct, { userId: user?.id, email: finalEmail, stripeCustomerId: customerId });
+      subscriptionProduct.trial_days = trialDays;
+      const customPrice = isPwywSubscription ? {
+        amount: customAmount as number,
+        stripeProductId: await ensureStripeProduct({
           stripe,
           dataClient,
-          product: {
-            id: product.id,
-            name: product.name,
-            stripe_product_id: (product as { stripe_product_id?: string | null }).stripe_product_id ?? null,
-          },
-        });
-        const { clientSecret, subscriptionId } = await createSubscriptionWithDynamicPrice({
-          stripe,
-          amount: customAmount as number,
-          currency: subscriptionProduct.currency,
-          customer: customerId,
-          stripeProductId,
-          productId: subscriptionProduct.id,
-          productSlug: subscriptionProduct.slug,
-          userId: user?.id,
-          interval: (subscriptionProduct.billing_interval ?? 'month') as 'day' | 'week' | 'month' | 'year',
-          intervalCount: subscriptionProduct.billing_interval_count ?? 1,
-          taxRateId,
-          automaticTax: checkoutConfig.automatic_tax,
-          priceIncludesVat: subscriptionProduct.price_includes_vat,
-          instanceId: await getStripeInstanceId(),
-        });
-        await stripe.subscriptions.update(subscriptionId, { metadata: { locale: checkoutLocale } });
-        const stripeObjectId = extractStripeObjectId(clientSecret);
-        await storeCheckoutAttribution(dataClient, [subscriptionId, stripeObjectId], attribution, attributionCtx);
-        if (stripeObjectId?.startsWith('pi_')) {
-          await stripe.paymentIntents.update(stripeObjectId, {
-            metadata: {
-              locale: checkoutLocale, product_id: subscriptionProduct.id, product_type: 'subscription',
-              subscription_id: subscriptionId, ...(user?.id ? { user_id: user.id } : {}),
-              [STRIPE_INSTANCE_METADATA_KEY]: await getStripeInstanceId(),
-            },
-          });
-        }
-        const bindingToken = stripeObjectId
-          ? signCheckoutBinding({
-              stripeObjectId,
-              userId: user?.id ?? null,
-              productId: subscriptionProduct.id,
-            })
-          : null;
-        return NextResponse.json({ clientSecret, subscriptionId, bindingToken });
-      }
-
-      const stripePriceId = await getOrCreateStripePriceForProduct(stripe, subscriptionProduct);
+          product: { id: product.id, name: product.name, stripe_product_id: product.stripe_product_id },
+        }),
+      } : undefined;
+      const stripePriceId = customPrice ? undefined : await getOrCreateStripePriceForProduct(stripe, subscriptionProduct);
       const returnUrl = buildCheckoutReturnUrl({ origin: getCanonicalOrigin(request), productId: subscriptionProduct.id, productSlug: subscriptionProduct.slug, locale: checkoutLocale, successUrl });
       const subscriptionSessionParams = buildSubscriptionSessionConfig({
         product: subscriptionProduct,
         customerId,
         stripePriceId,
+        customPrice,
         returnUrl,
         locale: checkoutLocale,
         email: finalEmail,
@@ -475,6 +468,7 @@ export async function POST(request: NextRequest) {
         attributionRef,
         instanceId: await getStripeInstanceId(),
       }) as CheckoutSessionCreateParams;
+      subscriptionSessionParams.metadata = { ...subscriptionSessionParams.metadata, ...orderDeviceMetadata(request) };
 
       const checkoutSession = await stripe.checkout.sessions.create(subscriptionSessionParams);
       await storeCheckoutAttribution(dataClient, [attributionRef, checkoutSession.id], attribution, attributionCtx);
@@ -489,6 +483,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         clientSecret: checkoutSession.client_secret,
         checkoutSessionId: checkoutSession.id,
+        trialDays,
       expiresInSeconds: Math.max(0, checkoutSession.expires_at - Math.floor(Date.now() / 1000)),
         bindingToken: signCheckoutBinding({
           stripeObjectId: checkoutSession.id,
@@ -502,7 +497,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid checkout session format' }, { status: 400 });
     }
 
-    const reusable = !previousReleased && !product.event_mode
+    let reusable = !previousReleased && !product.event_mode
       ? await findReusableCheckoutSession(await getStripeServer(), {
           currency, salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
@@ -510,6 +505,8 @@ export async function POST(request: NextRequest) {
       : null;
     const fx = convert ? await checkoutFX(dataClient, product.currency, currency, reusable?.id) : null;
     if (convert && !fx) return NextResponse.json(currencyUnavailable, { status: 400 });
+    // An order without a saved rate (e.g. the product currency changed) is replaced at the current price.
+    if (fx && !fx.saved) reusable = null;
 
     // Check before reserving a coupon. The pricing service also checks any replacement quote.
     if (customAmount !== undefined && (!fx || couponCode)) {
@@ -517,13 +514,43 @@ export async function POST(request: NextRequest) {
       if (!v.ok) return NextResponse.json({ error: v.error, code: fx ? 'INVALID_CUSTOM_AMOUNT' : undefined }, { status: 400 });
     }
 
+    // Without a chosen amount the listed price is charged, and it must reach the seller's minimum too.
+    // A chosen amount in another currency is checked against the converted minimum when priced.
+    const lowPrice = product.event_mode || (fx && customAmount !== undefined) ? null
+      : belowSellerMinimum(customAmount ?? getEffectiveUnitPrice(product), product);
+    if (lowPrice) return NextResponse.json({ error: lowPrice }, { status: 400 });
+
     // 5. Coupon through verify_coupon (all limits, products, emails and the reservation); an invalid
     // coupon is refused, never silently dropped: the buyer expects the discount.
     let appliedCoupon: CheckoutOrderCoupon | null = null;
     if (couponCode) {
-      const verified = await verifyCheckoutCoupon(dataClient, { code: couponCode, productId, email: finalEmail, currency: product.currency });
-      if (!verified.ok) return NextResponse.json({ error: verified.error }, { status: verified.status });
+      if (await couponBudgetSpent(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
+      const verified = await verifyCheckoutCoupon(dataClient, { code: couponCode, productId, email: finalEmail, currency: product.currency, sessionId: ownSessionId });
+      if (!verified.ok) {
+        if (verified.rejected && !await recordRejectedCouponAttempt(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
+        return NextResponse.json({ error: verified.error }, { status: verified.status });
+      }
       appliedCoupon = verified.coupon;
+    }
+
+    // A limited code or sale is only checked here; "Pay" holds it. Such a session is payable for an hour.
+    // Holds are counted in the product currency.
+    let unitPrice: number = eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product);
+    const onLimitedSale = () => !product.event_mode && customAmount === undefined
+      && product.sale_quantity_limit != null && unitPrice === product.sale_price;
+    let limited = false;
+    if (appliedCoupon || onLimitedSale()) {
+      const check = () => holdCheckout(dataClient, { sessionId: ownSessionId, store: false, productId, couponId: appliedCoupon?.id ?? null, quantity,
+        unitPrice, currency: product.currency, email: finalEmail, source: null, expiresAt: null });
+      let hold = await check();
+      if (!hold.ok && hold.left === 0 && saleSoldOut === true) {
+        unitPrice = product.price;
+        hold = await check();
+      }
+      if (!hold.ok) {
+        return NextResponse.json(hold.reason === 'sale' ? saleUnitsRefusal(hold.left ?? 0) : { error: COUPON_REJECTED_MESSAGE }, { status: hold.reason === 'sale' ? 409 : 400 });
+      }
+      limited = hold.limited;
     }
 
     // 6. One pricing and order placement shared with the embedded checkout (@see lib/orders/checkout-order.ts).
@@ -537,7 +564,9 @@ export async function POST(request: NextRequest) {
       fx: fx ?? undefined,
       product,
       // Charge the active sale price (Omnibus) when running; coupon stacks on top.
-      unitPrice: eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product),
+      unitPrice,
+      limited,
+      holdsAtPay: !managed,
       quantity,
       customAmount,
       bumps,
@@ -548,8 +577,8 @@ export async function POST(request: NextRequest) {
       returnUrl: buildCheckoutReturnUrl({ origin: getCanonicalOrigin(request), productId: product.id, productSlug: product.slug, locale: checkoutLocale, successUrl }),
       attributionRef,
       metadata: {
-        first_name: stripeMetadataValue(firstName),
-        last_name: stripeMetadataValue(lastName),
+        first_name: sanitizeMetadataField(firstName, 100),
+        last_name: sanitizeMetadataField(lastName, 100),
         terms_accepted: termsAccepted ? 'true' : '',
         needs_invoice: needsInvoice ? 'true' : 'false',
         nip: stripeMetadataValue(nip),
@@ -560,14 +589,19 @@ export async function POST(request: NextRequest) {
         country: stripeMetadataValue(country),
         success_url: successUrl || '',
         repurchase: explicitRepurchase ? 'true' : 'false',
+        // The browser placing the order: its payment link signs in without a click.
+        ...orderDeviceMetadata(request),
       },
       customFieldValues: validatedCustomFieldValues,
       event: eventCheckout?.success ? { sessionId: eventCheckout.sessionId, ip: eventIp } : undefined,
-      checkoutConfig: await getCheckoutConfig(),
+      checkoutConfig: managedConfig ?? await getCheckoutConfig(),
       paymentConfig,
     };
     let pricing = priceCheckoutOrder(orderInput);
     if (!pricing.ok) return NextResponse.json({ error: pricing.error, code: pricing.code }, { status: pricing.status });
+
+    // A free event order never opens a payment: the page registers the buyer instead (lib/services/free-event-order.ts).
+    if (product.event_mode && pricing.totalMinor === 0) return NextResponse.json({ error: 'event_price_changed' }, { status: 409 });
 
     // A legacy product priced under Stripe's minimum must not end in a generic 500.
     if (isBelowMinimumCharge(pricing.totalMinor, pricing.currency)) {
@@ -596,6 +630,12 @@ export async function POST(request: NextRequest) {
 
       if (grant.maintenance) return NextResponse.json(maintenanceErrorBody(), { status: 503 });
       if (!grant.accessGranted) {
+        // Access that arrived during this request leaves the coupon unused, so it gives no add-ons either.
+        const { data: held } = await dataClient.from('user_product_access').select('access_expires_at')
+          .eq('user_id', user.id).eq('product_id', product.id).maybeSingle();
+        if (held && (!held.access_expires_at || new Date(held.access_expires_at) > new Date())) {
+          return NextResponse.json({ error: OWNED_PRODUCT_FREE_COUPON_ERROR, code: 'COUPON_OWNED_PRODUCT' }, { status: 400 });
+        }
         return NextResponse.json(
           { error: grant.error || 'Failed to grant access' },
           { status: 400 }
@@ -608,9 +648,13 @@ export async function POST(request: NextRequest) {
 
       // Bumps are covered by the same coupon (the order total is zero).
       const bumpGrantResults = await Promise.all(bumps.map(bump =>
-        dataClient.rpc('grant_product_and_bundle_components', { user_id_param: user.id, product_id_param: bump.product.id })));
+        dataClient.rpc('grant_product_and_bundle_components', {
+          user_id_param: user.id, product_id_param: bump.product.id, override_duration_days_param: bump.accessDuration ?? undefined,
+        })));
       bumpGrantResults.forEach((result, i) => {
-        if (result.error) console.error(`[create-payment-intent] Free coupon bump grant error for ${bumps[i].product.slug}:`, result.error);
+        const refused = result.error ?? ((result.data as { success?: boolean; error?: string } | null)?.success === false
+          ? (result.data as { error?: string }).error : null);
+        if (refused) console.error(`[create-payment-intent] Free coupon bump grant error for ${bumps[i].product.slug}:`, refused);
       });
 
       return NextResponse.json({ freeAccess: true });
@@ -641,7 +685,8 @@ export async function POST(request: NextRequest) {
     // settles the one Stripe charged), closes the old session below and opens a new one, as
     // before. A second update of the same session meanwhile gets 409 and the browser retries.
     // Event orders hold seats for the ordered quantity and always get a new session.
-    if (reusable) {
+    // A session that stays payable for longer than a limited hold may last is replaced.
+    if (reusable && !(limited && reusable.expires_at - Date.now() / 1000 > LIMITED_SESSION_SECONDS)) {
       // The first visit keeps its purchase source (@see lib/attribution/store.ts).
       checkoutMetadata[ATTRIBUTION_REF_KEY] = reusable.metadata?.[ATTRIBUTION_REF_KEY] || attributionRef;
       const start = await beginPendingOrderUpdate(dataClient, pendingCheckoutOrder(orderInput, pricing, checkoutMetadata, reusable), pricing.orderLines);
@@ -656,6 +701,8 @@ export async function POST(request: NextRequest) {
       });
       const saved = start.status === 'started' && await finishPendingOrderUpdate(dataClient, reusable.id, start.version, confirmed);
       if (confirmed && saved) {
+        // The consent was given for the earlier cart; "Pay" records it again.
+        await dataClient.from('payment_transactions').update({ delivery_consent: null }).eq('session_id', reusable.id).eq('status', 'pending');
         return NextResponse.json({
           uiMode: reusable.ui_mode,
           clientSecret,
@@ -663,6 +710,8 @@ export async function POST(request: NextRequest) {
           expiresInSeconds: Math.max(0, reusable.expires_at - Math.floor(Date.now() / 1000)),
           paymentIntentId: null,
           bindingToken: previousBindingToken,
+          endedBumpOffers,
+          ...checkoutAmounts(pricing),
         });
       }
       checkoutMetadata[ATTRIBUTION_REF_KEY] = attributionRef;
@@ -681,6 +730,12 @@ export async function POST(request: NextRequest) {
     }
     const released = await releasePreviousSession();
     if (released) return released;
+    // The session the page named as closed may still be open (its request on the way out was lost).
+    // Its hold would refuse this buyer at "Pay"; a paid session or one waiting for the bank stays.
+    if (!clientSecret && ownSessionId) {
+      const closed = await expireBoundCheckoutSession(stripe, dataClient, ownSession);
+      if (!closed.success) console.error('[create-payment-intent] Left session stays open:', closed.error);
+    }
 
     // stripe_tax + on-site (Elements): the session is otherwise a guest-by-email checkout with
     // no Customer. Attach a Customer NOW so that update-payment-metadata can later set the
@@ -694,8 +749,24 @@ export async function POST(request: NextRequest) {
 
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
-      sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx));
-    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code }, { status: opened.status });
+      sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx),
+      managed ? async (sessionId, expiresAt) => {
+        if (limited) {
+          const held = await holdCheckout(dataClient, { sessionId, productId, couponId: appliedCoupon?.id ?? null, quantity,
+            unitPrice, currency: product.currency, email: finalEmail, source: await getRateLimitIdentifier(), expiresAt });
+          if (!held.ok) {
+            return held.reason === 'sale'
+              ? { ok: false, status: 409, ...saleUnitsRefusal(held.left ?? 0) }
+              : { ok: false, status: 400, error: COUPON_REJECTED_MESSAGE };
+          }
+        }
+        if (!managedDetails) return null;
+        const { data: saved, error } = await dataClient.rpc('set_payment_order_details', {
+          p_details: managedDetails as never, p_product_id: productId, p_quantity: quantity, p_session_id: sessionId,
+        });
+        return error || saved !== 1 ? { ok: false, status: 500, error: 'Failed to save order details' } : null;
+      } : undefined);
+    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, left: (opened as { left?: number }).left }, { status: opened.status });
 
     return NextResponse.json({
       uiMode: session.params.ui_mode,
@@ -704,6 +775,8 @@ export async function POST(request: NextRequest) {
       expiresInSeconds: Math.max(0, opened.expiresAt - Math.floor(Date.now() / 1000)),
       paymentIntentId: null,
       bindingToken: opened.bindingToken,
+      endedBumpOffers,
+      ...checkoutAmounts(pricing),
     });
   } catch (error) {
     if (error instanceof ApiPayloadTooLargeError) {

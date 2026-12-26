@@ -1,10 +1,34 @@
 ## Updater and upgrade runner (how a release is applied)
 
+Progress, log and lock files live in `/run/sellf` (root; `/tmp` without a writable `/run`) or in
+`~/.sellf-upgrade` (0700, home of the account database) for another user; `upgrade-paths.ts`
+resolves the same directory. Downloads are limited by the bytes written (`ulimit -f`): archive
+1 GiB, manifests and signatures 64 KB, the latest-release page 1 MiB. The app is started by
+`start_app()` (block `app-start`), for the new and the restored code: `HOSTNAME` from `.env.local`,
+else `127.0.0.1` when `SITE_URL/api/health` answered 200 before the update and answers after it,
+else the previous address (`previous_address()`: `HOSTNAME` of the shell, or `::` when it is empty or the
+machine name, which bash fills in on its own) with a warning.
+
+From 2026.12.7 stage 2 appends missing environment defaults after the confirmed stop,
+then runs the extracted standalone server as a child with SELLF_STARTUP_PROBE=1
+on a separate OS-assigned port on 127.0.0.1 (startup_check, 60%). The child
+uses the configured V8 limit and loads .env.local when present. After HTTP 200
+on /api/health the runner stops and reaps the child, then checks that the
+shop port is free before replacing files.
+Failure restarts the installed PM2 entry (startup_check_failed, or
+startup_check_failed_offline without online confirmation). No migrations run.
+Health may increment rate-limit counters. The normal post-migration check still applies.
+
 The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
 same token, installation, log/progress paths and inherited flock descriptor 200.
 Backup, migrations, swap, health and code rollback therefore use that release's
-runner. Packages without that marker use the installed fallback. The stage-2
+runner. Stage 2 refreshes only managed artifacts in `.backup`, removes the legacy
+`.backup/.env.local` and excludes every `.env.local` before copying code.
+The installation's root `.env.local` stays in place, including during rollback.
+The runner appends missing defaults and copies the live file beside the restored
+`server.js` before loading PM2's environment. Manual restores must do the same
+and restore only managed code, never overlay the whole backup directory. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
 `MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
 11.0 used minimum 1 as the bridge for unversioned 10.6. `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs
@@ -71,3 +95,64 @@ stops with a plain error when a timestamp repeats in the release, or when the
 database registry records a release timestamp under a different name. The panel
 reports success only for the script's `step:"done"`. Stackpilot follows the same
 rule.
+
+A failed `pm2 save` logs a retry warning on either start, preserves the original rollback error and adds `code: "pm2_save_failed"` only to `done`, keeping the confirmed success and warning visible until manual reload.
+
+The capability check (`getUpgradeCapability`) runs `pm2 jlist` with asynchronous `execFile`; reads share one run and remember it for 10 s. `POST /api/v1/system/upgrade` always asks again (`{ fresh: true }`).
+
+The upgrade POST returns the server log path (`log_file`) alongside the token.
+The hook keeps it through restarts. On health polling timeout, `upgrade_status_lost`
+points to the log (older servers may omit the path) and recommends checking the
+migration registry only if the log reports an unknown outcome.
+
+Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.
+
+### Database backup and return (2026.12.7)
+
+The verified runner exports before maintenance using a temporary sellf_export_data
+schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
+the same transaction. The finish RPC drops the schema, trigger and endpoint.
+The next run removes marked export functions and schemas independently.
+Starting an update retires the previous return point when the code backup
+is replaced, even if there is no migration or the later data copy fails.
+A manual return keeps that point during its own export. PostgreSQL
+counts each table and hashes each 16-block page. The runner checks free space
+against table bytes and rereads the compressed file to verify its SHA-256
+before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update
+without a file, with a persistent completion warning. Local and transport
+errors stop the update. Manual return still requires a verified export.
+
+Only the single 12.6 to 12.7 migration with a backed-up 12.6 version.txt
+and server.js can create a return point. Its transaction
+takes fresh copies in sellf_backup and records the post-migration catalog and
+row versions. On a SQLSTATE error and a confirmed empty pending set, retry the
+plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
+The function checks service_role, serializes with migrations, locks tables and
+compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
+Only rate_limits and application_rate_limits are disposable. Supabase owns the
+separate auth.schema_migrations registry. Accounts stay in place. The return transaction
+restores the shop’s saved object, column and postgres default privileges,
+including PUBLIC and grant options, and aborts on any mismatch. A refusal
+preserves the upgraded database. An unreadable outcome keeps maintenance on.
+If a manual return lost the response and the registry now ends at 12.6,
+--restore-database finishes the code rollback without a second export.
+Otherwise it shows new orders, accounts and changed tables.
+RESTORE requires another verified export and sends the exact preview back.
+Only that manual call accepts changed shop data. It requires unchanged new
+order and account counts and no additional changed tables outside auth.
+Changes to the registry, backup or schema still block return. New orders remain only in
+the file. New auth accounts can log in but lose their new public rows.
+Manual return keeps the higher order number sequence state including is_called.
+The runner logs the RPC error code and message, never DETAIL or a response body;
+for sellf_export it logs the code alone.
+The database copy contains customer data until replaced. To discard it early
+run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
+together outside an update. Export locks time out after 150 ms and transient
+failures get six attempts. Export skips when database size plus three times
+table bytes (copy and WAL estimate) exceeds 1.65 GB. The persistent copy is skipped for a database
+below 500 MB projected to exceed 450 MB with copied tables.
+
+The integration tests for return require a disposable sellf-kb2 stack reset to
+20261222120000 without seeds and SELLF_RETURN_TEST=sellf-kb2. They exercise
+the real stage 2 with a PM2 fixture, both sides of COMMIT and independent
+writes inside transactions. Never enable this option against a shared stack.

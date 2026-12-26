@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import StatsOverview from '@/components/StatsOverview';
 import RecentActivity from '@/components/RecentActivity';
 import CheckoutFunnel from '@/components/dashboard/CheckoutFunnel';
@@ -17,6 +19,10 @@ interface DashboardContentProps {
 }
 
 export default function DashboardContent({ failedWebhooksCount }: DashboardContentProps) {
+  const [testCount, setTestCount] = useState(0);
+  const params = useSearchParams();
+  const router = useRouter();
+  const included = params.get('includeTest') === '1';
   const t = useTranslations('admin.dashboard');
   const { hideValues, toggleHideValues } = useUserPreferences();
 
@@ -33,7 +39,7 @@ export default function DashboardContent({ failedWebhooksCount }: DashboardConte
               {t('welcome')}
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap sm:justify-end">
             <button
               onClick={toggleHideValues}
               className="p-2 bg-sf-base border-2 border-sf-border-subtle hover:border-sf-border-medium text-sf-muted transition-colors"
@@ -44,6 +50,25 @@ export default function DashboardContent({ failedWebhooksCount }: DashboardConte
             </button>
             <CurrencySelector />
             <ProductFilter />
+            {testCount > 0 && (
+              <>
+                <button type="button" popoverTarget="test-payments" aria-label={t('includeTest', { count: testCount })}
+                  className={`border-2 px-3 py-2 text-sf-heading ${included ? 'border-current' : 'border-sf-border-subtle'}`}
+                  style={{ anchorName: '--test-filter' }}>⋯</button>
+                <div id="test-payments" popover="auto" className="m-0 max-w-[95vw] border-2 border-sf-border-medium bg-sf-base p-3 text-sf-heading shadow-lg"
+                  style={{ inset: 'anchor(bottom) clamp(0px, anchor(right), max(2vw, 100vw - 20rem)) auto auto', positionAnchor: '--test-filter' }}>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={included} onChange={() => {
+                      const next = new URLSearchParams(params);
+                      if (included) next.delete('includeTest');
+                      else next.set('includeTest', '1');
+                      router.replace('?' + next, { scroll: false });
+                    }} />
+                    {t('includeTest', { count: testCount })}
+                  </label>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -71,7 +96,7 @@ export default function DashboardContent({ failedWebhooksCount }: DashboardConte
         </div>
       )}
 
-      <StatsOverview />
+      <StatsOverview onTestCount={setTestCount} />
 
       <RevenueChart />
 

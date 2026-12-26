@@ -43,6 +43,8 @@ After updating to **2026.12.0**:
 
 ## Deployment steps
 
+Record the running version’s tag, image address or commit. To roll back, redeploy the recorded version the same way. This reverts only the code. The database keeps its changes. Restore the backup only if the previous version cannot run with the updated database. Restoring it deletes orders placed since the backup.
+
 Back up the database, check out the target release, and apply its migrations
 **before starting the new app**:
 
@@ -57,11 +59,11 @@ Node. Supabase is a separate service, including in the full-stack deployment.
 | Runtime | Application update |
 | --- | --- |
 | StackPilot standalone PM2 | Use the UI when it offers the update action. The signed updater applies migrations through the service-role RPC, replaces the persisted build, restarts PM2 and saves its configuration. |
-| Plain PM2 from source | Check out the release; `cd admin-panel`; `bun install --frozen-lockfile`; `bun run build`; `pm2 reload ecosystem.config.js` (single process: `pm2 restart ecosystem.config.js`). Use your existing ecosystem file. |
+| Plain PM2 from source | `scripts/deploy.sh` (latest stable release, or pass a tag): frozen lockfile, build, PM2 reload with your `ecosystem.config.js`. |
 | systemd only | Build the release as above, then `sudo systemctl restart <your-sellf-service>` using your unit's working directory and service name. |
 | `docker run` | Pull `ghcr.io/jurczykpawel/sellf:<version>` and recreate the container with the new image, preserving environment, ports and networks. Restart alone retains the old image. |
-| Compose: docker-simple / full-stack | Set `SELLF_VERSION=<version>` in `.env`; `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
-| Coolify | Set the image tag, or the release commit for a Dockerfile build, and Redeploy. For a Compose resource, set `SELLF_VERSION` and redeploy the resource. |
+| Compose: docker-simple / full-stack | If `.env` contains `SELLF_IMAGE`, run `scripts/verify-image.sh <version>` from the `v<version>` release directory and replace the old `SELLF_IMAGE` line with the printed line. Set `SELLF_VERSION=<version>` only if `SELLF_IMAGE` is absent (this way skips the signature check). In the directory with `docker-compose.yml`, check that `docker compose config --images` shows the new image address. Then run `docker compose pull sellf` and `docker compose up -d --force-recreate sellf`. |
+| Coolify | Set the image tag, or the release commit for a Dockerfile build, and Redeploy. If the Compose resource defines `SELLF_IMAGE`, run `scripts/verify-image.sh <version>` from the `v<version>` release directory and replace the old `SELLF_IMAGE` line with the printed line. Set `SELLF_VERSION=<version>` only if `SELLF_IMAGE` is absent (this way skips the signature check). Redeploy the resource, then check the running version in Settings → System. |
 | Vercel | Deploy the release source with the existing project environment; wait for Ready and promote to production. |
 | Netlify | Deploy the release source with the existing site environment; wait for Published. |
 
@@ -69,6 +71,21 @@ After deploying, use Check for updates to verify the running version. The UI
 verifies the live version after an in-place restart and retains script failures.
 An unavailable launcher is returned as a failed API request, not an accepted
 update. Inspect the instance upgrade log when an in-place update fails.
+
+If the update warns that PM2 could not save its process list, the shop may not start when the server restarts — run `pm2 save` again as the user running PM2.
+
+## Which address the application listens on
+
+From the update to 2026.12.6 on, the updater starts the app on `127.0.0.1`,
+behind your reverse proxy. A `HOSTNAME` line in `.env.local` always wins. When `SITE_URL` answered
+before the update but not with the app on `127.0.0.1` (a proxy that connects from outside, for
+example over IPv6 or from a Docker network), the updater uses the previous address again, writes a
+warning to the update log and finishes successfully. It does the same when `SITE_URL` did not
+answer before the update. An update started in a terminal does not know the previous address, so the
+app then listens on all addresses (`::`). A restored previous version that does not answer on `127.0.0.1` within a
+minute after a failed update is also started on the previous address. When the updater goes back to
+the previous address, limit access to the application port with your firewall (see
+[Firewall](/pm2-vps/#3-firewall)).
 
 ## Two-stage standalone updater
 
@@ -81,6 +98,13 @@ The panel shows the same steps. Packages without stage 2 use the installed fallb
 Files you add to `public/` in the installation directory (logo, verification files) are served by
 the running shop. An update replaces that folder with the one of the new release, so add them again
 afterwards (the previous folder is in `.backup/public` until the next update).
+
+Starting with the update to 2026.12.7, the standalone updater briefly runs the
+new version on a separate local port before replacing files or applying migrations.
+The shop is offline during the check. Stripe retries webhook deliveries later.
+If startup fails or the shop port is busy, the updater restarts the installed version.
+Missing defaults added to `.env.local` stay in place. If PM2 cannot confirm the
+restart, check the shop and run `pm2 status` on the server.
 
 Since 2026.12.0 the runner sends all pending migrations of a release in one RPC
 call, so PostgreSQL applies them in one transaction. If any file fails, none of
@@ -99,8 +123,10 @@ request never left the server.
 | only some of them, or an answer that cannot be read as a list of entries | leaves the application stopped with the code `migration_state_unknown` |
 
 In the last case nobody knows whether the migrations went in, so neither the old
-nor the new version starts. The panel says so in your language and lists what to
-check in the registry and what to do next; the exact range of versions and the
+nor the new version starts. If the stopped application cannot report status, the panel
+says it cannot confirm completion and directs you to the server log, showing its
+path when available. If the log reports an unknown migration outcome, check
+`supabase_migrations.schema_migrations` before retrying. The exact range of versions and the
 folder with the previous code are in the update log. An empty or unreadable registry answer does not prove
 that the database is unchanged.
 
@@ -179,7 +205,24 @@ for prerequisites, disposable ports, evidence and remaining platform limits.
 
 ## Backup scope
 
-The in-place updater keeps a copy of application code and configuration for code rollback. It does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating. Database backup and one-click restore are planned for 2026.12.1.
+The panel updater saves the previous code in `.backup`. It removes the old `.backup/.env.local` and excludes `.env.local` throughout the backup. Automatic rollback uses the current installation’s `.env.local`.
+
+For a manual rollback, stop the app and restore only the application files. Leave the installation’s `.env.local` in place. Copy it next to `server.js` in `.next/standalone/admin-panel` (or `.next/standalone` for older layouts), then restart the app with the current environment.
+
+From 2026.12.7 the panel attempts a database backup before maintenance. If the database rejects the export, the update continues and the panel and log warn that no file was created. The in-database return point is independent. A local error, failed checksum or lost connection stops the update while the shop stays online. The two latest verified gzip files (`.jsonl.gz`) stay in `.database-backups/` under the installation directory. They contain customer data, orders, settings, account records, password hashes, identities and MFA factors. Restrict server access and encrypt any copies you move elsewhere. The files are unencrypted and omit Storage files and live sessions. Keep a separate, tested Supabase backup.
+
+When upgrading from 2026.12.6, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
+
+**Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes. The updater verifies a new file and prints its path. New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear. If the new order or account count changes or another shop table changes, run the command again to review the new preview. Session refreshes and further changes in tables already listed do not block return. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the database is already at 2026.12.6, it restores only the matching code.
+
+You need the previous code in `.backup` and the matching database copy. JSONL alone cannot restore the shop. The database copy contains customer data and stays in `sellf_backup` until the next update replaces the code backup, even if there are no new migrations. To remove it earlier and give up database return, run this in the Supabase SQL Editor while no update is running.
+
+```sql
+BEGIN;
+DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb);
+DROP SCHEMA IF EXISTS sellf_backup CASCADE;
+COMMIT;
+```
 
 2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
 

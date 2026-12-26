@@ -79,7 +79,7 @@ export async function POST(
   const adminSupabase = createAdminClient();
   const { error: updateError } = await adminSupabase
     .from('subscriptions')
-    .update({ cancel_at_period_end: true, updated_at: new Date().toISOString() })
+    .update({ cancel_at_period_end: true, cancel_scheduled_by_buyer: true, updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('user_id', user.id);
   if (updateError) {

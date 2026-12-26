@@ -28,6 +28,8 @@ export interface InvoiceInfo {
 }
 
 export interface PaymentTransaction extends Partial<PaymentSalesFields> {
+  is_test_payment?: boolean;
+  delivery_consent?: import('@/lib/orders/delivery-consent-server').DeliveryConsentRecord | null;
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;

@@ -22,6 +22,7 @@ export const templateCredentialInputSchema = z.strictObject({ templateId, token:
 export type TemplateLicenseStatus = z.infer<typeof templateLicenseStatusSchema>;
 type CredentialResult<T> = { success: true; data: T } | {
   success: false; code: 'FORBIDDEN' | 'INVALID' | 'UNAVAILABLE' | 'RATE_LIMITED';
+  missingScope?: typeof API_SCOPES.TEMPLATES_ACTIVATE;
 };
 
 /** Saving a credential does not establish activation rights. T2.3 owns verification. */
@@ -40,8 +41,9 @@ export async function saveTemplateCredential(auth: unknown, input: unknown): Pro
     });
     const response = z.object({ success: z.literal(true), status: templateLicenseStatusSchema }).safeParse(data);
     if (error || !response.success) {
-      const denied = z.object({ success: z.literal(false), code: z.literal('FORBIDDEN') }).safeParse(data);
-      return { success: false, code: denied.success ? 'FORBIDDEN' : 'UNAVAILABLE' };
+      const denied = z.object({ success: z.literal(false), code: z.enum(['FORBIDDEN', 'ACTIVATE_REQUIRED']) }).safeParse(data);
+      if (!denied.success) return { success: false, code: 'UNAVAILABLE' };
+      return { success: false, code: 'FORBIDDEN', ...(denied.data.code === 'ACTIVATE_REQUIRED' ? { missingScope: API_SCOPES.TEMPLATES_ACTIVATE } : {}) };
     }
     invalidateTemplateLicense(parsed.data.templateId);
     return { success: true, data: response.data.status };

@@ -7,7 +7,7 @@
  * database. Requires `npx supabase start` and `npx supabase db reset`.
  *
  * These tests verify that no security/performance lint violations exist in
- * public and public schemas. They mirror the checks from Supabase
+ * public schema. They mirror the checks from Supabase
  * Dashboard > Database > Security Advisor.
  *
  * @see https://github.com/supabase/splinter
@@ -16,7 +16,7 @@
  */
 
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import { describe, it, expect, beforeAll } from 'vitest';
 
 // ============================================================================
@@ -31,18 +31,16 @@ const SCHEMAS = "'public', 'public'";
  * Returns rows as objects parsed from psql JSON output.
  */
 function query<T = Record<string, unknown>>(sql: string): T[] {
-  try {
-    const result = execSync(
-      `docker exec ${CONTAINER} psql -U postgres -t -A -c "SELECT json_agg(t) FROM (${sql.replace(/"/g, '\\"')}) t"`,
-      { encoding: 'utf-8', timeout: 10000 }
-    ).trim();
-
-    if (!result || result === '' || result === 'null') return [];
-    return JSON.parse(result) as T[];
-  } catch {
-    return [];
-  }
+  // A failing statement throws: a check that could not run must not pass.
+  const result = execFileSync('docker', ['exec', '-i', CONTAINER, 'psql', '-U', 'postgres', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1'],
+    { input: `SELECT json_agg(t) FROM (${sql}) t`, encoding: 'utf-8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+  return result ? JSON.parse(result) as T[] : [];
 }
+
+/** Views that run with their owner's rights on purpose, each with the reason. */
+const OWNER_RIGHTS_VIEWS: Record<string, string> = {
+  'public.omnibus_price_history': 'anon reads the price history of listed products only; the table itself stays closed',
+};
 
 /** Check if the database container is available */
 function isDatabaseAvailable(): boolean {
@@ -179,68 +177,26 @@ describe.skipIf(!isDatabaseAvailable())(
     });
 
     // ------------------------------------------------------------------
-    // 0003: Auth RLS InitPlan (auth.uid() without select wrapper)
+    // 0003: Auth RLS InitPlan, the conditions of splinter's auth_rls_initplan
     // ------------------------------------------------------------------
     describe('SA-0003: auth functions must use initPlan wrapper', () => {
-      it('no policies use auth.uid() without (select ...) wrapper', () => {
-        const violations = query<{ tbl: string; policy: string; clause: string }>(`
-          SELECT
-            n.nspname || '.' || c.relname AS tbl,
-            pol.polname AS policy,
-            CASE
-              WHEN pol.polqual IS NOT NULL
-                AND pg_get_expr(pol.polqual, pol.polrelid) ~ 'auth\\.uid\\(\\)'
-                AND pg_get_expr(pol.polqual, pol.polrelid) !~ '\\(.*SELECT.*auth\\.uid\\(\\)'
-              THEN 'USING'
-              ELSE 'WITH CHECK'
-            END AS clause
-          FROM pg_catalog.pg_policy pol
-          JOIN pg_catalog.pg_class c ON pol.polrelid = c.oid
-          JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
-          WHERE n.nspname IN (${SCHEMAS})
-            AND (
-              (pol.polqual IS NOT NULL
-                AND pg_get_expr(pol.polqual, pol.polrelid) ~ 'auth\\.uid\\(\\)'
-                AND pg_get_expr(pol.polqual, pol.polrelid) !~ '\\(.*SELECT.*auth\\.uid\\(\\)')
-              OR
-              (pol.polwithcheck IS NOT NULL
-                AND pg_get_expr(pol.polwithcheck, pol.polrelid) ~ 'auth\\.uid\\(\\)'
-                AND pg_get_expr(pol.polwithcheck, pol.polrelid) !~ '\\(.*SELECT.*auth\\.uid\\(\\)')
-            )
-          ORDER BY 1
-        `);
-
-        expect(
-          violations,
-          `Policies without initPlan wrapper:\n${violations.map(v => `  - ${v.tbl} / ${v.policy} (${v.clause})`).join('\n')}`
-        ).toHaveLength(0);
-      });
-
-      it('no policies use auth.role() without (select ...) wrapper', () => {
+      it('no policy re-evaluates auth.<function>() or current_setting() per row', () => {
+        const calls = ['auth.uid()', 'auth.jwt()', 'auth.role()', 'auth.email()', 'current\\_setting(%)'];
+        const bare = ['qual', 'with_check'].flatMap(column => calls.map(call =>
+          `(${column} LIKE '%${call}%' AND lower(${column}) NOT LIKE '%select ${call}%')`)).join(' OR ');
         const violations = query<{ tbl: string; policy: string }>(`
-          SELECT
-            n.nspname || '.' || c.relname AS tbl,
-            pol.polname AS policy
-          FROM pg_catalog.pg_policy pol
-          JOIN pg_catalog.pg_class c ON pol.polrelid = c.oid
-          JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
-          WHERE n.nspname IN (${SCHEMAS})
-            AND (
-              (pol.polqual IS NOT NULL
-                AND pg_get_expr(pol.polqual, pol.polrelid) ~ 'auth\\.role\\(\\)'
-                AND pg_get_expr(pol.polqual, pol.polrelid) !~ '\\(.*SELECT.*auth\\.role\\(\\)')
-              OR
-              (pol.polwithcheck IS NOT NULL
-                AND pg_get_expr(pol.polwithcheck, pol.polrelid) ~ 'auth\\.role\\(\\)'
-                AND pg_get_expr(pol.polwithcheck, pol.polrelid) !~ '\\(.*SELECT.*auth\\.role\\(\\)')
-            )
-          ORDER BY 1
+          SELECT p.schemaname || '.' || p.tablename AS tbl, p.policyname AS policy
+          FROM pg_catalog.pg_policies p
+          JOIN pg_catalog.pg_class c ON c.relname = p.tablename AND c.relnamespace = p.schemaname::regnamespace
+          WHERE c.relrowsecurity AND p.schemaname NOT IN ('auth', 'cron', 'extensions', 'storage', 'vault', 'supabase_functions', 'supabase_migrations')
+            AND (${bare})
+          ORDER BY 1, 2
         `);
 
         expect(
           violations,
-          `Policies without auth.role() initPlan wrapper:\n${violations.map(v => `  - ${v.tbl} / ${v.policy}`).join('\n')}`
-        ).toHaveLength(0);
+          `Policies without initPlan wrapper:\n${violations.map(v => `  - ${v.tbl} / ${v.policy}`).join('\n')}`
+        ).toEqual([]);
       });
     });
 
@@ -248,26 +204,18 @@ describe.skipIf(!isDatabaseAvailable())(
     // 0010: Security Definer Views
     // ------------------------------------------------------------------
     describe('SA-0010: views must use SECURITY INVOKER', () => {
-      it('no views in public/public use SECURITY DEFINER', () => {
-        // Check views that do NOT have security_invoker=on in their reloptions
-        const violations = query<{ view_name: string }>(`
+      it('only the listed views run with their owner’s rights', () => {
+        const views = query<{ view_name: string }>(`
           SELECT n.nspname || '.' || c.relname AS view_name
           FROM pg_catalog.pg_class c
           JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
           WHERE n.nspname IN (${SCHEMAS})
             AND c.relkind = 'v'
-            AND NOT coalesce(
-              (SELECT TRUE FROM unnest(c.reloptions) opt WHERE opt = 'security_invoker=true'),
-              FALSE
-            )
+            AND NOT coalesce(c.reloptions && ARRAY['security_invoker=true', 'security_invoker=on'], false)
           ORDER BY 1
-        `);
+        `).map(v => v.view_name);
 
-        // Best-effort check — views without security_invoker are a risk
-        // but some may be intentionally SECURITY DEFINER
-        if (violations.length > 0) {
-          console.warn('Views without security_invoker:', violations);
-        }
+        expect(views).toEqual(Object.keys(OWNER_RIGHTS_VIEWS));
       });
     });
 

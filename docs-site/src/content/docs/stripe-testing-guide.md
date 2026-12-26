@@ -65,7 +65,8 @@ The wizard will open with 5 steps:
 
 1. Go to [Stripe Dashboard - API Keys (Test Mode)](https://dashboard.stripe.com/test/apikeys/create?type=restricted)
 2. Ensure you're in **Test Mode** (toggle in top right)
-3. Click **"Create restricted key"**
+3. Click **"Create secret key"** (or **"Create restricted key"**, if you see that button) and choose custom
+   permissions, not full access. A key with full access starts with `sk_` and is not restricted
 4. Set the key name (e.g., "Sellf Test Key")
 5. Configure the permissions listed in
    [Stripe restricted key permissions](/configuration/#stripe-restricted-key-permissions)
@@ -312,7 +313,7 @@ Expected output:
 
 **Test**: Create a key without required permissions
 
-1. In Stripe Dashboard, create restricted key with only **Customers: Read**
+1. In Stripe Dashboard, create a key with custom permissions and only **Customers: Read**
 2. Complete wizard with this key
 3. Click **"Validate API Key"**
 4. **Expected**:

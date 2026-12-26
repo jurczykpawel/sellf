@@ -43,6 +43,8 @@ Po aktualizacji do **2026.12.0**:
 
 ## Procedura wdrożenia
 
+Zapisz tag, adres obrazu lub commit działającej wersji. Aby wrócić, uruchom zapisaną wersję w ten sam sposób. Cofasz tylko kod. Zmiany w bazie zostają. Odtwórz kopię tylko wtedy, gdy poprzednia wersja nie działa ze zmienioną bazą. Odtworzenie kopii usuwa zamówienia złożone po jej wykonaniu.
+
 Zrób kopię bazy, pobierz źródła docelowego wydania i zastosuj migracje
 **przed uruchomieniem nowej aplikacji**:
 
@@ -57,11 +59,11 @@ Supabase jest osobną usługą, także w wariancie full-stack.
 | Środowisko | Aktualizacja aplikacji |
 | --- | --- |
 | StackPilot standalone PM2 | Przycisk w panelu, jeśli jest dostępny. Podpisany skrypt stosuje migracje przez RPC service-role, zastępuje zapisany build, restartuje PM2 i zapisuje konfigurację. |
-| Zwykły PM2 ze źródeł | Pobierz wydanie; `cd admin-panel`; `bun install --frozen-lockfile`; `bun run build`; `pm2 reload ecosystem.config.js` (pojedynczy proces: `pm2 restart ecosystem.config.js`). Użyj swojego pliku ecosystem. |
+| Zwykły PM2 ze źródeł | `scripts/deploy.sh` (najnowsze stabilne wydanie albo podany tag): zależności z zamrożonego lockfile, build, przeładowanie PM2 z Twoim `ecosystem.config.js`. |
 | Tylko systemd | Zbuduj wydanie jak wyżej, następnie `sudo systemctl restart <twoja-usługa-sellf>` zgodnie z katalogiem roboczym i nazwą w jednostce. |
 | `docker run` | Pobierz `ghcr.io/jurczykpawel/sellf:<wersja>` i odtwórz kontener z nowego obrazu, zachowując zmienne, porty oraz sieci. Sam restart pozostawia stary obraz. |
-| Compose: docker-simple / full-stack | Ustaw `SELLF_VERSION=<wersja>` w `.env`; `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
-| Coolify | Zmień tag obrazu albo commit wydania dla builda Dockerfile i wybierz Redeploy. Dla Compose ustaw `SELLF_VERSION` i ponownie wdróż zasób. |
+| Compose: docker-simple / full-stack | Jeśli w `.env` jest `SELLF_IMAGE`, w katalogu wydania `v<wersja>` uruchom `scripts/verify-image.sh <wersja>` i zastąp starą linię `SELLF_IMAGE` wypisaną linią. Tylko bez `SELLF_IMAGE` ustaw `SELLF_VERSION=<wersja>` (ta droga pomija sprawdzenie podpisu). W katalogu z `docker-compose.yml` sprawdź, czy `docker compose config --images` pokazuje nowy adres obrazu. Następnie uruchom `docker compose pull sellf` i `docker compose up -d --force-recreate sellf`. |
+| Coolify | Zmień tag obrazu albo commit wydania dla builda Dockerfile i wybierz Redeploy. Jeśli w zmiennych zasobu Compose jest `SELLF_IMAGE`, w katalogu wydania `v<wersja>` uruchom `scripts/verify-image.sh <wersja>` i zastąp starą linię `SELLF_IMAGE` wypisaną linią. Tylko bez `SELLF_IMAGE` ustaw `SELLF_VERSION=<wersja>` (ta droga pomija sprawdzenie podpisu). Wdróż zasób ponownie i sprawdź działającą wersję w Ustawienia → System. |
 | Vercel | Wdróż źródła wydania z dotychczasowymi zmiennymi projektu; poczekaj na Ready i promuj wdrożenie do produkcji. |
 | Netlify | Wdróż źródła wydania z dotychczasowymi zmiennymi strony; poczekaj na Published. |
 
@@ -69,6 +71,21 @@ Po wdrożeniu wybierz sprawdzenie aktualizacji, aby potwierdzić uruchomioną we
 Przy aktualizacji w miejscu panel sprawdza wersję po restarcie i zachowuje wynik
 błędu skryptu. Niedostępny launcher oznacza błędne żądanie API, a nie przyjętą
 aktualizację. Szczegóły niepowodzenia znajdziesz w logu aktualizacji instancji.
+
+Jeśli po aktualizacji widzisz ostrzeżenie, że PM2 nie zapisał listy procesów, po restarcie serwera sklep może się nie uruchomić — ponów polecenie `pm2 save` na koncie, na którym działa PM2.
+
+## Na jakim adresie nasłuchuje aplikacja
+
+Już od aktualizacji do 2026.12.6 skrypt uruchamia aplikację na `127.0.0.1`,
+za Twoim reverse proxy. Linia `HOSTNAME` w `.env.local` ma zawsze pierwszeństwo. Gdy `SITE_URL`
+odpowiadał przed aktualizacją, a z aplikacją na `127.0.0.1` nie odpowiada (proxy łączy się
+z zewnątrz, np. po IPv6 albo z sieci Dockera), skrypt wraca do poprzedniego adresu, zapisuje
+ostrzeżenie w logu aktualizacji i kończy ją sukcesem. Tak samo postępuje, gdy `SITE_URL` nie
+odpowiadał już przed aktualizacją. Aktualizacja uruchomiona z terminala nie zna poprzedniego adresu,
+więc aplikacja nasłuchuje wtedy na wszystkich adresach (`::`). Po nieudanej aktualizacji przywrócona poprzednia wersja, która
+nie odpowie na `127.0.0.1` w ciągu minuty, też startuje na poprzednim adresie. Gdy skrypt wraca
+do poprzedniego adresu, ogranicz dostęp do portu aplikacji zaporą (zobacz
+[Firewall](/pm2-vps/#3-firewall), po angielsku).
 
 ## Dwustopniowy aktualizator standalone
 
@@ -82,6 +99,13 @@ fallbacku.
 Pliki dodane do `public/` w katalogu instalacji (logo, pliki weryfikacyjne) serwuje działający
 sklep. Aktualizacja zastępuje ten folder folderem z nowego wydania, więc po niej dodaj je ponownie
 (poprzedni folder leży w `.backup/public` do następnej aktualizacji).
+
+Od aktualizacji do 2026.12.7 aktualizator standalone uruchamia nową wersję na
+próbę na osobnym porcie lokalnym, zanim podmieni pliki i wykona migracje.
+W tym czasie sklep jest niedostępny. Stripe ponowi wysyłkę webhooków.
+Jeśli próba się nie powiedzie lub port sklepu będzie zajęty, aktualizator
+ponownie uruchomi dotychczasową wersję. Brakujące ustawienia dopisane do `.env.local` zostaną zachowane.
+Jeśli PM2 nie potwierdzi uruchomienia, sprawdź sklep i wykonaj `pm2 status` na serwerze.
 
 Od 2026.12.0 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc
 PostgreSQL stosuje je w jednej transakcji. Jeśli którykolwiek plik się nie uda, nie
@@ -100,8 +124,11 @@ nie wyszło z serwera.
 | tylko część, albo odpowiedzi nie da się odczytać jako listy wpisów | zostawia aplikację zatrzymaną z kodem `migration_state_unknown` |
 
 W ostatnim przypadku nie wiadomo, czy migracje weszły, więc nie startuje ani stara,
-ani nowa wersja. Panel mówi to po polsku i podpowiada, co sprawdzić w rejestrze
-i co zrobić dalej; dokładny zakres wersji i katalog z poprzednim kodem podaje log
+ani nowa wersja. Gdy zatrzymana aplikacja nie odpowiada, panel informuje,
+że nie może potwierdzić zakończenia aktualizacji, i odsyła do logu na serwerze.
+Pokazuje też ścieżkę, jeśli ją otrzymał. Jeśli według logu wynik migracji jest
+nieznany, przed kolejną próbą sprawdź `supabase_migrations.schema_migrations`.
+Dokładny zakres wersji i katalog z poprzednim kodem podaje log
 aktualizacji. Pusta lub nieczytelna odpowiedź rejestru nie dowodzi, że baza się nie
 zmieniła.
 
@@ -181,7 +208,24 @@ sprzątanie i ograniczenia opisuje
 
 ## Zakres kopii przed aktualizacją
 
-Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia. Kopia bazy i powrót jednym przyciskiem są planowane na 2026.12.1.
+Aktualizator z panelu zapisuje poprzedni kod w `.backup`. Usuwa dawny plik `.backup/.env.local` i pomija pliki `.env.local` również w podkatalogach. Przy automatycznym cofnięciu wersji używa bieżącego pliku `.env.local` z katalogu instalacji.
+
+Jeśli cofasz wersję ręcznie, zatrzymaj aplikację i przywróć tylko pliki aplikacji. Zostaw `.env.local` w katalogu instalacji. Skopiuj go obok `server.js` w `.next/standalone/admin-panel` (w starszych wersjach w `.next/standalone`), a następnie uruchom aplikację z aktualnymi zmiennymi środowiskowymi.
+
+Od wersji 2026.12.7 aktualizator z panelu próbuje zapisać kopię bazy przed przerwą. Jeśli baza odrzuci eksport, aktualizacja trwa dalej, a panel i dziennik ostrzegają o braku pliku. Kopia w bazie powstaje niezależnie. Błąd lokalny, niezgodna suma kontrolna lub utrata połączenia przerywa aktualizację, a sklep nadal działa. W katalogu instalacji w `.database-backups/` zostają dwa ostatnie sprawdzone pliki gzip (`.jsonl.gz`). Zawierają dane klientów, zamówienia, ustawienia, konta, skróty haseł, tożsamości i dane MFA. Ogranicz dostęp do serwera i szyfruj kopie przenoszone poza serwer. Pliki nie są szyfrowane i nie obejmują plików Storage ani aktywnych sesji. Zachowaj też osobną, sprawdzoną kopię Supabase.
+
+Przy przejściu z 2026.12.6 aktualizator tworzy dodatkową kopię w transakcji migracji. Jeśli nowa wersja nie wystartuje, próbuje przywrócić bazę przed uruchomieniem poprzedniej wersji. Nowe zamówienie, zwrot, konto lub inna zmiana danych blokuje powrót bazy. Wyjątkiem są liczniki limitów zapytań. Baza może zostać w nowej wersji również przy różnicy struktury, braku wzorca, aktualizacji ze starszej wersji lub przekroczeniu limitu czasu. Wynik i ścieżkę pliku znajdziesz w dzienniku. Jeśli rejestr nie potwierdzi wyniku, sklep pozostanie zatrzymany.
+
+**Powrót na żądanie usuwa późniejsze zmiany w sklepie.** W katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont oraz listę zmienionych tabel. Wpisz `RESTORE` tylko wtedy, gdy zgadzasz się na utratę zmian. Aktualizator sprawdzi nowy plik i poda jego ścieżkę. Nowe zamówienia zostaną tylko w tym pliku. Sklep nie użyje ponownie ich numerów. Nowe konta nadal pozwolą się zalogować, ale znikną ich nowe profile, zakupy i dostępy. Jeśli zmieni się liczba nowych zamówień lub kont albo dojdzie zmiana w kolejnej tabeli sklepu, uruchom polecenie ponownie i sprawdź nowy podgląd. Odświeżenie sesji i dalsze zmiany w tabelach już widocznych na liście nie blokują powrotu. Sprawdzi również strukturę, zależności zewnętrzne i rejestr migracji. Automatyczny powrót zawsze wymaga niezmienionych danych. Jeśli wynik jest nieznany, pozostaw sklep zatrzymany i ponów polecenie, gdy rejestr będzie dostępny. Jeżeli baza wróciła już do 2026.12.6, polecenie przywróci tylko zgodny kod.
+
+Potrzebujesz poprzedniego kodu w `.backup` i odpowiadającej mu kopii w bazie. Sam plik JSONL nie wystarczy. Kopia w bazie zawiera dane klientów i pozostaje w schemacie `sellf_backup`, dopóki kolejna aktualizacja nie zastąpi kopii kodu, nawet jeśli nie ma nowych migracji. Aby usunąć ją wcześniej i zrezygnować z powrotu bazy, wykonaj poniższe polecenia w edytorze SQL Supabase poza czasem aktualizacji.
+
+```sql
+BEGIN;
+DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb);
+DROP SCHEMA IF EXISTS sellf_backup CASCADE;
+COMMIT;
+```
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 

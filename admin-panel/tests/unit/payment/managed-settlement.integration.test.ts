@@ -28,7 +28,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { g
 vi.mock('@/lib/rate-limiting', async original => ({
   ...await original<typeof import('@/lib/rate-limiting')>(), checkRateLimit: async () => true,
 }));
-vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 'signature' }) }));
+vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 't=1,v1=signature' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: JSON.parse,

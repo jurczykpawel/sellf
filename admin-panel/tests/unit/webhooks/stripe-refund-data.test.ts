@@ -9,9 +9,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/stripe/server', () => mocks);
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient, createPlatformClient: vi.fn() }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true,
+vi.mock('@/lib/rate-limiting', () => ({ hasRateLimitSlot: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7', checkRateLimitForIdentifier: async () => true, checkRateLimit: async () => true,
   RATE_LIMITS: { STRIPE_WEBHOOK: { maxRequests: 100, windowMinutes: 1, actionType: 'stripe_webhook' } } }));
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('@/lib/services/transaction-lookup', () => ({ findTransactionByOrderId: mocks.lookup }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: mocks.trigger } }));
 vi.mock('@/lib/services/access-revocation', () => ({ revokeTransactionAccess: mocks.revoke }));

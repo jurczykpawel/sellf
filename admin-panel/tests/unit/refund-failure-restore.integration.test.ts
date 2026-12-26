@@ -147,14 +147,15 @@ describe('refund that Stripe fails @J34', () => {
 
   it('returns the request approved for the failed refund to pending, once @J34', () => {
     expect(() => run(`
-      INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at)
-        VALUES('${requestA}','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',${amount},'PLN','${ids.seller}','OK',now());
+      INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at,buyer_message)
+        VALUES('${requestA}','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',${amount},'PLN','${ids.seller}','OK',now(),'Sent');
       ${fullRefund(ids.tx, ids.buyer, [ids.timed, ids.bump], 'cs_w376_user', 'pi_w376_user')}
       ${restoreFor(ids.tx, refundId, requestA)}
       ${assert(`${requestStatus(requestA)}='approved'`, 'A refunded order keeps its approved request')}
       ${refundFails(ids.tx)}
       ${restoreFor(ids.tx, refundId, requestA)}
       ${assert(`(SELECT status='pending' AND processed_at IS NULL FROM public.refund_requests WHERE id='${requestA}')`, 'The request must await a new decision')}
+      ${assert(`(SELECT buyer_message IS NULL FROM public.refund_requests WHERE id='${requestA}')`, 'The buyer must not read the old answer')}
       ${assert(`EXISTS(SELECT 1 FROM public.business_events WHERE event_type='refund.requested'
         AND payload->'refundRequest'->>'statusBefore'='approved' AND payload->'refundRequest'->>'id'='${requestA}')`, 'Integrators must learn the request is open again')}
       -- The seller approves it again; Stripe then redelivers the old failure.

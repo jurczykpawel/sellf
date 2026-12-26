@@ -44,37 +44,47 @@ export async function rateFor(
   return { ...quote, fx_source: fixed ? 'fixed' : rates!.source, fx_rate_at: new Date(at).toISOString() };
 }
 
-export async function chooseCurrency(
+/** The shop currency needs no settings row: it is always offered at the automatic rate. */
+export function saleCurrency(shop: Pick<SalesSettings, 'default_currency'>, currency: string, row?: SalesCurrency | null): SalesCurrency | null {
+  if (row && (row.enabled || currency === shop.default_currency)) return row;
+  return currency === shop.default_currency
+    ? { currency, enabled: true, rate_mode: 'auto', margin_bps: null, fixed_rate: null, fixed_rate_base: null, rounding_enabled: null }
+    : null;
+}
+
+export interface CurrencyOffer {
+  /** Product currency. */
+  base: string;
+  currency: string;
+  reason: 'choice' | 'country' | 'product';
+  /** Set only when it decided the currency. */
+  country: string | null;
+  currencies: { currency: string; rate: number; rounding: boolean; rateAt: string }[];
+}
+
+/** What a buyer may pay in: every sale currency with a usable rate, and the saved choice, country or product currency. */
+export async function currencyOffer(
   shop: SalesSettings,
   base: string,
   cookie: string | null | undefined,
   headers: Pick<Headers, 'get'>,
-): Promise<{ currency: string; fx: Quote | null }> {
-  const fallback = { currency: base, fx: null };
-  if (shop.foreign_sales_mode !== 'convert') return fallback;
+): Promise<CurrencyOffer> {
+  const offer: CurrencyOffer = { base, currency: base, reason: 'product', country: null, currencies: [] };
+  if (shop.foreign_sales_mode !== 'convert') return offer;
+  const names = new Set([shop.default_currency, ...shop.currencies.map(row => row.currency)]);
+  names.delete(base);
+  const quoted = await Promise.all([...names].map(async currency => {
+    const row = saleCurrency(shop, currency, shop.currencies.find(item => item.currency === currency));
+    const quote = row && await rateFor(base, row, shop.fx_margin_bps);
+    return quote ? [{ currency, rate: quote.fx_rate, rateAt: quote.fx_rate_at,
+      rounding: shop.fx_rounding_enabled && row.rounding_enabled !== false }] : [];
+  }));
+  offer.currencies = quoted.flat();
+  const available = (currency: string | null | undefined): currency is string =>
+    currency === base || offer.currencies.some(item => item.currency === currency);
+  if (available(cookie)) return { ...offer, currency: cookie, reason: 'choice' };
   const country = headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country');
-  const mapped =
-    shop.countries.find((c) => c.country === country)?.currency ??
-    (country === 'PL' ? shop.default_currency : null);
-  for (const currency of new Set([cookie, mapped])) {
-    if (!currency) continue;
-    if (currency === base) return fallback;
-    const row = shop.currencies.find((c) => c.currency === currency);
-    if (!row?.enabled && currency !== shop.default_currency) continue;
-    const fx = await rateFor(
-      base,
-      row ?? {
-        currency,
-        enabled: true,
-        rate_mode: 'auto',
-        margin_bps: null,
-        fixed_rate: null,
-        fixed_rate_base: null,
-        rounding_enabled: null,
-      },
-      shop.fx_margin_bps,
-    );
-    if (fx) return { currency, fx };
-  }
-  return fallback;
+  const mapped = shop.countries.find(item => item.country === country)?.currency ?? (country === 'PL' ? shop.default_currency : null);
+  // The product currency needs no explanation.
+  return available(mapped) && mapped !== base ? { ...offer, currency: mapped, reason: 'country', country } : offer;
 }

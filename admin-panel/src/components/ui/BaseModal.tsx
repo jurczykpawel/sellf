@@ -41,7 +41,9 @@ const BaseModal: React.FC<BaseModalProps> = ({
     isOpen,
     opener: returnFocusTo ?? (typeof document === 'undefined' ? null : document.activeElement),
   }));
+  const [scrolled, setScrolled] = useState(false);
   if (focusSession.isOpen !== isOpen) {
+    setScrolled(false);
     setFocusSession({ isOpen, opener: isOpen ? returnFocusTo ?? document.activeElement : null });
   }
   useLayoutEffect(() => { initialFocusRef.current = initialFocusSelector; }, [initialFocusSelector]);
@@ -181,7 +183,7 @@ const BaseModal: React.FC<BaseModalProps> = ({
         {showCloseButton && (
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 z-10 p-2 text-sf-muted hover:text-sf-heading hover:bg-sf-hover transition-colors duration-200"
+            className={`absolute top-4 right-4 z-10 p-2 text-sf-muted hover:text-sf-heading hover:bg-sf-hover transition-colors duration-200 ${scrolled ? 'bg-sf-base' : ''}`}
             aria-label={tCommon('closeModal')}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,7 +191,8 @@ const BaseModal: React.FC<BaseModalProps> = ({
             </svg>
           </button>
         )}
-        {children}
+        {/* Taller content scrolls here, on the dialog's background, under the close button that stays put. */}
+        <div className="flex min-h-0 grow flex-col overflow-y-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>{children}</div>
       </div>
       </div>
     </div>

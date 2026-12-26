@@ -39,7 +39,6 @@ describe('Refund Access Revocation Security', () => {
 
     it('passes transaction context to revocation function', () => {
       expect(refundOperationSource).toContain('transactionId: transaction.id');
-      expect(refundOperationSource).toContain('userId: transaction.user_id');
       expect(refundOperationSource).toContain('productId: transaction.product_id');
       expect(refundOperationSource).toContain('sessionId: transaction.session_id');
     });
@@ -93,7 +92,7 @@ describe('Refund Access Revocation Security', () => {
     it('scopes the product operation to its order and buyer', () => {
       expect(accessRevocationSource).toContain(".rpc('revoke_order_product_access'");
       expect(accessRevocationSource).toContain('p_transaction_id: target.transactionId');
-      expect(accessRevocationSource).toContain('p_user_id: target.userId');
+      expect(accessRevocationSource).toContain('p_user_id: userId');
       expect(accessRevocationSource).toContain('p_product_id: target.productId');
     });
 

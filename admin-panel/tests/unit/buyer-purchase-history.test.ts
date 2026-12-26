@@ -14,7 +14,7 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { PurchaseLineItem } from '@/lib/purchases/line-items';
 
-const fixture = vi.hoisted(() => ({ status: 'completed', refundable: false, coupon: '10%', refundedAmount: 0, eligible: false }));
+const fixture = vi.hoisted(() => ({ status: 'completed', refundable: false, coupon: '10%', refundedAmount: 0, eligible: false, answers: [] as { transaction_id: string; status: string; buyer_message: string | null; created_at: string }[] }));
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
 const rows: PurchaseLineItem[] = [
@@ -36,17 +36,17 @@ vi.mock('@/contexts/AuthContext', () => {
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
   rpc: async (name: string) => name === 'create_refund_request' ? { data: { success: true } } : ({ data: [{ transaction_id: 'tx', product_name: 'Order', purchase_date: date, amount: 12970, currency: 'PLN',
     status: fixture.status, is_refundable: fixture.refundable, refund_eligible: fixture.eligible, refund_request_status: null,
-    refunded_amount: fixture.status === 'refunded' ? 12970 : fixture.refundedAmount }] }),
+    refunded_amount: fixture.status === 'refunded' ? 12970 : fixture.refundedAmount, coupon_discount: fixture.coupon }] }),
   from: (table: string) => ({ select: (columns: string) => ({ in: async () => {
     const records = table === 'payment_line_items' ? rows : table === 'products'
       ? rows.map(row => ({ id: row.product_id, is_refundable: fixture.refundable, refund_period_days: null }))
-      : [{ id: 'tx', metadata: { coupon_discount: fixture.coupon }, refunded_at: refundDate }];
+      : table === 'refund_requests' ? fixture.answers : [{ id: 'tx', refunded_at: refundDate }];
     return { data: records.map(record => Object.fromEntries(columns.split(',').map(key => [key.trim(), record[key.trim() as keyof typeof record]]))) };
   } }) }),
 }) }));
 
 beforeEach(() => {
-  fixture.status = 'completed'; fixture.refundable = false; fixture.coupon = '10%'; fixture.refundedAmount = 0; fixture.eligible = false;
+  fixture.status = 'completed'; fixture.refundable = false; fixture.coupon = '10%'; fixture.refundedAmount = 0; fixture.eligible = false; fixture.answers = [];
   toasts.success.mockClear(); toasts.error.mockClear();
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-24T12:00:00Z'));
 });
@@ -63,6 +63,17 @@ function normalized(policies: Array<{ is_refundable: boolean; refund_period_days
 }
 
 describe('buyer purchase history', () => {
+  it.each(['pl', 'en'] as const)('shows the seller answer of the latest decision in %s, and none once it is taken back', async locale => {
+    const answer = (status: string, buyer_message: string | null, created_at: string) => ({ transaction_id: 'tx', status, buyer_message, created_at });
+    fixture.answers = [answer('rejected', 'The course is finished', '2026-10-02'), answer('rejected', 'Older', '2026-10-01')];
+    const messages = showPage(locale);
+    expect((await screen.findByTestId('refund-answer')).textContent).toBe(messages.refundAnswerRejected.replace('{message}', 'The course is finished'));
+    cleanup();
+    fixture.answers = [answer('pending', 'The course is finished', '2026-10-02')];
+    showPage(locale);
+    await screen.findByText('Main line');
+    expect(screen.queryByTestId('refund-answer')).toBeNull();
+  });
   it('uses a distinct completed-refund state', () => {
     expect(normalized([{ is_refundable: true, refund_period_days: null }], 'refunded')[0].refundState).toBe('refunded');
   });
@@ -164,5 +175,10 @@ describe('buyer purchase history', () => {
     fireEvent.click(screen.getByRole('button', { name: messages.submitRequest }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(messages.refundRequestSent));
     expect(toasts.error).not.toHaveBeenCalled();
+  });
+  it.each(['pl', 'en'] as const)('shows a fixed discount in its saved currency (%s)', locale => {
+    fixture.coupon = '4.6EUR';
+    showPage(locale);
+    return waitFor(() => expect(document.body.textContent).toContain(formatPrice(4.6, 'EUR', locale)));
   });
 });

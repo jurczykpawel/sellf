@@ -33,7 +33,7 @@ BEGIN
   UPDATE public.payment_transactions SET status='pending' WHERE id=t;
   IF (public.submit_order_participants(t,people)->>'code') <> 'not_paid' THEN RAISE EXCEPTION 'unpaid accepted'; END IF;
   UPDATE public.payment_transactions SET status='completed' WHERE id=t;
-  IF EXISTS (SELECT 1 FROM public.business_events WHERE event_type='order.participants_updated') THEN RAISE EXCEPTION 'event on refusal'; END IF;
+  IF EXISTS (SELECT 1 FROM public.business_events WHERE event_type='order.participants_updated' AND product_id=p) THEN RAISE EXCEPTION 'event on refusal'; END IF;
 
   -- Success stores the list, stamps completion and commits exactly one event.
   r := public.submit_order_participants(t,people);

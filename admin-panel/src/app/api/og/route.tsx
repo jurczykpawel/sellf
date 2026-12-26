@@ -1,8 +1,13 @@
 import { ImageResponse } from 'next/og';
+import { drawOnce } from '@/lib/og-image-once';
 
 export const runtime = 'nodejs';
 
 export function GET() {
+  return drawOnce('home', draw);
+}
+
+function draw() {
   return new ImageResponse(
     (
       <div

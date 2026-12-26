@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ drain: vi.fn(), limit: vi.fn() }));
 vi.mock('@/lib/affiliates/sync/worker', () => ({ drainAffiliateWork: mocks.drain }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimitForIdentifier: mocks.limit }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimitForIdentifier: mocks.limit, hasRateLimitSlot: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 import { GET } from '@/app/api/cron/route';
 beforeEach(() => { vi.clearAllMocks(); process.env.CRON_SECRET = 'local-affiliate-cron'; mocks.limit.mockResolvedValue(true); });
 it('runs affiliate sync only after cron authorization', async () => {

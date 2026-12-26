@@ -1,7 +1,7 @@
 /** Local lifecycle acceptance; requires the exclusive Sellf DB slot. @see supabase/tests/storefront-mutations.sql */
 import { getTestDatabaseContainer } from '@/../tests/helpers/database-container';
 import { execFileSync } from 'node:child_process';
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { storefrontLifecycle } from '@/lib/storefront-templates/lifecycle';
 import { verifyTemplateSession } from '@/lib/storefront-templates/mutations';
@@ -21,17 +21,26 @@ const sql = (query: string): string => {
 const literal = (value: unknown): string => "'" + JSON.stringify(value).replaceAll("'", "''") + "'::jsonb";
 const stateQuery = `SELECT jsonb_build_array(
   (SELECT to_jsonb(c) FROM public.storefront_config c),
-  (SELECT jsonb_agg(to_jsonb(h) ORDER BY revision) FROM public.storefront_config_history h),
+  (SELECT jsonb_agg(to_jsonb(h) ORDER BY revision) FROM public.storefront_config_history h
+    WHERE h.operation NOT IN ('draft','reset')), -- old drafts go once there are more than 50
   (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM public.audit_log a WHERE table_name='storefront_config'),
   (SELECT md5(coalesce(jsonb_agg(to_jsonb(p) ORDER BY id)::text,'')) FROM public.products p),
   (SELECT md5(coalesce(jsonb_agg(to_jsonb(i) ORDER BY id)::text,'')) FROM public.integrations_config i));`;
+const productId = crypto.randomUUID();
+let inserted = false;
+afterAll(async () => {
+  if (inserted) await createAdminClient().from('products').delete().eq('id', productId).throwOnError();
+});
 it('saves free Pro drafts, publishes stored state, resets, diffs and rolls back through the live RPC @J130', async () => {
   const url = new URL(process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
   expect(['localhost', '127.0.0.1']).toContain(url.hostname);
+  const client = createAdminClient();
+  await client.from('products').insert({ id: productId, name: 'Storefront lifecycle', slug: `lifecycle-${productId}`, price: 10, currency: 'USD', is_active: true, is_listed: true }).throwOnError();
+  inserted = true;
   const before = sql(stateQuery);
   const [original] = JSON.parse(before);
-  const client = createAdminClient(); const auth = await verifyTemplateSession();
-  const { data: products, error } = await client.from('products').select('id').eq('is_active', true).eq('is_listed', true).limit(1);
+  const auth = await verifyTemplateSession();
+  const { data: products, error } = await client.from('products').select('id').eq('is_active', true).eq('is_listed', true).eq('id', productId);
   expect(error).toBeNull(); expect(products).toHaveLength(1);
   const config = { ...structuredClone(D_CONFIG), tokens: { format: 1 as const, light: { accent: '#075C43' } }, settingsByTemplate: { d: { heroProduct: products![0].id, closingProduct: products![0].id } } };
   let revision = original.revision;

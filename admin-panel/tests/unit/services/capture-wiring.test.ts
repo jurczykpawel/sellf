@@ -46,7 +46,8 @@ describe('VAT capture wiring — completion entry points', () => {
   });
 
   it('stripe_tax: buyer tax identity is applied where the fields actually arrive (update-payment-metadata)', () => {
-    expect(updateMeta).toMatch(/applyBuyerTaxIdentityToCustomer/);
+    expect(updateMeta).toMatch(/prepareBuyerTaxIdentity/);
+    expect(read('src/lib/stripe/buyer-tax-check.ts')).toMatch(/applyBuyerTaxIdentityToCustomer/);
     expect(updateMeta).toMatch(/shouldForwardTaxIdentityToStripe/);
   });
 });

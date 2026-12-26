@@ -23,6 +23,11 @@ check which secret a receiver uses without exposing a value that could sign a fa
 delivery. Deliveries, retries and test sends are still signed with the full secret.
 If you did not save the secret, rotate it to get a new full value.
 
+If `PATCH /api/v1/webhooks/{id}` cannot read the webhook back after the update, it
+answers `500` (or `404` when the webhook was deleted in the meantime) instead of `200`
+with missing fields (since 2026.12.7). After a `500` the change may already be saved:
+read the webhook to check.
+
 Sellf stores every signing secret encrypted with the instance `APP_ENCRYPTION_KEY`,
 so a database backup or copy does not contain a value that can sign a delivery.
 Secrets saved by versions before 2026.12.2 are encrypted at the first start after
@@ -113,6 +118,22 @@ With `salesMode` set to `managed`, Stripe sells through Link, including when the
 For example, an order for 500 PLN keeps `amount: 50000` and `currency: "PLN"` even if the buyer
 paid 98.36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Use `refund.amount` for
 the amount of an individual refund.
+
+### Exchange fields of a converted order
+
+`order` in `purchase.completed` and `payment` in refund and dispute events carry these fields. They are `null` when the buyer paid in the product currency. `amount`, `grossTotal`, `netTotal`, `taxTotal` and `refund.amount` stay what was charged, in the paid currency.
+
+| Field | Example | Meaning |
+|---|---|---|
+| `baseAmount` | `10004` | Value of the order in the product currency (minor units) at the order's rate, before refunds |
+| `baseCurrency` | `"PLN"` | Product currency |
+| `exchangeRate` | `"0.2298162"` | 1 unit of `baseCurrency` in the paid currency, margin included |
+| `exchangeRateMid` | `"0.22531"` | Rate without the margin |
+| `exchangeMarginBps` | `200` | Margin in basis points |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` or `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Date of the rate |
+
+An automation that adds up revenue in the product currency reads `baseAmount` (and `amount` when `baseAmount` is `null`). The share of a refund is `baseAmount × refund.totalRefunded / amount`, rounded.
 
 ### `purchase.completed` — VAT tax snapshot
 
@@ -239,6 +260,8 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
   scale accordingly.
 - `nip` / address fields appear only for B2B (a tax id on the invoice); `net`/`tax`/`vatRate`
   only when tax was captured (`taxSnapshotStatus: captured`).
+- `invoice.paid` `vatRate` is the percentage of the Stripe tax rate applied to the invoice. When Stripe
+  gives none, it is worked out from the rounded `net` and `tax`; it is `null` with no or several tax components.
 - `taxIdType` (`pl_nip`, `eu_vat`, `other`) and `taxIdCountry` follow the company country and
   appear next to `nip` in both `invoice.paid` and `purchase.completed` (`invoice` object); both are
   `null` when there is no tax id. Profile checkouts also store `tax_id_type`, `tax_id_country`
@@ -300,6 +323,14 @@ refund webhooks reconcile the refund ledger. Disputes still suspend access immed
 Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `access.revoked` /
 `license.revoked` with `revocationReason: "expired"`.
 
+A subscription's end takes away only what that subscription gave: access from another running subscription, a separate
+purchase, a bundle or an administrator stays. These ending events apply to the stored buyer also when the price was
+changed in Stripe or the Stripe customer was deleted.
+
+When you revoke access by hand (panel or API), the running subscription no longer gives it back: renewals,
+cancel and resume leave it revoked until you grant access again. A subscription bought later works normally.
+The subscription itself keeps billing in Stripe. When you remove the access in the panel, **Remove** asks whether to [stop the payments too](/custom-checkout/#removing-access-from-a-subscriber); after removing it through the API, cancel the subscription in Stripe if the buyer should stop paying.
+
 ### `refund.issued` — refund + credit-note VAT
 
 `payment.orderNumber` is the Sellf order number for the refunded payment (`null` when
@@ -356,7 +387,8 @@ refunded amount so you can issue a credit note (faktura korygująca):
   `refund_request` (an approved buyer request), `duplicate_payment` (Sellf refunded automatically a second
   payment for an order that was already paid or cancelled) or `stripe_webhook` (created outside Sellf, for example
   in the Stripe Dashboard). Sellf records the initiator on the Stripe refund, so the source stays
-  correct when Stripe's own refund webhook is processed first.
+  correct when Stripe's own refund webhook is processed first. A refund started by an administrator or with an API
+  key also carries `initiatedByAdminId`, the id of that administrator account; use it only for your own records.
 - `vatExempt: true` marks a **"zw."** order (legal exemption) — distinct from a 0% rate — and
   `taxabilityReason` carries Stripe's reason under Stripe Tax (`reverse_charge`, `customer_exempt`,
   …). Both are omitted when not applicable. Use them to label the credit note correctly.
@@ -413,13 +445,20 @@ cancelled or disputed order of the same e-mail does not count), and when the ord
 before the dispute (fully refunded or cancelled). A bank inquiry (`warning_needs_response`, `warning_under_review`)
 suspends the access like a dispute; when it ends without a chargeback, `dispute.closed` carries `status: "warning_closed"`,
 the money stays with you and everything below that applies to `won` applies to it too (since 2026.12.2; earlier versions kept the access suspended).
-An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided. After `won` or `warning_closed`, the payment returns to its
+`prevented` counts as a closed dispute you lost, and `appeal_needs_response` / `appeal_under_review` as an open one.
+A subscription with a disputed or fully refunded payment opens no new access, also when the buyer confirms their
+e-mail; a won dispute opens it. A restored license of a cancelled subscription ends with its paid period.
+An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided, also when the
+inquiry had already closed as `warning_closed`: the chargeback suspends the access and licenses again and sends
+`dispute.created` or `dispute.closed` with its status (`dispute.reopenedAt` is set).
+A lost dispute of an order bump bought on top of a cancelled subscription's paid time removes only that order's period.
+After `won` or `warning_closed`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
 Guests recover their original unclaimed purchase. Its saved term also applies when it is
 claimed later, even if the product duration has changed. Repeated delivery never extends access.
-A win also removes revocation from licenses recorded as revoked by that dispute.
+If another dispute on the payment is open or lost, `payment.statusAfter` stays `disputed` and licenses suspended by any of these disputes return only after the seller wins them all.
 `licenseRestored` and `restoredLicenses` report the actual changed licenses, retaining
 their original expiry and token. A manual revocation or refund prevents restoration.
 Licenses already revoked before this tracking was introduced are not restored automatically. Receivers should use `accessRestored`
@@ -428,6 +467,9 @@ and `payment.statusAfter`, rather than inferring access from `won` or `warning_c
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
 a manually removed main grant may stay absent while a purchased add-on returns.
+Access that opens for the first time after the win is not a return: when a guest confirms their account while the
+payment of their subscription is disputed, `dispute.closed` has `accessRestored: false` and an empty `restoredAccess`,
+and `access.granted` announces the access.
 For a subscription bought by a guest who has not confirmed an account, the source of truth is `subscription.*` and `purchase.completed`; `access.*` events follow only after the account is confirmed (the guest purchase is claimed).
 
 A guest buyer (purchase not yet claimed) gets the same `access.updated` events as a signed-in one, with
@@ -435,6 +477,9 @@ A guest buyer (purchase not yet claimed) gets the same `access.updated` events a
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
 dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
 and the return after a win or a closed inquiry (`reason: "dispute_won"` for both, `statusAfter: "active"`). Both name the order in `sourceOrder`.
+A full refund of an unclaimed one-time purchase removes the guest’s ability to claim it without sending an `access.*` event, even after a closed inquiry.
+
+When a failed refund makes an existing account access record active again, Sellf sends `access.updated` with `access.statusAfter: "active"`. If Sellf recreates a deleted record, it sends `access.granted`. For a regular purchase, `reason: "purchase"` can therefore appear without a new sale. `sourceOrders` lists matching orders. If exactly one matches, `sourceOrder` contains that order. Otherwise it is `null`.
 
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -457,6 +502,9 @@ that dispute: you receive `license.issued` followed by `license.revoked` with
 `dispute.stripeDisputeId`, and `purchase.completed.licenses[]` omits it. A win or a closed inquiry
 restores it (`license.restored`).
 
+In `license.issued` and `license.updated`, `license.expiresAt` is the expiry saved for the license when the
+message is sent, together with `licenseKey`: an access extension made before delivery shows its new date.
+
 `license.updated` reports a changed license expiry deadline, including cancellation without
 a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
 valid now. For a subscription the signed token is unchanged. For a license issued with a manual
@@ -467,6 +515,13 @@ the old license is revoked (`license.revoked`, `revocationReason: "manual"`, its
 CRL, so the old key stops working once your verifier refreshes the CRL) and a new license with the
 shorter expiry and the next order of the grant (`access_<grant>.<n>`) is issued (`license.issued`
 with the new `licenseKey`).
+
+### `license.reissued` — Pro
+
+Sent once for every license signed again after the seller revoked its signing key and chose to send
+new licenses. The data is that of `license.updated`, with `licenseKey` (the new key to deliver, added at
+delivery time) and `previousKid`, the ID of the revoked key. The old key no longer verifies. With buyer
+emails off, deliver the new key from this webhook.
 
 ### `license.revoked` / `license.restored` — Pro
 
@@ -516,6 +571,8 @@ An endpoint can send only some sections of `data` and add extra top-level fields
   (`{{order_id}}` is the payment ID, `{{amount}}` and `{{currency}}` the paid amount). A dotted
   path reads a text or number from `data` directly, for example `{{refund.amount}}` or
   `{{customer.locale}}`. A placeholder without a value becomes an empty string.
+
+Size limits for extra fields, checked when they are saved: a JSON object of at most **16 KB**, **50 fields**, **5 levels** of nesting and **100** `{{…}}` placeholders. The error names the limit. Endpoints saved earlier keep delivering, and editing their other settings does not recheck the fields.
 
 ### Headers
 
@@ -578,7 +635,6 @@ When a delivery fails (network error, non-2xx response, SSRF block) the worker r
 | 2 → 3   |                    5 min |
 | 3 → 4   |                   30 min |
 | 4 → 5   |                    2 hrs |
-| 5 → 6   |                   12 hrs |
 
 After the 5th failed attempt the delivery enters the **dead-letter queue** (status `permanently_failed`). It stays there until an admin clicks **Replay** in `/dashboard/webhooks/deliveries`, at which point the attempt counter resets to 0 and the row goes back to `pending_retry` with `next_retry_at = NOW()` for the worker to pick up.
 
@@ -605,7 +661,7 @@ pending_retry --(worker, fail, >=max)--> permanently_failed [failed_permanently_
 permanently_failed --(admin Replay)-->  pending_retry [attempt_count=0, next_retry_at=now]
 pending_retry --(admin Cancel)-->       permanently_failed
 pending_retry --(admin Force now)-->    pending_retry [next_retry_at=now]
-* --(admin Archive)-->                  archived
+failed, permanently_failed --(admin Archive)--> archived
 ```
 
 ## Admin actions per status
@@ -632,9 +688,13 @@ Changing an endpoint URL records the change time and closes scheduled deliveries
 | `POST /replay` | DLQ Replay. Only valid for `permanently_failed`; resets `attempt_count` to 0 and re-queues for immediate retry. |
 | `POST /force-retry` | Pulls a `pending_retry` row forward to `next_retry_at = NOW()`. |
 | `POST /cancel` | Flips a `pending_retry` row to `permanently_failed`. |
-| `POST /archive` | Soft-archives any row. |
+| `POST /archive` | Soft-archives a `failed` or `permanently_failed` row; any other status gets `409`. |
 
 Listing logs supports filters `status=pending_retry|permanently_failed|all_failed` in addition to the existing `success|failed|archived|retried|all` values. `all_failed` is the union `failed + pending_retry + permanently_failed`.
+
+## n8n templates
+
+The ready-made workflows in the repository's `n8n/` folder accept a delivery only with your endpoint's signing secret and run each delivery once, so a retry or replay from Sellf does nothing there. If a step in n8n fails, open the failed run in n8n and click **Retry**; **Retry** sends a refused invoice request again. An invoice the service accepted without creating it, or with wrong buyer data, has to be issued in your accounting service. API keys go into n8n Header Auth credentials. To get these rules in a workflow you imported earlier, import the template again (n8n 1.64.0 or newer); `n8n/README.md` lists the settings to redo.
 
 ## Business events abandoned before delivery
 
@@ -827,7 +887,7 @@ for a pending grant they are not assigned yet. A `null` expiry on a granted enti
 
 Every transfer `order.*` event additionally carries in `data.order`: `status`, `payUrl` (signed link to the order
 page: status, transfer details and an "I have sent the transfer" button, valid until `payUrlExpiresAt`),
-`reservation` (`timed` — time-limited hold, `invoice` — invoice issued, awaiting payment without expiry, `none`),
+`reservation` (`timed` — time-limited hold, `invoice` — invoice issued, awaiting payment without expiry (an event seat with an automatic invoice is `timed` until the payment term), `none`),
 `reminderAt`, `releaseAt`, `invoiceHoldAt`, `transferDeclaredAt`, `transferDeclaredNote`, `cancelReason`,
 `cancelReasonText`, `reopenedAt`; `data.customer.locale` is the buyer language (`pl`/`en`). Integrators use these fields to issue
 their own proforma, invoice or mail (n8n, Listmonk). Each event is delivered once per order.
@@ -837,7 +897,7 @@ their own proforma, invoice or mail (n8n, Listmonk). Each event is delivered onc
 | `order.placed` | A transfer order is placed. | Confirmation with `payUrl`; `releaseAt` is the event reservation deadline. |
 | `order.payment_reminder` | `reminderAt` (default 24 h) passed without payment or invoice. | Reminder "pay by `releaseAt`" with the link. |
 | `order.transfer_declared` | The buyer clicked "I have sent the transfer" (once). | Check the bank statement; `releaseAt` is already extended (default 72 h). A declaration at or after the reservation deadline does not extend it: `releaseAt` stays at the deadline (`releaseAt <= transferDeclaredAt`) and the order is cancelled on time. If the order was already cancelled when the event is sent (the cron ran in between, or the event was delivered by recovery), `releaseAt` is `null` and lateness cannot be read from the payload — treat a declaration on a cancelled order as late. |
-| `order.invoice_issued` | An invoice was issued for the unpaid order (in Sellf or via `POST /api/v1/payments/:id/invoice-issued`). | Status "invoice issued, awaiting payment": `reservation = invoice`, `releaseAt = null`, no expiry. |
+| `order.invoice_issued` | An invoice was issued for the unpaid order (in Sellf or via `POST /api/v1/payments/:id/invoice-issued`). | Status "invoice issued, awaiting payment". An event seat with an automatic invoice: `reservation = timed`, `releaseAt` = the payment term. Otherwise `reservation = invoice`, `releaseAt = null`, no expiry. |
 | `order.cancelled` | Cancellation: `cancelReason = payment_window_expired` (automatic after `releaseAt`) or `admin` with the administrator's text in `cancelReasonText`. `reservation = none`, `reminderAt`/`releaseAt` are `null`. `customer.userId` matches `seats.released`. | Tell the buyer, correct the invoice; `lateTransferPolicy = admin_decision`: the buyer can no longer pay the order (`payUrl` shows it as cancelled), only an administrator can accept a late transfer. |
 | `order.overdue` | The due date of an order without a timed hold passed. | Dunning. |
 | `order.reopened` | An administrator accepted a transfer that arrived after cancellation (order price, even over the seat limit). | Match the payment: `previousStatus = cancelled`; `purchase.completed` follows. |
@@ -1124,6 +1184,39 @@ The form requires at least one event and allows up to 500 characters in the desc
 
 Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with **400** `INVALID_INPUT` and `error.details.url_reason: ["credentials_in_url"]` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
 
-The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
+The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens, payment and participant links, online event links (`event_online_url`) and invoice links (`viewUrl`, `hostedInvoiceUrl`, `invoicePdfUrl`) are encrypted and replaced with `[REDACTED]`, including in older logs. The same applies to an extra field whose template reaches for one of them, such as `{{order.payUrl}}`. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`; `payload` and `response_body` are `null` unless the key also has `users:read` or `payments:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 
 When saving custom headers, provide at most 20 headers: names up to 64 characters and values up to 2048 characters. Names must be unique regardless of case (`Authorization` and `authorization` are duplicates). The dashboard shows an error beside the header fields; API v1 POST/PATCH returns `INVALID_INPUT` with a `custom_headers` detail. These limits apply only when writing new header values. Previously saved configurations continue to be used for deliveries; editing other fields without sending `custom_headers` preserves them without revalidation.
+
+### Endpoint address checks and test sends
+
+Each delivery attempt has 5 seconds, including the check of the address (DNS). An address that resolves to a private or unusable name is refused; a panel administrator sees why, an API key gets one shared reason, “Hostname could not be resolved to a public address”. Internal IP addresses appear only in the server log.
+
+The test dialog opens with `test.event` selected each time, so sending a sample purchase requires an explicit selection.
+
+**Send test** applies payload customization (fields and custom headers) under the same license rule as real deliveries; without that license the test sends the plain event.
+
+## Failed subscription payments
+
+`invoice.payment_failed` is sent for every attempt: the delivery identity is the invoice, `attemptCount` and the
+subscription status, so a Stripe redelivery of the same attempt is sent once. Access in Sellf ends according to the
+product's `payment_grace_days`.
+
+## When a subscription is announced
+
+`subscription.created` means the subscription works: it is sent once, when it first is `active` or `trialing` (at once for a trial, after the first payment otherwise). A later recovery from `past_due` sends `subscription.updated` only.
+
+A guest who opens a subscription checkout and never pays gets no account in your shop, and you get no subscription events for it.
+
+## Address changes, limits and product scope
+
+- **Custom headers belong to the address.** A `PATCH` that changes `url` (also only the path) of a webhook with stored headers must send `custom_headers` again, or `custom_headers: null` to remove them (no Pro license needed to remove). Otherwise it returns `400 INVALID_INPUT` with `details.custom_headers: ["required_on_url_change"]`.
+- A shop holds at most 50 webhooks; the next one is refused with `409`.
+- A webhook limited to selected products receives events of those products only. Events without a product go to webhooks for all products. Shop-wide events (`payout.reserved`, `payout.paid`, `payout.cancelled`, `import.completed`) reach every subscribed webhook.
+- Only `failed` and `permanently_failed` deliveries can be archived.
+
+## Waitlist signups and unconfirmed addresses
+
+`waitlist.signup` is sent on every signup. `data.customer.emailConfirmed` is `true` only when a signed-in buyer saves the address of their own account. Anyone can type any address, so let your automation decide: when `emailConfirmed` is `false`, first send a confirmation request (double opt-in) and add the address to your mailing list only after the click; when it is `true`, add it directly. In n8n or Make this is one condition on `data.customer.emailConfirmed` after the webhook trigger. Deduplicate repeated signups there too.
+
+`order.deliveryConsent` in `purchase.completed` holds the buyer's consent to immediate delivery: `{ "required": false }`, or `{ "required": true, "acceptedAt", "locale", "items": [{ "text", "version", "productIds", "productNames" }] }`; `null` when there is no record.

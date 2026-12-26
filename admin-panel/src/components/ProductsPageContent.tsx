@@ -12,6 +12,7 @@ import LoginwallSnippetModal from './LoginwallSnippetModal';
 import GateSnippetModal from './GateSnippetModal';
 import ProductRemoveDialog from './ProductRemoveDialog';
 import { exportProductsToCsv } from '@/utils/csvExport';
+import { validateProductId } from '@/lib/validations/product';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useProducts, type ProductStatusFilter, type SavedProduct } from '@/hooks/useProducts';
@@ -49,6 +50,7 @@ const refusalMessageKey = (err: unknown): string | undefined => {
   if (!(err instanceof ApiError)) return undefined;
   // A material stored with another type's settings: the generic "check the fields" points at nothing visible.
   if (err.details?._errors?.some(message => message.includes(FOREIGN_CONFIG_KEY_ERROR))) return 'contentKeysError';
+  if (err.details?._errors?.some(message => message.includes('bump_sales_mode_mismatch'))) return 'salesModeMismatch';
   return REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''];
 };
 // Query parameters that only drive the product editor; a closed editor leaves none behind.
@@ -169,9 +171,14 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   const openParam = searchParams.get('open');
   useEffect(() => {
     if (!openParam || openParam === 'new') return;
+    if (!validateProductId(openParam).isValid) {
+      toast.error(t('notFoundError'));
+      clearEditorParams();
+      return;
+    }
     void openStoredProduct(openParam);
     return cancelStoredProduct;
-  }, [openParam, openStoredProduct, cancelStoredProduct]);
+  }, [openParam, openStoredProduct, cancelStoredProduct, t, clearEditorParams]);
   const [previousOpenParam, setPreviousOpenParam] = useState<string | null>(null);
   if (previousOpenParam !== openParam) {
     setPreviousOpenParam(openParam);

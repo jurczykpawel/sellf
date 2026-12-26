@@ -1,0 +1,16 @@
+---
+// Announcements from the `ogloszenia` repo: public/ogloszenia.js is its built script, /_c/ann.json its data.
+interface Props { lang: string }
+const settings = {
+  // Hosts an announcement may link to: our own sites and the shop.
+  linkHosts: ['techskills.academy', 'takeos.techskills.academy', 'sellf.techskills.academy', 'cuemera.com', 'mailstack.techskills.academy', 'get-poststack.techskills.academy',
+    'playerstack.techskills.academy', 'captions.techskills.academy', 'voicetype.techskills.academy', 'ksef.techskills.academy', 'docs.sellf.app', 'flowgrammer.pl',
+    'aiwork.com.pl', 'catrack.aiwork.com.pl', 'dragnarok.com', 'wsparcieirozwoj.org'],
+  jezyk: Astro.props.lang === 'pl' ? 'pl' : 'en',
+  consentCookie: null,
+  // The docs have no legal, checkout or login pages.
+  wykluczone: [],
+};
+---
+<script is:inline type="application/json" id="ogloszenia-ustawienia" set:html={JSON.stringify(settings)}></script>
+<script is:inline defer src="/ogloszenia.js"></script>

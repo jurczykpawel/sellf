@@ -19,3 +19,9 @@ uses `vitest.leads.config.ts` and `playwright.leads.config.ts`; set
 `PLAYERSTACK_TEST_DIST` to a built PlayerStack distribution and
 `PLAYERSTACK_ADAPTER_REPO` to a read-only repository containing commit `8baee66`. The dedicated fixture
 uses the owned local stack on API :55591, app :3893, plugin host :3894, HTTPS receiver :3895 and Mailpit :55594.
+
+Limits: every entry (`leadOptions`, `leadChallenge`, `leadSubmit`, `playerstackConfig`) first takes `leads_request`
+(120 a minute per network) before any database read; the per-route limits follow. `leads_email` is counted only after the
+ALTCHA proof, per address + network (5 a day) then per address (20). With `marketingConsent` the mail data carries
+`lead_consent` (the canonical text); it reaches the templates with buyer mails off too and is one of
+`private.event_mail_keys()`. Tests: `tests/unit/form-limits/`.

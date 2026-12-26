@@ -19,7 +19,8 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({
     from: (table: string) => {
       const maybeSingle = table === 'payment_transactions' ? transactionMaybeSingle : configMaybeSingle;
-      const builder = { select: () => builder, eq: () => builder, maybeSingle };
+      const builder = { select: () => builder, eq: () => builder, in: () => builder, limit: () => builder,
+        maybeSingle: table === 'tracking_logs' ? async () => ({ data: null }) : maybeSingle };
       return builder;
     },
   })),
@@ -159,8 +160,18 @@ describe('POST /api/tracking/fb-capi', () => {
     expect(dispatchMock).not.toHaveBeenCalled();
   });
 
+  it('uses the stored session for a Purchase submitted by PaymentIntent', async () => {
+    const session = 'cs_' + crypto.randomUUID();
+    transactionMaybeSingle.mockResolvedValueOnce({ data: null })
+      .mockResolvedValueOnce({ data: { session_id: session, amount: 8000, currency: 'pln' } });
+    await POST(makeRequest({ origin: SITE_URL, body: {
+      event_name: 'Purchase', event_id: 'ignored', order_id: 'pi_' + crypto.randomUUID(), has_consent: true,
+    } }));
+    expect(dispatchMock.mock.calls[0][0]).toMatchObject({ orderId: session, eventId: 'purchase_' + session });
+  });
+
   it('forwards a Purchase event whose order id matches a completed transaction', async () => {
-    transactionMaybeSingle.mockResolvedValueOnce({ data: { id: 'tx-1' }, error: null });
+    transactionMaybeSingle.mockResolvedValueOnce({ data: { amount: 4900, currency: 'PLN', product_id: 'p1', products: { name: 'P' } }, error: null });
     const res = await POST(makeRequest({
       origin: SITE_URL,
       body: { event_name: 'Purchase', event_id: 'evt-p3', order_id: 'cs_test_real' },
@@ -178,13 +189,19 @@ describe('POST /api/tracking/fb-capi', () => {
     expect(options.hasConsent).toBe(false);
   });
 
-  it('still honors an explicit has_consent: true with no consent cookie', async () => {
+  it('Sellf banner: has_consent: true without the banner cookie counts as no consent', async () => {
     await POST(makeRequest({
       origin: SITE_URL,
       body: { event_name: 'ViewContent', event_id: 'evt-explicit-true', has_consent: true },
     }));
     const [, , options] = dispatchMock.mock.calls[0];
-    expect(options.hasConsent).toBe(true);
+    expect(options.hasConsent).toBe(false);
+  });
+
+  it("seller's consent system: has_consent: true counts when the server reads no cookie", async () => {
+    configMaybeSingle.mockResolvedValue({ data: { consent_provider: 'external', external_consent: { adapter: 'tcf', snippet: [] } }, error: null });
+    await POST(makeRequest({ origin: SITE_URL, body: { event_name: 'ViewContent', event_id: 'evt-external', has_consent: true } }));
+    expect(dispatchMock.mock.calls[0][2].hasConsent).toBe(true);
   });
 
   it('still honors an explicit has_consent: false with no consent cookie', async () => {

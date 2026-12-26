@@ -25,6 +25,7 @@ SELECT pg_temp.assert_true((SELECT published - ARRAY['settingsByTemplate','conte
 SELECT pg_temp.assert_true((SELECT h.revision = c.revision AND h.published = c.published AND h.draft IS NULL AND h.actor_id IS NULL FROM public.storefront_config c CROSS JOIN public.storefront_config_history h), 'bootstrap history matches singleton');
 SELECT pg_temp.assert_true((SELECT count(*) = 2 FROM pg_class WHERE oid IN ('public.storefront_config'::regclass, 'public.storefront_config_history'::regclass) AND relrowsecurity), 'both tables enable RLS');
 
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true, pg_temp.denied TO PUBLIC;
 SET LOCAL ROLE anon;
 SELECT pg_temp.assert_true(pg_temp.denied('SELECT draft FROM public.storefront_config'), 'anon cannot read draft');
 SELECT pg_temp.assert_true(pg_temp.denied('SELECT * FROM public.storefront_config_history'), 'anon cannot read history');

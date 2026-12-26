@@ -75,6 +75,7 @@ INSERT INTO auth.users(id, email) VALUES ('2d000000-0000-4000-a000-0000000000a1'
 INSERT INTO public.payment_transactions(product_id, user_id, customer_email, amount, currency, status, session_id, refunded_amount)
 VALUES ('2d000000-0000-4000-a000-000000000001', '2d000000-0000-4000-a000-0000000000a1', 'zd-history@example.com', 1000, 'JPY', 'completed', 'cs_zd_hist_jpy', 400),
        ('2d000000-0000-4000-a000-000000000002', '2d000000-0000-4000-a000-0000000000a1', 'zd-history@example.com', 4999, 'PLN', 'completed', 'cs_zd_hist_pln', 1000);
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true, pg_temp.rejects, pg_temp.accepts, pg_temp.write_fails TO PUBLIC;
 SET LOCAL role = authenticated;
 SELECT set_config('request.jwt.claim.sub', '2d000000-0000-4000-a000-0000000000a1', true);
 SELECT pg_temp.assert_true((SELECT amount = 1000 AND refunded_amount = 400 FROM public.get_user_payment_history('2d000000-0000-4000-a000-0000000000a1') WHERE currency = 'JPY'), 'payment history shows JPY in whole yen');

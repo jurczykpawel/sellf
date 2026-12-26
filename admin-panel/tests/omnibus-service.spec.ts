@@ -14,11 +14,18 @@ test.describe('Omnibus Service - Backend Functions', () => {
   // Enforce single worker for database consistency
   test.describe.configure({ mode: 'serial' });
   let testProductId: string;
+  let emptyProductId: string | undefined;
   let testProductSlug: string;
 
+  let original: { id: string; omnibus_enabled: boolean } | undefined;
+
   test.beforeAll(async () => {
+    const { data } = await supabaseAdmin.from('shop_config').select('id, omnibus_enabled').single().throwOnError();
+    original = data!;
+    await supabaseAdmin.from('shop_config').update({ omnibus_enabled: true }).eq('id', data!.id).throwOnError();
+
     // Create a test product
-    testProductSlug = `omnibus-test-${Date.now()}`;
+    testProductSlug = `omnibus-test-${crypto.randomUUID()}`;
     const { data: product, error } = await supabaseAdmin
       .from('products')
       .insert({
@@ -40,8 +47,16 @@ test.describe('Omnibus Service - Backend Functions', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
   });
 
+  let disabled = false;
+  test.afterEach(async () => {
+    if (original && disabled) await supabaseAdmin.from('shop_config').update({ omnibus_enabled: true }).eq('id', original.id).throwOnError();
+    disabled = false;
+  });
+
   test.afterAll(async () => {
+    if (original) await supabaseAdmin.from('shop_config').update({ omnibus_enabled: original.omnibus_enabled }).eq('id', original.id).throwOnError();
     // Cleanup
+    if (emptyProductId) await supabaseAdmin.from('products').delete().eq('id', emptyProductId).throwOnError();
     if (testProductId) {
       await supabaseAdmin
         .from('products')
@@ -129,7 +144,7 @@ test.describe('Omnibus Service - Backend Functions', () => {
     // the last 30 days" must report the pre-sale regular price (49), NOT the
     // current sale (29) — otherwise the disclosure is meaningless and breaches the
     // directive. This is the case the masking test above does not cover.
-    const slug = `omnibus-regression-${Date.now()}`;
+    const slug = `omnibus-regression-${crypto.randomUUID()}`;
     const { data: product, error } = await supabaseAdmin
       .from('products')
       .insert({
@@ -175,6 +190,7 @@ test.describe('Omnibus Service - Backend Functions', () => {
       .single();
 
     // Disable Omnibus globally
+    disabled = true;
     const { error: updateError } = await supabaseAdmin
       .from('shop_config')
       .update({ omnibus_enabled: false })
@@ -191,11 +207,6 @@ test.describe('Omnibus Service - Backend Functions', () => {
     const data = await response.json();
     expect(data.lowestPrice).toBeNull();
 
-    // Re-enable for other tests
-    await supabaseAdmin
-      .from('shop_config')
-      .update({ omnibus_enabled: true })
-      .eq('id', shopConfig!.id);
 
     await new Promise(resolve => setTimeout(resolve, 500));
   });
@@ -205,6 +216,7 @@ test.describe('Omnibus Service - Backend Functions', () => {
     // so admin can enable it later and have historical data
 
     // Disable Omnibus globally
+    disabled = true;
     const { data: shopConfig } = await supabaseAdmin
       .from('shop_config')
       .select('id')
@@ -245,11 +257,6 @@ test.describe('Omnibus Service - Backend Functions', () => {
     expect(afterHistory!.length).toBe(countBefore + 1);
     expect(parseFloat(afterHistory![0].price)).toBe(newPrice);
 
-    // Re-enable Omnibus for other tests
-    await supabaseAdmin
-      .from('shop_config')
-      .update({ omnibus_enabled: true })
-      .eq('id', shopConfig!.id);
 
     // Restore original price to not affect other tests
     await supabaseAdmin
@@ -309,7 +316,7 @@ test.describe('Omnibus Service - Backend Functions', () => {
       .from('products')
       .insert({
         name: 'Empty History Product',
-        slug: `empty-${Date.now()}`,
+        slug: `empty-${crypto.randomUUID()}`,
         price: 100,
         currency: 'USD',
         description: 'Product with no history',
@@ -318,6 +325,7 @@ test.describe('Omnibus Service - Backend Functions', () => {
       .select()
       .single();
 
+    emptyProductId = emptyProduct!.id;
     // Manually delete its price history
     await supabaseAdmin
       .schema('public').from('product_price_history')
@@ -330,10 +338,5 @@ test.describe('Omnibus Service - Backend Functions', () => {
     const data = await response.json();
     expect(data.lowestPrice).toBeNull();
 
-    // Cleanup
-    await supabaseAdmin
-      .from('products')
-      .delete()
-      .eq('id', emptyProduct!.id);
   });
 });

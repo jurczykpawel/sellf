@@ -1,3 +1,5 @@
+import { localizeProduct } from '@/lib/products/localized-read';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { checkoutUrl } from '@/lib/utils/product-urls';
@@ -13,6 +15,7 @@ import { firstRelated } from '@/lib/supabase/relations';
 import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
 import { getProductAlternates, getProductJsonLd, isIndexableProduct } from '@/lib/seo/products';
 import { loadProductContentConfig } from '@/lib/services/product-content-config';
+import { checkRateLimit } from '@/lib/rate-limiting';
 import ProductPurchasePage from '@/components/ProductPurchasePage';
 import type { Metadata } from 'next';
 import type { Product } from '@/types';
@@ -60,7 +63,9 @@ const getVisibleProduct = async (slug: string) => {
   const result = await getProduct(slug);
   if (result.product) return result;
   const owned = await getBuyerProduct(slug);
-  return owned ? { product: owned, error: null } : result;
+  if (owned) return { product: owned, error: null };
+  const waitlisted = await findWaitlistProduct({ slug });
+  return waitlisted ? { product: waitlisted, error: null } : result;
 };
 
 // Generate metadata for the page based on the product data
@@ -74,9 +79,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
+  const shown = await localizeProduct(product, locale);
   return {
-    title: product.name,
-    description: product.description,
+    title: shown.name,
+    description: shown.description,
     alternates: getProductAlternates(slug, locale),
     robots: { index: isIndexableProduct(product), follow: true },
   };
@@ -191,8 +197,8 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     !['email', 'coupon', 'oto'].some((key) => resolvedSearch[key])) {
     return (
       <>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: getProductJsonLd(product, locale) }} />
-        <ProductPurchasePage product={product} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: getProductJsonLd(await localizeProduct(product, locale), locale) }} />
+        <ProductPurchasePage product={product} locale={locale} />
       </>
     );
   }
@@ -226,8 +232,12 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   // — eliminates the "Loading secure content…" spinner inside ProductAccessView.
   // getShopConfig() is deduped per-render via React cache() (layout calls it).
   // Delivered content is loaded only for a visitor whose access is confirmed.
+  // 60 server-side content reads a minute per buyer. Past that the page renders without content and
+  // ProductAccessView fetches it from the content API, which has its own limit.
+  const readsContent = outcome.kind === 'render-content' && !previewMode && !!resolvedAccess;
+  const contentDeferred = readsContent && !(await checkRateLimit('product_page_content', 60, 1, resolvedUser!.id));
   const buyerContentConfig =
-    outcome.kind === 'render-content' && !previewMode && resolvedAccess
+    readsContent && !contentDeferred
       ? (await loadProductContentConfig(createAdminClient(), product.id)) ?? {}
       : null;
 
@@ -300,6 +310,7 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       initialSecureData={initialSecureData}
       existingLicense={existingLicense}
       accessPausedByDispute={accessPausedByDispute}
+      contentDeferred={contentDeferred}
     />
   );
 }

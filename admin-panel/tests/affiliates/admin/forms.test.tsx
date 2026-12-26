@@ -174,3 +174,11 @@ it('a double click on Apply sends one application', async () => {
   await waitFor(() => expect(actions.applyToProgram).toHaveBeenCalled());
   expect(actions.applyToProgram).toHaveBeenCalledTimes(1);
 });
+
+it('has no field pattern the browser refuses to compile', () => {
+  render(<AffiliateApplication locale="en" program={program} />);
+  // Browsers compile `pattern` with the `v` flag, where an unescaped `-` in a class is an error.
+  for (const input of document.querySelectorAll('input[pattern]')) {
+    expect(() => new RegExp(input.getAttribute('pattern')!, 'v')).not.toThrow();
+  }
+});

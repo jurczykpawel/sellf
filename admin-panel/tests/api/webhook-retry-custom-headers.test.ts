@@ -89,7 +89,8 @@ beforeAll(async () => {
       status: 'pending_retry',
       attempt_count: 1,
       max_attempts: 3,
-      next_retry_at: new Date(Date.now() - 5_000).toISOString(),
+      // The job takes the 50 longest overdue rows: ours must come before retries left by other suites.
+      next_retry_at: '2000-01-01T00:00:00Z',
       http_status: 503,
       duration_ms: 0,
     })

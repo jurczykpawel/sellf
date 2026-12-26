@@ -1,6 +1,7 @@
+import { findProductRow } from './helpers/product-row';
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin, loginAsAdmin } from './helpers/admin-auth';
-import { restoreBaselineTaxMode } from './helpers/tax-mode';
+import { preserveTaxMode, restoreBaselineTaxMode } from './helpers/tax-mode';
 import { openFormSection } from './helpers/product-form';
 
 // Enforce single worker
@@ -10,6 +11,7 @@ test.describe('Authenticated Admin Dashboard', () => {
   let adminEmail: string;
   const adminPassword = 'password123';
   let adminUserId: string;
+  const productSlug = `crud-${crypto.randomUUID()}`;
   const createdProductIds: string[] = [];
 
   // Helper to create product via API (faster setup)
@@ -32,6 +34,7 @@ test.describe('Authenticated Admin Dashboard', () => {
     return data;
   };
 
+  preserveTaxMode(supabaseAdmin);
   test.beforeAll(async () => {
     const randomStr = Math.random().toString(36).substring(7);
     adminEmail = `test-admin-${Date.now()}-${randomStr}@example.com`;
@@ -50,6 +53,7 @@ test.describe('Authenticated Admin Dashboard', () => {
   });
 
   test.afterAll(async () => {
+    await supabaseAdmin.from('products').delete().eq('slug', productSlug).throwOnError();
     if (createdProductIds.length > 0) {
       // A product deleted through the admin UI during a test is already gone by the
       // time this runs; a plain delete on a missing id is a no-op, not an error.
@@ -96,8 +100,7 @@ test.describe('Authenticated Admin Dashboard', () => {
     await loginAsAdmin(page, adminEmail, adminPassword);
     await page.goto('/dashboard/products');
 
-    const productName = `CRUD-Prod-${Date.now()}`;
-    const productSlug = `crud-${Date.now()}`;
+    const productName = `CRUD-Prod-${crypto.randomUUID()}`;
 
     // Scope to the product wizard via its stable form id.
     const modal = page.locator('[role="dialog"]').filter({ has: page.locator('#wizard-form') });
@@ -131,11 +134,11 @@ test.describe('Authenticated Admin Dashboard', () => {
     await expect(modal).not.toBeVisible({ timeout: 15000 });
 
     // Verify creation
-    const productCell = page.locator('table').getByText(productName).first();
+    const row = await findProductRow(page, productName);
+    const productCell = row.getByText(productName, { exact: true });
     await expect(productCell).toBeVisible({ timeout: 15000 });
 
     // 2. Edit
-    const row = page.locator('tr', { hasText: productName }).first();
     await row.locator('button[title*="Edit"], button[title*="Edytuj"]').first().click();
     await modal.locator('input[name="price"]').fill('99');
     await page.getByRole('button', { name: /Aktualizuj produkt|Update product/i }).click();

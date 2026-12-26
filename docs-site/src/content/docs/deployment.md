@@ -12,11 +12,13 @@ This page lists every supported way to put Sellf online, ordered from easiest (j
 
 ## 👋 First time? Start here
 
-**[QUICK-START.md](/quick-start/)** — Click-by-click walkthrough using only your web browser. No terminal needed. Deploys to Vercel + Supabase + Stripe in ~20 minutes. **This is the easiest path for non-technical users.**
+**[QUICK-START.md](/quick-start/)** — Click-by-click walkthrough in your web browser, with one copy-paste terminal step for the database. Deploys to Vercel + Supabase + Stripe in ~20 minutes. **This is the easiest path for non-technical users.**
 
 ## Supabase setup (called by all the deploy guides)
 
 **[SUPABASE-SETUP.md](/supabase-setup/)** — Explains the three ways to set up the database Sellf uses (browser-only, copy-paste, or via script). Read this if you're not sure which Supabase option to pick in any of the guides below.
+
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
 
 ## Other deployment guides
 

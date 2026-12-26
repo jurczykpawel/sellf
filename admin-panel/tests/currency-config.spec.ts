@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -45,9 +46,10 @@ test.describe('Currency API Configuration', () => {
     await page.waitForTimeout(1000);
   };
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `test-currency-config-${Date.now()}-${randomStr}@example.com`;
+    restore = await saveIntegrationSettings(supabaseAdmin, true);
+    adminEmail = `test-currency-config-${crypto.randomUUID()}@example.com`;
 
     // Create admin user
     const { data: { user }, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -64,6 +66,7 @@ test.describe('Currency API Configuration', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (adminUserId) {
       await supabaseAdmin.from('admin_users').delete().eq('user_id', adminUserId);
       await supabaseAdmin.auth.admin.deleteUser(adminUserId);
@@ -360,7 +363,9 @@ test.describe('Currency API Configuration', () => {
 
     const saveButton = page.locator('button', { hasText: /^Save|^Zapisz/i });
     await saveButton.click();
-    await page.waitForTimeout(1000);
+    // The save ends by reloading the stored provider into the form; an earlier change would be overwritten.
+    await expect(page.locator('[data-sonner-toast]', { hasText: /saved|zapisan/i }).first()).toBeVisible({ timeout: 10000 });
+    await expect(saveButton).toBeEnabled({ timeout: 10000 });
 
     // Change provider to exchangerate-api with API key
     await providerSelect.selectOption('exchangerate-api');
@@ -370,16 +375,15 @@ test.describe('Currency API Configuration', () => {
     await apiKeyInput.fill('test_key_12345');
 
     await saveButton.click();
-    await page.waitForTimeout(1000);
 
     // Verify enabled is still true
-    const { data: config } = await supabaseAdmin
-      .from('integrations_config')
-      .select('currency_api_enabled, currency_api_provider')
-      .eq('id', 1)
-      .single();
-
-    expect(config?.currency_api_enabled).toBe(true);
-    expect(config?.currency_api_provider).toBe('exchangerate-api');
+    await expect.poll(async () => {
+      const { data } = await supabaseAdmin
+        .from('integrations_config')
+        .select('currency_api_enabled, currency_api_provider')
+        .eq('id', 1)
+        .single();
+      return data;
+    }, { timeout: 10000 }).toEqual({ currency_api_enabled: true, currency_api_provider: 'exchangerate-api' });
   });
 });

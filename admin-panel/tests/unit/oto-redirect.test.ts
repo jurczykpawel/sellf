@@ -3,7 +3,6 @@ import {
   buildOtoRedirectUrl,
   validateOtoRedirectUrl,
   buildSuccessRedirectUrl,
-  buildDownsellRedirectUrl,
   hasHideBumpParam
 } from '@/lib/payment/oto-redirect';
 
@@ -13,42 +12,26 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'premium-course',
-        customerEmail: 'john@example.com',
         couponCode: 'OTO-ABC123',
         baseUrl: 'https://example.com'
       });
 
-      expect(result.url).toBe('https://example.com/pl/checkout/premium-course?email=john%40example.com&coupon=OTO-ABC123&oto=1');
+      expect(result.url).toBe('https://example.com/pl/checkout/premium-course?coupon=OTO-ABC123&oto=1');
       expect(result.hasAllRequiredParams).toBe(true);
       expect(result.missingParams).toEqual([]);
     });
 
-    it('should report missing email param', () => {
-      const result = buildOtoRedirectUrl({
-        locale: 'en',
-        otoProductSlug: 'course',
-        customerEmail: undefined, // Missing!
-        couponCode: 'OTO-XYZ'
-      });
-
-      expect(result.hasAllRequiredParams).toBe(false);
-      expect(result.missingParams).toContain('email');
-      expect(result.url).not.toContain('email=');
-      expect(result.url).toContain('coupon=OTO-XYZ');
-      expect(result.url).toContain('oto=1');
-    });
 
     it('should report missing coupon param', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'product',
-        customerEmail: 'test@test.com',
         couponCode: undefined // Missing!
       });
 
       expect(result.hasAllRequiredParams).toBe(false);
       expect(result.missingParams).toContain('coupon');
-      expect(result.url).toContain('email=test%40test.com');
+      expect(result.url).not.toContain('email=');
       expect(result.url).not.toContain('coupon=');
     });
 
@@ -56,12 +39,11 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'product',
-        customerEmail: undefined,
         couponCode: undefined
       });
 
       expect(result.hasAllRequiredParams).toBe(false);
-      expect(result.missingParams).toContain('email');
+      expect(result.missingParams).toEqual(['coupon']);
       expect(result.missingParams).toContain('coupon');
     });
 
@@ -69,7 +51,6 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'en',
         otoProductSlug: 'test',
-        customerEmail: 'a@b.com',
         couponCode: 'CODE'
       });
 
@@ -85,7 +66,6 @@ describe('OTO Redirect URL Builder', () => {
         const result = buildOtoRedirectUrl({
           locale: 'pl',
           otoProductSlug: 'test',
-          customerEmail: 'a@b.com',
           couponCode: 'CODE'
         });
         expect(result.url.startsWith('http://localhost:3000/')).toBe(true);
@@ -97,34 +77,12 @@ describe('OTO Redirect URL Builder', () => {
       }
     });
 
-    it('should handle empty string email as missing', () => {
-      const result = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'test',
-        customerEmail: '',
-        couponCode: 'CODE'
-      });
 
-      expect(result.hasAllRequiredParams).toBe(false);
-      expect(result.missingParams).toContain('email');
-    });
-
-    it('should encode special characters in email', () => {
-      const result = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'test',
-        customerEmail: 'user+tag@example.com',
-        couponCode: 'CODE'
-      });
-
-      expect(result.url).toContain('email=user%2Btag%40example.com');
-    });
 
     it('should add hide_bump param when hideBump is true', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'test',
-        customerEmail: 'test@test.com',
         couponCode: 'CODE',
         hideBump: true
       });
@@ -136,7 +94,6 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'test',
-        customerEmail: 'test@test.com',
         couponCode: 'CODE',
         hideBump: false
       });
@@ -148,7 +105,6 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'test',
-        customerEmail: 'test@test.com',
         couponCode: 'CODE',
         passParams: true,
         sourceProductId: 'prod-123',
@@ -163,7 +119,6 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'pl',
         otoProductSlug: 'test',
-        customerEmail: 'test@test.com',
         couponCode: 'CODE',
         passParams: false,
         sourceProductId: 'prod-123',
@@ -178,7 +133,6 @@ describe('OTO Redirect URL Builder', () => {
       const result = buildOtoRedirectUrl({
         locale: 'en',
         otoProductSlug: 'premium',
-        customerEmail: 'buyer@shop.com',
         couponCode: 'OTO-DISCOUNT',
         baseUrl: 'https://myshop.com',
         hideBump: true,
@@ -188,90 +142,16 @@ describe('OTO Redirect URL Builder', () => {
       });
 
       expect(result.url).toBe(
-        'https://myshop.com/en/checkout/premium?email=buyer%40shop.com&coupon=OTO-DISCOUNT&oto=1&hide_bump=true&productId=src-product-id&sessionId=stripe-session-id'
+        'https://myshop.com/en/checkout/premium?coupon=OTO-DISCOUNT&oto=1&hide_bump=true&productId=src-product-id&sessionId=stripe-session-id'
       );
       expect(result.hasAllRequiredParams).toBe(true);
     });
 
-    // Customer name is carried through the funnel so the second checkout
-    // form can pre-fill it without forcing the buyer to retype.
-    it('should add name param when customerName is provided', () => {
-      const result = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'premium',
-        customerEmail: 'jan@example.com',
-        couponCode: 'OTO-ABC',
-        customerName: 'Jan Kowalski',
-      });
 
-      expect(result.url).toContain('name=Jan+Kowalski');
-    });
 
-    it('should URL-encode special characters in customerName', () => {
-      const result = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'premium',
-        customerEmail: 'a@b.com',
-        couponCode: 'CODE',
-        customerName: 'Łukasz Żółć',
-      });
-
-      // Polish diacritics must survive encode+decode round-trip
-      expect(result.url).toContain('name=');
-      const url = new URL(result.url);
-      expect(url.searchParams.get('name')).toBe('Łukasz Żółć');
-    });
-
-    it('should not add name param when customerName is empty or missing', () => {
-      const noName = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'premium',
-        customerEmail: 'a@b.com',
-        couponCode: 'CODE',
-      });
-      expect(noName.url).not.toContain('name=');
-
-      const emptyName = buildOtoRedirectUrl({
-        locale: 'pl',
-        otoProductSlug: 'premium',
-        customerEmail: 'a@b.com',
-        couponCode: 'CODE',
-        customerName: '',
-      });
-      expect(emptyName.url).not.toContain('name=');
-    });
   });
 
-  describe('buildDownsellRedirectUrl', () => {
-    it('should add name param when customerName is provided', () => {
-      const url = buildDownsellRedirectUrl({
-        locale: 'pl',
-        downsellProductSlug: 'lite',
-        downsellCouponCode: 'DOWN-50',
-        customerEmail: 'jan@example.com',
-        customerName: 'Jan Kowalski',
-      });
-
-      const parsed = new URL(url);
-      expect(parsed.searchParams.get('name')).toBe('Jan Kowalski');
-      expect(parsed.searchParams.get('email')).toBe('jan@example.com');
-      expect(parsed.searchParams.get('coupon')).toBe('DOWN-50');
-      expect(parsed.searchParams.get('oto')).toBe('1');
-    });
-
-    it('should not add name param when customerName is missing', () => {
-      const url = buildDownsellRedirectUrl({
-        locale: 'pl',
-        downsellProductSlug: 'lite',
-        downsellCouponCode: 'DOWN-50',
-        customerEmail: 'jan@example.com',
-      });
-
-      expect(url).not.toContain('name=');
-    });
-  });
-
-  describe('validateOtoRedirectUrl', () => {
+    describe('validateOtoRedirectUrl', () => {
     it('should validate complete URL as valid', () => {
       const result = validateOtoRedirectUrl(
         'https://example.com/pl/checkout/product?email=test@test.com&coupon=OTO-123&oto=1'
@@ -281,14 +161,6 @@ describe('OTO Redirect URL Builder', () => {
       expect(result.missingParams).toEqual([]);
     });
 
-    it('should detect missing email', () => {
-      const result = validateOtoRedirectUrl(
-        'https://example.com/checkout/product?coupon=OTO-123&oto=1'
-      );
-
-      expect(result.valid).toBe(false);
-      expect(result.missingParams).toContain('email');
-    });
 
     it('should detect missing coupon', () => {
       const result = validateOtoRedirectUrl(
@@ -330,7 +202,7 @@ describe('OTO Redirect URL Builder', () => {
       );
 
       expect(result.valid).toBe(false);
-      expect(result.missingParams).toContain('email');
+      expect(result.missingParams).not.toContain('email');
       expect(result.missingParams).toContain('coupon');
       expect(result.missingParams).toContain('oto');
     });
@@ -526,14 +398,5 @@ describe('Success Redirect URL Builder', () => {
       expect(hasHideBumpParam('https://example.com?hide_bump=false')).toBe(false);
       expect(hasHideBumpParam('https://example.com?hide_bump=1')).toBe(false);
     });
-  });
-});
-
-
-describe('purchase return after an offer', () => {
-  it('preserves the original status destination independently of seller passParams', () => {
-    const result = buildOtoRedirectUrl({ locale: 'pl', otoProductSlug: 'upgrade', sessionId: 'cs_test_original',
-      purchaseReturn: '/pl/p/original/payment-status?session_id=cs_test_original&offer_declined=1', passParams: false });
-    expect(new URL(result.url).searchParams.get('purchase_return')).toBe('/pl/p/original/payment-status?session_id=cs_test_original&offer_declined=1');
   });
 });

@@ -26,4 +26,5 @@ export type MagicLinkErrorCode =
 /** `fieldErrors` maps a rejected custom checkout field to its error code (@see lib/validations/custom-checkout-fields.ts). */
 /** `queued`: the auth mailer refused a purchase mail and cron will retry it (@see magic-link/retry.ts). */
 /** `deferred`: the post-payment link waits for its purchase to be stored; the retry worker checks every ~20 s and sends it once stored. */
-export type MagicLinkResult = { ok: true; skipped?: true; deferred?: true } | { ok: false; code: MagicLinkErrorCode; fieldErrors?: Record<string, string>; retryAfterSeconds?: number; queued?: true; deliveryUnknown?: true };
+/** `grantRequestId`: the free-product request the delivered link carries (server use, never in a response). */
+export type MagicLinkResult = { ok: true; skipped?: true; deferred?: true; grantRequestId?: string } | { ok: false; code: MagicLinkErrorCode; fieldErrors?: Record<string, string>; retryAfterSeconds?: number; queued?: true; deliveryUnknown?: true };

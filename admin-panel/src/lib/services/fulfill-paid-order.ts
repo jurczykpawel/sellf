@@ -10,6 +10,7 @@ import { recordedHeldPaymentDisputes } from '@/lib/stripe/payment-reconciliation
 import { issuedInvoice, issueInvoiceForTransaction } from '@/lib/invoicing/service';
 import { snapshotFromRows } from '@/lib/orders/local-tax';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
+import { mailDeliveryConsent } from '@/lib/orders/delivery-consent-mail';
 import { scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { issueLicensesForOrder, resolveComponentProductIds } from '@/lib/services/bundle-order';
 import { buildPurchaseWebhookPayload } from '@/lib/services/webhook-payload';
@@ -29,7 +30,9 @@ const CLAIM_POLL_MS = 250;
 type OrderClient = SupabaseClient<any, any, any>;
 
 type PaymentProvider = { kind: 'stripe'; stripe: Stripe; sessionId: string; paymentIntentId?: string | null }
-  | { kind: 'offline' };
+  | { kind: 'offline' }
+  /** A zero event order (provider 'free'): no payment, tax from its own lines. */
+  | { kind: 'free' };
 interface FulfillmentInput {
   supabase: OrderClient;
   source?: 'stripe_webhook';
@@ -54,7 +57,7 @@ export async function fulfillStripeOrder(args: StripeFulfillmentInput): Promise<
 export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFulfillmentInput): Promise<void> {
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
-  if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
+  if (provider.kind !== 'stripe' && !args.transactionId) throw new Error('Order transaction required');
   const { tx, claim } = await claimOrder(args, provider);
   if (!claim) return;
   try {
@@ -80,7 +83,7 @@ async function claimOrder(args: FulfillmentInput, provider: PaymentProvider) {
 }
 
 async function readOrder(args: FulfillmentInput, provider: PaymentProvider) {
-  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via');
+  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, delivery_consent, settled_via, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at');
   query = args.transactionId ? query.eq('id', args.transactionId) : query.eq('session_id', provider.kind === 'stripe' ? provider.sessionId : null);
   const { data: tx, error } = await query.single();
   if (error || !tx) throw new Error('Order transaction unavailable');
@@ -100,8 +103,8 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}) };
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
-  const orderKey = provider.kind === 'offline' ? tx.id : provider.paymentIntentId || tx.session_id;
-  const captureTax = () => provider.kind === 'offline' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
+  const orderKey = provider.kind !== 'stripe' ? tx.id : provider.paymentIntentId || tx.session_id;
+  const captureTax = () => provider.kind !== 'stripe' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
     managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
     sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
   });
@@ -114,6 +117,9 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
     productIds: [...productIds], email: tx.customer_email || args.customerEmail,
     userId: tx.user_id, orderId: orderKey, customFieldValues,
   });
+  const consentOrder = { id: tx.id, customer_email: tx.customer_email || args.customerEmail, metadata, delivery_consent: tx.delivery_consent };
+  // Before the access link below: the confirmation is that link's mail when it goes out.
+  if (!licenses.length) await mailDeliveryConsent(args.supabase, consentOrder);
   if (provider.kind === 'stripe' && !licenses.length) {
     // A guest who closes the payment tab never reaches the confirmation page that sends the first
     // access link, so the paid order schedules it (W336); a license mail carries its own link. Before
@@ -127,7 +133,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   }
   const taxSnapshot = tx.sales_mode === 'managed' ? managedTax : await captureTax();
   const payload = await buildPurchaseWebhookPayload({
-    salesMode: tx.sales_mode, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
+    salesMode: tx.sales_mode, exchange: tx, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
     userId: tx.user_id, productId: args.productId, bumpProductIds,
     componentProductIds, metadata, stripeCustomerDetails: args.customerDetails,
     amount: args.amount, currency: args.currency, sessionId: provider.kind === 'stripe' ? tx.session_id : undefined,
@@ -137,8 +143,9 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   });
   payload.order.orderId = tx.id;
   payload.order.orderNumber = tx.order_number;
-  payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : 'stripe');
+  payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);
   if (licenses.length) payload.licenses = licenses;
+  payload.order.deliveryConsent = tx.delivery_consent ?? null;
   let orderConsent: string | null = null;
   try {
     // Purchase source is informative: a lookup failure never blocks fulfilment.
@@ -154,7 +161,8 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   await WebhookService.trigger('purchase.completed', payload, args.supabase, [...productIds]);
   if (licenses.length) {
     const locale = metadata.locale === 'pl' || metadata.locale === 'en' ? metadata.locale : undefined;
-    await mailOrderLicenses(args.supabase, { email: tx.customer_email || args.customerEmail, userId: tx.user_id, licenses, mailData: { ...await purchaseEventMail(tx.customer_email || args.customerEmail, args.productId, undefined, undefined, locale ?? 'en', { allowPending: true, transactionId: tx.id }), ...(provider.kind === 'offline' ? { payment_received: 'true' } : {}) }, ...(locale ? { locale } : {}) });
+    const mailData = { ...await purchaseEventMail(tx.customer_email || args.customerEmail, args.productId, undefined, undefined, locale ?? 'en', { allowPending: true, transactionId: tx.id }), ...(provider.kind === 'offline' ? { payment_received: 'true' } : {}) };
+    await mailDeliveryConsent(args.supabase, consentOrder, extra => mailOrderLicenses(args.supabase, { email: tx.customer_email || args.customerEmail, userId: tx.user_id, licenses, mailData: { ...mailData, ...extra } as Record<string, string>, ...(locale ? { locale } : {}) }));
   }
   await issueInvoiceForTransaction(tx.id, { client: args.supabase });
   const { error: savedError } = await args.supabase.from('payment_transactions').update({
@@ -162,7 +170,7 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   }).eq('id', tx.id).eq('fulfillment_claimed_at', claim).select('id').single();
   if (savedError) throw new Error('Order fulfillment state unavailable');
   const slug = 'slug' in payload.product ? payload.product.slug : null;
-  const conversion = serverPurchaseConversion({
+  const conversion = provider.kind === 'free' ? null : serverPurchaseConversion({
     kind: provider.kind, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
     productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
     slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,

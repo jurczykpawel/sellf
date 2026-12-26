@@ -25,7 +25,8 @@ export function getAffiliateTestConfig(): { API_URL: string; SERVICE_ROLE_KEY: s
   const workdir = getAffiliateTestWorkdir();
   const result = JSON.parse(execFileSync(process.env.SUPABASE_CLI_BINARY_OVERRIDE || 'supabase', ['status', '--workdir', workdir, '-o', 'json'], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
-    env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' },
+    // The npm launcher starts whatever the override names, so it must not inherit it.
+    env: { ...process.env, SUPABASE_CLI_BINARY_OVERRIDE: undefined, SUPABASE_TELEMETRY_DISABLED: '1' },
   }));
   if (result.API_URL !== process.env.SUPABASE_URL) throw new Error('Affiliate API configuration does not match');
   return result;

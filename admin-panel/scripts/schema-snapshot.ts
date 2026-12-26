@@ -20,6 +20,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -243,7 +244,13 @@ export function captureSchema(container: string): Omit<SnapshotParts, 'cliVersio
   return { dump, extras, serverVersion };
 }
 
-export function buildSchemaFromMigrations(repoRoot: string): string {
+export function verifyReturnTemplate(committed: string, generated: string, version: string): void {
+  if (committed !== generated) {
+    throw new Error(`Stale return template. From the repository root on a clean current local database run bash supabase/upgrade/generate.sh ${version} supabase_db_PROJECT`);
+  }
+}
+
+export function buildSchemaFromMigrations(repoRoot: string, checkReturn = false): string {
   const version = cliVersion();
   if (version !== PINNED_SUPABASE_CLI) {
     throw new Error(
@@ -274,6 +281,14 @@ export function buildSchemaFromMigrations(repoRoot: string): string {
 
     try {
       run(supabaseBin(), ['start', '--workdir', work, '-x', EXCLUDED_SERVICES]);
+      if (checkReturn) {
+        const timestamp = readdirSync(join(supabaseDir, 'migrations')).sort().at(-1)!.slice(0, 14);
+        const template = join(source, 'upgrade', timestamp + '.gz');
+        const generated = join(work, 'return.gz');
+        run('bash', [join(source, 'upgrade', 'generate.sh'), timestamp, container, generated]);
+        const unpack = (file: string) => gunzipSync(readFileSync(file)).toString();
+        verifyReturnTemplate(existsSync(template) ? unpack(template) : '', unpack(generated), timestamp);
+      }
       return buildSnapshot({ cliVersion: version, ...captureSchema(container) });
     } finally {
       spawnSync(supabaseBin(), ['stop', '--no-backup', '--workdir', work], { encoding: 'utf8' });
@@ -294,7 +309,7 @@ function main(): void {
   const started = Date.now();
   let actual: string;
   try {
-    actual = buildSchemaFromMigrations(repoRoot);
+    actual = buildSchemaFromMigrations(repoRoot, mode === 'check');
   } catch (error) {
     console.error(`✖ ${error instanceof Error ? error.message : 'Unknown error'}`);
     process.exit(2);

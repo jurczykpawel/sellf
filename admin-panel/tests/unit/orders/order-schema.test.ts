@@ -70,6 +70,7 @@ describe('order schema', () => {
     const sql = `BEGIN;
       ${historicalClaim}
       DROP TRIGGER IF EXISTS bank_transfer_access_release ON public.payment_transactions;
+      DROP TRIGGER IF EXISTS release_checkout_hold ON public.payment_transactions;
       TRUNCATE TABLE public.payment_transactions CASCADE;
       ALTER TABLE public.payment_transactions DROP COLUMN payment_provider, DROP COLUMN pricing_snapshot_version, DROP COLUMN coupon_id, DROP COLUMN livemode;
       ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_session_id_check CHECK (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$');

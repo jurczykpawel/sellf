@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isJsonContentType, isOwnPageWrite } from '@/lib/security/session-write-guard';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
 import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
+import { claimEventRegistration, eventRegistrationSchema, saveEventRegistration } from '@/lib/services/free-event-order';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
@@ -29,6 +32,7 @@ export async function POST(
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!isOwnPageWrite(request)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     // Rate limiting
     const rateLimitOk = await checkRateLimit('grant_access', 5, 60, user.id);
@@ -48,9 +52,9 @@ export async function POST(
     let customFieldValues: Record<string, string> | undefined;
     let attribution: unknown;
     let locale: 'pl' | 'en' | undefined;
+    let eventOrder: unknown;
     try {
-      const contentType = request.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
+      if (isJsonContentType(request)) {
         const body = await readJsonBody(request).catch((err) => {
           if (err instanceof ApiPayloadTooLargeError) throw err;
           return null;
@@ -63,6 +67,7 @@ export async function POST(
           const requestedLocale = (body as { locale?: unknown }).locale;
           if (requestedLocale === 'pl' || requestedLocale === 'en') locale = requestedLocale;
           attribution = (body as { attribution?: unknown }).attribution;
+          eventOrder = (body as { eventOrder?: unknown }).eventOrder;
           const rawFields = (body as { customFieldValues?: unknown }).customFieldValues;
           if (rawFields && typeof rawFields === 'object' && !Array.isArray(rawFields)) {
             customFieldValues = rawFields as Record<string, string>;
@@ -79,7 +84,7 @@ export async function POST(
     // Get product
     const { data: product, error: productError } = await supabase
       .from('products')
-      .select('id, name, slug, price, currency, icon, is_active, available_from, available_until, custom_checkout_fields')
+      .select('id, name, slug, price, currency, icon, is_active, available_from, available_until, custom_checkout_fields, event_mode')
       .eq('slug', slug)
       .single();
 
@@ -95,7 +100,7 @@ export async function POST(
       if (!definitions.ok) {
         return NextResponse.json({ error: 'Invalid product configuration' }, { status: 400 });
       }
-      const validated = validateCustomFieldValues(definitions.value, customFieldValues, { requireAll: true });
+      const validated = validateOrderFieldValues(definitions.value, customFieldValues, { requireAll: true });
       if (!validated.ok) {
         return NextResponse.json({ error: 'Invalid form values', fieldErrors: validated.errors }, { status: 400 });
       }
@@ -112,10 +117,21 @@ export async function POST(
       return NextResponse.json({ error: 'Product not available for purchase' }, { status: 400 });
     }
 
+    const adminClient = createAdminClient();
+    if (product.event_mode) {
+      const registration = eventRegistrationSchema.safeParse(eventOrder);
+      if (!registration.success) return NextResponse.json({ error: 'Event session is required' }, { status: 400 });
+      const saved = await saveEventRegistration(adminClient, { email: user.email ?? '', slug, registration: registration.data,
+        couponCode: couponCode ?? undefined, ip: rateLimitSource(getClientIp(request)), customFieldValues });
+      if (!saved.ok) return NextResponse.json({ error: saved.error, fieldErrors: saved.fieldErrors }, { status: saved.status });
+      const claimed = await claimEventRegistration(adminClient, { userId: user.id, email: user.email ?? '', productId: product.id, requestId: saved.requestId });
+      if (!claimed.ok) return NextResponse.json({ error: claimed.error }, { status: claimed.status });
+      return NextResponse.json({ success: true, alreadyHadAccess: false });
+    }
+
     // The unified grant_free_product_access RPC decides eligibility itself
     // (price=0 / PWYW-free / full-discount coupon) and validates the coupon
     // via verify_coupon internally. We just pass it through.
-    const adminClient = createAdminClient();
     const accessResult = await grantFreeProductAccess(supabase, adminClient, {
       product: { id: product.id, slug },
       user: { id: user.id, email: user.email ?? '' },

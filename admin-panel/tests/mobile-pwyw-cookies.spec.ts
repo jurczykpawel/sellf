@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 /** Buyer locale state, consent access, and narrow settings regression coverage. */
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, setAuthSession, supabaseAdmin } from './helpers/admin-auth';
@@ -5,18 +6,21 @@ import { acceptAllCookies } from './helpers/consent';
 import en from '../src/messages/en.json';
 import pl from '../src/messages/pl.json';
 
-const slug = 'locale-amount-regression';
+const slug = `locale-amount-${crypto.randomUUID()}`;
 let productId: string;
 let admin: Awaited<ReturnType<typeof createTestAdmin>>;
 test.describe.configure({ mode: 'default' });
 test.beforeEach(async ({ page }) => { page.setDefaultTimeout(10000); });
+let restore: (() => Promise<void>) | undefined;
 test.beforeAll(async () => {
+  restore = await saveIntegrationSettings(supabaseAdmin);
   admin = await createTestAdmin('mobile-settings');
   const inserted = await supabaseAdmin.from('products').upsert({ name: 'Locale amount', slug, price: 19.99, currency: 'USD', is_active: true, allow_custom_price: true, custom_price_min: 0, show_price_presets: true, custom_price_presets: [0, 10, 19.99] }, { onConflict: 'slug' }).select('id').single();
   expect(inserted.error).toBeNull(); productId = inserted.data!.id;
-  expect((await supabaseAdmin.from('integrations_config').upsert({ id: 1, cookie_consent_enabled: true })).error).toBeNull();
+  expect((await supabaseAdmin.from('integrations_config').upsert({ id: 1, consent_provider: 'sellf', cookie_consent_enabled: true })).error).toBeNull();
 });
 test.afterAll(async () => {
+  await restore?.();
   if (productId) await supabaseAdmin.from('products').delete().eq('id', productId);
   await admin?.cleanup();
 });
@@ -61,6 +65,25 @@ for (const amount of ['0', '7,25']) {
     }
   });
 }
+test('suggested amounts keep the currency on the same line at 390px', async ({ page }) => {
+  const name = `preset-width-${crypto.randomUUID()}`;
+  const inserted = await supabaseAdmin.from('products').insert({ name, slug: name, price: 60, currency: 'PLN', is_active: true, allow_custom_price: true, custom_price_min: 10, show_price_presets: true, custom_price_presets: [40, 60, 80] }).select('id').single();
+  expect(inserted.error).toBeNull();
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await acceptAllCookies(page);
+    await page.goto(`/pl/p/${name}`);
+    for (const amount of ['40', '60', '80']) {
+      const button = page.getByRole('button', { name: new RegExp(`^${amount},00\\szł$`) });
+      await expect(button).toBeVisible();
+      const lines = await button.evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; });
+      expect(lines).toBe(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  } finally {
+    await supabaseAdmin.from('products').delete().eq('id', inserted.data!.id);
+  }
+});
 for (const locale of ['pl', 'en'] as const) {
   for (const decision of ['accept', 'reject'] as const) {
     test(`${locale}: footer reopens cookies after ${decision} on store and buyer pages`, async ({ page }) => {

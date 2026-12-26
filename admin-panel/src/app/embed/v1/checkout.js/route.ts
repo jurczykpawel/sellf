@@ -110,6 +110,9 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     if (!error.status) return polish ? 'Nie udało się połączyć. Spróbuj ponownie.' : 'Could not connect. Please try again.';
     if (error.status === 503 && error.code === 'MAINTENANCE') return polish ? 'Sklep ma przerwę techniczną. Wracamy wkrótce.' : 'The shop is down for maintenance. We’ll be back soon.';
     if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return polish ? 'Ten produkt wymaga standardowego formularza zamówienia. Otwórz stronę produktu, aby kontynuować.' : 'This product requires the standard checkout. Open the product page to continue.';
+    // Managed Payments mode: a temporary failure is worth another try, any other refusal is the seller's to fix.
+    if (error.code === 'MANAGED_SESSION_FAILED') return polish ? 'Nie udało się rozpocząć płatności. Spróbuj ponownie.' : 'Could not start the payment. Please try again.';
+    if (/^(MANAGED_|BUMP_SALES_MODE_)/.test(error.code || '')) return polish ? 'Tego produktu nie można teraz kupić. Skontaktuj się ze sprzedawcą.' : 'This product cannot be purchased right now. Contact the seller.';
     if (error.code === 'AMOUNT_BELOW_MINIMUM') return polish ? 'Tego produktu nie można teraz kupić. Sprzedawca musi poprawić cenę.' : 'This product cannot be purchased right now. The seller needs to correct its price.';
     if (error.status === 429) return polish ? 'Zbyt wiele prób. Spróbuj ponownie później.' : 'Too many attempts. Please try again later.';
     if (error.status === 404 || error.status === 403) return polish ? 'Ten produkt jest niedostępny.' : 'This product is unavailable.';
@@ -127,6 +130,8 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
 
   function showMessage(root, message) {
     root.textContent = message;
+    // In the modal the text starts beside the close cross; the padding keeps its lines clear of it.
+    if (root.parentNode && root.parentNode.className === 'sellf-modal') root.style.paddingRight = '48px';
   }
 
   function showCheckoutError(root, error, language) {
@@ -543,7 +548,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
         if (applyButton) applyButton.disabled = false;
         if (mounted && coupon) setStatus(couponAppliedText(coupon, sessionBody, language), false);
       }, function (error) {
-        var couponProblem = coupon && error.status !== 403 && error.status !== 404 && error.code !== 'STANDARD_CHECKOUT_REQUIRED';
+        var couponProblem = coupon && error.status !== 403 && error.status !== 404 && error.code !== 'STANDARD_CHECKOUT_REQUIRED' && !/^MANAGED_/.test(error.code || '');
         if (!couponProblem) {
           showCheckoutError(host, error, language);
           return;

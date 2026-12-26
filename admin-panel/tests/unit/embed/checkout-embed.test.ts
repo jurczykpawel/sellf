@@ -17,6 +17,20 @@ describe('checkout embed security helpers', () => {
     });
   });
 
+  it('rejects an over-long email without scanning it', () => {
+    const email = `a@${'.'.repeat(60_000)}@`;
+    const started = performance.now();
+    expect(parseEmbedCheckoutBody({ productSlug: 'kurs-ai', email }).ok).toBe(false);
+    expect(parseEmbedFreeAccessBody({ productSlug: 'kurs-ai', email }).ok).toBe(false);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it('accepts an email of 254 characters and rejects 255', () => {
+    const email = (length: number) => `${'a'.repeat(length - '@example.com'.length)}@example.com`;
+    expect(parseEmbedFreeAccessBody({ productSlug: 'kurs-ai', email: email(254) }).ok).toBe(true);
+    expect(parseEmbedFreeAccessBody({ productSlug: 'kurs-ai', email: email(255) }).ok).toBe(false);
+  });
+
   it('allows only exact HTTPS origins from the configured list', () => {
     const allowed = sanitizeAllowedEmbedOrigins([
       'https://landing.example.com',

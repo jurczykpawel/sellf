@@ -11,8 +11,8 @@
  *   - Supabase Personal Access Token (from https://supabase.com/dashboard/account/tokens)
  */
 
-import { createInterface } from 'readline';
-import { writeFileSync, existsSync, readFileSync } from 'fs';
+import { createInterface, type Interface } from 'readline';
+import { chmodSync, writeFileSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { execFile } from 'child_process';
 import { randomBytes } from 'crypto';
@@ -38,10 +38,7 @@ interface ApiKey {
   api_key: string;
 }
 
-const rl = createInterface({
-  input: process.stdin,
-  output: process.stdout,
-});
+let rl: Interface;
 
 function prompt(question: string): Promise<string> {
   return new Promise((resolve) => {
@@ -108,6 +105,22 @@ async function getProjectDetails(token: string, projectRef: string): Promise<{ e
   return {
     endpoint: `https://${projectRef}.supabase.co`
   };
+}
+
+/** Sign-in code length and lifetime of a shop; supabase/config.toml holds the same values. */
+const AUTH_SETTINGS = { mailer_otp_length: 10, mailer_otp_exp: 1800 };
+
+export async function applyAuthSettings(token: string, projectRef: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${SUPABASE_API}/projects/${projectRef}/config/auth`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(AUTH_SETTINGS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 function generateEnvContent(
@@ -211,6 +224,7 @@ PORT=3000
 }
 
 async function main() {
+  rl = createInterface({ input: process.stdin, output: process.stdout });
   console.log(`
 ╔═══════════════════════════════════════════════════════════╗
 ║         Sellf Supabase Setup Tool                      ║
@@ -344,8 +358,14 @@ async function main() {
     process.exit(0);
   }
 
-  writeFileSync(envPath, envContent);
+  writeFileSync(envPath, envContent, { mode: 0o600 });
+  chmodSync(envPath, 0o600); // the mode above applies only to a new file
   console.log(`\n✅ Configuration saved to ${envPath}`);
+
+  console.log(await applyAuthSettings(token, selectedProject.id)
+    ? '✅ Auth: 10-digit sign-in code, links valid for 30 minutes'
+    : `⚠️  Auth settings not changed. In the Supabase Dashboard set Email OTP length to 10 and Email OTP expiration to 1800:
+   https://supabase.com/dashboard/project/${selectedProject.id}/auth/providers`);
 
   // Summary
   console.log(`
@@ -363,16 +383,22 @@ Next steps:
 2. Configure SMTP (for magic links):
    https://supabase.com/dashboard/project/${selectedProject.id}/auth/providers
 
-3. Start the app:
+3. Turn on CAPTCHA protection (Turnstile or hCaptcha):
+   https://supabase.com/dashboard/project/${selectedProject.id}/auth/protection
+
+4. Start the app:
    cd admin-panel && bun run dev
 
-4. First user to register becomes admin!
+5. Set SELLF_ADMIN_EMAIL to your address (recommended), then sign in: that account becomes admin.
+   Without it, the first account with a confirmed address becomes admin.
 `);
 
   rl.close();
 }
 
-main().catch((error) => {
-  console.error('Fatal error:', error);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((error) => {
+    console.error('Fatal error:', error);
+    process.exit(1);
+  });
+}

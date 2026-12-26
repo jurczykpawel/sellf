@@ -5,6 +5,7 @@
  * transaction (issue_license_with_audit), so a refused audit entry leaves no license and no event.
  * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import 'server-only';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
 import { licenseEmailSchema } from '@/lib/license-keys/email';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { recordAuditEntry } from '@/lib/audit/audit-entry';
-import { PREDEFINED_CUSTOM_FIELDS, validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+import { PREDEFINED_CUSTOM_FIELDS, validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { licenseDurationError } from '@/lib/validations/product';
 import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 
@@ -65,7 +66,7 @@ export async function issueRequestedLicense(
   if (!definitions.ok) return { ok: false, status: 400, error: 'Invalid product configuration' };
   const domainField = definitions.value.find(field => field.id === PREDEFINED_CUSTOM_FIELDS.license_domain.id && field.type === 'domain');
   const inputValues = { ...input.customFieldValues, ...(domainField && input.domain ? { [domainField.id]: input.domain } : {}) };
-  const values = validateCustomFieldValues(definitions.value, inputValues);
+  const values = validateOrderFieldValues(definitions.value, inputValues);
   if (!values.ok) return { ok: false, status: 400, error: 'Invalid form values', fieldErrors: values.errors };
 
   let locale: 'pl' | 'en';

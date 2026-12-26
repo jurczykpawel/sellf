@@ -10,6 +10,14 @@ describe('deployment instruction translations', () => {
     for (const runtime of ['docker', 'compose', 'coolify', 'pm2', 'systemd', 'vercel', 'netlify', 'manual'] as const) {
       expect(translate(`deployment.${runtime}`, { version: '2026.11.0' })).toContain('2026.11.0');
     }
+    const version = '2026.11.0';
+    const compose = translate('deployment.compose', { version });
+    expect(compose).toContain('SELLF_IMAGE');
+    expect(compose).toContain('scripts/verify-image.sh 2026.11.0');
+    expect(compose).toContain('docker compose config --images');
+    expect(compose.indexOf('SELLF_IMAGE')).toBeLessThan(compose.indexOf('docker compose pull'));
+    expect(translate('deployment.coolify', { version })).toContain('SELLF_IMAGE');
+
     expect(translate('deployment.updaterTooOld', { installed: 1, required: 2 })).toContain('2');
     expect(translate('deployment.updaterRecovery', { server: '<server>' })).toContain('<server>');
     expect(translate('deployment.updaterUnverified')).toBeTruthy();

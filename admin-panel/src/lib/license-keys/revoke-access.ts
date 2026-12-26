@@ -3,7 +3,7 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { authenticate, API_SCOPES, apiError, handleApiError, jsonResponse, successResponse, noContentResponse } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
-import { canManageAccessLicense } from '@/lib/license-keys/access';
+import { canManageAccessLicense, freeClaimOrderId } from '@/lib/license-keys/access';
 
 export async function revokeUserAccess(request: NextRequest, userId: string, accessId?: string): Promise<NextResponse> {
   try {
@@ -22,7 +22,7 @@ export async function revokeUserAccess(request: NextRequest, userId: string, acc
     const allowed = canManageAccessLicense(auth.scopes);
     const revokeLicense = choice !== 'false' && allowed;
     const linked = !allowed && choice !== 'false'
-      ? await auth.supabase.from('issued_licenses').select('id').eq('access_grant_id', found.data.id).is('revoked_at', null).maybeSingle()
+      ? await auth.supabase.from('issued_licenses').select('id').or(`access_grant_id.eq.${found.data.id},order_id.eq.${freeClaimOrderId(userId, found.data.product_id)}`).is('revoked_at', null).limit(1).maybeSingle()
       : { data: null, error: null };
     if (linked.error) return apiError(request, 'INTERNAL_ERROR', 'Failed to check the access license');
     const result = await mutateAccess(auth.supabase, 'revoke', userId, accessActor(auth), { revoke_license: revokeLicense }, found.data.id);

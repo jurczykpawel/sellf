@@ -198,6 +198,8 @@ function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundRe
       limited.headers.set('Retry-After', String(result.retryAfterSeconds ?? RATE_LIMITS.ADMIN_REFUND.windowMinutes * 60));
       return limited;
     }
+    case 'outcome_unknown':
+      return apiError(request, 'INTERNAL_ERROR', 'Stripe did not confirm the refund; check the payment before refunding again.', { reason: ['refund_outcome_unknown'] });
     case 'payment_system_unavailable':
       return apiError(request, 'SERVICE_UNAVAILABLE', 'Payment system unavailable');
     default:

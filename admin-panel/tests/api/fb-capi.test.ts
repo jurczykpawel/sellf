@@ -315,7 +315,7 @@ describe('POST /api/tracking/fb-capi', () => {
       }
     });
 
-    it('should forward any event to Facebook when has_consent=true', async () => {
+    it('should forward any event to Facebook when the Sellf banner cookie allows marketing', async () => {
       await supabase.schema('public' as never).from('integrations_config').upsert({
         id: 1,
         fb_capi_enabled: true,
@@ -327,11 +327,16 @@ describe('POST /api/tracking/fb-capi', () => {
         conversion_tracking_mode: 'strict',
       });
 
+      // With the Sellf banner the declaration in the body alone is not a consent: its cookie decides.
+      const declared = await postCapi(validBody({ event_name: 'ViewContent', has_consent: true }));
+      expect(await declared.json()).toMatchObject({ skipped: true, reason: 'browsing_event_requires_consent' });
+
       const res = await postCapi(
         validBody({
           event_name: 'ViewContent',
           has_consent: true,
-        })
+        }),
+        { [CONSENT_COOKIE_NAME]: consentCookie(true) }
       );
       const body = await res.json();
 

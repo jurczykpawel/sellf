@@ -1,3 +1,4 @@
+import { canReadBuyers } from '@/lib/api/api-keys';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 
@@ -51,4 +52,10 @@ export function toLicenseApiView(row: LicenseApiRow, origin: string, includeToke
     crlUrl: licenseCrlUrl(origin, row.original_seller_id, row.order_id),
     ...(includeToken && row.license_key !== undefined && { token: row.license_key }),
   };
+}
+
+/** The license as the calling key may read it: the signed token carries the e-mail and order too. */
+export function licenseForCaller(license: ReturnType<typeof toLicenseApiView>, scopes: string[]) {
+  if (canReadBuyers(scopes)) return license;
+  return { ...license, email: null, order: null, ...('token' in license && { token: null }) };
 }

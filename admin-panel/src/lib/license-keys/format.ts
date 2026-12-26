@@ -1,6 +1,7 @@
 import { createSign, createVerify } from 'node:crypto';
 
-export { domainMatches, normalizeLicenseDomain } from '@/lib/license-keys/domain';
+export { normalizeLicenseDomain } from '@/lib/license-keys/domain';
+export { domainMatches } from '@/lib/license-keys/domain-match';
 
 /**
  * Seller-issued product license token. Format: `payloadB64url.sigB64url`,

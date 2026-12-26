@@ -11,9 +11,10 @@
  * @see /api/v1/system/update-check
  */
 
+import type { UpgradeStart } from '@/lib/system/upgrade-response';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { UpgradeCapability, UpdaterCompatibility } from '@/lib/system/upgrade-runtime';
-import type { UpdateFailure, UpdateFailureDetails } from '@/lib/system/update-failure';
+import { PM2_SAVE_WARNING, type UpdateFailure, type UpdateFailureDetails } from '@/lib/system/update-failure';
 
 const STORAGE_KEY = 'sellf_update_check';
 const DISMISSED_KEY = 'sellf_update_dismissed';
@@ -129,7 +130,7 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
     }
   }, [updateInfo]);
 
-  const pollUpgradeStatus = useCallback((token: string, targetVersion: string, previousVersion: string, previousStartedAt: string) => {
+  const pollUpgradeStatus = useCallback((token: string, targetVersion: string, previousVersion: string, previousStartedAt: string, logFile?: string) => {
     // Clear any existing poll
     if (pollRef.current) clearInterval(pollRef.current);
 
@@ -199,7 +200,9 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
             setUpgradeProgress({
               step: 'failed',
               progress: -1,
-              message: 'Upgrade did not reach a completed state after 90 seconds. Check server logs.',
+              message: 'Could not confirm whether the upgrade finished.',
+              code: 'upgrade_status_lost',
+              details: logFile ? { log_file: logFile } : {},
             });
             setUpgradeInProgress(false);
             return;
@@ -248,7 +251,9 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               } catch {
                 // A health response alone cannot establish upgrade completion.
               }
+              const warning = confirmed && (finalProgress.code === PM2_SAVE_WARNING || finalProgress.code === 'database_backup_skipped');
               setUpgradeProgress({
+                ...(warning ? { code: finalProgress.code, details: finalProgress.details } : {}),
                 step: confirmed ? 'done' : 'failed',
                 progress: confirmed ? 100 : -1,
                 message: confirmed
@@ -259,7 +264,7 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               if (confirmed) {
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(DISMISSED_KEY);
-                setTimeout(() => window.location.reload(), 3000);
+                if (!warning) setTimeout(() => window.location.reload(), 3000);
               }
               return;
             }
@@ -325,8 +330,8 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
         return;
       }
 
-      const json = await response.json();
-      pollUpgradeStatus(json.data.token, targetVersion, baseline.current_version, baseline.started_at);
+      const { data }: { data: { token: UpgradeStart['token']; log_file?: string } } = await response.json();
+      pollUpgradeStatus(data.token, targetVersion, baseline.current_version, baseline.started_at, data.log_file);
     } catch {
       setUpgradeProgress({
         step: 'failed',

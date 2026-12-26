@@ -46,7 +46,7 @@ it('includes retained amounts from more than a thousand orders', async () => {
     expect(detail.summary.net_revenue).toBe(1001);
     expect(detail.summary.total_transactions).toBe(1001);
     expect(detail.breakdown.reduce((total: number, row: { revenue: number }) => total + row.revenue, 0)).toBe(1001);
-    const productsResult = await topProducts(new NextRequest('http://localhost/api/v1/analytics/top-products?period=all&limit=50'));
+    const productsResult = await topProducts(new NextRequest('http://localhost/api/v1/analytics/top-products?period=all&limit=50&sort_by=sales'));
     const top = (await productsResult.json()).data.products.find((row: { product_id: string }) => row.product_id === product.data!.id);
     expect(top).toMatchObject({ revenue: 1001, sales_count: 1001 });
 

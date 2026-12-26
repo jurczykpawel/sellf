@@ -1,0 +1,36 @@
+name: Public text guard sweep
+
+# Runs the public text guard over pull request reviews, review comments and commit comments of the
+# last hour: reviews of forks get no secrets in their own events, commit comments have none here.
+# Same script and secrets as public-text-guard.yml. Logs are public.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: public-text-guard-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: python3 .github/scripts/public_text_guard_action.py sweep
+        env:
+          PUBLIC_GUARD_TOKEN: ${{ secrets.PUBLIC_GUARD_TOKEN }}
+          PUBLIC_GUARD_PRIVATE_PATTERNS: ${{ secrets.PUBLIC_GUARD_PRIVATE_PATTERNS }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}

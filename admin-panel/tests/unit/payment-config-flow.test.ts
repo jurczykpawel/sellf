@@ -276,7 +276,7 @@ describe('custom checkout form source verification', () => {
     expect(customPaymentFormSource).toContain('paymentMethodOrder && paymentMethodOrder.length > 0');
     expect(customPaymentFormSource).not.toContain("product.currency === 'PLN'");
     expect(checkoutPageSource).toContain("import ProductPurchasePage from '@/components/ProductPurchasePage'");
-    expect(checkoutPageSource).toContain('return <ProductPurchasePage product={product} />');
+    expect(checkoutPageSource).toContain('<ProductPurchasePage product={product} locale={locale} />');
     expect(purchasePageSource).toMatch(
       /const paymentMethodOrder = paymentConfig\?\.config_mode === 'custom'\s*\? getEffectivePaymentMethodOrder\(paymentConfig, product\.currency\)\s*: undefined;/,
     );

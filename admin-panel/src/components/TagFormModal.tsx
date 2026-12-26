@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { TagCreateDTO } from '@/lib/api/dto/tag'
 import { useTaxonomyValidation } from '@/hooks/useTaxonomyValidation'
+import { toLatinLetters } from '@/lib/utils/latin-letters'
 
 interface TagFormModalProps {
   isOpen: boolean
@@ -38,8 +39,7 @@ export default function TagFormModal({ isOpen, onClose, tag }: TagFormModalProps
     }
 
   const generateSlug = (value: string) => {
-    return value
-      .toLowerCase()
+    return toLatinLetters(value)
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '')
   }

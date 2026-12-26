@@ -182,8 +182,8 @@ Full release migration policy (points 1–10), checklist, SQL via `docker exec`:
 ## Documentation release gate (short form)
 
 Every non-merge `feat`/`fix`/`perf` (or breaking) commit needs an entry keyed by its full SHA in
-[docs/release-docs.json](docs/release-docs.json), added in a follow-up `docs:` commit, pointing to EN + `pl/`
-pages in `docs-site/src/content/docs/` (or `["none — specific reason"]` for a technical fix). Never relabel a
+[docs/release-docs.json](docs/release-docs.json), added in a follow-up `docs:` commit, listing EN pages of
+`docs-site/src/content/docs/` whose `pl/` version also exists (never list `pl/` paths) (or `["none — specific reason"]` for a technical fix). Never relabel a
 behaviour change to dodge it. `release:bump` refuses missing entries. Full rules and the pre-tag review:
 [docs/agents/release.md](docs/agents/release.md) → "Documentation release gate".
 

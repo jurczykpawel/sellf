@@ -36,6 +36,7 @@ import {
   validateProductSortColumn,
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
+import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -248,6 +249,7 @@ export async function POST(request: NextRequest) {
       throw err;
     }
 
+    guardBuyerRedirect(sanitizedData, {}, auth.scopes);
     const profileErrors = await checkoutProfileErrors(sanitizedData);
     if (profileErrors.length) throw new ApiValidationError('Validation failed', { _errors: profileErrors });
     const validation = validateCreateProduct(sanitizedData);

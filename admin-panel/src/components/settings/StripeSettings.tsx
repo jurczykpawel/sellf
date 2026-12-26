@@ -1,5 +1,6 @@
 'use client'
 
+import { useStripeActionError } from '@/components/stripe/useStripeActionError'
 import { useState, useEffect, useCallback } from 'react'
 import { Shield, ExternalLink, Settings, CheckCircle2, AlertCircle, Info, Copy, Check, Globe } from 'lucide-react'
 import { StripeConfigWizard } from '@/components/stripe/StripeConfigWizard'
@@ -7,7 +8,7 @@ import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/st
 import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint, recheckStripeKeyPermissions } from '@/lib/actions/stripe-config'
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS } from '@/lib/constants'
 import { needsStripeKeyRecheck } from '@/lib/stripe/key-permissions'
-import type { PermissionVerificationResult, StripeConfiguration, StripeKeySourceInfo, WebhookRegistrationInfo } from '@/types/stripe-config'
+import type { PermissionVerificationResult, StripeConfigSummary, StripeKeySourceInfo, WebhookRegistrationInfo } from '@/types/stripe-config'
 import { useLocale, useTranslations } from 'next-intl'
 import SourceBadge from '@/components/ui/SourceBadge'
 import { useAuth } from '@/contexts/AuthContext'
@@ -22,11 +23,12 @@ type PermissionCheckState =
 let _accountInfoCache: { accountId: string | null; accountName: string | null } | null | undefined = undefined
 
 export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
+ const actionError = useStripeActionError()
  const t = useTranslations('settings.stripe')
   const locale = useLocale();
  const { role } = useAuth()
  const [isWizardOpen, setIsWizardOpen] = useState(false)
- const [configs, setConfigs] = useState<StripeConfiguration[]>([])
+ const [configs, setConfigs] = useState<StripeConfigSummary[]>([])
  const [keySource, setKeySource] = useState<StripeKeySourceInfo>({ activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false })
  const [loading, setLoading] = useState(true)
  const [copied, setCopied] = useState(false)
@@ -102,7 +104,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
    if (result.success && result.data) {
      setWebhookInfo(result.data)
    } else if (!result.success) {
-     setWebhookError(result.error ?? 'Unknown error')
+     setWebhookError(actionError(result.errorCode))
    }
    setWebhookRegistering(false)
  }

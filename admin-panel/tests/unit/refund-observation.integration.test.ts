@@ -1,5 +1,6 @@
 /** Observe each recorded processor refund independently and retain notification progress. */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import full from '../fixtures/stripe/refund_list_full.json';
 import pending from '../fixtures/stripe/refund_pending.json';
@@ -69,3 +70,43 @@ it('records one issuance and one version per actual processor-status transition 
     ROLLBACK;`;
   expect(() => execFileSync('docker', ['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-v','ON_ERROR_STOP=1'], { input: sql, encoding: 'utf8' })).not.toThrow();
 });
+
+it('a delivery that records the refund while its notification is confirmed waits instead of deadlocking', async () => {
+  const [product, order, refund] = [randomUUID(), randomUUID(), `re_${randomUUID().replaceAll('-', '')}`];
+  const args = ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'];
+  const sql = (input: string) => execFileSync('docker', args, { input, encoding: 'utf8' }).trim();
+  const run = (statement: string) => {
+    const child = spawn('docker', args);
+    let err = '';
+    child.stderr.on('data', chunk => { err += chunk; });
+    child.stdin.write(`${statement}\n`);
+    return { child, finished: new Promise<string>(done => child.on('close', () => done(err))) };
+  };
+  const waiting = (name: string) => expect.poll(() => sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name='${name}' AND wait_event_type='Lock';`),
+    { timeout: 10_000 }).toBe('1');
+  const observe = `SELECT * FROM public.observe_payment_refund('${order}','${refund}',1000,'PLN','succeeded');`;
+  sql(`INSERT INTO public.products(id,name,slug,price,currency) VALUES('${product}','Refund lock order','refund-lock-${product}',11,'PLN');
+    INSERT INTO public.payment_transactions(id,product_id,customer_email,session_id,amount,currency,status)
+      VALUES('${order}','${product}','fixture@example.com','pi_${product.replaceAll('-', '')}',1000,'PLN','completed');
+    ${observe}`);
+  const holder = run(`BEGIN; SELECT 1 FROM public.payment_refunds WHERE stripe_refund_id='${refund}' FOR UPDATE;
+    SET application_name='holder-${refund}';`);
+  try {
+    await expect.poll(() => sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name='holder-${refund}' AND state='idle in transaction';`),
+      { timeout: 10_000 }).toBe('1');
+    // The delivery is first in the queue for the refund; the confirmation comes second.
+    const delivery = run(`SET application_name='observe-${refund}'; ${observe}`);
+    delivery.child.stdin.end();
+    await waiting(`observe-${refund}`);
+    const confirmation = run(`SET application_name='confirm-${refund}'; SELECT public.confirm_refund_notification('${refund}',1);`);
+    confirmation.child.stdin.end();
+    await waiting(`confirm-${refund}`);
+    holder.child.stdin.end('COMMIT;\n');
+    expect(await Promise.all([delivery.finished, confirmation.finished])).toEqual(['', '']);
+    expect(sql(`SELECT r.notified_version, e.notified FROM public.payment_refunds r JOIN public.payment_refund_events e USING(stripe_refund_id) WHERE stripe_refund_id='${refund}';`)).toBe('1|t');
+  } finally {
+    if (!holder.child.stdin.writableEnded) holder.child.stdin.end();
+    await holder.finished;
+    sql(`DELETE FROM public.payment_transactions WHERE id='${order}'; DELETE FROM public.products WHERE id='${product}';`);
+  }
+}, 40_000);

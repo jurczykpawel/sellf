@@ -54,7 +54,7 @@ beforeAll(async () => {
     id: product, name: 'W133 Plugin', slug: `w133-plugin-${product}`, price: 10, currency: 'PLN',
     seller_id: seller, issue_license_on_purchase: true, license_tier: 'pro', license_duration_days: 365,
   })).error).toBeNull();
-  keys.read = await apiKey(['licenses:read']);
+  keys.read = await apiKey(['licenses:read', 'users:read']);
   keys.write = await apiKey(['licenses:read', 'licenses:write']);
   keys.none = await apiKey(['products:read']);
 });

@@ -23,7 +23,8 @@ import { consumeCaptchaNonce } from './nonce-store';
  * @returns CaptchaVerifyResult with success/error
  */
 export async function verifyCaptchaToken(
-  token: string | null | undefined,
+  /** Comes from a request body, so only a non-empty string counts. */
+  token: unknown,
   providerOverride?: CaptchaProvider,
 ): Promise<CaptchaVerifyResult> {
   const provider = providerOverride ?? getCaptchaProvider();
@@ -38,7 +39,7 @@ export async function verifyCaptchaToken(
     return { success: true };
   }
 
-  if (!token) {
+  if (typeof token !== 'string' || !token) {
     return { success: false, error: 'Security verification required' };
   }
 

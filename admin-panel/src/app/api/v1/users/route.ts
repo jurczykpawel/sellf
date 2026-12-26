@@ -36,7 +36,7 @@ function validateUserSortColumn(sortBy: string | null): string {
   if (!sortBy || typeof sortBy !== 'string') {
     return 'user_created_at';
   }
-  return USER_SORT_COLUMNS[sortBy] || 'user_created_at';
+  return Object.hasOwn(USER_SORT_COLUMNS, sortBy) ? USER_SORT_COLUMNS[sortBy] : 'user_created_at';
 }
 
 export async function OPTIONS(request: NextRequest) {
@@ -195,8 +195,9 @@ export async function GET(request: NextRequest) {
       paginationOptions
     );
 
-    // Remove internal fields from response
-    const cleanItems = items.map(item => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'user_id' && key !== sortBy)));
+    // Remove internal fields; the sort column stays when it is also a public field
+    const internalFields = ['user_id', ...(sortBy === 'email' || sortBy === 'last_sign_in_at' ? [] : [sortBy])];
+    const cleanItems = items.map(item => Object.fromEntries(Object.entries(item).filter(([key]) => !internalFields.includes(key))));
 
     return jsonResponse(successResponse(cleanItems, { ...pagination, total: count ?? undefined }), request);
   } catch (error) {

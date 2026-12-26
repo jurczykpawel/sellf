@@ -15,7 +15,7 @@ never changes later, so a report for last month gives the same answer next year.
 | `first.*`, `first_channel` | First known visit — only with the visitor's analytics consent |
 | `sessions_count`, `first_seen_at`, `days_to_purchase` | Visits and time from the first visit to the purchase (with consent) |
 | `click` | Ad click id type (`gclid`, `fbclid`, `gbraid`, `wbraid`, `msclkid`, `ttclid`, `twclid`, `li_fat_id`) and the id itself — **only with marketing consent**, erased after the retention you set (default 30 days; the type stays) |
-| `device_class`, `country` | `desktop` / `mobile` / `tablet` / `bot` from the User-Agent; country from the CDN header (`cf-ipcountry`) when present |
+| `device_class`, `country` | `desktop` / `mobile` / `tablet` / `bot` from the User-Agent; country from the CDN header (`cf-ipcountry`) when present. The country is certain when the shop accepts traffic from its CDN only and `CLIENT_IP_HEADER` names the CDN's header: with `cf-connecting-ip` only `cf-ipcountry` counts, with another header `cf-ipcountry` is ignored. On Vercel, `x-vercel-ip-country` is used too (not with `cf-connecting-ip`) |
 | `kind` | `payment`, `subscription`, `renewal`, `bank_transfer`, `free` |
 | `mode`, `consent` | `url` (from the checkout link only), `stored` (first and last touch), `none` (nothing collected); visitor consent level |
 
@@ -44,6 +44,12 @@ The collector runs inside the existing scripts — the embed checkout loader
 (`/embed/v1/checkout.js`) and the content gate (`gate.js`); nothing extra to paste. Links from
 your page to the Sellf checkout on another domain carry the source in the `sf_a` parameter, so
 UTM tags are not lost between domains.
+
+The link carries the source, never the consent: anyone can write a link. The consent level is the
+one known on the checkout page. The first visit, the visit count and the ad click id from the link
+are kept only when the buyer has given consent for that level there. On Sellf's own pages with the
+Sellf banner, no banner answer means `none`; with your own consent system, what it reports counts;
+with the embed checkout on your page, `window.sellfAttributionConsent` counts, as before.
 
 Tag your links consistently, e.g. `utm_source=listmonk&utm_medium=email&utm_campaign=mail-05&utm_content=cta-1`
 or `utm_source=facebook&utm_medium=paid_social`.

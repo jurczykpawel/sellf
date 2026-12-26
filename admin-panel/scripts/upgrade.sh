@@ -59,6 +59,12 @@ PEM
 )
 # release-signing-key:end
 
+MANUAL_RETURN=false
+if [ "$TOKEN" = --restore-database ]; then
+  MANUAL_RETURN=true
+  TOKEN=$(node -p "require('crypto').randomUUID()")
+fi
+
 # Validate TOKEN is a UUID (prevent injection via filename)
 if ! [[ "$TOKEN" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
   echo "ERROR: Invalid token format" >&2
@@ -70,9 +76,10 @@ fi
 # /tmp/sellf-upgrade-<token/instance> path ahead of time (classic /tmp
 # race). /run is only writable by root by default, so if we're running as
 # root (this script already assumes that — see HOME/PM2_HOME below) a
-# non-root local user cannot create anything under it at all. Falls back
-# to the historical /tmp layout if /run/sellf isn't writable (e.g. a
-# future non-root deployment) rather than a new, unverified scheme.
+# non-root local user cannot create anything under it at all. Root without a
+# writable /run uses /tmp. Another user gets a 0700 directory in the home of
+# the account database (not $HOME, which the panel and its launcher may set
+# differently), so no other account can prepare these paths.
 # Mirrors admin-panel/src/lib/system/upgrade-paths.ts (same resolution,
 # independently computed in bash — both sides agree without passing state).
 # runtime-dir:start — extracted verbatim by tests/unit/scripts/upgrade-runtime-dir.test.ts
@@ -80,30 +87,42 @@ fi
 # already exists regardless of owner, so a non-root run could otherwise
 # "succeed" against a 0700 dir a previous root-owned run left behind and
 # then fail on every read/write inside it (mirrors upgrade-paths.ts).
-if [ "$(id -u)" = "0" ] && mkdir -p -m 700 /run/sellf 2>/dev/null; then
-  RUNTIME_DIR="/run/sellf"
-else
+if [ "$(id -u)" = "0" ]; then
   RUNTIME_DIR="/tmp"
+  if mkdir -p -m 700 /run/sellf 2>/dev/null; then RUNTIME_DIR="/run/sellf"; fi
+else
+  RUNTIME_DIR="$(unset HOME; echo ~)/.sellf-upgrade"
+  if ! mkdir -p -m 700 "$RUNTIME_DIR" || [ -L "$RUNTIME_DIR" ] || [ ! -O "$RUNTIME_DIR" ] || ! chmod 700 "$RUNTIME_DIR"; then
+    echo "ERROR: Cannot prepare the private updater directory $RUNTIME_DIR" >&2
+    exit 1
+  fi
 fi
 # runtime-dir:end
 
 PROGRESS_FILE="${RUNTIME_DIR}/sellf-upgrade-${TOKEN}.json"
 LOG_FILE="${RUNTIME_DIR}/sellf-upgrade-${TOKEN}.log"
 
-# Restrict file permissions — progress/log files contain system info
-touch "$PROGRESS_FILE" "$LOG_FILE"
-chmod 600 "$PROGRESS_FILE" "$LOG_FILE"
+# Restrict file permissions — progress/log files contain system info. Stage 2
+# receives the paths of stage 1 and must not leave empty files here.
+if [ "${3:-}" != "--apply-verified" ]; then
+  touch "$PROGRESS_FILE" "$LOG_FILE"
+  chmod 600 "$PROGRESS_FILE" "$LOG_FILE"
+fi
 
 # ===== HELPERS =====
 
 # Write progress JSON safely using printf to avoid injection via message
 write_progress() {
-  local step="$1" progress="$2" message="$3"
+  local step="$1" progress="$2" message="$3" warning=""
+  if [ "${4:-}" = pm2_save_failed ]; then warning=',"code":"pm2_save_failed"'; fi
+  if [ "$step" = done ] && [[ "${DB_EXPORT_STATE:-}" =~ ^[0-9A-Z]{5}$ ]]; then
+    warning=',"code":"'${4:-database_backup_skipped}'","details":{"cause":"'$DB_EXPORT_STATE'"}'
+  fi
   # Escape double quotes and backslashes in message for valid JSON
   local safe_msg
   safe_msg=$(printf '%s' "$message" | sed 's/\\/\\\\/g; s/"/\\"/g')
-  printf '{"step":"%s","progress":%d,"message":"%s","timestamp":"%s"}\n' \
-    "$step" "$progress" "$safe_msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROGRESS_FILE"
+  printf '{"step":"%s","progress":%d,"message":"%s","timestamp":"%s"%s}\n' \
+    "$step" "$progress" "$safe_msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$warning" > "$PROGRESS_FILE"
 }
 
 write_error() {
@@ -360,6 +379,11 @@ fi
 
 log "PM2 name: $PM2_NAME"
 
+if [ "$MANUAL_RETURN" = true ]; then
+  TMP_DIR=$(mktemp -d)
+  EXTRACT_DIR="$INSTALL_DIR"
+  trap 'rm -rf "$TMP_DIR"; cleanup_lock' EXIT
+else
 # ===== STEP 1: GET LATEST RELEASE INFO =====
 
 write_progress "checking" 5 "Checking latest release..."
@@ -381,12 +405,14 @@ fi
 GITHUB_BASE="https://github.com/${GITHUB_REPO}"
 GITHUB_HEADERS="$TMP_DIR/github-headers"
 
-# github_get <url> <output file> <max seconds> [follow]
+# github_get <url> <output file> <max seconds> [follow] [limit in KB, default 64]
+# The limit applies to the bytes written, whatever length the server declares.
 # Sets GITHUB_STATUS (000 = no complete response) and GITHUB_LOCATION.
 github_get() {
   local result rc=0
   : > "$GITHUB_HEADERS"
-  result=$(curl -sS ${4:+-L --proto-redir =https} --max-time "$3" -D "$GITHUB_HEADERS" -o "$2" \
+  GITHUB_LIMIT_KB="${5:-64}"
+  result=$(ulimit -f "$GITHUB_LIMIT_KB" && curl -sS ${4:+-L --proto-redir =https} --max-time "$3" -D "$GITHUB_HEADERS" -o "$2" \
     -w '%{http_code} %{redirect_url}' "$1" 2>>"$LOG_FILE") || rc=$?
   GITHUB_STATUS="${result%% *}"
   GITHUB_LOCATION="${result#* }"
@@ -394,6 +420,10 @@ github_get() {
   # An interrupted transfer can follow a 200 status line.
   if [ "$rc" -ne 0 ] && [[ "$GITHUB_STATUS" == 2?? ]]; then GITHUB_STATUS=000; fi
   log "GET $1 -> HTTP $GITHUB_STATUS"
+  # 153: stopped by SIGXFSZ; 23: curl could not write (the signal is ignored).
+  if [ "$rc" -eq 153 ] || [ "$rc" -eq 23 ]; then
+    fail_unchanged release_lookup_invalid "The download from $1 is larger than ${GITHUB_LIMIT_KB} KB or could not be written."
+  fi
   [[ "$GITHUB_STATUS" == 2?? ]]
 }
 
@@ -458,7 +488,7 @@ github_stop() {
 
 # github.com answers /releases/latest with a redirect to the tag page.
 TAG_NAME=""
-github_get "$GITHUB_BASE/releases/latest" "$TMP_DIR/latest-response" 30 || true
+github_get "$GITHUB_BASE/releases/latest" "$TMP_DIR/latest-response" 30 "" 1024 || true
 case "$GITHUB_STATUS" in
   301|302|303|307|308) ;;
   2??|404)
@@ -626,7 +656,7 @@ esac
 write_progress "downloading" 15 "Downloading ${TAG_NAME}..."
 log "Downloading archive..."
 
-github_get "$RELEASE_DOWNLOAD/sellf-build.tar.gz" "$ARCHIVE" 120 follow \
+github_get "$RELEASE_DOWNLOAD/sellf-build.tar.gz" "$ARCHIVE" 120 follow 1048576 \
   || github_stop "the release archive" sellf-build.tar.gz /dev/null
 
 log "Download complete: $(du -h "$ARCHIVE" | cut -f1)"
@@ -716,12 +746,13 @@ if [ -f "$DOWNLOADED_UPDATER" ] && grep -qx '# sellf-upgrade-stage2:1' "$DOWNLOA
 fi
 log "Release has no stage 2; using installed updater fallback"
 fi
+fi
 
 # ===== STEP 4b: MIGRATION PREFLIGHT =====
 # Only the release's own migration files are applied. An ambiguous set stops
 # here, before the installation, the running process or the database change.
 
-# Keep HTTP error bodies, including non-JSON responses, in the private upgrade log.
+# The response may contain customer data, even on an interrupted transfer.
 # Neither SQL nor JSON is ever passed as a large process argument, and the
 # service-role key is never a process argument: curl reads the request headers
 # from a file only this user can read (printf is a shell builtin).
@@ -733,25 +764,26 @@ migration_rpc() {
   : > "$response_file"
   (umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\nContent-Type: application/json\n' \
     "$SERVICE_KEY" "$SERVICE_KEY" > "$headers_file")
-  http_status=$(curl -sS "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
+  local timeout=0
+  [ "$endpoint" != sellf_return ] || timeout=135
+  http_status=$(curl -sS --max-time "$timeout" "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
     -H "@$headers_file" \
     --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE") || rc=$?
   rm -f "$headers_file"
   printf '%s %s\n' "$rc" "${http_status:-000}" > "$TMP_DIR/migration-response.status"
-  if [ "$rc" -ne 0 ]; then
-    log "ERROR: $endpoint transport failed (curl exit $rc, HTTP ${http_status:-unknown})"
-    cat "$response_file" >> "$LOG_FILE"
-    return 1
-  fi
-  if [ "$http_status" != "200" ]; then
-    log "ERROR: $endpoint HTTP $http_status; full response:"
-    cat "$response_file" >> "$LOG_FILE"
+  if [ "$rc" -ne 0 ] || [ "$http_status" != "200" ]; then
+    log "ERROR: $endpoint (curl exit $rc, HTTP ${http_status:-unknown})"
+    # Code and message only: DETAIL quotes rows, and an export message may quote a value.
+    [ "$rc" -ne 0 ] || jq -r --arg e "$endpoint" 'select(type == "object") | "  \(.code // "no code")" +
+      (if $e == "sellf_export" then "" else ": \(.message // "no message" | tostring | .[0:300])" end)' \
+      "$response_file" >>"$LOG_FILE" 2>/dev/null || true
     return 1
   fi
   cat "$response_file"
 }
 
 preflight_stop() {
+  [ "${MANUAL_RETURN:-false}" != true ] || echo "$1" >&2
   fail_unchanged migration_preflight "$1"
 }
 
@@ -781,6 +813,108 @@ read_env_value() {
   ' "$INSTALL_DIR/.env.local" "$1" 2>>"$LOG_FILE"
 }
 
+# app-start:start
+# Sellf is served through a reverse proxy, so it listens on 127.0.0.1. HOSTNAME
+# from .env.local wins (bash sets HOSTNAME to the machine name, which does not
+# count). Some proxies connect from outside this address (an IPv6 address, a
+# proxy in Docker): when SITE_URL answered before the update and not on
+# loopback, the previous address is used again, so the shop stays reachable.
+public_health() {
+  local url
+  url=$(read_env_value SITE_URL || true)
+  [ -n "$url" ] || url=$(read_env_value NEXT_PUBLIC_SITE_URL || true)
+  [ -n "$url" ] || return 1
+  [ "$(curl -sL --max-time 10 -o /dev/null -w '%{http_code}' "${url%/}/api/health" 2>/dev/null || true)" = 200 ]
+}
+
+# Call while the installed version is still running.
+remember_public_address() {
+  APP_OPERATOR_HOSTNAME=$(read_env_value HOSTNAME || true)
+  PUBLIC_WAS_UP=false
+  if [ -z "$APP_OPERATOR_HOSTNAME" ] && public_health; then PUBLIC_WAS_UP=true; fi
+}
+
+# The address before the update, inherited from the shell. A shell without one
+# carries the machine name, which is no choice of an address: then all addresses.
+previous_address() {
+  local address="${HOSTNAME:-}"
+  [ "$address" != "$(uname -n)" ] || address=""
+  echo "${address:-::}"
+}
+
+# pm2_launch <address> <server.js in the current directory> <port>
+pm2_launch() {
+  APP_BIND="$1"
+  PORT="$3" HOSTNAME="$1" "$PM2_BIN" start "$2" --name "$PM2_NAME" \
+    --max-memory-restart "${SELLF_PM2_MAX_MEMORY:-512M}" \
+    --node-args="--max-old-space-size=${SELLF_NODE_MAX_OLD_SPACE:-400}" >> "$LOG_FILE" 2>&1
+}
+
+# retry <attempts> <command...>
+retry() {
+  local attempts="$1" i
+  shift
+  for ((i = 0; i < attempts; i++)); do
+    if "$@" > /dev/null 2>&1; then return 0; fi
+    if [ "$1" = probe_health ] && ! kill -0 "$PROBE_PID" 2>/dev/null; then return 1; fi
+    sleep "${HEALTH_WAIT_SECONDS:-5}"
+  done
+  return 1
+}
+
+# start_app <server.js> <port>: 0 healthy, 1 not healthy, 2 PM2 did not start it.
+start_app() {
+  local previous bind="${APP_OPERATOR_HOSTNAME:-}"
+  previous=$(previous_address)
+  if [ -z "$bind" ]; then
+    if [ "${PUBLIC_WAS_UP:-false}" = true ]; then
+      bind=127.0.0.1
+    else
+      bind="$previous"
+      log "WARNING: SITE_URL did not answer before the update; the application keeps listening on $previous. Set HOSTNAME=127.0.0.1 in .env.local when the reverse proxy runs on this server."
+    fi
+  fi
+  pm2_launch "$bind" "$1" "$2" || return 2
+  sleep "${HEALTH_WAIT_SECONDS:-5}"
+  retry 12 curl -sf "http://localhost:$2/api/health" || return 1
+  if [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$bind" = 127.0.0.1 ] && ! retry 3 public_health; then
+    log "WARNING: SITE_URL does not answer with the application on 127.0.0.1; it listens on $previous again. Restrict port $2 with a firewall, or set HOSTNAME in .env.local."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "$previous" "$1" "$2" || return 2
+    retry 12 curl -sf "http://localhost:$2/api/health" || return 1
+  fi
+}
+save_pm2() {
+  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 && return 0
+  log "WARNING: PM2 could not save its process list. Run 'pm2 save' again as the user running PM2."
+  return 1
+}
+# app-start:end
+
+# .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
+# preserves Stackpilot's environment contract in the downloaded runner too.
+load_pm2_environment() {
+  # The started app reads the maintenance file this update manages (same rule, resolved above).
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
+  [ -f "$INSTALL_DIR/.env.local" ] || return 0
+  local environment_file="$TMP_DIR/pm2-environment" key value
+  if ! "${NODE_BIN:-node}" -e '
+    const { readFileSync } = require("node:fs");
+    const { parseEnv } = require("node:util");
+    for (const [key, value] of Object.entries(parseEnv(readFileSync(process.argv[1], "utf8")))) {
+      process.stdout.write(key + "\0" + value + "\0");
+    }
+  ' "$INSTALL_DIR/.env.local" > "$environment_file"; then
+    log "ERROR: Could not parse PM2 environment"
+    return 1
+  fi
+  while IFS= read -r -d '' key && IFS= read -r -d '' value; do
+    export "$key=$value"
+  done < "$environment_file"
+  rm -f "$environment_file"
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
+}
+
 # Read Supabase connection info from .env.local
 if ! SUPABASE_URL=$(read_env_value SUPABASE_URL) || ! SERVICE_KEY=$(read_env_value SUPABASE_SERVICE_ROLE_KEY); then
   preflight_stop "Could not read $INSTALL_DIR/.env.local with Node. Database untouched."
@@ -798,8 +932,7 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
     preflight_stop "Migration status could not be read. Check upgrade logs. Database untouched."
   fi
   if ! jq -e -s "$REGISTRY_IS_VALID" <<< "$APPLIED" >/dev/null 2>&1; then
-    log "Invalid migration status response; full response:"
-    printf '%s\n' "$APPLIED" >> "$LOG_FILE"
+    log "Invalid migration status response"
     preflight_stop "Migration status response is invalid. Check upgrade logs. Database untouched."
   fi
   APPLIED_STATE=ok
@@ -817,42 +950,207 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
   fi
 fi
 
+# database-backup:start
+export_pages() {
+  local manifest name blocks count b page data sha seen
+  manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
+  if [ -n "${free:-}" ]; then
+    local needed
+    needed=$(jq -er '(.bytes | numbers) / 1024 | ceil' <<<"$manifest") || return 1
+    if [ "$free" -lt "$needed" ]; then
+      echo $(( (needed-free+1023)/1024 )) >"$TMP_DIR/shortfall"
+      return 1
+    fi
+  fi
+  manifest=$(jq -er '.list | select(length>0) | .[] | @tsv' <<<"$manifest") || return 1
+  while IFS=$'\t' read -r name blocks count; do
+    [[ "$name" =~ ^[a-zA-Z0-9_]+$ && "$blocks" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || return 1
+    seen=0
+    for ((b=0;b<blocks;b+=16)); do
+      page=$(migration_rpc sellf_export "{\"tbl\":\"$name\",\"b\":$b}") || return 1
+      data=$(jq -er '.data // "" | strings' <<<"$page") || return 1
+      # PostgreSQL 16+ may leave empty blocks behind; the row count catches a lost page.
+      [ -n "$data" ] || continue
+      sha=$(jq -er '.sha' <<<"$page") || return 1
+      [ "$(printf '%s\n' "$data" | sha256sum | cut -d' ' -f1)" = "$sha" ] || return 1
+      seen=$((seen + $(wc -l <<<"$data")))
+      printf '%s\n' "$data" || return 1
+    done
+    [ "$seen" -eq "$count" ] || return 1
+  done <<<"$manifest"
+}
+
+export_error() {
+  grep -Eq '^0 [45][0-9]{2}$' "$TMP_DIR/migration-response.status" 2>/dev/null || return 1
+  jq -er '.code | strings | select(test("^[0-9A-Z]{5}$"))' "$TMP_DIR/migration-response.json" 2>/dev/null
+}
+
+export_rpc() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if migration_rpc "$@"; then return 0; fi
+    grep -Eq '^0 ' "$TMP_DIR/migration-response.status" &&
+      jq -e '.code=="40P01" or .code=="55P03" or .code=="PGRST202"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || return 1
+    [ "$attempt" = 6 ] || sleep 1
+  done
+  return 1
+}
+
+database_backup() {
+  local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file state=""
+  [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$dir" || return 1
+  free=$(df -Pk "$dir" | awk 'END {print $4}') || return 1
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 0 ] || return 1
+  # The export is independent of the last successful migration's return point.
+  local stage=update
+  [ "${MANUAL_RETURN:-false}" != true ] || stage=manual
+  echo "set local sellf.stage='$stage';" >"$TMP_DIR/export.sql" || return 1
+  cat "$DB_SQL/copy.sql" >>"$TMP_DIR/export.sql" || return 1
+  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" | sed 's/sellf_backup/sellf_export_data/g' >>"$TMP_DIR/export.sql" || return 1
+  prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
+  # Allocate first so even an unwritable destination leaves no SQL artifacts.
+  DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
+  if result=$(export_rpc apply_migration "@$TMP_DIR/export.json") &&
+    jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
+    # PostgREST refreshes its schema cache asynchronously.
+    if export_rpc sellf_export '{"tbl":"copy","b":0}' >/dev/null &&
+      export_pages | gzip -1 | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
+      digest=$(sha256sum <"$DB_FILE") && [ "$digest" = "$(cat "$TMP_DIR/export.sha")" ]; then
+      ok=true
+    fi
+    state=$(export_error || true)
+    if ! migration_rpc sellf_export '{"tbl":"finish","b":0}' >/dev/null; then
+      if [ "$ok" = true ] || [ -n "$state" ]; then state=$(export_error || true); fi
+      ok=false
+    fi
+  else
+    state=$(export_error || true)
+  fi
+  if [ "$ok" != true ]; then
+    rm -f "$DB_FILE"; DB_FILE=""
+    [ -n "$state" ] && [ "${MANUAL_RETURN:-false}" != true ] || return 1
+    DB_EXPORT_STATE="$state"
+    log "WARNING: No backup file created because the database rejected the export (SQLSTATE $state)."
+    return 0
+  fi
+  mv "$DB_FILE" "$DB_FILE.jsonl.gz" || return 1
+  DB_FILE="$DB_FILE.jsonl.gz"
+  log "Verified database backup $DB_FILE SHA256 ${digest%% *}"
+  local copies=("$dir"/[0-9]*.jsonl*)
+  local i
+  for ((i=0;i<${#copies[@]}-2;i++)); do
+    file=${copies[i]}
+    [[ "${file##*/}" =~ ^[0-9]{14}-[a-zA-Z0-9]{8}\.jsonl(\.gz)?$ ]] || continue
+    [ "$file" = "$DB_FILE" ] || rm -f "$file" || return 1
+  done
+  return 0
+}
+
+prepare_request() {
+  local checksum
+  checksum=$(sha256sum "$1" | cut -d' ' -f1) || return 1
+  jq -n --arg v "$2" --rawfile s "$1" --arg c "$checksum" \
+    '{migration_version: $v, migration_sql: $s, content_checksum: $c}' >"$3"
+}
+
+with_return_point() {
+  local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
+  gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
+  head -1 "$schema" >"$TMP_DIR/catalog" || return 1
+  gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
+  sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
+  cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
+  cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql" >"$combined" || return 1
+  sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
+  cat "$BATCH_FILE" >>"$combined" || return 1
+  sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
+    "$DB_SQL/return.sql" | sed '/^-- target here/d' >>"$combined" || return 1
+  prepare_request "$combined" "$LAST_MIGRATION" "$PAYLOAD_FILE.next" && mv "$PAYLOAD_FILE.next" "$PAYLOAD_FILE"
+}
+
+apply_with_backup() {
+  if [ "$DB_RETURN" = true ]; then
+    if migration_rpc apply_migration "@$PAYLOAD_FILE"; then return 0; fi
+    if ! jq -e '.code | strings | test("^[0-9A-Z]{5}$")' "$TMP_DIR/migration-response.json" >/dev/null 2>&1; then return 1; fi
+    cp "$TMP_DIR/migration-response.json" "$TMP_DIR/timeout" || return 1
+    if [ "$(pending_registry_state)" != none ]; then
+      cp "$TMP_DIR/timeout" "$TMP_DIR/migration-response.json"
+      return 1
+    fi
+    touch "$TMP_DIR/no-return" || return 1
+    log "Database snapshot rolled back. Retrying migration without automatic database return. File: $DB_FILE"
+    prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE" || return 1
+  fi
+  migration_rpc apply_migration "@$PAYLOAD_FILE"
+}
+matching_backup() {
+  grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" &&
+    { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
+}
+# database-backup:end
+
+DB_SQL="$EXTRACT_DIR/supabase/upgrade"
+DB_RETURN=false
+DB_FILE=""
+DB_EXPORT_STATE=""
 # ===== STEP 5: BACKUP =====
 
 write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
-rm -rf "$BACKUP_DIR"
+CODE_ONLY=false
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt"; then
+    echo "Missing matching database or 2026.12.6 code backup." >&2
+    exit 1
+  fi
+  if jq -e 'map(.version | split("_")[0]) | max=="20261222120000"' <<<"$APPLIED" >/dev/null; then
+    CODE_ONLY=true
+  else
+    if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
+      ! jq -er 'select(.orders!=null and .accounts!=null and (.tables | type=="array")) |
+        "New orders: \(.orders), new accounts: \(.accounts)\nChanged tables: \(.tables | join(", "))"' <<<"$DB_PREVIEW"; then
+      echo "Database return point unavailable. See $LOG_FILE" >&2
+      exit 1
+    fi
+    echo "New orders will remain only in the backup file. New accounts remain, but their new purchases and access will be lost."
+    read -r -p "Type RESTORE to discard the changes listed above: " answer
+    [ "$answer" = RESTORE ] || exit 1
+  fi
+else
+# Refresh only updater-owned entries, including the legacy dotenv snapshot.
+if [ -L "$BACKUP_DIR" ]; then
+  rm -f "$BACKUP_DIR"
+fi
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-
-# Backup .env.local
-if [ -f "$INSTALL_DIR/.env.local" ]; then
-  cp "$INSTALL_DIR/.env.local" "$BACKUP_DIR/.env.local"
-  chmod 600 "$BACKUP_DIR/.env.local"
-fi
-
-# Backup current .next and package.json for rollback
-if [ -d "$INSTALL_DIR/.next" ]; then
-  cp -r "$INSTALL_DIR/.next" "$BACKUP_DIR/.next"
-fi
-if [ -f "$INSTALL_DIR/package.json" ]; then
-  cp "$INSTALL_DIR/package.json" "$BACKUP_DIR/package.json"
-fi
-if [ -d "$INSTALL_DIR/public" ]; then
-  cp -r "$INSTALL_DIR/public" "$BACKUP_DIR/public"
-fi
-
-# Preserve every artifact replaced by the installer, including version metadata.
-for artifact in version.txt bun.lock scripts supabase; do
+rm -f "$BACKUP_DIR/.env.local"
+backup_artifacts=()
+for artifact in .next public package.json version.txt bun.lock scripts supabase; do
+  rm -rf "$BACKUP_DIR/$artifact"
   if [ -e "$INSTALL_DIR/$artifact" ]; then
-    cp -r "$INSTALL_DIR/$artifact" "$BACKUP_DIR/"
+    backup_artifacts+=("$artifact")
   fi
 done
 
+# Exclude dotenv before writing anything, even for nested standalone builds.
+tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
+  tar -C "$BACKUP_DIR" -xf -
+
 log "Backup created at $BACKUP_DIR"
 
+fi
+if [ "$CODE_ONLY" != true ] && { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; }; then
+  if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
+    shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
+    fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
+  fi
+fi
+
+if [ "${MANUAL_RETURN:-false}" = true ] && [ "$CODE_ONLY" != true ]; then
+  echo "Verified current backup: $DB_FILE"
+fi
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
 # From here until the update ends the shop answers with the maintenance page: the app reads the
@@ -950,6 +1248,7 @@ maintenance_on_exit() {
   fi
 }
 # maintenance-file:end
+remember_public_address
 maintenance_begin
 trap 'maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
 
@@ -993,42 +1292,41 @@ if [ -n "$PM2_STOP_PROBLEM" ]; then
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
-# ===== STEP 7: SWAP FILES =====
+if [ "${MANUAL_RETURN:-false}" != true ]; then
+# ===== STEP 6b: TRIAL START =====
+write_progress "startup_check" 60 "Checking that the new version starts..."
+PROBE_PID=""
+stop_probe() {
+  [ -n "$PROBE_PID" ] || return 0
+  # The disposable server has no work to drain, even if its event loop hangs.
+  kill -KILL "$PROBE_PID" 2>/dev/null || true
+  wait "$PROBE_PID" 2>/dev/null || true
+  PROBE_PID=""
+}
 
-write_progress "installing" 65 "Installing new version..."
-log "Swapping files..."
+probe_failed() {
+  trap '' HUP INT TERM
+  stop_probe
+  tail -n 40 "$TMP_DIR/probe.log" >> "$LOG_FILE" 2>/dev/null || true
+  local message="The new version failed its trial start. The update was cancelled."
+  "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  if [ "$(pm2_status || true)" != online ]; then
+    fail_unchanged startup_check_failed_offline "$message" app_stopped 1 \
+      note "The shop may be offline. Check 'pm2 status $PM2_NAME' and start it with 'pm2 start $PM2_NAME' if stopped."
+  fi
+  fail_unchanged startup_check_failed "$message"
+}
+trap 'stop_probe; maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
+trap probe_failed HUP INT TERM
 
-# Keep the launcher outside the build tree that is about to be replaced.
-cd "$INSTALL_DIR"
-
-# Remove old build artifacts
-rm -rf "$INSTALL_DIR/.next"
-rm -rf "$INSTALL_DIR/public"
-
-# Copy new files
-cp -r "$EXTRACT_DIR/.next" "$INSTALL_DIR/"
-cp -r "$EXTRACT_DIR/public" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/package.json" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/bun.lock" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/version.txt" "$INSTALL_DIR/" 2>/dev/null || true
-
-# Copy upgrade script itself (self-update)
-if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
-  mkdir -p "$INSTALL_DIR/scripts"
-  cp "$EXTRACT_DIR/scripts/upgrade.sh" "$INSTALL_DIR/scripts/upgrade.sh.next"
-  chmod +x "$INSTALL_DIR/scripts/upgrade.sh.next"
-  mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
-fi
-
-# Replace supabase/ as a whole: files left by earlier releases must not survive.
-rm -rf "$INSTALL_DIR/supabase.next"
-cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
-rm -rf "$INSTALL_DIR/supabase"
-mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
-
-# Restore .env.local from backup
-if [ -f "$BACKUP_DIR/.env.local" ]; then
-  cp "$BACKUP_DIR/.env.local" "$INSTALL_DIR/.env.local"
+# Separate the first appended setting from an unterminated operator value.
+if [ -s "$INSTALL_DIR/.env.local" ] && [ -n "$(tail -c 1 "$INSTALL_DIR/.env.local")" ]; then
+  for setting in CHECKOUT_BINDING_SECRET LOGINWALL_SECRET CRON_SECRET TRUSTED_PROXY SELLF_PM2_MAX_MEMORY SELLF_NODE_MAX_OLD_SPACE; do
+    if ! grep -q "^$setting=" "$INSTALL_DIR/.env.local"; then
+      printf '\n' >> "$INSTALL_DIR/.env.local" || probe_failed
+      break
+    fi
+  done
 fi
 
 # Ensure CHECKOUT_BINDING_SECRET exists (production refuses to boot without
@@ -1069,55 +1367,127 @@ fi
 
 if [ -f "$INSTALL_DIR/.env.local" ] && ! grep -q "^SELLF_PM2_MAX_MEMORY=" "$INSTALL_DIR/.env.local"; then
   printf "SELLF_PM2_MAX_MEMORY=512M\n" >> "$INSTALL_DIR/.env.local"
-  printf "SELLF_NODE_MAX_OLD_SPACE=400\n" >> "$INSTALL_DIR/.env.local"
-  echo "  → set SELLF_PM2_MAX_MEMORY=512M + SELLF_NODE_MAX_OLD_SPACE=400 (raise to 1G/800 on prod)"
 fi
-
-# Copy .env.local into standalone dir
-STANDALONE_DIR="$INSTALL_DIR/.next/standalone/admin-panel"
-if [ -d "$STANDALONE_DIR" ] && [ -f "$INSTALL_DIR/.env.local" ]; then
-  cp "$INSTALL_DIR/.env.local" "$STANDALONE_DIR/.env.local"
+if [ -f "$INSTALL_DIR/.env.local" ] && ! grep -q "^SELLF_NODE_MAX_OLD_SPACE=" "$INSTALL_DIR/.env.local"; then
+  printf "SELLF_NODE_MAX_OLD_SPACE=400\n" >> "$INSTALL_DIR/.env.local"
+  echo "  → set SELLF_NODE_MAX_OLD_SPACE=400"
 fi
 
 # Link static assets and public into standalone dir. The build archive ships real
 # directories there; "ln" into one would nest the link (public/public), so replace it.
 link_into_standalone() {
   [ -d "$1" ] || return 0
-  [ -L "$2" ] || rm -rf "$2"
+  mkdir -p "$(dirname "$2")" || return 1
+  [ -L "$2" ] || rm -rf "$2" || return 1
   ln -sfn "$1" "$2" 2>/dev/null || cp -R "$1" "$2"
 }
+
+# Read PORT from .env.local and validate
+PORT=$(read_env_value PORT || true)
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then
+  PORT=3333
+fi
+
+probe_health() {
+  local status
+  status=$(curl --noproxy '*' -s --max-time "${PROBE_HTTP_TIMEOUT:-3}" -o /dev/null -w '%{http_code}' "http://127.0.0.1:$probe_port/api/health") || return 1
+  [ "$status" = 200 ] && kill -0 "$PROBE_PID"
+}
+
+trial_start() {
+  local dir="$EXTRACT_DIR/.next/standalone/admin-panel" probe_port
+  [ -f "$dir/server.js" ] || dir="$EXTRACT_DIR/.next/standalone"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    install -m 600 "$INSTALL_DIR/.env.local" "$dir/.env.local" || return 1
+  fi
+  link_into_standalone "$EXTRACT_DIR/.next/static" "$dir/.next/static" || return 1
+  link_into_standalone "$EXTRACT_DIR/public" "$dir/public" || return 1
+
+  # Keep the trial off the reverse proxy even if the shop uses an ephemeral port.
+  probe_port=$("${NODE_BIN:-node}" -e '
+    const net = require("node:net");
+    function choose() {
+      const server = net.createServer();
+      server.listen(0, "127.0.0.1", () => {
+        const { port } = server.address();
+        server.close(() => port === Number(process.argv[1]) ? choose() : console.log(port));
+      });
+    }
+    choose();
+  ' "$PORT" 2>>"$LOG_FILE") || return 1
+  # Defer signals across fork until the cleanup trap knows the child PID.
+  local interrupted=false
+  trap 'interrupted=true' HUP INT TERM
+  (
+    cd "$dir" || exit 1
+    load_pm2_environment || exit 1
+    export SELLF_STARTUP_PROBE=1 HOSTNAME=127.0.0.1 PORT="$probe_port"
+    exec "${NODE_BIN:-node}" --max-old-space-size="${SELLF_NODE_MAX_OLD_SPACE:-400}" server.js
+  ) > "$TMP_DIR/probe.log" 2>&1 &
+  PROBE_PID=$!
+  trap probe_failed HUP INT TERM
+  [ "$interrupted" = false ] || return 1
+  retry 12 probe_health
+}
+trial_start || probe_failed
+stop_probe
+# The trial used a separate port. Confirm the shop can bind its own before swapping files.
+"${NODE_BIN:-node}" -e '
+  const server = require("node:net").createServer();
+  server.listen(Number(process.argv[1]), "127.0.0.1", () => server.close());
+' "$PORT" 2>>"$LOG_FILE" || probe_failed
+trap - HUP INT TERM
+
+# ===== STEP 7: SWAP FILES =====
+
+write_progress "installing" 65 "Installing new version..."
+log "Swapping files..."
+
+# Keep the launcher outside the build tree that is about to be replaced.
+cd "$INSTALL_DIR"
+
+# Remove old build artifacts
+rm -rf "$INSTALL_DIR/.next"
+rm -rf "$INSTALL_DIR/public"
+
+# Copy new files
+cp -r "$EXTRACT_DIR/.next" "$INSTALL_DIR/"
+cp -r "$EXTRACT_DIR/public" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/package.json" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/bun.lock" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$EXTRACT_DIR/version.txt" "$INSTALL_DIR/" 2>/dev/null || true
+
+# Copy upgrade script itself (self-update)
+if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
+  mkdir -p "$INSTALL_DIR/scripts"
+  cp "$EXTRACT_DIR/scripts/upgrade.sh" "$INSTALL_DIR/scripts/upgrade.sh.next"
+  chmod +x "$INSTALL_DIR/scripts/upgrade.sh.next"
+  mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
+fi
+
+# Replace supabase/ as a whole: files left by earlier releases must not survive.
+rm -rf "$INSTALL_DIR/supabase.next"
+cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
+rm -rf "$INSTALL_DIR/supabase"
+mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
+
+
+# Copy .env.local into standalone dir
+STANDALONE_DIR="$INSTALL_DIR/.next/standalone/admin-panel"
+[ -f "$STANDALONE_DIR/server.js" ] || STANDALONE_DIR="$INSTALL_DIR/.next/standalone"
+if [ -d "$STANDALONE_DIR" ] && [ -f "$INSTALL_DIR/.env.local" ]; then
+  cp "$INSTALL_DIR/.env.local" "$STANDALONE_DIR/.env.local"
+fi
+
 if [ -d "$STANDALONE_DIR" ]; then
   link_into_standalone "$INSTALL_DIR/.next/static" "$STANDALONE_DIR/.next/static"
   link_into_standalone "$INSTALL_DIR/public" "$STANDALONE_DIR/public"
 fi
 
 log "Files swapped"
+fi
 
 # ===== STEP 8: RUN MIGRATIONS =====
-
-# .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
-# preserves Stackpilot's environment contract in the downloaded runner too.
-load_pm2_environment() {
-  # The started app reads the maintenance file this update manages (same rule, resolved above).
-  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
-  [ -f "$INSTALL_DIR/.env.local" ] || return 0
-  local environment_file="$TMP_DIR/pm2-environment" key value
-  if ! "${NODE_BIN:-node}" -e '
-    const { readFileSync } = require("node:fs");
-    const { parseEnv } = require("node:util");
-    for (const [key, value] of Object.entries(parseEnv(readFileSync(process.argv[1], "utf8")))) {
-      process.stdout.write(key + "\0" + value + "\0");
-    }
-  ' "$INSTALL_DIR/.env.local" > "$environment_file"; then
-    log "ERROR: Could not parse PM2 environment"
-    return 1
-  fi
-  while IFS= read -r -d '' key && IFS= read -r -d '' value; do
-    export "$key=$value"
-  done < "$environment_file"
-  rm -f "$environment_file"
-  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
-}
 
 # Restore only code/configuration. A failed migration batch is rolled back by the
 # database itself; migrations of a successful batch stay applied.
@@ -1132,7 +1502,7 @@ rollback_code() {
   "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
   cd "$INSTALL_DIR" || return 1
   local artifact
-  for artifact in .next public package.json version.txt bun.lock scripts supabase .env.local; do
+  for artifact in .next public package.json version.txt bun.lock scripts supabase; do
     rm -rf "$INSTALL_DIR/$artifact" || return 1
     if [ -e "$BACKUP_DIR/$artifact" ]; then
       cp -r "$BACKUP_DIR/$artifact" "$INSTALL_DIR/" || return 1
@@ -1140,6 +1510,9 @@ rollback_code() {
   done
   old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
   [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
+  fi
   load_pm2_environment || return 1
   local old_port
   old_port=$(read_env_value PORT || true)
@@ -1147,11 +1520,17 @@ rollback_code() {
     old_port=3333
   fi
   cd "$(dirname "$old_server")" || return 1
-  PORT="$old_port" HOSTNAME="${HOSTNAME:-::}" "$PM2_BIN" start "$(basename "$old_server")" --name "$PM2_NAME" \
-    --max-memory-restart "${SELLF_PM2_MAX_MEMORY:-512M}" \
-    --node-args="--max-old-space-size=${SELLF_NODE_MAX_OLD_SPACE:-400}" >> "$LOG_FILE" 2>&1 || return 1
-  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
-  log "Previous code restored; database migrations were not reversed"
+  local started=0
+  start_app "$(basename "$old_server")" "$old_port" || started=$?
+  [ "$started" -ne 2 ] || return 1
+  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
+  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
+    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
+  fi
+  save_pm2 || true
+  log "Previous code restored.${DB_MESSAGE:-}"
 }
 
 write_progress "migrating" 75 "Running database migrations..."
@@ -1196,8 +1575,7 @@ build_migration_batch() {
 pending_registry_state() {
   local status present
   if status=$(migration_rpc get_migration_status '{}') && ! jq -e -s "$REGISTRY_IS_VALID" <<< "$status" >/dev/null 2>&1; then
-    log "Invalid migration status response after the migration request; full response:" >&2
-    printf '%s\n' "$status" >> "$LOG_FILE"
+    log "Invalid migration status response after the migration request" >&2
     status=""
   fi
   if [ -z "$status" ] ||
@@ -1220,6 +1598,80 @@ pending_registry_state() {
     echo "$present $MIGRATION_PENDING_COUNT"
   fi
 }
+
+restore_rpc() {
+  local attempt payload='{"preview":false}'
+  if [ "${MANUAL_RETURN:-false}" = true ]; then
+    payload=$(jq -ce '{preview:false,confirmed:.}' <<<"$DB_PREVIEW") || return 1
+  fi
+  for attempt in 1 2 3; do
+    if migration_rpc sellf_return "$payload"; then return 0; fi
+    # Only an absent PostgREST catalog entry guarantees no execution.
+    jq -e '.code=="PGRST202"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || return 1
+    sleep 1
+  done
+  return 1
+}
+
+return_database() {
+  DB_MESSAGE=""
+  [ -n "${DB_FILE:-}${DB_EXPORT_STATE:-}" ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ] || return 0
+  DB_MESSAGE=" Database remains upgraded.${DB_FILE:+ Backup: $DB_FILE}${DB_EXPORT_STATE:+ No backup file (SQLSTATE $DB_EXPORT_STATE).}"
+  if [ "$DB_RETURN" = true ] && [ ! -f "$TMP_DIR/no-return" ]; then
+    "$PM2_BIN" stop "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
+    if [[ "$(pm2_status || true)" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
+      local response rc status
+      if response=$(restore_rpc) &&
+        jq -e '.restored == true' <<<"$response" >/dev/null; then
+        DB_MESSAGE=" Database restored."
+      else
+        # A dropped connection can leave the transaction executing until its timeout.
+        read -r rc status <"$TMP_DIR/migration-response.status" || rc=1
+        local reply="$TMP_DIR/migration-response.json"
+        if [ "$rc" != 0 ] || [ "$status" = 200 ] ||
+          { [[ "$status" = 5* ]] && ! jq -e '.code | strings | test("^[0-9A-Z]{5}$")' "$reply" >/dev/null 2>&1; }; then
+          sleep 121
+        fi
+        if [ "${MANUAL_RETURN:-false}" = true ] &&
+          jq -e '.message=="Data changed since preview"' "$reply" >/dev/null 2>&1; then
+          DB_MESSAGE+=" The order or account count changed, or another table changed since the preview. Run the command again to review the changes."
+        fi
+        case "$(pending_registry_state)" in
+          none) DB_MESSAGE=" Database restored." ;;
+          all) ;;
+          *)
+            maintenance_keep
+            local unknown="Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}"
+            [ "${MANUAL_RETURN:-false}" != true ] || echo "$unknown Run the command again when the registry is available." >&2
+            write_failure migration_state_unknown "$unknown" maintenance_file "$MAINTENANCE_FILE"
+            exit 1 ;;
+        esac
+      fi
+    fi
+  fi
+  log "$DB_MESSAGE"
+}
+
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "${CODE_ONLY:-false}" = true ]; then
+    echo "Database already at 2026.12.6. Restoring the matching code."
+    rollback_code
+    MAINTENANCE_SUCCEEDED=true
+    exit 0
+  fi
+  PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+  MIGRATION_PENDING_COUNT=1
+  DB_RETURN=true
+  return_database
+  echo "$DB_MESSAGE"
+  if [ "$DB_MESSAGE" = " Database restored." ]; then
+    rollback_code
+    MAINTENANCE_SUCCEEDED=true
+    exit 0
+  fi
+  "$PM2_BIN" restart "$PM2_NAME"
+  exit 1
+fi
 
 MIGRATION_UNKNOWN=""
 if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
@@ -1256,12 +1708,20 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
     log "Applying $MIGRATION_PENDING_COUNT migrations in one transaction: ${PENDING_MIGRATIONS[*]}"
     # SQL and JSON travel through files, never as large process arguments.
     if ! build_migration_batch "$BATCH_FILE" "${PENDING_MIGRATIONS[@]}" 2>>"$LOG_FILE" ||
-      ! CHECKSUM=$(sha256sum "$BATCH_FILE" | cut -d' ' -f1) ||
-      ! jq -n --arg v "$LAST_MIGRATION" --rawfile s "$BATCH_FILE" --arg c "$CHECKSUM" \
-        '{migration_version: $v, migration_sql: $s, content_checksum: $c}' > "$PAYLOAD_FILE" 2>>"$LOG_FILE"; then
+      ! prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE"; then
       MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
-    elif ! RESULT=$(migration_rpc apply_migration "@$PAYLOAD_FILE"); then
+    else
+      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
+        [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
+        matching_backup && with_return_point; then
+        DB_RETURN=true
+      elif [ -n "$DB_FILE" ]; then
+        log "Automatic database return unavailable. Backup: $DB_FILE"
+      fi
+    fi
+    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :
+    elif ! RESULT=$(apply_with_backup); then
       read -r RPC_EXIT RPC_STATUS < "$TMP_DIR/migration-response.status" || { RPC_EXIT=1; RPC_STATUS=000; }
       MIGRATION_CAUSE=$(jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' \
         "$TMP_DIR/migration-response.json" 2>/dev/null || true)
@@ -1285,23 +1745,20 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
         else "applied"
         end
       end' <<< "$RESULT" 2>/dev/null); then
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE="The migration RPC returned an invalid response (see the upgrade log)"
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     elif [ "$OUTCOME" = failed ]; then
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE=$(jq -r '.message | if type == "string" then . else "The migration RPC reported a failure" end' <<< "$RESULT")
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     elif [ "$OUTCOME" = skipped ]; then
       # Nothing ran: another process recorded the last version after the status check.
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE="The migration registry changed during the update"
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     else
-      log "Migrations applied: $RESULT"
+      log "Migrations applied: $LAST_MIGRATION"
     fi
   fi
 
@@ -1362,7 +1819,7 @@ if [ -n "$MIGRATION_UNKNOWN" ]; then
 fi
 
 if [ "$MIGRATION_ERRORS" -gt 0 ]; then
-  log "ERROR: Migrations failed; restoring previous code before any new-version startup"
+  log "ERROR: Migrations failed; restoring previous code before restarting the shop"
   write_progress "rolling_back" 85 "Database migration failed. Restoring previous code..."
   MIGRATION_MESSAGE="Database migration failed: ${MIGRATION_CAUSE%.}."
   if [ "$MIGRATION_PENDING_COUNT" -gt 0 ]; then
@@ -1396,19 +1853,14 @@ fi
 if [ ! -f "$SERVER_JS" ]; then
   log "ERROR: server.js not found — rolling back!"
   write_progress "rolling_back" 95 "Error: server.js not found. Rolling back..."
+  return_database
   if rollback_code; then
-    write_error "Upgrade failed: server.js not found. Rolled back to previous version." true
+    write_error "Upgrade failed: server.js not found. Rolled back to previous version.$DB_MESSAGE" true
   else
-    write_error "Upgrade failed: server.js not found and code restoration failed. Application remains stopped."
+    write_error "Upgrade failed: server.js not found and code restoration failed. Application remains stopped.$DB_MESSAGE"
   fi
   rm -rf "$TMP_DIR"
   exit 1
-fi
-
-# Read PORT from .env.local and validate
-PORT=$(read_env_value PORT || true)
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then
-  PORT=3333
 fi
 
 # Delete old PM2 entry and start fresh
@@ -1417,37 +1869,24 @@ cd "$(dirname "$SERVER_JS")"
 # Load .env.local into shell so PM2 captures actual values.
 # dotenv in server.js won't override vars already set by PM2, so we pre-load them here.
 load_pm2_environment
-MEM_LIMIT="${SELLF_PM2_MAX_MEMORY:-512M}"
-OLD_SPACE="${SELLF_NODE_MAX_OLD_SPACE:-400}"
-# ::: loopback only — app runs behind Caddy, never exposed directly
-PORT="${PORT}" HOSTNAME="${HOSTNAME:-::}" "$PM2_BIN" start "$(basename "$SERVER_JS")" --name "$PM2_NAME" \
-  --max-memory-restart "${MEM_LIMIT}" \
-  --node-args="--max-old-space-size=${OLD_SPACE}" >> "$LOG_FILE" 2>&1
-
-# Wait for app to start and verify
-sleep 5
 HEALTH_OK=false
-for i in $(seq 1 12); do
-  if curl -sf "http://localhost:${PORT}/api/health" > /dev/null 2>&1; then
-    HEALTH_OK=true
-    break
-  fi
-  sleep 5
-done
+if start_app "$(basename "$SERVER_JS")" "$PORT"; then HEALTH_OK=true; fi
 
 if [ "$HEALTH_OK" = "true" ]; then
   MAINTENANCE_SUCCEEDED=true
-  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
-  write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!"
+  save_code=""
+  save_pm2 || save_code=pm2_save_failed
+  write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!" "$save_code"
   log "Upgrade complete! Version: $TAG_NAME"
 else
   log "ERROR: Health check failed after 60s — rolling back!"
   write_progress "rolling_back" 95 "Health check failed. Rolling back..."
 
+  return_database
   if rollback_code; then
-    write_error "Upgrade failed: health check timeout. Rolled back to previous version." true
+    write_error "Upgrade failed: health check timeout. Rolled back to previous version.$DB_MESSAGE" true
   else
-    write_error "Upgrade failed: health check timeout and code restoration failed. Application remains stopped."
+    write_error "Upgrade failed: health check timeout and code restoration failed. Application remains stopped.$DB_MESSAGE"
   fi
   rm -rf "$TMP_DIR"
   exit 1
@@ -1455,20 +1894,20 @@ fi
 
 # firewall-check:start — extracted verbatim by tests/unit/scripts/upgrade-firewall-check.test.ts
 # ===== FIREWALL CHECK =====
-# Sellf binds to HOSTNAME=:: — a dual-stack socket that accepts both IPv6
-# and (via the kernel's IPv4-mapped addresses, on by default) IPv4 traffic.
+# Off loopback the port can be reached directly (:: is a dual-stack socket that
+# accepts IPv6 and, via IPv4-mapped addresses, IPv4).
 # Warn if EITHER iptables (v4) or ip6tables (v6) INPUT policy is not DROP —
 # checking only one stack leaves the other one silently open.
 # The check only warns: `|| true` keeps a missing policy line or a failing
 # iptables (no permission, nftables-only, container) from ending the script
 # under pipefail before the cleanup below.
-if command -v ip6tables >/dev/null 2>&1; then
+if [ "${APP_BIND:-}" != 127.0.0.1 ] && command -v ip6tables >/dev/null 2>&1; then
   FW_POLICY_V6=$(ip6tables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V6" != "DROP" ]; then
     log "WARN: ip6tables INPUT policy = ${FW_POLICY_V6:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv6. Run: ./local/setup-firewall.sh <ssh_alias>"
   fi
 fi
-if command -v iptables >/dev/null 2>&1; then
+if [ "${APP_BIND:-}" != 127.0.0.1 ] && command -v iptables >/dev/null 2>&1; then
   FW_POLICY_V4=$(iptables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V4" != "DROP" ]; then
     log "WARN: iptables INPUT policy = ${FW_POLICY_V4:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv4. Run: ./local/setup-firewall.sh <ssh_alias>"

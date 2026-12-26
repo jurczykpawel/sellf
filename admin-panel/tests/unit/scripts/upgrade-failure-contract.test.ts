@@ -5,6 +5,7 @@
  * @see admin-panel/scripts/upgrade.sh @see src/app/api/v1/system/upgrade-status/route.ts
  */
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createElement } from 'react';
@@ -34,8 +35,8 @@ import { GET } from '@/app/api/v1/system/upgrade-status/route';
 import { useUpdateCheck } from '@/hooks/useUpdateCheck';
 import UpdateNotificationModal from '@/components/UpdateNotificationModal';
 
-const token = '00000000-0000-4000-8000-000000000000';
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+const token = randomUUID();
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 async function scriptFailure(command = '( fail_unchanged release_asset_missing "Release v2026.11.1 on GitHub does not contain the release archive sellf-build.tar.gz (HTTP 404)." http_status 404 asset sellf-build.tar.gz ) || true'): Promise<string> {
   const { mkdtempSync, readFileSync: readRealFile, rmSync, writeFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
@@ -102,4 +103,77 @@ it('shows a script message for an unlocalized failure without secrets, markup or
   expect(shown).toContain('[redacted]');
   expect(shown).not.toMatch(leaks);
   vi.unstubAllEnvs();
+});
+
+it.each([
+  ['en', false, 1, ''], ['pl', false, 1, '57014'], ['en', false, 0, ''], ['en', true, 1, ''], ['en', false, 0, '57014'],
+] as const)('reports PM2 persistence in %s (rollback=%s, save=%i)', async (locale, rollback, save, backup) => {
+  const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh'), 'utf8');
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'sellf-save-'));
+  try {
+    const { spawnSync } = await import('node:child_process');
+    const result = spawnSync('bash', ['-c', `set -eu
+INSTALL_DIR="$1/app"; BACKUP_DIR="$1/backup"; TMP_DIR="$1/temp"
+LOG_FILE="$1/log"; PROGRESS_FILE="$1/status"; TAG_NAME=v2
+mkdir -p "$INSTALL_DIR" "$BACKUP_DIR/.next/standalone"
+touch "$BACKUP_DIR/.next/standalone/server.js"
+PM2_BIN=pm2; PM2_NAME=test
+pm2() { if [ "$1" = save ]; then return ${save}; fi; }
+${source.slice(source.indexOf('# ===== HELPERS ====='), source.indexOf('# Stage 2 is this same script'))}
+${source.slice(source.indexOf('# app-start:start'), source.indexOf('# app-start:end'))}
+${source.match(/rollback_code\(\) \{[\s\S]*?\n\}/)?.[0]}
+load_pm2_environment() { :; }
+read_env_value() { echo 3333; }
+start_app() { :; }
+return_database() { DB_MESSAGE=""; }
+DB_EXPORT_STATE="${backup}"
+HEALTH_OK=${!rollback}
+${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`, 'test', dir]);
+    expect(result.status, result.stderr.toString()).toBe(rollback ? 1 : 0);
+    files.progress = fs.readFileSync(path.join(dir, 'status'), 'utf8');
+    const log = fs.readFileSync(path.join(dir, 'log'), 'utf8');
+    expect(/WARNING:.*pm2 save/.test(log)).toBe(Boolean(save));
+    if (rollback) {
+      expect(JSON.parse(files.progress)).toEqual({ step: 'failed', progress: -1, rollback: true,
+        message: 'Upgrade failed: health check timeout. Rolled back to previous version.', timestamp: expect.any(String) });
+      return;
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const status = await (await GET(new NextRequest(`http://localhost/api/v1/system/upgrade-status?token=${token}`))).json();
+  expect(status.data.code).toBe(save ? 'pm2_save_failed' : backup ? 'database_backup_skipped' : undefined);
+  const fresh = { upgrade: { runtime: 'pm2', mode: 'in-place' }, started_at: '2026-01-01T00:00:00Z', current_version: '1', latest_version: '2', update_available: true };
+  vi.useFakeTimers();
+  let restarted = false;
+  vi.stubGlobal('localStorage', new (await import('happy-dom')).Storage());
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.startsWith('/api/v1/system/upgrade-status')) return { ok: true, json: async () => status };
+    if (url === '/api/health') restarted = true;
+    const data = url.endsWith('/upgrade') ? { token } : restarted ? { ...fresh, current_version: '2' } : fresh;
+    return { ok: true, json: async () => ({ data }) };
+  }));
+  const hook = renderHook(() => useUpdateCheck(true));
+  await act(async () => {});
+  await act(async () => hook.result.current.startUpgrade());
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  const progress = hook.result.current.upgradeProgress;
+  expect(progress?.step).toBe('done');
+  expect(progress?.code).toBe(status.data.code);
+  const intl = await import('next-intl');
+  const messages = locale === 'pl' ? await import('@/messages/pl.json') : await import('@/messages/en.json');
+  const translator = intl.createTranslator({ locale, messages: messages.default, namespace: 'systemUpdate' });
+  const spy = vi.spyOn(intl, 'useTranslations').mockReturnValue(translator as never);
+  try {
+    render(createElement(UpdateNotificationModal, {
+      updateInfo: fresh as never, upgradeInProgress: false, upgradeProgress: progress, onUpgrade: () => {}, onDismiss: () => {},
+    }));
+    expect(screen.getByRole('heading', { name: translator('progress.done') })).toBeTruthy();
+    if (backup) expect(screen.getByText(/57014/).textContent).toMatch(locale === 'pl' ? /pliku kopii/ : /backup file/);
+    if (save) expect(screen.getByText(/pm2 save/).textContent).toMatch(locale === 'pl' ? /restarcie serwera/ : /server restarts/);
+    else expect(screen.queryByText(/pm2 save/)).toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
 });

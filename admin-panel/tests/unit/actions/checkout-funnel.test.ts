@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin' } } });
   mocks.adminCheck.mockResolvedValue({ data: { user_id: 'admin' } });
   mocks.createAdmin.mockReturnValue({ rpc: mocks.rpc });
-  mocks.rpc.mockResolvedValue({ data: { totals: { started: 0, paid: 0, pending: 0, abandoned: 0 }, products: [] }, error: null });
+  mocks.rpc.mockResolvedValue({ data: { totals: { opened: 0, started: 0, paid: 0, pending: 0, abandoned: 0 }, products: [] }, error: null });
 });
 
 describe('checkout funnel', () => {
@@ -32,10 +32,10 @@ describe('checkout funnel', () => {
   });
 
   it('uses one aggregate RPC for the selected period and product', async () => {
-    const data = { totals: { started: 100000, paid: 60000, pending: 20000, abandoned: 20000 }, products: [{ productId, name: 'Course', started: 100000, paid: 60000, pending: 20000, abandoned: 20000 }] };
+    const data = { totals: { opened: 123, started: 100000, paid: 60000, pending: 20000, abandoned: 20000 }, products: [{ productId, name: 'Course', opened: 123, started: 100000, paid: 60000, pending: 20000, abandoned: 20000 }] };
     mocks.rpc.mockResolvedValueOnce({ data, error: null });
-    expect((await getCheckoutFunnel(90, productId)).data).toEqual(data);
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('get_checkout_funnel', { p_days: 90, p_product_id: productId });
+    expect((await getCheckoutFunnel(90, productId, true)).data).toEqual(data);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('get_checkout_funnel', { p_days: 90, p_include_test: true, p_product_id: productId });
   });
 
   it('uses the default period and all products', async () => {
@@ -44,7 +44,7 @@ describe('checkout funnel', () => {
   });
 
   it('returns an empty funnel for no records', async () => {
-    expect((await getCheckoutFunnel()).data).toMatchObject({ totals: { started: 0, paid: 0, pending: 0, abandoned: 0 }, products: [] });
+    expect((await getCheckoutFunnel()).data).toMatchObject({ totals: { opened: 0, started: 0, paid: 0, pending: 0, abandoned: 0 }, products: [] });
   });
 
   it('returns an error instead of zeros when the aggregate read fails', async () => {

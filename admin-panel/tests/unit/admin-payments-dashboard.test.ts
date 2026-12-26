@@ -65,7 +65,7 @@ describe('admin payments dashboard', () => {
     expect(statisticsSource).toContain('today_revenue_by_currency');
     expect(statisticsSource).toContain('this_month_revenue_by_currency');
     expect(statisticsSource).toContain('refunded_amount_by_currency');
-    expect(statsRouteSource).toContain('getPaymentStatistics(authResult.supabase)');
+    expect(statsRouteSource).toContain("getPaymentStatistics(authResult.supabase, query.data.includeTest === '1')");
     expect(statisticsSource).toContain("rpc('get_payment_summary'");
   });
 

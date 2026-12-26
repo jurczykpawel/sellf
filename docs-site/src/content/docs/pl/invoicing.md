@@ -3,6 +3,8 @@ title: Faktury
 description: Konfiguracja Fakturowni i obsługa faktur zamówień.
 ---
 
+Zamówienia opłacone w trybie Managed Payments dostają dokument od Link, więc Sellf nie wystawia za nie faktury. Zobacz [Tryb płatności](/pl/payment-mode/).
+
 W **Ustawienia → Sklep → Faktury** wybierz Fakturownię, wpisz domenę konta
 (`twoje-konto.fakturownia.pl`) i token API, a następnie **Sprawdź połączenie**.
 Najpierw uzupełnij nazwę sprzedawcy, NIP i adres w ustawieniach danych firmy.
@@ -62,6 +64,10 @@ Tekst podstawy odwołujący się do art. 113, 43 lub 82 jest mapowany na udokume
 wybór zwolnienia KSeF Fakturowni; oryginalny tekst zostaje w uwagach faktury.
 Autoryzację KSeF i automatyczną wysyłkę skonfiguruj w samej Fakturowni.
 
+## Zamówienia w obcej walucie
+
+Gdy kupujący zapłacił w [przeliczonej walucie](/pl/foreign-sales/) innej niż złoty, faktura jest w tej walucie, a Sellf prosi Fakturownię o przeliczenie VAT na złote po kursie NBP (`exchange_currency: PLN`, `exchange_kind: nbp`). Sellf nie wysyła daty kursu, więc Fakturownia bierze domyślną: jej pomoc opisuje dzień przed datą sprzedaży. Zapytaj księgową, czy to pasuje do Twojego przypadku. Zamówienia w walucie produktu są fakturowane jak dotąd.
+
 ## NIP i dane firmy
 
 Zwykły koszyk i profil produktu korzystają z jednej sekcji faktury. Numer NIP lub VAT UE ustala kraj firmy; polski NIP może pobrać dane z GUS po skonfigurowaniu integracji sklepu. Firma bez NIP lub spoza UE wybiera kraj i wpisuje nazwę oraz adres ręcznie. Adres ma osobne pola ulicy, kodu pocztowego i miasta. Polski kod pocztowy ma format 00-000; pięć cyfr bez myślnika jest przyjmowane i formatowane. Osobny odbiorca wymaga polskiego NIP. Te same dane są używane przy płatności online i przelewie tradycyjnym. Zobacz [dane w koszyku](/pl/custom-checkout/).
@@ -71,3 +77,13 @@ Zapisane dane firmy z osadzonego Stripe Checkout są widoczne w **Płatności �
 Przy zapisywaniu ustawień faktur błędna domena konta, brak tokenu API i błędny szablon opisu mają wyjaśnienie przy odpowiednim polu. Fokus przechodzi do pierwszego błędu; odrzucone ustawienia nie są zapisywane. Pusty token zachowuje zapisany token tylko dla tego samego konta.
 
 Przy dostawcy **Wyłączone** możesz wyczyścić zapisaną domenę konta bez wpisywania tokenu. Zmiana domeny usuwa token poprzedniego konta. Włączenie innego konta wymaga nowego tokenu; zapis tej samej domeny z pustym polem tokenu zachowuje zapisany token.
+
+## Dane kupującego z zamówienia bez konta
+
+W kasie każdy może wpisać dowolny adres e-mail, dlatego imię, firma, NIP i adres z zamówienia bez konta nie trafiają same do profilu kupującego. Po pierwszym logowaniu kupujący widzi je raz i wybiera:
+
+- **Potwierdzam dane**: zapisują się w profilu, a kasa podpowiada je przy następnych zakupach.
+- **To nie moje dane**: przepadają. Zakup i dostęp do produktu zostają.
+- **Zdecyduję później**: prośba czeka nad formularzem na stronie **Profil**. Do tego czasu kasa nic nie podpowiada.
+
+Potem kupujący trafia tam, dokąd prowadził link logowania. Proponowane dane pochodzą z ostatniego opłaconego zamówienia sprzed pierwszego logowania; konto dostaje jedną propozycję. Zakup, dostęp i faktura z samego zamówienia nie zależą od tej decyzji.

@@ -37,7 +37,7 @@ it('keeps recovery, payouts and portal usable at desktop and mobile sizes in EN/
     for (const locale of ['en', 'pl'] as const) for (const name of ['admin', 'payouts', 'portal'] as const) {
       const view = render(name === 'admin' ? <AffiliateAdmin locale={locale} initial={{ program, members: [], next_cursor: null }} /> : name === 'payouts' ? <PayoutPanel locale={locale} initialPayout={payout} download={() => {}} /> : <AffiliatePortal locale={locale} data={fixture} />);
       if (name === 'admin') await screen.findByText(affiliateAdminMessages[locale].syncNet);
-      if (name === 'payouts') await waitFor(() => expect((screen.getByRole('combobox', { name: 'Partner' }) as HTMLInputElement).value).toBe('Anna Kowalska'));
+      if (name === 'payouts') await waitFor(() => expect((screen.getByRole('combobox', { name: 'Partner' }) as HTMLInputElement).value).toBe('Anna Kowalska · anna'));
       for (const input of view.container.querySelectorAll('input')) input.setAttribute('value', input.value);
       for (const width of [1440, 390]) for (const dark of [false, true]) {
         await page.setViewportSize({ width, height: 1000 });

@@ -8,7 +8,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { grantAccessConflict, updateGrantAccess } from '@/lib/license-keys/access';
+import { canManageAccessLicense, grantAccessConflict, grantLicenseChange, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -163,9 +163,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'VALIDATION_ERROR', 'No valid update fields provided');
     }
 
+    // The license follows the access only for a key that may manage licenses.
+    const keepLicense = !canManageAccessLicense(auth.scopes);
+    const licenseKept = keepLicense && await grantLicenseChange(adminClient, accessId, updateData.access_expires_at as string | null) !== null;
+
     // Update access; the license the grant carries follows the new end in the same transaction.
     const { error: updateError } = await updateGrantAccess(adminClient, {
-      userId, accessId, actor: accessActor(auth),
+      userId, accessId, actor: accessActor(auth), keepLicense,
       values: { access_expires_at: updateData.access_expires_at as string, ...('access_duration_days' in updateData ? { access_duration_days: updateData.access_duration_days as number | null } : {}) },
     });
 
@@ -203,6 +207,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         granted_at: enrichedAccess.access_created_at,
         expires_at: enrichedAccess.access_expires_at,
         duration_days: enrichedAccess.access_duration_days,
+        ...(licenseKept ? { license_warning: 'License not changed: licenses:write scope required' } : {}),
       }),
       request
     );

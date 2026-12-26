@@ -73,6 +73,7 @@ export { parseCsvFilter, FILTER_MAX_VALUES, resolveFilterIds, intersectProductId
 export {
   API_SCOPES,
   ALL_SCOPES,
+  FULL_ACCESS_SCOPES,
   WILDCARD_SCOPE,
   SCOPE_PRESETS,
   type ApiScope,

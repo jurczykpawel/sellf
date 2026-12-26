@@ -10,12 +10,12 @@ const querySchema = z.object({ id: z.string().uuid() });
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const parsed = querySchema.safeParse({ id: request.nextUrl.searchParams.get('id') });
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+    return NextResponse.json({ error: 'Bad request' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const origin = getCanonicalOriginOrNull();
   if (!origin) {
-    return NextResponse.json({ error: 'Server misconfigured' }, { status: 500 });
+    return NextResponse.json({ error: 'Server misconfigured' }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const limited = await rateLimitGuard('loginwall_js', 60, 1);

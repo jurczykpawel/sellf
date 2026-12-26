@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setExternalConsentMode } from '@/lib/consent/browser';
 import { startExternalConsent } from '@/lib/consent/external';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 
@@ -214,7 +214,11 @@ it.each(['en', 'pl'] as const)('shows the server refusal of a disposable address
   const view = form(locale);
   await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
   fireEvent.submit(view.container.querySelector('form')!);
-  await screen.findByText('Disposable email addresses are not allowed');
+  const email = view.container.querySelector('#checkoutEmail')!;
+  await waitFor(() => expect(email.getAttribute('aria-invalid')).toBe('true'));
+  expect(document.activeElement).toBe(email);
+  expect(document.getElementById(email.getAttribute('aria-describedby')!)?.textContent)
+    .toBe(locale === 'pl' ? 'Podaj stały adres e-mail, żeby otrzymać potwierdzenie zakupu.' : 'Use a permanent email address to receive your purchase confirmation.');
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
 
@@ -262,7 +266,8 @@ it('keeps the buyer fields and clears session messages when a new session replac
 it('gives a signed-in buyer the account address when they sign in on an open checkout', () => {
   const view = form('en', { email: 'guest@example.com', isGuest: true });
   view.rerender(tree('en', { email: 'account@example.com', accountEmail: 'account@example.com', isGuest: false }));
-  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('account@example.com');
+  expect(view.container.querySelector('#checkoutEmail')).toBeNull();
+  expect(screen.getByText('account@example.com')).toBeTruthy();
 });
 
 it.each([true, false])('reads the seller banner again at Pay (marketing %s) and stops when saving fails', async marketing => {
@@ -286,4 +291,17 @@ it.each([true, false])('reads the seller banner again at Pay (marketing %s) and 
     stop();
     setExternalConsentMode(false);
   }
+});
+
+it('submits the account email over a different link email and focuses the account on rejection', async () => {
+  const request = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ code: 'invalid_email', detail: 'INVALID_EMAIL_FORMAT' }, { status: 400 }));
+  vi.stubGlobal('fetch', request);
+  const view = form('en', { accountEmail: 'account@example.com', isGuest: false });
+  const pay = view.container.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  await waitFor(() => expect(pay.disabled).toBe(false));
+  fireEvent.click(pay);
+  await screen.findByText(en.checkout.emailInvalidFormat);
+  expect(JSON.parse(String(request.mock.calls[0][1].body)).email).toBe('account@example.com');
+  expect(document.activeElement?.id).toBe('buyer.email');
 });

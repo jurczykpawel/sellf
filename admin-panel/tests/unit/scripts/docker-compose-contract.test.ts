@@ -19,7 +19,7 @@ describe('root docker-compose.yml', () => {
   });
 
   it('pulls the published image, pinned to a real version by default — never "latest"', () => {
-    const match = compose.match(/image:\s*ghcr\.io\/jurczykpawel\/sellf:\$\{SELLF_VERSION:-([^}]+)\}/);
+    const match = compose.match(/image:\s*\$\{SELLF_IMAGE:-ghcr\.io\/jurczykpawel\/sellf:\$\{SELLF_VERSION:-([^}]+)\}\}/);
     expect(match).not.toBeNull();
     const defaultTag = match![1];
     expect(defaultTag).not.toBe('latest');
@@ -27,7 +27,7 @@ describe('root docker-compose.yml', () => {
   });
 
   it("defaults SELLF_VERSION to the version currently in admin-panel/package.json", () => {
-    const match = compose.match(/image:\s*ghcr\.io\/jurczykpawel\/sellf:\$\{SELLF_VERSION:-([^}]+)\}/);
+    const match = compose.match(/image:\s*\$\{SELLF_IMAGE:-ghcr\.io\/jurczykpawel\/sellf:\$\{SELLF_VERSION:-([^}]+)\}\}/);
     expect(match![1]).toBe(packageVersion);
   });
 

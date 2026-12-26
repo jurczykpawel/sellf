@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { hasFeature } from '@/lib/license/features';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
-import { participantCsv } from '@/lib/events/presentation';
+import { participantCsv, isSeatInDispute } from '@/lib/events/presentation';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
 import type { PurchasedEvent, EventOrder } from '@/lib/events/presentation';
 interface Availability { starts_at: string; timezone: string; title: string | null; venue: string | null; extra_days: string | null; id: string; remaining: number | null; sold_out: boolean; current_tier: { price: number; seats_left: number | null; ends_at: string | null } | null; next_tier_price: number | null; cheaper_sold_out: boolean }
@@ -35,7 +35,7 @@ export async function exportEventParticipants(sessionId: string): Promise<Action
       const page = (data as unknown as EventAdminInfo).orders; orders.push(...page);
       if (page.length < 100) break;
     }
-    return { success: true, data: participantCsv(orders.filter(o => o.status === 'confirmed'), { locale, t, session: session! }) };
+    return { success: true, data: participantCsv(orders.filter(o => o.status === 'confirmed' && !isSeatInDispute(o)), { locale, t, session: session! }) };
   });
 }
 export async function getMyEventSessions(productId: string): Promise<PurchasedEvent[]> {

@@ -17,20 +17,14 @@ test.describe('Sale Price & Enhanced Omnibus', () => {
   let testProductId: string;
   let testProductSlug: string;
 
+  let original: { id: string; omnibus_enabled: boolean } | undefined;
+
   test.beforeAll(async () => {
-    // Enable Omnibus globally
-    const { data: shopConfig } = await supabaseAdmin
-      .from('shop_config')
-      .select('id')
-      .single();
-
-    await supabaseAdmin
-      .from('shop_config')
-      .update({ omnibus_enabled: true })
-      .eq('id', shopConfig!.id);
-
+    const { data } = await supabaseAdmin.from('shop_config').select('id, omnibus_enabled').single().throwOnError();
+    original = data!;
+    await supabaseAdmin.from('shop_config').update({ omnibus_enabled: true }).eq('id', data!.id).throwOnError();
     // Create a test product with sale price
-    testProductSlug = `sale-price-test-${Date.now()}`;
+    testProductSlug = `sale-price-test-${crypto.randomUUID()}`;
     const { data: product, error } = await supabaseAdmin
       .from('products')
       .insert({
@@ -55,6 +49,7 @@ test.describe('Sale Price & Enhanced Omnibus', () => {
   });
 
   test.afterAll(async () => {
+    if (original) await supabaseAdmin.from('shop_config').update({ omnibus_enabled: original.omnibus_enabled }).eq('id', original.id).throwOnError();
     // Cleanup
     if (testProductId) {
       await supabaseAdmin

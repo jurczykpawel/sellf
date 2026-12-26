@@ -1,5 +1,6 @@
 /** Cursor-based public sitemap chunks. @see app/sitemap.xml/route.ts */
 import { createPublicClient } from '@/lib/supabase/server';
+import { boundedPublicRead } from '@/lib/public-cache';
 import { defaultLocale, locales } from '@/lib/locales';
 import { getLocalizedUrl, getProductAlternates } from '@/lib/seo/products';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
@@ -14,9 +15,9 @@ interface SitemapProduct {
   updated_at: string;
 }
 
-export async function getSitemapProducts(after: string, now = new Date()): Promise<SitemapProduct[]> {
+export async function getSitemapProducts(after: string, now = new Date(), columns = 'id,slug,updated_at'): Promise<SitemapProduct[]> {
   const { data, error } = await createPublicClient().from('products')
-    .select('id,slug,updated_at')
+    .select(columns)
     .eq('is_active', true)
     .eq('is_listed', true)
     .or(`available_from.is.null,available_from.lte.${now.toISOString()}`)
@@ -25,7 +26,7 @@ export async function getSitemapProducts(after: string, now = new Date()): Promi
     .order('id', { ascending: true })
     .limit(SITEMAP_PAGE_SIZE);
   if (error) throw new Error('Could not load sitemap products');
-  return data ?? [];
+  return (data ?? []) as unknown as SitemapProduct[];
 }
 
 function escapeXml(value: string): string {
@@ -34,18 +35,24 @@ function escapeXml(value: string): string {
   })[char]!);
 }
 
-export async function renderSitemapIndex(): Promise<string> {
-  const entries: string[] = [];
+/** The first cursor of every sitemap chunk. */
+async function readChunkStarts(): Promise<string[]> {
+  const starts: string[] = [];
   const now = new Date();
   let after = SITEMAP_START;
   while (true) {
-    const products = await getSitemapProducts(after, now);
-    if (products.length || after === SITEMAP_START) {
-      entries.push(`<sitemap><loc>${escapeXml(getPublicBaseUrl())}/sitemaps/${after}.xml</loc></sitemap>`);
-    }
+    const products = await getSitemapProducts(after, now, 'id');
+    if (products.length || after === SITEMAP_START) starts.push(after);
     if (products.length < SITEMAP_PAGE_SIZE) break;
     after = products[products.length - 1].id;
   }
+  return starts;
+}
+
+export async function renderSitemapIndex(): Promise<string> {
+  const starts = await boundedPublicRead(['sitemap-index'], ['storefront-products'], readChunkStarts);
+  if (!starts) throw new Error('Could not load sitemap products');
+  const entries = starts.map(after => `<sitemap><loc>${escapeXml(getPublicBaseUrl())}/sitemaps/${after}.xml</loc></sitemap>`);
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries.join('')}</sitemapindex>`;
 }
 

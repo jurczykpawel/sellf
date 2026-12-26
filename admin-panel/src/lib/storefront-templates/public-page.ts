@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { defaultLocale } from '@/lib/locales';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { checkRateLimit } from '@/lib/rate-limiting';
 import { readPublishedConfig } from '@/lib/storefront-templates/repository';
 import { loadCatalogueGroups, loadCataloguePage, loadStorefrontBindings, resolveCategorySlugs } from '@/lib/storefront-templates/catalogue';
 import { resolvePresentation, resolveSelection } from '@/lib/storefront-templates/resolver';
@@ -39,6 +40,10 @@ type PageResult = { success: true; model: PresentationModel; hasProducts: boolea
 export async function loadPublicStorefront(locale: 'en' | 'pl', params: StorefrontSearchParams): Promise<PageResult> {
   try {
     const client = createAdminClient();
+    // Filtered views search the database uncached: 60 a minute per address, then the cached shop.
+    if (['search', 'category', 'priceKind', 'format'].some(key => params[key]?.length) && !(await checkRateLimit('storefront_page', 60, 1))) {
+      params = {};
+    }
     const filters = {
       search: readFilter(catalogueRequestSchema.shape.search, params.search, ''),
       categoryIds: await readCategoryIds(client, params.category),

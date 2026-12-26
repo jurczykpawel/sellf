@@ -214,7 +214,7 @@ export default function SiteMenu({
               {t('myProducts')}
             </button>
             <button
-              onClick={() => { setIsOpen(false); signOut(); window.location.reload() }}
+              onClick={async () => { setIsOpen(false); await signOut() }}
               role="menuitem"
               className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-sf-body hover:bg-sf-hover hover:text-sf-heading transition-colors"
             >

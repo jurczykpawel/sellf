@@ -3,10 +3,14 @@
  */
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { MANAGED_TAX_CODES } from '@/lib/stripe/managed-tax-codes';
+import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+
+/** The panel offers the payment mode. A shop still sells the regular way until its owner switches the mode on. */
+export const MANAGED_PAYMENTS_UI_ENABLED = true;
 
 export interface PaymentModeProduct {
   sales_mode?: string | null;
@@ -21,7 +25,8 @@ export interface PaymentModeProduct {
 }
 
 type Locale = 'en' | 'pl' | 'auto';
-type Code = keyof typeof en.managedCheckout;
+export type ManagedProblemCode = keyof typeof en.managedCheckout;
+type Code = ManagedProblemCode;
 interface Problem { code: Code; error: string; status: number }
 
 export function paymentModeError(code: Code, locale: Locale): Problem {
@@ -40,6 +45,32 @@ interface CheckoutContext {
   customAmount?: unknown;
   collectTerms?: boolean;
   orderMode?: string | null;
+  /** Shop tax mode; with Stripe Tax only an explicit 0 % makes a net price equal to the gross one. */
+  taxMode?: string | null;
+  termsAccepted?: unknown;
+  signedIn?: boolean;
+}
+
+/** PURE: what in the product itself rules Managed Payments out. The panel and the server refuse alike. */
+export function managedProductProblem(p: PaymentModeProduct, taxMode?: string | null): Code | null {
+  if (p.product_type === 'subscription') return 'MANAGED_SUBSCRIPTION_UNAVAILABLE';
+  if (p.allow_custom_price) return 'MANAGED_CUSTOM_PRICE_UNAVAILABLE';
+  if (p.event_mode) return 'MANAGED_EVENT_UNAVAILABLE';
+  if (p.price_includes_vat === false && (taxMode === 'stripe_tax' ? p.vat_rate !== 0 : !!p.vat_rate)) return 'MANAGED_NET_PRICE_UNAVAILABLE';
+  if (p.checkout_profile != null) {
+    const profile = storedCheckoutProfileSchema.safeParse(p.checkout_profile);
+    if (!profile.success) return 'MANAGED_SESSION_FAILED';
+    if (profile.data.modules.some(m => m.id === 'buyer' && m.bank_transfer_for?.length)) return 'MANAGED_BANK_TRANSFER_UNAVAILABLE';
+  }
+  return null;
+}
+
+/** PURE: the embed collects no fields, so a managed product with a required one is bought on its product page. */
+export function managedNeedsProductPage(p: PaymentModeProduct & { custom_checkout_fields?: unknown }): boolean {
+  if (salesMode(p) !== 'managed') return false;
+  if (Array.isArray(p.custom_checkout_fields) && p.custom_checkout_fields.some(field => field?.required)) return true;
+  const profile = storedCheckoutProfileSchema.safeParse(p.checkout_profile);
+  return !!profile.success && profile.data.modules.some(m => m.id === 'phone' && m.required);
 }
 
 export async function paymentModeProblem(
@@ -59,15 +90,9 @@ export async function paymentModeProblem(
   const products = [product, ...(ctx.bumps ?? []).map(b => b.product)];
   for (const p of products) {
     if (!p.stripe_tax_code || !MANAGED_TAX_CODES.has(p.stripe_tax_code)) return fail('MANAGED_TAX_CODE_INVALID');
-    if (p.product_type === 'subscription') return fail('MANAGED_SUBSCRIPTION_UNAVAILABLE');
-    if (p.allow_custom_price || ctx.customAmount !== undefined) return fail('MANAGED_CUSTOM_PRICE_UNAVAILABLE');
-    if (p.event_mode) return fail('MANAGED_EVENT_UNAVAILABLE');
-    if (p.price_includes_vat === false && p.vat_rate) return fail('MANAGED_NET_PRICE_UNAVAILABLE');
-    if (p.checkout_profile != null) {
-      const profile = storedCheckoutProfileSchema.safeParse(p.checkout_profile);
-      if (!profile.success) return fail('MANAGED_SESSION_FAILED');
-      if (profile.data.modules.some(m => m.id === 'buyer' && m.bank_transfer_for?.length)) return fail('MANAGED_BANK_TRANSFER_UNAVAILABLE');
-    }
+    const blocker = managedProductProblem(p, ctx.taxMode);
+    if (blocker) return fail(blocker);
+    if (ctx.customAmount !== undefined) return fail('MANAGED_CUSTOM_PRICE_UNAVAILABLE');
   }
   const bundles = products.flatMap(p => p.is_bundle && p.id ? [p.id] : []);
   if (bundles.length) {
@@ -77,6 +102,8 @@ export async function paymentModeProblem(
     if (error || !data) return fail('MANAGED_SESSION_FAILED');
     if (data.length) return fail('MANAGED_EVENT_UNAVAILABLE');
   }
-  if (ctx.entry === 'embed' && (shop.checkout_collect_terms ?? ctx.collectTerms)) return fail('STANDARD_CHECKOUT_REQUIRED');
+  const collectTerms = shop.checkout_collect_terms ?? ctx.collectTerms ?? false;
+  if (ctx.entry === 'embed' && collectTerms) return fail('STANDARD_CHECKOUT_REQUIRED');
+  if (ctx.entry === 'page' && shouldShowTosCheckbox(collectTerms, !ctx.signedIn) && ctx.termsAccepted !== true) return fail('MANAGED_TERMS_REQUIRED');
   return null;
 }

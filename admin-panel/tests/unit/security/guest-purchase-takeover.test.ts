@@ -79,7 +79,7 @@ describe('Guest Purchase Session Takeover Prevention', () => {
       expect(verifyPaymentLibSource).toContain('isCallerOrderOwner(user, readOrderUserId(session.metadata), session.customer_details?.email)');
       expect(verifyPaymentLibSource).toContain('if (ownerUserId) return ownerUserId === user.id;');
       // Database transaction path
-      expect(verifyPaymentLibSource).toContain('transaction.user_id !== user.id');
+      expect(verifyPaymentLibSource).toContain('isCallerOrderOwner(user, transaction.user_id, transaction.customer_email)');
     });
 
     it('blocks cross-user session claiming with error return', () => {

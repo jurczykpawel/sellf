@@ -2,7 +2,8 @@
  * Guest Payment Data Migration Tests
  *
  * Tests for migrate_guest_payment_data_to_profile() function
- * which transfers payment metadata from guest purchases to user profile on registration.
+ * which proposes the buyer details of a guest purchase to the confirmed account owner.
+ * The profile changes only when the owner accepts: tests/unit/auth/guest-details.integration.test.ts.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -16,6 +17,9 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
 }
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+const proposed = async (userId: string) =>
+  (await supabaseAdmin.from('guest_detail_proposals').select('details').eq('user_id', userId).maybeSingle()).data?.details ?? null;
 
 describe('Guest Payment Data Migration', () => {
   const TEST_EMAIL = `test-guest-${Date.now()}@example.com`;
@@ -57,7 +61,7 @@ describe('Guest Payment Data Migration', () => {
     }
   });
 
-  it('should migrate name fields from latest guest payment', async () => {
+  it('should propose name fields from latest guest payment', async () => {
     // 1. Create guest payment with customer name (NO invoice)
     const { error: paymentError } = await supabaseAdmin
       .from('payment_transactions')
@@ -92,25 +96,13 @@ describe('Guest Payment Data Migration', () => {
     // Wait for trigger to execute
     await new Promise(resolve => setTimeout(resolve, 1000));
 
-    // 3. Verify profile has name data
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from('profiles')
-      .select('*')
-      .eq('id', testUserId)
-      .single();
-
-    if (profileError) throw profileError;
-
-    expect(profile.full_name).toBe('Jan Kowalski');
-    expect(profile.first_name).toBe('Jan');
-    expect(profile.last_name).toBe('Kowalski');
-
-    // Company data should NOT be migrated (no invoice)
-    expect(profile.tax_id).toBeNull();
-    expect(profile.company_name).toBeNull();
+    // 3. The names are proposed, the profile stays empty; no company data without an invoice
+    expect(await proposed(testUserId)).toEqual({ full_name: 'Jan Kowalski', first_name: 'Jan', last_name: 'Kowalski' });
+    const { data: profile } = await supabaseAdmin.from('profiles').select('full_name, first_name, last_name').eq('id', testUserId).single();
+    expect(profile).toEqual({ full_name: null, first_name: null, last_name: null });
   });
 
-  it('should migrate company data ONLY when invoice was requested', async () => {
+  it('should propose company data ONLY when invoice was requested', async () => {
     const TEST_EMAIL_2 = `test-guest-invoice-${Date.now()}@example.com`;
     let testUserId2: string;
 
@@ -155,27 +147,11 @@ describe('Guest Payment Data Migration', () => {
       // Wait for trigger
       await new Promise(resolve => setTimeout(resolve, 1000));
 
-      // 3. Verify ALL data was migrated
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('id', testUserId2)
-        .single();
-
-      if (profileError) throw profileError;
-
-      // Name fields
-      expect(profile.full_name).toBe('Anna Nowak');
-      expect(profile.first_name).toBe('Anna');
-      expect(profile.last_name).toBe('Nowak');
-
-      // Company data (only because needs_invoice='true')
-      expect(profile.tax_id).toBe('5260250274');
-      expect(profile.company_name).toBe('Test Sp. z o.o.');
-      expect(profile.address_line1).toBe('ul. Testowa 1');
-      expect(profile.city).toBe('Warszawa');
-      expect(profile.zip_code).toBe('00-001');
-      expect(profile.country).toBe('PL');
+      // 3. ALL data is proposed (company data only because needs_invoice='true')
+      expect(await proposed(testUserId2)).toEqual({ full_name: 'Anna Nowak', first_name: 'Anna', last_name: 'Nowak',
+        tax_id: '5260250274', company_name: 'Test Sp. z o.o.', address_line1: 'ul. Testowa 1', city: 'Warszawa', zip_code: '00-001', country: 'PL' });
+      const { data: profile } = await supabaseAdmin.from('profiles').select('full_name, company_name').eq('id', testUserId2).single();
+      expect(profile).toEqual({ full_name: null, company_name: null });
     } finally {
       // Clean up
       if (testUserId2) {
@@ -248,20 +224,8 @@ describe('Guest Payment Data Migration', () => {
       // Wait for trigger
       await new Promise(resolve => setTimeout(resolve, 1000));
 
-      // 4. Verify LATEST payment data was used
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('id', testUserId3)
-        .single();
-
-      if (profileError) throw profileError;
-
-      expect(profile.full_name).toBe('New Name');
-      expect(profile.first_name).toBe('New');
-      expect(profile.last_name).toBe('Name');
-      expect(profile.tax_id).toBe('5260250274'); // Latest NIP
-      expect(profile.company_name).toBe('New Company'); // Latest company
+      // 4. The LATEST payment is the one proposed
+      expect(await proposed(testUserId3)).toEqual({ full_name: 'New Name', first_name: 'New', last_name: 'Name', tax_id: '5260250274', company_name: 'New Company' });
     } finally {
       // Clean up
       if (testUserId3) {
@@ -270,7 +234,7 @@ describe('Guest Payment Data Migration', () => {
     }
   });
 
-  it('should not overwrite profile if no guest payments exist', async () => {
+  it('should propose nothing if no guest payments exist', async () => {
     const TEST_EMAIL_4 = `test-no-payments-${Date.now()}@example.com`;
     let testUserId4: string;
 
@@ -300,8 +264,7 @@ describe('Guest Payment Data Migration', () => {
 
       if (profileError) throw profileError;
 
-      // Should have original name from user_metadata or null
-      // but NOT be overwritten by non-existent payment data
+      expect(await proposed(testUserId4)).toBeNull();
       expect(profile.tax_id).toBeNull();
       expect(profile.company_name).toBeNull();
     } finally {

@@ -3,10 +3,10 @@
 import { useState, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
-import type { OrderBumpWithProduct } from '@/types/order-bump';
+import type { ShownOrderBump } from '@/hooks/useOrderBumps';
 
 interface OrderBumpListProps {
-  bumps: OrderBumpWithProduct[];
+  bumps: ShownOrderBump[];
   selectedBumpIds: Set<string>;
   onToggle: (bumpProductId: string) => void;
 }
@@ -14,20 +14,15 @@ interface OrderBumpListProps {
 export default function OrderBumpList({ bumps, selectedBumpIds, onToggle }: OrderBumpListProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
-  // Lazy init keeps the impure Date.now() call out of the render body while
-  // still preserving the value across re-renders (same semantics as useRef).
-  const [pageLoadTime] = useState(() => Date.now());
-  const [, setTimerTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
-  const hasUrgencyBumps = bumps.some(
-    b => b.urgency_duration_minutes != null && b.urgency_duration_minutes > 0
-  );
+  const counting = bumps.some(b => b.offerEndsAt !== undefined);
 
   useEffect(() => {
-    if (!hasUrgencyBumps) return;
-    const interval = setInterval(() => setTimerTick(tick => tick + 1), 1000);
+    if (!counting) return;
+    const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [hasUrgencyBumps]);
+  }, [counting]);
 
   if (bumps.length === 0) return null;
 
@@ -134,19 +129,19 @@ export default function OrderBumpList({ bumps, selectedBumpIds, onToggle }: Orde
               </div>
 
               {/* Urgency countdown timer */}
-              {bump.urgency_duration_minutes != null && bump.urgency_duration_minutes > 0 && (() => {
-                const elapsedSec = Math.floor((Date.now() - pageLoadTime) / 1000);
-                const totalSec = bump.urgency_duration_minutes * 60;
-                const remainingSec = Math.max(totalSec - elapsedSec, 0);
+              {bump.offerEndsAt !== undefined && (() => {
+                const remainingSec = Math.ceil((bump.offerEndsAt - now) / 1000);
                 if (remainingSec <= 0) return null;
-                const mins = Math.floor(remainingSec / 60);
-                const secs = remainingSec % 60;
+                // A list fetched after `now` was read would otherwise show more than the whole duration.
+                const shownSec = Math.min(remainingSec, (bump.urgency_duration_minutes ?? 0) * 60);
+                const mins = Math.floor(shownSec / 60);
+                const secs = shownSec % 60;
                 return (
-                  <div className="flex items-center justify-between px-3 py-2 mb-2 rounded-lg bg-sf-danger-soft border border-sf-danger/20">
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 mb-2 rounded-lg bg-sf-danger-soft border border-sf-danger/20">
                     <span className="text-xs font-semibold text-sf-danger uppercase tracking-wider">
                       {t('specialOfferEnds')}
                     </span>
-                    <span className="text-sm font-bold text-sf-danger tabular-nums">
+                    <span className="text-sm font-bold text-sf-danger tabular-nums whitespace-nowrap">
                       {mins}m {secs.toString().padStart(2, '0')}s
                     </span>
                   </div>

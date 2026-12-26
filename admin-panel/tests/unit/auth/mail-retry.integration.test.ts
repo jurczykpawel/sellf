@@ -11,9 +11,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deliverMagicLink = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/magic-link/deliver', () => ({ deliverMagicLink }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 const eventMailForSlug = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/events/mail', () => ({ eventMailForSlug }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => 'https://shop.example.com' }));
@@ -21,6 +21,14 @@ vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => 'https://s
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
 import { runAuthMailRetries, AUTH_MAIL_MAX_ATTEMPTS } from '@/lib/auth/magic-link/retry';
 import { sendLicenseMail } from '@/lib/license-keys/license-mail';
+
+/** The payment page names its paid order; this one stands for the verified order (address and language stored with it). */
+const paidOrder = vi.hoisted(() => ({ email: '', locale: 'pl' }));
+vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefBuyer: async () => ({ ...paidOrder }) }));
+const pageRequest = (email: string, locale = 'pl') => {
+  Object.assign(paidOrder, { email, locale });
+  return { paymentRef: 'cs_test_paid', captchaToken: 'ok', flow: 'post_checkout' as const, locale };
+};
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const run = crypto.randomUUID().slice(0, 8);
@@ -30,7 +38,7 @@ const due = (email: string) => db.from('auth_mail_retries').update({ next_attemp
 // The worker claims every due row in the shared database: count only this test's own address.
 const callsFor = (email: string) => deliverMagicLink.mock.calls.filter(([input]) => input.email === email);
 const lastCallFor = (email: string) => callsFor(email).at(-1)?.[0];
-const paidLink = (email: string) => requestMagicLink({ email, captchaToken: 'ok', flow: 'post_checkout', productSlug: 'course', locale: 'pl' });
+const paidLink = (email: string) => requestMagicLink({ ...pageRequest(email), productSlug: 'course' });
 
 beforeEach(() => {
   vi.stubEnv('DEMO_MODE', 'false');

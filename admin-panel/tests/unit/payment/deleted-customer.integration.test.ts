@@ -13,7 +13,7 @@ const stripe = vi.hoisted(() => ({
   invoices: { list: vi.fn() },
 }));
 vi.mock('@/lib/stripe/server', () => ({ verifyWebhookSignature: JSON.parse, getStripeServer: async () => stripe }));
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -156,7 +156,8 @@ it.each(['deleted', 'unpaid', 'canceled', 'ordinary', 'no-email'])('applies subs
       }
     }
     const logs = await db.from('webhook_logs').select('payload').eq('endpoint_id', id).throwOnError();
-    expect(logs.data).toHaveLength(2);
+    // The replay carries the same Stripe event id, so the seller is notified once.
+    expect(logs.data).toHaveLength(1);
     for (const log of logs.data) expect(JSON.stringify(log.payload)).toContain(email);
   } finally {
     await db.from('webhook_endpoints').delete().eq('id', id).throwOnError();

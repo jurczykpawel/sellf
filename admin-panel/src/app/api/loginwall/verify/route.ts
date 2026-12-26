@@ -9,7 +9,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 const SLUG_RE = /^[a-z0-9-]{1,96}$/;
-const bodySchema = z.object({ product: z.string().regex(SLUG_RE).optional() });
+// `origin`: the page a seller's server expects the token to come from (optional).
+const bodySchema = z.object({ product: z.string().regex(SLUG_RE).optional(), origin: z.unknown().optional() });
 
 function bearer(request: NextRequest): string | null {
   const header = request.headers.get('authorization') ?? '';
@@ -59,6 +60,14 @@ async function resolveAllowedOrigin(
   return { product, reflected };
 }
 
+/** Every page named for this check (browser header, server field) has to be the one the token was issued for. */
+function matchesAudience(audience: string | undefined, named: unknown[]): boolean {
+  return !audience || named.every(
+    (value) => value === null || value === undefined
+      || (typeof value === 'string' && URL.canParse(value) && new URL(value).origin === audience),
+  );
+}
+
 function queryProductFrom(request: NextRequest): string | undefined {
   const raw = request.nextUrl.searchParams.get('product');
   return raw !== null && SLUG_RE.test(raw) ? raw : undefined;
@@ -98,7 +107,14 @@ export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const limited = await rateLimitGuard('loginwall_verify', 120, 1);
+  // The signature is checked first: a signed-in buyer's token is limited per buyer, so a seller's server
+  // that asks for all its buyers is not one caller. Everything else shares a budget per network.
+  const secret = process.env.LOGINWALL_SECRET;
+  const tokenStr = bearer(request);
+  const verified = tokenStr && secret ? verifyGateToken(tokenStr, { secret }) : { valid: false as const, reason: 'malformed' as const };
+  const limited = verified.valid && verified.auth
+    ? await rateLimitGuard('loginwall_verify', 120, 1, verified.uid)
+    : await rateLimitGuard('loginwall_verify_invalid', 120, 1);
   if (limited) return limited;
 
   let body: unknown;
@@ -131,13 +147,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const origin = request.headers.get('origin');
   const { product, reflected } = await resolveAllowedOrigin(slug, origin);
 
-  const secret = process.env.LOGINWALL_SECRET;
   if (!secret) {
     return NextResponse.json({ error: 'Server misconfigured' }, { status: 500, headers: corsHeaders(reflected) });
   }
-
-  const tokenStr = bearer(request);
-  const verified = tokenStr ? verifyGateToken(tokenStr, { secret }) : { valid: false as const, reason: 'malformed' as const };
 
   // The token authenticates identity (uid) for the products it was issued for;
   // ownership is re-checked live, so a revoked or expired grant is denied
@@ -145,6 +157,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const access =
     verified.valid &&
     verified.auth &&
+    matchesAudience(verified.aud, [origin, parsed.success ? parsed.data.origin : undefined]) &&
     verified.req.includes(slug) &&
     !!product &&
     servesBuyerContent(product) &&

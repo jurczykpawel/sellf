@@ -56,3 +56,9 @@ describe('supporter copy emoji mapping', () => {
     expect(SUPPORTER_ACTION_KEYS).toContain('supporterActions.default');
   });
 });
+
+describe('supporter copy for an icon named like an object member', () => {
+  it.each(['toString', 'valueOf', 'constructor'])('falls back to the default text for %s', (icon) => {
+    expect(getSupporterActionKey(icon)).toBe('supporterActions.default');
+  });
+});

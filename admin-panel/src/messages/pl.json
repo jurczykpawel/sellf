@@ -36,6 +36,55 @@
     "saveError": "Nie udało się zapisać ustawień. Spróbuj ponownie.",
     "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
   },
+  "paymentMode": {
+    "blocked": {
+      "MANAGED_SUBSCRIPTION_UNAVAILABLE": "Niedostępne dla subskrypcji. Ustaw płatność jednorazową albo wybierz zwykłą sprzedaż.",
+      "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "Niedostępne przy opcji „zapłać, ile chcesz”. Ustaw stałą cenę.",
+      "MANAGED_EVENT_UNAVAILABLE": "Niedostępne dla wydarzeń i pakietów z wydarzeniem. Wybierz zwykłą sprzedaż albo usuń wydarzenie z pakietu.",
+      "MANAGED_NET_PRICE_UNAVAILABLE": "Niedostępne przy cenie netto. Ustaw cenę brutto.",
+      "MANAGED_SESSION_FAILED": "Niedostępne, bo pola danych kupującego są zapisane niepoprawnie. Popraw je i zapisz.",
+      "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Niedostępne przy przelewie tradycyjnym. Wyłącz przelew w danych kupującego.",
+      "BUMP_SALES_MODE_MISMATCH": "Dodatek ma inny tryb płatności. Najpierw go odłącz.",
+      "MANAGED_PAYMENTS_DISABLED": "Managed Payments jest wyłączone w ustawieniach sklepu. Włącz je tam albo wybierz zwykłą sprzedaż."
+    },
+    "title": "Tryb płatności",
+    "intro": "Wybierasz go osobno dla każdego produktu. Tu ustawiasz, co podpowie formularz nowego produktu.",
+    "loading": "Wczytuję…",
+    "loadError": "Nie udało się wczytać ustawień.",
+    "save": "Zapisz",
+    "saved": "Zapisano.",
+    "saveError": "Nie udało się zapisać.",
+    "enable": "Udostępnij Managed Payments w tym sklepie",
+    "enableHelp": "Najpierw włącz tę usługę na swoim koncie Stripe.",
+    "howTo": "Jak to zrobić",
+    "defaultMode": "Domyślny tryb nowych produktów",
+    "unavailable": "Kupujący nie mogą teraz kupić tych produktów, bo Managed Payments jest wyłączone. Włącz je tutaj albo otwórz produkt i wybierz zwykłą sprzedaż:",
+    "onlyNew": "Zmiana dotyczy tylko nowych produktów. Istniejące zostają w swoim trybie.",
+    "direct": "Zwykła sprzedaż",
+    "managed": "Managed Payments",
+    "directShopHelp": "Sprzedaje Twoja firma: Ty wystawiasz fakturę i rozliczasz VAT.",
+    "managedShopHelp": "Sprzedaje Stripe pod marką Link: wystawia dokument i rozlicza VAT w krajach objętych usługą. Dodatkowe 3,5% od kwoty brutto.",
+    "directHelp": "Karta, BLIK, Przelewy24, przelew tradycyjny. Faktura od Ciebie.",
+    "managedHelp": "Dokument od Link, VAT rozlicza Stripe w krajach objętych usługą.",
+    "whatBuyerGets": "Co kupujący dostaje?",
+    "choose": "Wybierz…",
+    "categories": {
+      "courseStream": "Kurs wideo do oglądania online",
+      "courseDownload": "Kurs wideo z możliwością pobrania",
+      "ebook": "E-book (PDF, EPUB)",
+      "files": "Szablony i dokumenty cyfrowe",
+      "software": "Oprogramowanie do pobrania"
+    },
+    "otherCategory": "Inna kategoria Stripe…",
+    "stripeCategory": "Kategoria Stripe",
+    "chooseCategory": "Wybierz, co kupujący dostaje.",
+    "cardOnly": "W tym trybie kupujący z Polski zapłaci tylko kartą. BLIK i Przelewy24 nie są dostępne.",
+    "costTitle": "Koszt przy cenie {price}",
+    "cardFee": "Obsługa karty z Polski (1,5% + 1 zł)",
+    "linkFee": "Managed Payments (3,5%)",
+    "totalFees": "Razem opłaty",
+    "priceList": "Według cennika Stripe z 20.12.2026. Twoje konto może mieć inne stawki."
+  },
   "managedCheckout": {
     "MANAGED_PAYMENTS_DISABLED": "Płatności za ten produkt są tymczasowo wyłączone. Spróbuj ponownie później.",
     "MANAGED_TAX_CODE_INVALID": "Produkt lub dodatek wymaga prawidłowej kategorii podatkowej. Skontaktuj się ze sprzedawcą.",
@@ -47,6 +96,7 @@
     "MANAGED_QUICK_PAY_UNAVAILABLE": "Za ten produkt nie można zapłacić przez link do szybkiej płatności. Skontaktuj się ze sprzedawcą.",
     "MANAGED_NET_PRICE_UNAVAILABLE": "Produkt lub dodatek wymaga ceny brutto. Skontaktuj się ze sprzedawcą.",
     "STANDARD_CHECKOUT_REQUIRED": "Otwórz stronę produktu i zaakceptuj regulamin przed płatnością.",
+    "MANAGED_TERMS_REQUIRED": "Zaakceptuj regulamin, aby przejść do płatności.",
     "MANAGED_SESSION_FAILED": "Nie udało się rozpocząć płatności. Spróbuj ponownie."
   },
   "affiliateCocreator": {
@@ -320,6 +370,25 @@
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "deliveryConsent": {
+      "appliesTo": "Dotyczy: {products}.",
+      "required": "Zaznacz to pole, żeby zapłacić."
+    },
+    "managed": {
+      "proceed": "Przejdź do płatności",
+      "retry": "Spróbuj ponownie",
+      "back": "Zmień zamówienie",
+      "payment": "Płatność",
+      "backNote": "Powrót do zamówienia zamyka tę płatność i otwiera nową. Wypełnione pola zostają.",
+      "note": "Płatność i dokument sprzedaży obsługuje Link (Stripe).",
+      "priceNote": "Cena z podatkiem. W następnym kroku możesz zobaczyć kwotę w swojej walucie.",
+      "email": "E-mail (potrzebny dla kodu rabatowego)",
+      "emailInvalid": "Wpisz poprawny adres e-mail.",
+      "fixFields": "Popraw zaznaczone pola.",
+      "failed": "Nie udało się rozpocząć płatności. Spróbuj ponownie.",
+      "backFailed": "Nie udało się zamknąć płatności. Spróbuj ponownie."
+    },
+    "showSupporterName": "Pokaż moje imię na liście wspierających",
     "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
     "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
     "invoiceSection": {
@@ -371,11 +440,13 @@
       "tooLong": "Maksymalnie {max} znaków.",
       "invalidEmail": "Wpisz poprawny adres e-mail, np. jan@firma.pl.",
       "invalidDomain": "Wpisz poprawną domenę, np. mojafirma.pl (bez ścieżki i spacji; końcówka tylko z liter).",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Wpisz własną domenę, np. mojafirma.com.pl.",
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
     "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
+      "payToday": "Płacisz dziś {amount}. Okres próbny tego produktu został już wykorzystany.",
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
       "after": "Po okresie próbnym",
@@ -445,11 +516,14 @@
     "addedToOrder": "Dodano",
     "bumpToggleLabel": "{action}: {title}",
     "specialOfferEnds": "Oferta specjalna kończy się za:",
+    "bumpOfferEnded": "Oferta specjalna się skończyła. Podsumowanie pokazuje już cenę regularną, złóż zamówienie jeszcze raz.",
     "couponPlaceholder": "Wpisz kod",
     "applyCoupon": "Zastosuj",
     "verifying": "...",
     "invalidCoupon": "Nieprawidłowy kod kuponu",
     "verifyError": "Nie udało się zweryfikować kuponu",
+    "saleUnitsLeft": "{count, plural, one {W tej cenie została # sztuka} few {W tej cenie zostały # sztuki} many {W tej cenie zostało # sztuk} other {W tej cenie zostało # sztuki}}",
+    "saleSoldOut": "Sztuki w cenie promocyjnej się skończyły. Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "linkCouponRejected": "Nieprawidłowy kod dla tego zakupu. Sprawdź cenę bez rabatu lub wpisz inny kod.",
     "couponNoLongerAvailable": "Ten kod rabatowy nie jest już dostępny (został już wykorzystany). Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "couponRateLimited": "Zbyt wiele prób. Spróbuj ponownie najpóźniej za {minutes} min.",
@@ -507,7 +581,7 @@
     "emailRequired": "Email jest wymagany",
     "fullName": "Imię i nazwisko",
     "saleEndsAt": "Promocja kończy się {date}",
-    "saleQuantityRemaining": "Tylko {count} sztuk w tej cenie!",
+    "saleQuantityRemaining": "{count, plural, one {Została # sztuka} few {Zostały # sztuki} many {Zostało # sztuk} other {Zostało # sztuki}} w tej cenie!",
     "lowestPriceLabel": "Najniższa cena z okresu 30 dni przed obniżką",
     "lowestPriceTooltipTitle": "Co to jest najniższa cena?",
     "lowestPriceTooltipDescription": "Ta cena odzwierciedla najniższą cenę w ciągu ostatnich 30 dni przed zastosowaniem obniżki, w tym wcześniejsze obniżki.",
@@ -526,12 +600,10 @@
     "enterEmail": "Podaj adres email",
     "sendMagicLink": "Wyślij magiczny link",
     "sendingMagicLink": "Wysyłanie magicznego linku...",
+    "checkEmailForEventLink": "Sprawdź e-mail. Miejsce będzie Twoje po kliknięciu w link.",
     "checkEmailForMagicLink": "Sprawdź swój email — wysłaliśmy link do aktywacji dostępu.",
     "orPayWith": "lub zapłać przez",
     "optional": "opcjonalne",
-    "confirmEmailLabel": "Potwierdzam przypisanie produktu do mojego konta ({accountEmail}). Paragon zostanie wysłany na {purchaseEmail}.",
-    "confirmEmailRequired": "Potwierdź przypisanie produktu do Twojego konta",
-    "emailMismatchWarning": "Kupujesz za pomocą adresu {purchaseEmail}, ale jesteś zalogowany jako {accountEmail}. Produkt zostanie przypisany do Twojego konta.",
     "checkoutBranding": "Ten koszyk działa na Sellf →",
     "productBranding": "Zabezpieczone przez →",
     "failedToGetAccess": "Nie udało się uzyskać dostępu",
@@ -542,6 +614,7 @@
     "paymentLoadError": "Nie udało się wczytać metod płatności. Odśwież stronę i spróbuj ponownie.",
     "paymentFailed": "Płatność nieudana",
     "emailTooLong": "Adres e-mail może mieć maksymalnie 254 znaki.",
+    "emailDisposable": "Podaj stały adres e-mail, żeby otrzymać potwierdzenie zakupu.",
     "emailInvalidFormat": "Wpisz poprawny adres e-mail.",
     "sessionExpired": "Sesja płatności wygasła.",
     "restartCheckout": "Rozpocznij nowy koszyk",
@@ -1129,7 +1202,10 @@
       "button": "Zaloguj się",
       "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę.",
       "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link.",
-      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}."
+      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}.",
+      "linkAccount": "Ten link loguje na konto {linkEmail}.",
+      "changePendingTitle": "Potwierdzenie przyjęte",
+      "changePendingDescription": "Został jeszcze jeden krok: otwórz link wysłany na drugi adres e-mail i potwierdź tam. Adres zmieni się po obu potwierdzeniach."
     },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
@@ -1140,6 +1216,7 @@
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",
     "magicLinkExpired": "Ten link został już użyty lub wygasł. Zaloguj się, aby uzyskać dostęp.",
     "sessionLostTitle": "Sesja przeglądarki przerwana",
+    "serverSignOutFailed": "Wylogowaliśmy Cię na tym urządzeniu. Nie udało się zakończyć sesji na serwerze, zaloguj się i wyloguj ponownie.",
     "sessionLost": "Wygląda na to, że kliknąłeś w link w innej przeglądarce lub incognito niż ta, z której wysłałeś zapytanie. Ze względów bezpieczeństwa musisz kliknąć link w tej samej przeglądarce. Wpisz email poniżej i spróbuj ponownie.",
     "disposableEmailBlocked": "Rejestracja zablokowana: Tymczasowe adresy email nie są dozwolone. Użyj stałego adresu email.",
     "emailValidationFailed": "Weryfikacja email nie powiodła się. Spróbuj ponownie.",
@@ -1196,11 +1273,14 @@
   },
   "authEmailTemplates": {
     "title": "Zaktualizuj szablony maili Supabase Auth",
-    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej dwa szablony i ich tematy. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
+    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej wszystkie szablony z listy poniżej razem z tematami. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
     "steps": "W Supabase otwórz Authentication → Email Templates. Dla każdego szablonu poniżej wklej treść pliku i temat, potem zapisz.",
     "templates": {
       "confirmation": "Confirm signup",
-      "magic_link": "Magic Link"
+      "magic_link": "Magic Link",
+      "email_change": "Change email address",
+      "recovery": "Reset password",
+      "invite": "Invite user"
     },
     "openFile": "Otwórz {file}",
     "subjectLabel": "Temat",
@@ -1258,6 +1338,7 @@
   },
   "embedSnippet": {
     "profileSettings": "Ustawienia profilu produktu",
+    "consentBlocked": "Ten produkt wymaga zgody na natychmiastową dostawę, której kasa osadzona nie pokazuje. Sprzedawaj go przez stronę produktu.",
     "profileBlocked": "Ten profil wymaga standardowego koszyka. Wyłącz embed, aby zapisać taki profil, albo zmień ilość i uczestników.",
     "title": "Generuj kod osadzania koszyka",
     "subtitle": "Sprzedaj produkt na cudzej stronie. Stripe wbudowany dla płatnych, formularz email dla darmowych.",
@@ -1296,7 +1377,7 @@
     "copied": "✓ Skopiowano!",
     "copyCode": "📋 Kopiuj kod",
     "instructions": "Jak użyć",
-    "step1": "Wklej snippet w sekcji <head> strony, którą chcesz chronić.",
+    "step1": "Wklej snippet w sekcji '<head>' strony, którą chcesz chronić.",
     "step2": "Otwórz stronę — odwiedzający bez dostępu zostaną przeprowadzeni przez logowanie i z powrotem.",
     "step3": "Powracający z aktywnym dostępem widzą stronę od razu.",
     "howItWorksTitle": "Jak działa brama",
@@ -1311,7 +1392,7 @@
     "title": "Generuj kod blokowania elementów",
     "subtitle": "Blokuj pojedyncze elementy na własnej stronie i pokazuj różną treść kupującym, zalogowanym bez dostępu oraz gościom.",
     "slug": "Slug",
-    "snippetLabel": "Snippet do wklejenia w <head>",
+    "snippetLabel": "Snippet do wklejenia w '<head>'",
     "markupLabel": "Oznacz elementy, które chcesz zablokować",
     "copied": "✓ Skopiowano!",
     "copyCode": "📋 Kopiuj kod",
@@ -1668,6 +1749,7 @@
     "accessGrantedStatus": "Dostęp przyznany",
     "accessExpiredStatusLabel": "Dostęp wygasł",
     "redirectingToProductPage": "Przekierowanie do strony produktu...",
+    "contentBusy": "Dużo odsłon w krótkim czasie. Odczekaj minutę i odśwież stronę.",
     "accessDeniedOrExpired": "Odmowa dostępu lub wygasł",
     "failedToLoadContent": "Nie udało się załadować zawartości",
     "loadingTimeoutTitle": "Ładowanie trwa dłużej niż oczekiwano",
@@ -1731,6 +1813,7 @@
     "invalidPrice": "Nieprawidłowa cena"
   },
   "paymentStatus": {
+    "managedSale": "Dostęp wysyła sklep. Dokument sprzedaży przyjdzie w osobnej wiadomości od Link. Na wyciągu z karty zobaczysz nazwę zaczynającą się od LINK.COM*.",
     "differentAccount": "Ten zakup należy do innego konta",
     "differentAccountDetails": "Jesteś zalogowany na inne konto. Wyloguj się, aby kontynuować z kontem użytym do tego zakupu.",
     "signOutAndContinue": "Wyloguj się i kontynuuj",
@@ -1854,12 +1937,17 @@
     "invalidFormat": "Nieprawidłowa kwota. Użyj cyfr oraz przecinka lub kropki."
   },
   "admin": {
+    "deliveryConsent": {
+      "given": "Zgoda: tak, {date}",
+      "notRequired": "Zgoda: nie dotyczy"
+    },
     "dashboard": {
+      "includeTest": "Uwzględnij płatności testowe ({count})",
       "checkoutFunnel": {
         "title": "Lejek porzuconych płatności",
         "period": "Okres",
         "days": "Ostatnie {count} dni",
-        "started": "Zapisane próby",
+        "started": "Rozpoczęte płatności",
         "paid": "Opłacone",
         "pending": "Oczekujące",
         "abandoned": "Porzucone",
@@ -1872,15 +1960,19 @@
         "error": "Nie udało się wczytać lejka. Spróbuj ponownie.",
         "retry": "Spróbuj ponownie",
         "empty": "Brak zapisanych płatności w tym okresie.",
-        "definition": "Okres obejmuje rekordy płatności według daty utworzenia (ostatnie dni do teraz). Liczby pokazują ich obecny status, a nie datę zapłaty lub porzucenia. Filtr produktu w dashboardzie obowiązuje także tutaj. Tabela pokazuje do 100 produktów z największą liczbą zapisanych prób; sumy obejmują wszystkie produkty.",
-        "sum": "Zapisane próby: {started} = {paid} opłaconych + {pending} oczekujących + {abandoned} porzuconych + {other} innych",
+        "definition": "Okres obejmuje rekordy płatności według daty utworzenia (ostatnie dni do teraz). Liczby pokazują ich obecny status, a nie datę zapłaty lub porzucenia. Filtr produktu w dashboardzie obowiązuje także tutaj. Tabela pokazuje do 100 produktów z największą liczbą rozpoczętych płatności; sumy obejmują wszystkie produkty.",
+        "sum": "Rozpoczęte płatności: {started} = {paid} opłaconych + {pending} oczekujących + {abandoned} porzuconych + {other} innych",
         "helpTitle": "Jak czytać te liczby",
         "defPaid": "Opłacone: płatności zakończone, zwrócone, częściowo zwrócone i objęte sporem.",
-        "defPending": "Oczekujące: checkout rozpoczęty, a rekord nadal ma status pending, także po upływie terminu ważności (np. kupujący jeszcze płaci albo wygaśnięcie nie zostało jeszcze przetworzone).",
-        "defAbandoned": "Porzucone: sesja checkoutu wygasła lub została zamknięta bez płatności. Nie dowodzi to opuszczenia strony przez odwiedzającego.",
+        "defPending": "Oczekujące to rozpoczęte płatności, które nadal czekają na wynik, także po terminie wygaśnięcia.",
+        "defAbandoned": "Porzucone to rozpoczęte płatności, których sesja wygasła lub została zamknięta bez zapłaty.",
         "defOther": "Inne: próby w pozostałych statusach, głównie przelewy czekające na wpłatę i anulowane zamówienia. Nie są porzucone ani opłacone.",
-        "paidShareHelp": "Udział opłaconych = opłacone / wszystkie zapisane próby.",
-        "limitations": "To rekordy płatności, a nie unikalni kupujący, wizyty ani pełny lejek sesji. Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne; niezapisanych checkoutów tu nie ma. Oczekujące nie są liczone jako porzucone. E-mail gościa może być nieznany. Przypomnienia nie są wysyłane."
+        "paidShareHelp": "Udział opłaconych = opłacone / rozpoczęte płatności.",
+        "limitations": "To rekordy płatności, a nie unikalni kupujący, wizyty ani pełny lejek sesji. Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne; niezapisanych checkoutów tu nie ma. Oczekujące nie są liczone jako porzucone. E-mail gościa może być nieznany. Przypomnienia nie są wysyłane.",
+        "opened": "Nie kliknęli „Zapłać”",
+        "openedHint": "Weszli na stronę płatności",
+        "abandonedHint": "Rozpoczęli, ale nie zapłacili",
+        "defOpened": "Otwarcia bez kliknięcia „Zapłać” liczymy osobno. Formularz osadzony i zamówienia sprzed wersji 2026.12.6 nie mają tego oznaczenia, więc nadal liczymy je od otwarcia."
       },
       "title": "Panel administracyjny",
       "welcome": "Witamy w panelu admina Sellf",
@@ -1944,10 +2036,12 @@
       "showValues": "Pokaż wartości",
       "hideValues": "Ukryj wartości",
       "resetProgressTitle": "Resetuj postęp (zacznij liczyć od teraz)",
+      "goalUpdateFailed": "Nie udało się zmienić celu sprzedaży. Spróbuj ponownie.",
       "goalCurrencyNote": "Cel jest zapisany w domyślnej walucie sklepu",
       "goalConvertedNote": "Przeliczone na {currency} (szacunkowo)"
     },
     "products": {
+      "salesModeMismatch": "Produkt i dodatek muszą mieć ten sam tryb płatności. Najpierw odłącz dodatki w innym trybie.",
       "title": "Produkty",
       "createProduct": "Utwórz produkt",
       "editProduct": "Edytuj produkt",
@@ -1967,7 +2061,7 @@
         "deleteBody": "Produkt \"{name}\" nie ma zamówień ani dostępów. Zostanie usunięty od razu. Tej operacji nie można cofnąć.",
         "deleteConfirm": "Usuń",
         "archiveTitle": "Przenieść do archiwum?",
-        "archiveLead": "{orders, plural, =0 {Produkt ma dostępy kupujących lub licencje} one {Produkt ma # zamówienie} few {Produkt ma # zamówienia} many {Produkt ma # zamówień} other {Produkt ma # zamówienia}} — zostanie przeniesiony do archiwum.",
+        "archiveLead": "{orders, plural, =0 {Produkt ma powiązane dane, np. rozpoczęte płatności, dostępy kupujących lub licencje} one {Produkt ma # zamówienie} few {Produkt ma # zamówienia} many {Produkt ma # zamówień} other {Produkt ma # zamówienia}} — zostanie przeniesiony do archiwum.",
         "archiveBody": "Zniknie ze sklepu, z listy produktów i z wyboru w koszyku i ofertach — nie da się go już kupić. Kupujący zachowują dostęp do treści, a zamówienia, faktury i licencje zostają. Znajdziesz go w filtrze „Archiwum”.",
         "archiveConfirm": "Przenieś do archiwum",
         "permanentTitle": "Usunąć produkt trwale?",
@@ -2231,6 +2325,12 @@
         "accessExpireAfter": "Gdy użytkownicy uzyskają dostęp do tego produktu, ich dostęp automatycznie wygaśnie po tylu dniach. Pozostaw puste dla stałego dostępu.",
         "autoGrantDurationTitle": "Czas automatycznego przyznawania",
         "autoGrantDurationDescription": "To ustawienie dotyczy automatycznego przyznawania dostępu (np. darmowe produkty, zakupy). Ręczne przyznawanie dostępu przez panel administracyjny może zastąpić to ustawienie.",
+        "deliveryConsent": {
+          "label": "Wymagaj zgody na natychmiastową dostawę",
+          "help": "Dla produktów bez zwrotu po dostarczeniu. Domyślnie wyłączone. Bez zaznaczenia pola nie da się zapłacić. Pola nie ma przy produktach darmowych i Managed Payments (sprzedawcą jest Link).",
+          "textPl": "Treść po polsku",
+          "textEn": "Treść po angielsku"
+        },
         "embedSection": {
           "leadTitle": "Formularz zgłoszeń PlayerStack",
           "leadRequired": "Zapis na listę wymagany",
@@ -2600,6 +2700,8 @@
           "billingIntervalHelp": "Co ile czasu klient jest obciążany. Panel admina obsługuje miesiąc i rok; API oraz baza pozostają zgodne z okresami Stripe.",
           "trialDays": "Okres próbny (dni)",
           "trialDaysHelp": "Dni darmowego dostępu przed pierwszym pobraniem opłaty. Pozostaw puste, żeby wyłączyć.",
+          "paymentGraceDays": "Dostęp po nieudanej płatności (dni)",
+          "paymentGraceDaysHelp": "0 = dostęp kończy się od razu, gdy karta zostanie odrzucona. Udana płatność przywraca dostęp.",
           "interval": {
             "day": "Dzień",
             "week": "Tydzień",
@@ -2712,7 +2814,7 @@
         "issueLicense": "Wystaw licencję",
         "revokeLicense": "Odbierz też licencję",
         "licenseSettings": "Licencja z produktu: poziom {tier}, ważność: {days}.",
-        "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
+        "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 20 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseMailPendingRetry": "Licencja przyznana, ale poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseSigningKeyMissing": "Nic nie zmieniono: ten dostęp ma licencję, a w sklepie nie ma aktywnego klucza podpisującego licencje. Wygeneruj lub wgraj klucz w Ustawienia → Licencja → Klucz podpisujący licencje i przyznaj dostęp ponownie.",
         "accessChangedConflict": "Ten dostęp zmienił się w tym samym czasie w innym miejscu. Nic nie zapisano: zamknij i otwórz okno ponownie, potem spróbuj jeszcze raz.",
@@ -2725,6 +2827,11 @@
         "active": "Aktywny",
         "inactive": "Nieaktywny",
         "remove": "Usuń",
+        "endChargesQuestion": "Zakończyć też pobieranie opłat?",
+        "endChargesExplanation": "Ta osoba płaci subskrypcję. Po odebraniu dostępu Stripe będzie dalej pobierać opłaty, chyba że je zakończysz.",
+        "endChargesAndRemove": "Zakończ opłaty i odbierz dostęp",
+        "removeAccessOnly": "Odbierz tylko dostęp",
+        "endChargesFailed": "Nie udało się zakończyć opłat w Stripe. Dostęp bez zmian, spróbuj ponownie.",
         "granted": "Przyznany",
         "expires": "Wygasa",
         "duration": "Czas trwania",
@@ -2845,6 +2952,7 @@
         "license_revoked": "Licencja cofnięta (Pro)",
         "license_issued": "Licencja wydana (Pro)",
         "license_updated": "Licencja zmieniona (Pro)",
+        "license_reissued": "Nowy klucz licencji (Pro)",
         "license_expired": "Licencja wygasła (Pro)",
         "license_restored": "Licencja przywrócona (Pro)",
         "invoicing_issued": "Faktura wystawiona",
@@ -2892,7 +3000,7 @@
         "order_overdue": "Minął termin płatności zamówienia przelewem tradycyjnym. Zamówienie pozostaje nieopłacone.",
         "order_payment_reminder": "Minął czas przypomnienia o nieopłaconym zamówieniu przelewem. Zawiera link do zamówienia i czas zwolnienia rezerwacji.",
         "order_transfer_declared": "Kupujący zgłosił wysłanie przelewu (przed terminem rezerwacja jest przedłużana, po terminie nie). Sprawdź wyciąg.",
-        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę; zamówienie czeka na płatność bez terminu wygaśnięcia, do zapłaty lub anulowania.",
+        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę. Miejsce z automatyczną fakturą czeka do terminu płatności; pozostałe zamówienia z fakturą czekają do zapłaty lub anulowania.",
         "order_reopened": "Administrator przyjął przelew, który doszedł po anulowaniu; zamówienie zrealizowano po cenie z zamówienia.",
         "order_participants_needed": "Kupujący nie uzupełnił uczestników. Zawiera osobisty link i etap przypomnienia.",
         "order_participants_updated": "Kupujący uzupełnił listę uczestników po zapłacie (produkty z opcją „uzupełnię później”). Zawiera zamówienie, ilość i pełną listę; wysyłane raz na zamówienie.",
@@ -2921,6 +3029,7 @@
         "license_revoked": "Cofnięto podpisaną licencję produktu. Zawiera zamówienie, klienta, tier, domenę i URL listy CRL, by integracja mogła natychmiast odebrać dostęp. Tylko Pro.",
         "license_issued": "Zapisano licencję produktu (zakup, darmowy, ręcznie lub API). Zawiera licencję, zamówienie, klienta, plan, domenę i URL CRL i klucz do dostarczenia w licenseKey. Tylko Pro.",
         "license_updated": "Zmieniono termin ważności licencji produktu. Zawiera nowe expiresAt; nigdy token. Tylko Pro.",
+        "license_reissued": "Licencja dostała nowy klucz po unieważnieniu klucza podpisującego. Zawiera nowy licenseKey i previousKid. Tylko Pro.",
         "license_expired": "Aktywna licencja produktu minęła termin ważności. Wysyłane raz na licencję; nigdy token. Tylko Pro.",
         "license_restored": "Przywrócono wcześniej cofniętą licencję produktu. Token i termin pozostają bez zmian; odśwież CRL przed przyznaniem dostępu. Tylko Pro.",
         "invoicing_issued": "Wystawiono fakturę sprzedaży (np. w Fakturowni) do zamówienia. Zawiera numer, ID u dostawcy, link, zamówienie i kwotę w groszach.",
@@ -3086,6 +3195,8 @@
         "headerInvalid": "Podaj najwyżej 20 nagłówków o poprawnych nazwach HTTP i wartościach w jednym wierszu. Nazwy muszą być unikalne bez względu na wielkość liter i mieć do 64 znaków, a wartości do 2048 znaków. Nagłówki transportowe i X-Sellf są zastrzeżone.",
         "headersLabel": "Własne nagłówki",
         "headersConfigured": "Własne nagłówki skonfigurowane",
+        "headersAgain": "Adres się zmienił. Wpisz nagłówki ponownie albo je usuń: zapisane wartości trafiają tylko pod adres, dla którego je podano.",
+        "headersDeleteToMove": "Adres się zmienił. Usuń zapisane nagłówki, aby zapisać nowy adres.",
         "deleteHeaders": "Usuń",
         "addHeader": "+ Dodaj nagłówek",
         "headerNamePlaceholder": "Nazwa nagłówka",
@@ -3134,6 +3245,8 @@
       "createError": "Nie udało się utworzyć klucza API",
       "revokeSuccess": "Klucz API unieważniony pomyślnie",
       "revokeError": "Nie udało się unieważnić klucza API",
+      "scopesRequired": "Zaznacz co najmniej jedno uprawnienie",
+      "rotateOldKeyActive": "Stary klucz nadal działa. Unieważnij go na liście.",
       "rotateSuccess": "Klucz API zrotowany pomyślnie",
       "rotateError": "Nie udało się zrotować klucza API",
       "copied": "Skopiowano do schowka",
@@ -3189,10 +3302,10 @@
         "couponsWrite": "Tworzenie, aktualizacja i usuwanie kuponów",
         "analyticsRead": "Przeglądanie danych analitycznych",
         "paymentsRead": "Przeglądanie transakcji płatniczych",
-        "paymentsWrite": "Aktualizacja metadanych płatności",
+        "paymentsWrite": "Notatki do zamówień, księgowanie i anulowanie przelewów, udział współtwórcy",
         "paymentsRefund": "Realizacja zwrotów dla transakcji płatniczych",
-        "webhooksRead": "Przeglądanie konfiguracji webhooków",
-        "webhooksWrite": "Zarządzanie webhookami",
+        "webhooksRead": "Podgląd konfiguracji webhooków i statusu dostaw",
+        "webhooksWrite": "Zarządzanie webhookami, które wysyłają dane kupujących pod wskazany adres",
         "integrationsRead": "Podgląd konfiguracji integracji (bez sekretów)",
         "integrationsWrite": "Zarządzanie konfiguracją integracji",
         "refundRequestsRead": "Przeglądanie wniosków o zwrot",
@@ -3245,7 +3358,7 @@
       "confirmDelete": "Usunąć kupon?",
       "deleteMessage": "Czy na pewno chcesz usunąć kod {code}?",
       "usedCouponLocked": "Użyty - zachowany w historii",
-      "usedCouponLockedHint": "Ten kupon ma historię użycia, więc nie można go usunąć. Dezaktywuj go, jeśli nie powinien być dalej używany.",
+      "usedCouponLockedHint": "Kupon jest przypisany do zamówienia, które może być nieopłacone. Możesz go wyłączyć, ale nie możesz go usunąć.",
       "createSuccess": "Kupon utworzony pomyślnie",
       "updateSuccess": "Kupon zaktualizowany pomyślnie",
       "deleteSuccess": "Kupon usunięty pomyślnie",
@@ -3330,6 +3443,7 @@
       "affiliateBoundHint": "Ten kupon jest przypisany do partnera — dezaktywuj go zamiast usuwać."
     },
     "orderBumps": {
+      "salesModeMismatch": "Produkt i dodatek muszą mieć ten sam tryb płatności.",
       "recordLoadError": "Nie udało się wczytać order bumpa. Spróbuj ponownie.",
       "title": "Order Bumps",
       "description": "Zarządzaj ofertami dosprzedaży (upsell)",
@@ -3387,7 +3501,8 @@
         "defaultTitle": "Tak, dodaj \"{name}\" za jedyne {price} {currency}!",
         "urgencyTimer": "Timer pilności",
         "showUrgencyTimer": "Pokaż odliczanie na tym bumpie",
-        "urgencyTimerHelp": "Wyświetla odliczanie od momentu wejścia na stronę. Element wizualny — bez wymuszania po stronie serwera.",
+        "urgencyTimerHelp": "Czas rusza, gdy kupujący pierwszy raz zobaczy dodatek. Po zerze licznik znika, a dodatek kosztuje cenę regularną.",
+        "urgencyTimerNoPrice": "Ustaw cenę dodatku niższą od ceny produktu, inaczej licznik się nie pokaże.",
         "urgencyMinutesPlaceholder": "np. 30 (minuty)"
       },
       "loadError": "Nie udało się załadować order bumpów",
@@ -3397,6 +3512,22 @@
       "statusError": "Nie udało się zmienić statusu bumpa"
     },
     "payments": {
+      "freeOrder": {"cancel": "Anuluj zapis", "confirm": "Miejsce zostanie zwolnione, a kupujący straci dostęp z tego zamówienia.", "yes": "Tak, anuluj", "no": "Zostaw", "failed": "Nie udało się anulować zapisu. Spróbuj ponownie."},
+      "exchange": {
+        "title": "Przeliczenie",
+        "paidCurrency": "Waluta zapłaty",
+        "productCurrency": "Waluta produktu",
+        "rate": "Kurs zastosowany",
+        "midAndMargin": "Kurs średni i marża",
+        "source": "Źródło kursu",
+        "rateDate": "Data kursu",
+        "sources": {
+          "ecb": "ECB",
+          "exchangerate-api": "ExchangeRate-API",
+          "fixer": "Fixer",
+          "fixed": "kurs stały"
+        }
+      },
       "event": {
         "purchasedDate": "Termin w chwili zakupu",
         "title": "Wydarzenie",
@@ -3443,7 +3574,9 @@
         "reasons": { "productDeleted": "Produkt usunięty", "couponNotRedeemed": "Kod rabatowy nienaliczony", "priceChanged": "Cena zmieniła się w trakcie płatności", "bumpUnavailable": "Dodatek usunięty w trakcie płatności", "currencyChanged": "Waluta produktu zmieniona w trakcie płatności", "belowMinimum": "Kwota poniżej nowego minimum", "orderMismatch": "Szczegóły zamówienia niezgodne" },
         "openOrder": "Otwórz zamówienie #{number}", "decision": "Decyzja", "markResolved": "Oznacz jako rozstrzygnięte", "markResolvedOrder": "Oznacz jako rozstrzygnięte: zamówienie #{number}", "markResolvedPayment": "Oznacz jako rozstrzygnięte: płatność {payment}", "productDeleted": "Produkt usunięty", "allResolved": "Wszystkie płatności czekające na decyzję są rozstrzygnięte", "resolveFailed": "Nie udało się oznaczyć płatności jako rozstrzygniętej. Spróbuj ponownie.",
         "dispute": "Spór: {status}, {amount}, powód: {reason}, otwarty {date}",
-        "disputeStatuses": { "warning_needs_response": "zapytanie, wymaga odpowiedzi", "warning_under_review": "zapytanie w trakcie oceny", "warning_closed": "zapytanie zamknięte", "needs_response": "wymaga odpowiedzi", "under_review": "w trakcie oceny", "won": "wygrany", "lost": "przegrany", "prevented": "zapobiegnięty" },
+        "disputeTitle": "Spór", "disputeError": "Nie udało się wczytać sporów.",
+        "disputeStatuses": { "warning_needs_response": "zapytanie, wymaga odpowiedzi", "warning_under_review": "zapytanie w trakcie oceny", "warning_closed": "zapytanie zamknięte", "needs_response": "wymaga odpowiedzi", "under_review": "w trakcie oceny", "won": "wygrany", "lost": "przegrany", "prevented": "zapobiegnięty", "appeal_needs_response": "odwołanie, wymaga odpowiedzi", "appeal_under_review": "odwołanie w trakcie oceny" },
+        "refunded": "Zwrócono: {amount}",
         "disputeOpen": "Spór otwarty: zdecyduj po jego zamknięciu w Stripe"
       },
       "missingParticipants": {
@@ -3455,7 +3588,7 @@
       "orderDetails": {
         "title": "Dane z koszyka",
         "missing": "Dane z koszyka są niekompletne.",
-        "missingModules": {"buyer": "Nabywca: brak danych", "recipient": "Odbiorca: brak danych", "quantity": "Liczba sztuk: brak danych", "phone": "Telefon: brak danych", "participants": "Uczestnicy: do uzupełnienia przez kupującego"},
+        "missingModules": {"buyer": "Nabywca: brak danych", "recipient": "Odbiorca: brak danych", "quantity": "Liczba sztuk: brak danych", "phone": "Telefon: brak danych", "participants": "Uczestnicy: do uzupełnienia przez kupującego", "form": "Zapłacono z pominięciem formularza: brak zgody na regulamin i odpowiedzi na wymagane pola"},
         "buyer": "Nabywca",
         "recipient": "Odbiorca",
         "phone": "Telefon",
@@ -3502,6 +3635,9 @@
         "refresh": "Odśwież",
         "exportCsv": "Eksportuj CSV",
         "exportSuccess": "Płatności wyeksportowane pomyślnie",
+        "exportLicenseRequired": "Eksport włącza darmowy klucz Sellf.",
+        "exportLicenseLink": "Dodaj go w ustawieniach licencji.",
+        "exportRateLimited": "Limit to 5 eksportów na godzinę. Spróbuj później.",
         "exportError": "Nie udało się wyeksportować płatności",
         "activeFilters": "Aktywne filtry:",
         "statusFilter": "Status: {status}",
@@ -3629,6 +3765,7 @@
         "payment": "Płatność",
         "userId": "ID użytkownika",
         "guestUser": "Zakup gościnny",
+        "testPayment": "Testowa",
         "unknownCustomer": "Nieznany klient",
         "unknownProduct": "Nieznany produkt",
         "stripePaymentIntent": "Stripe Payment Intent",
@@ -3683,6 +3820,7 @@
         "title": "Sesje checkout"
       },
       "refund": {
+        "atOrderRate": "Po kursie zamówienia: {amount}",
         "titleSentence": "Przetwórz zwrot",
         "fullRefundSentence": "Pełny zwrot",
         "amountLabel": "Kwota zwrotu ({currency})",
@@ -3726,7 +3864,8 @@
           "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
-          "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
+          "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę.",
+          "outcome_unknown": "Stripe nie potwierdził zwrotu. Sprawdź płatność w Stripe, zanim zwrócisz pieniądze ponownie."
         }
       },
       "loadError": "Nie udało się załadować danych płatności",
@@ -3905,7 +4044,7 @@
       "limitsSmtp": "Z własnym SMTP (Authentication → Emails → SMTP Settings): na start 30 maili na godzinę. Limit zmienisz w Authentication → Rate Limits; koszt wysyłki zależy od Twojego dostawcy poczty.",
       "limitsRecipient": "Jeden odbiorca dostaje kolejny mail najwcześniej 60 s po poprzednim (domyślnie; pole „Minimum interval per user” w Authentication → Rate Limits).",
       "limitsSelfHosted": "Supabase na własnym serwerze: GOTRUE_RATE_LIMIT_EMAIL_SENT (domyślnie 30 na godzinę) i GOTRUE_SMTP_MAX_FREQUENCY (domyślnie 1 min) w usłudze Auth.",
-      "limitsRetry": "Gdy limit Supabase odrzuci mail z linkiem po płatności albo z kluczem licencji, Sellf ponawia wysyłkę automatycznie (po ok. 2, 5, 15, 30, 60 i 120 minutach). Niezależnie od tego jeden adres dostaje od sklepu najwyżej 5 maili logowania na dobę; mail ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin), i wtedy wychodzi sam. Panel podaje godzinę wysyłki.",
+      "limitsRetry": "Gdy limit Supabase odrzuci mail z linkiem po płatności albo z kluczem licencji, Sellf ponawia wysyłkę automatycznie (po ok. 2, 5, 15, 30, 60 i 120 minutach). Niezależnie od tego jeden adres dostaje od sklepu najwyżej 20 maili logowania na dobę, w tym najwyżej 5 zamówionych z jednej sieci; mail ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin), i wtedy wychodzi sam. Panel podaje godzinę wysyłki.",
       "limitsAdvice": "Przy większym ruchu użyj Mailstack (maile do kupujących z webhooków, bez limitu Supabase; linki logowania nadal wysyła Supabase Auth) albo podnieś limity w Supabase.",
       "limitsDocs": "Limity w dokumentacji Supabase",
       "saved": "Zapisano ustawienie maili",
@@ -4395,6 +4534,7 @@
       "envValidDescription": "Klucz z SELLF_LICENSE_KEY jest ważny dla domeny {platformDomain}. Tier: {tier}. Wygasa: {expiry}.",
       "envInvalidTitle": "Licencja z env nie jest aktywna",
       "envInvalidExpired": "Klucz z SELLF_LICENSE_KEY wygasł ({expiry}). Wgraj nowy klucz lub odnów licencję.",
+      "envInvalidRevoked": "Klucz z SELLF_LICENSE_KEY został cofnięty. Wgraj nowy klucz albo skontaktuj się z wystawcą licencji.",
       "envInvalidDomain": "Klucz z SELLF_LICENSE_KEY jest wystawiony dla domeny {domain}, a ta instancja działa pod {platformDomain}. Klucz NIE zostanie zastosowany.",
       "envInvalidSignature": "Klucz z SELLF_LICENSE_KEY ma nieprawidłowy podpis kryptograficzny i NIE zostanie zastosowany.",
       "envInvalidFormat": "Klucz z SELLF_LICENSE_KEY ma nieprawidłowy format i NIE zostanie zastosowany.",
@@ -4404,6 +4544,7 @@
       "product": "Produkt",
       "platformDomain": "Domena platformy",
       "reasonExpired": "Wygasła ({expiry}). Wystaw nowy token lub odnów licencję.",
+      "reasonRevoked": "Cofnięta przez wystawcę. Wgraj nowy token albo skontaktuj się z wystawcą licencji.",
       "reasonDomainMismatch": "Wystawiona dla {domain}, a ta instancja działa na {platformDomain} — NIE zostanie zastosowana.",
       "reasonSignature": "Nieprawidłowy podpis kryptograficzny — NIE zostanie zastosowana.",
       "reasonFormat": "Nieprawidłowy format tokenu — NIE zostanie zastosowana.",
@@ -4421,6 +4562,7 @@
     "issuedLicenses": {
       "showAllLicenses": "Pokaż wszystkie licencje",
       "invalidDomain": "Podaj poprawną domenę, np. example.com.",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Podaj domenę jednego właściciela, np. example.com.",
       "searchTooLong": "Wyszukiwanie może mieć maksymalnie 254 znaki.",
       "invalidEmail": "Podaj poprawny adres e-mail, np. jan@example.com.",
       "refresh": "Odśwież listę licencji",
@@ -4454,7 +4596,7 @@
       "issuing": "Wystawianie...",
       "confirmIssue": "Wystawić i podpisać tę licencję?",
       "issuedAndCopied": "Licencja wystawiona i skopiowana do schowka",
-      "mailPendingAddressLimit": "Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres). Mail z kluczem wyślemy automatycznie {time}.",
+      "mailPendingAddressLimit": "Ten adres dostał już dziś 20 maili logowania od sklepu (dzienny limit na adres). Mail z kluczem wyślemy automatycznie {time}.",
       "mailPendingRetry": "Poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}.",
       "issueError": "Nie udało się wystawić licencji",
       "loadError": "Nie udało się pobrać licencji",
@@ -4463,8 +4605,8 @@
       "revealError": "Nie udało się pobrać tokenu",
       "copy": "Kopiuj token",
       "revoke": "Cofnij licencję",
-      "confirmRevoke": "Cofnąć tę licencję? Klienci offline odrzucą ją po odświeżeniu CRL.",
-      "confirmRevokeOrder": "Ta licencja jest częścią zamówienia z {count} produktami: {products}. Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie wyłączy wszystkie. Klienci offline odrzucą je po odświeżeniu CRL.",
+      "confirmRevoke": "Cofnąć tę licencję? Aplikacja, która sprawdza licencję bez internetu, odrzuci ją, gdy następnym razem pobierze listę cofniętych licencji.",
+      "confirmRevokeOrder": "Ta licencja jest częścią zamówienia z {count} produktami: {products}. Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie wyłączy wszystkie. Aplikacja, która sprawdza licencje bez internetu, odrzuci je, gdy następnym razem pobierze listę cofniętych licencji.",
       "keepRevoked": "Pozostaw licencję cofniętą",
       "confirmKeepRevoked": "Pozostawić tę licencję cofniętą również po wygraniu sporu?",
       "disputeRevokedStatus": "Cofnięta z powodu sporu",
@@ -4584,6 +4726,28 @@
       "system": "System"
     },
     "licenseKeys": {
+      "keyRevoked": "Ten klucz został unieważniony i nie można go użyć ponownie. Wygeneruj albo wgraj inny klucz.",
+      "retired": {
+        "title": "Wycofane klucze",
+        "hint": "Nie podpisują już nowych licencji, ale nadal potwierdzają starsze. Unieważnij klucz, jeśli jego klucz prywatny wyciekł.",
+        "added": "dodany {date}",
+        "licenses": "{count, plural, one {# ważna licencja} few {# ważne licencje} many {# ważnych licencji} other {# ważnej licencji}}",
+        "revoke": "Unieważnij",
+        "confirmTitle": "Unieważnić klucz {kid}?",
+        "confirmStops": "{count, plural, =0 {Żadna ważna licencja nie jest podpisana tym kluczem.} one {Przestanie działać # licencja podpisana tym kluczem.} few {Przestaną działać # licencje podpisane tym kluczem.} many {Przestanie działać # licencji podpisanych tym kluczem.} other {Przestanie działać # licencji podpisanych tym kluczem.}}",
+        "confirmFinal": "Tego nie da się cofnąć. Kupujący, których to dotyczy, będą potrzebować nowych licencji.",
+        "confirm": "Unieważnij klucz",
+        "cancel": "Anuluj",
+        "success": "Klucz unieważniony",
+        "error": "Klucz nie został unieważniony",
+        "loadError": "Nie udało się wczytać wycofanych kluczy",
+        "revoked": "Unieważniony",
+        "progress": "Nowe licencje: {done} z {total}",
+        "send": "Wyślij nowe licencje",
+        "sendNew": "Wyślij kupującym nowe licencje ({count})",
+        "sendSuccess": "Nowe licencje wyjdą w ciągu kilku minut",
+        "sendError": "Nie udało się zlecić nowych licencji"
+      },
       "title": "Klucz podpisujący licencje",
       "subtitle": "Podpisuj klucze licencyjne wystawiane przy zakupie",
       "description": "Klienci weryfikują klucze offline przy użyciu Twojego klucza publicznego. Klucz prywatny pozostaje tajny — nigdy nie opuszcza serwera.",
@@ -4627,7 +4791,8 @@
         "deliveryPayloadLabel": "Payload webhooka (fragment):",
         "generateOwnKeyLabel": "Wygeneruj własny klucz (terminal):",
         "verifyTitle": "Weryfikacja licencji",
-        "verifyBody": "Tokeny licencyjne to dwa segmenty base64url połączone kropką: payloadBase64url.podpisBase64url. Payload to obiekt JSON (LicenseClaims). Weryfikujesz podpis ECDSA P-256 / SHA-256, potem sprawdzasz datę wygaśnięcia.",
+        "verifyBody": "Tokeny licencyjne to dwa segmenty base64url połączone kropką: payloadBase64url.podpisBase64url. Payload to obiekt JSON (LicenseClaims). Sprawdź cztery rzeczy: podpis ECDSA P-256 / SHA-256, datę ważności, produkt i domenę oraz listę cofniętych licencji.",
+        "verifyGuideLink": "Pełny poradnik integracji",
         "verifyKidTitle": "Dobieranie właściwego klucza publicznego (kid)",
         "verifyKidBody": "Każdy token zawiera pole kid. Porównaj je z kluczami z Adresu JWKS, żeby wybrać właściwy klucz publiczny. Lista zawiera też klucze wycofane, więc licencje podpisane przed zmianą klucza dalej przechodzą weryfikację.",
         "verifyJwksLabel": "Pobieranie kluczy publicznych z JWKS:",
@@ -4636,7 +4801,7 @@
         "copyCode": "Kopiuj",
         "rotationTitle": "Zmiana klucza",
         "rotationBody": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Poprzedni klucz jest wycofany, nie unieważniony: Adres JWKS dalej go publikuje ze statusem \"retired\", więc licencje nim podpisane dalej przechodzą weryfikację. Weryfikator wybiera klucz po kid i nie wymaga zmian.",
-        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym.",
+        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym: unieważnij też stary klucz w sekcji Wycofane klucze i wyślij stamtąd kupującym nowe licencje.",
         "close": "Zamknij"
       },
       "proRequired": "Podpisywanie licencji wymaga licencji Pro.",
@@ -4644,6 +4809,23 @@
     }
   },
   "stripe": {
+    "actionErrors": {
+      "INVALID_FORMAT": "Wklej cały klucz zaczynający się od rk_test_, rk_live_, sk_test_ lub sk_live_.",
+      "AUTHENTICATION_FAILED": "Stripe nie przyjmuje tego klucza. Skopiuj go jeszcze raz z panelu Stripe.",
+      "PERMISSION_DENIED": "Sprawdź uprawnienia klucza w panelu Stripe.",
+      "RATE_LIMITED": "Za dużo prób. Spróbuj ponownie za kilka minut.",
+      "API_ERROR": "Błąd Stripe. Spróbuj ponownie za chwilę.",
+      "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie za chwilę.",
+      "DEMO_MODE": "Wersja demo nie obsługuje tej operacji. Użyj własnej instalacji.",
+      "UNAUTHORIZED": "Zaloguj się ponownie jako administrator.",
+      "CONFIGURATION_ERROR": "Sprawdź adres sklepu i konfigurację Stripe.",
+      "DATABASE_ERROR": "Błąd bazy danych. Odśwież stronę i sprawdź ustawienia.",
+      "VALIDATION_FAILED": "Sprawdź klucz i jego uprawnienia przed zapisem.",
+      "PERMISSION_CHECK_FAILED": "Nie udało się sprawdzić uprawnień. Ponów próbę.",
+      "INVALID_INPUT": "Sprawdź wprowadzone dane i spróbuj ponownie.",
+      "NOT_FOUND": "Nie znaleziono konfiguracji. Odśwież stronę.",
+      "MODE_MISMATCH": "Wklej klucz zgodny z wybranym trybem Stripe."
+    },
     "keyPermissions": {
       "access": {
         "read": "Read (odczyt)",
@@ -4682,7 +4864,7 @@
         "tax_rates": "Stawki VAT przy płatności",
         "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
         "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
-        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+        "tax_settings": "Status Stripe Tax w Ustawieniach i kraj sprzedawcy, gdy kupujący podaje numer VAT (tylko odczyt)"
       }
     },
     "wizard": {
@@ -4771,7 +4953,7 @@
         },
         "step2": {
           "title": "Utwórz klucz z ograniczonymi uprawnieniami",
-          "description": "W panelu Stripe, kliknij przycisk \"Create restricted key\" (nie \"Create secret key\")"
+          "description": "W panelu Stripe kliknij \"Create secret key\" (albo \"Create restricted key\", jeśli widzisz taki przycisk). Na ekranie uprawnień wybierz własne uprawnienia, a nie pełny dostęp. Gotowy klucz zaczyna się od rk_."
         },
         "step3": {
           "title": "Nazwij swój klucz",
@@ -4900,6 +5082,8 @@
     "saleQuantityRemaining": "Tylko {count} szt. w tej cenie!"
   },
   "myPurchases": {
+    "refundAnswerApproved": "Zwrot zatwierdzony. Wiadomość od sprzedawcy: {message}",
+    "refundAnswerRejected": "Zwrot odrzucony. Wiadomość od sprzedawcy: {message}",
     "statusCancelled": "Anulowane — nie opłacaj tego zamówienia",
     "statusAwaitingPayment": "Oczekuje na przelew",
     "title": "Moje Zakupy",
@@ -5015,6 +5199,7 @@
     "customerReason": "Powód klienta",
     "approveNote": "Notatka (opcjonalnie)",
     "rejectReason": "Powód odrzucenia",
+    "noteShownToCustomer": "Klient zobaczy ten tekst w „Moich zakupach”.",
     "approveNotePlaceholder": "Dodaj notatkę dla klienta...",
     "rejectReasonPlaceholder": "Wyjaśnij, dlaczego zwrot został odrzucony...",
     "approveStripeAmountWarning": "Kupujący dostanie przez Stripe zwrot {amount}. Pełny zwrot odbiera też dostęp do produktu.",
@@ -5040,6 +5225,7 @@
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
     "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
     "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundOutcomeUnknown": "Stripe nie potwierdził zwrotu. Prośba zostaje zatwierdzona. Sprawdź zamówienie w Płatnościach, zanim zwrócisz pieniądze ponownie.",
     "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {
@@ -5280,7 +5466,7 @@
           "Logujesz się do Vercel i dodajesz integrację Supabase",
           "Wklejasz 5 wartości Stripe + sekretów (jednolinijkowe komendy w guide)",
           "Klikasz deploy, czekasz ~3 min na build",
-          "Rejestracja (pierwszy user = admin) → klik 'Zarejestruj webhook' w adminie"
+          "Rejestracja adresem z SELLF_ADMIN_EMAIL → klik 'Utwórz webhook' w adminie"
         ],
         "footnote": "Vercel Hobby jest oficjalnie do użytku prywatnego (przy małych sklepach rzadko ktoś się czepia). Przy większej skali komercyjnej → VPS albo Vercel Pro ($20/mies).",
         "ctaLabel": "Deploy na Vercel"
@@ -5297,7 +5483,7 @@
           "Logujesz się do Netlify, forkujesz repo",
           "Tworzysz projekt Supabase ręcznie (Netlify nie ma integracji)",
           "Wklejasz 10 zmiennych env w Netlify (pełną listę masz w przewodniku)",
-          "Rejestrujesz się (pierwszy user = admin) → 'Zarejestruj webhook' w panelu"
+          "Rejestrujesz się adresem z SELLF_ADMIN_EMAIL → 'Utwórz webhook' w panelu"
         ],
         "footnote": "Netlify free: 100 GB transferu, 300 minut buildu na miesiąc. Spokojnie starczy na start.",
         "ctaLabel": "Deploy na Netlify"
@@ -5313,8 +5499,8 @@
           "Dodatkowo VPS (1GB+) i domena w Cloudflare — tylko ta ścieżka tego wymaga",
           "Wybierasz: A) edytujesz jeden plik env + 1 komenda, B) 3 komendy z OAuth (bez paste'owania kluczy)",
           "DNS, Caddy, cert Let's Encrypt, PM2 — wszystko samo, build ~3 min",
-          "Otwierasz live URL, rejestrujesz się — pierwsza rejestracja = admin",
-          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Register webhook"
+          "Otwierasz live URL, rejestrujesz się adresem z SELLF_ADMIN_EMAIL — to konto jest adminem",
+          "(Opcjonalnie) Stripe przez panel: Settings → Payments → Utwórz webhook"
         ],
         "footnote": "Złoty środek: VPS za ~$5/mies + Supabase Cloud na darmowym planie. Do $25-45/mies dochodzisz dopiero jak faktycznie złapiesz limity.",
         "ctaLabel": "Przewodnik self-host"
@@ -5360,7 +5546,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "vercel.com/deployments",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się (pierwszy user staje się adminem), wchodzisz w Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), wchodzisz w Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5392,7 +5578,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "app.netlify.com/sites/twoj-sklep",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się (pierwszy user = admin), Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), Settings → Payments, klikasz 'Utwórz webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5412,13 +5598,13 @@
           {
             "title": "Build leci ~3 minuty, masz live URL",
             "url": "root@vps:~ ▸ output",
-            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — pierwsza osoba która się zarejestruje zostaje adminem.",
+            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — rejestrujesz się adresem z SELLF_ADMIN_EMAIL i to konto jest adminem.",
             "visual": "terminal-deploy"
           },
           {
             "title": "(Opcjonalnie) Stripe — dwie karty w panelu",
             "url": "https://sellf.example.com/dashboard/settings",
-            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Register webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
+            "caption": "Sklep chodzi nawet bez podpiętego Stripe — masz katalog, lead magnety, zapisy na listę. Stripe podpinasz dopiero gdy chcesz sprzedawać płatne produkty: logujesz się jako admin, Settings → Payments. Na jednej stronie dwie karty — w pierwszej wklejasz Stripe pk + sk (zapisywane zaszyfrowane w bazie), w drugiej klikasz 'Utwórz webhook'. Sellf sam dogada się ze Stripe i zapisze signing secret. Wolisz pliki? nano /opt/stacks/sellf-sellf/admin-panel/.env.local + pm2 restart sellf-sellf też zadziała.",
             "visual": "admin-webhook"
           }
         ]
@@ -5549,7 +5735,7 @@
         "desc": "Sprzedawaj dostęp cykliczny zamiast jednorazowego. Miesięcznie, rocznie, z okresem próbnym lub bez. Klient anuluje sam, faktury wpadają automatycznie.",
         "feature1": "Płatności cykliczne (miesiąc, rok, dowolny interwał Stripe)",
         "feature2": "Opcjonalny okres próbny per produkt",
-        "feature3": "Panel klienta: anuluj, wznów, zmień kartę"
+        "feature3": "Panel klienta: anuluj, wznów"
       },
       "digital": {
         "title": "Produkty Cyfrowe",
@@ -5628,6 +5814,7 @@
       "privacy": "Prywatność",
       "terms": "Warunki",
       "cookiePreferences": "Preferencje ciasteczek",
+      "cookieSettings": "Ustawienia cookies",
       "copyright": "© {year} Sellf. Dostępny kod źródłowy, self-hosted",
       "sellfPro": "Sellf Pro",
       "llmsTxt": "llms.txt (dla agentów AI)"
@@ -5710,7 +5897,7 @@
       "productOmnibus": "Najniższa cena z 30 dni: 239 zł",
       "ctaBuy": "Kup teraz",
       "bumpLabel": "Dorzuć workbook PDF za 39 zł",
-      "bumpDesc": "200-stronicowy companion. Jeden tick — nie wpisujesz karty ponownie.",
+      "bumpDesc": "200-stronicowy companion. Jeden tick — płacisz razem z produktem.",
       "couponPlaceholder": "Kod kuponu",
       "couponApply": "Aplikuj",
       "couponBadge": "FRIENDS50 zastosowany — oszczędzasz 119 zł",
@@ -5725,7 +5912,7 @@
       "otoTitle": "One-time offer — przez najbliższe",
       "otoCountdown": "{seconds}s",
       "otoOfferLabel": "Dorzuć konsultację 1:1 (799 zł → 319 zł)",
-      "otoOfferDesc": "Tylko teraz. Jeden klik — Twoja karta jest już zapisana.",
+      "otoOfferDesc": "Tylko teraz. E-mail i nazwisko są już wpisane.",
       "otoAccept": "Tak, dodaję konsultację",
       "otoDecline": "Dziękuję, nie",
       "downsellTitle": "Chwila — coś lżejszego?",
@@ -5735,7 +5922,7 @@
       "completedTitle": "Zamówienie kompletne",
       "completedSummary": "Koszyk się rozrósł. Większe zamówienie, ten sam wysiłek.",
       "completedReplay": "Odpal flow ponownie",
-      "demoNote": "Demo działa w przeglądarce. Prawdziwy checkout używa Stripe Embedded Checkout, magic-link receipts i dorzuca upsell'e na zapisaną kartę — bez wpisywania jej ponownie.",
+      "demoNote": "Demo działa w przeglądarce. W prawdziwym sklepie order bump płacisz razem z produktem, a oferta po zakupie otwiera zwykłą kasę z wpisanym e-mailem i nazwiskiem.",
       "couponLinkSimulate": "Otwórz z linkiem kuponowym",
       "couponLinkActive": "shop.store.example/?coupon=FRIENDS50",
       "couponLinkInactive": "shop.store.example",
@@ -5761,7 +5948,7 @@
       "urlPlaceholder": "https://twoj-kurs.example/modul-4",
       "unlockedHighlight": "Witaj z powrotem — Twój dostęp aktywny do 31.12.2026.",
       "unlockedSubtle": "Bez wpisywania karty. Sellf pamięta Twój zakup.",
-      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Premium content jest chroniony.",
+      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie, zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Snippet chowa stronę w przeglądarce odwiedzającego; do pobierania plików i płatnych materiałów użyj blokowania elementów, które Twój serwer może zweryfikować.",
       "endCta": "Chcesz tak zablokować swój premium content? Postaw u siebie →",
       "endCtaLink": "Postaw Sellfa"
     },
@@ -5900,14 +6087,16 @@
       "updaterUnverified": "Nie udało się zweryfikować podpisanego wymagania aktualizatora. Ponów sprawdzanie aktualizacji.",
       "updaterRecovery": "Zaktualizuj Sellf przez Stackpilot na swoim komputerze. Zastąp {server} aliasem SSH serwera:",
           "docker": "Pobierz ghcr.io/jurczykpawel/sellf:{version}, następnie odtwórz kontener z tego obrazu, zachowując zmienne, porty i sieci. Restart istniejącego kontenera nie aktualizuje Sellfa.",
-          "compose": "Ustaw SELLF_VERSION={version} w .env. W katalogu z docker-compose.yml uruchom docker compose pull sellf, następnie docker compose up -d --force-recreate sellf. Zarówno docker-simple, jak i full-stack używają tej usługi Sellf.",
-          "coolify": "W Coolify ustaw tag obrazu Sellf na {version} (albo wybierz commit wydania dla builda Dockerfile), następnie Redeploy. Dla zasobu Compose ustaw SELLF_VERSION={version} i wdroż go ponownie.",
+          "compose": "Jeśli w .env jest SELLF_IMAGE, w katalogu wydania v{version} uruchom scripts/verify-image.sh {version} i zastąp starą linię SELLF_IMAGE wypisaną linią. Tylko bez SELLF_IMAGE ustaw SELLF_VERSION={version}. W katalogu z docker-compose.yml sprawdź, czy docker compose config --images pokazuje nowy adres obrazu. Następnie uruchom docker compose pull sellf i docker compose up -d --force-recreate sellf.",
+          "coolify": "W Coolify ustaw tag obrazu Sellf na {version} (albo wybierz commit wydania dla builda Dockerfile), następnie Redeploy. Jeśli w zmiennych zasobu Compose jest SELLF_IMAGE, w katalogu wydania v{version} uruchom scripts/verify-image.sh {version} i zastąp starą linię SELLF_IMAGE wypisaną linią. Tylko bez SELLF_IMAGE ustaw SELLF_VERSION={version}. Wdróż zasób ponownie, a potem sprawdź tutaj działającą wersję.",
           "vercel": "W Vercel wdróż źródła wydania v{version}, zachowując zmienne projektu. Poczekaj na status Ready i promuj wdrożenie do produkcji.",
           "netlify": "W Netlify wdróż źródła wydania v{version}, zachowując zmienne strony. Poczekaj na status Published.",
           "pm2": "Ta instalacja PM2 nie jest gotowa do aktualizacji standalone. Ze źródeł Sellfa w wersji v{version} uruchom cd admin-panel, bun install --frozen-lockfile i bun run build, następnie pm2 reload ecosystem.config.js (pm2 restart ecosystem.config.js dla pojedynczej instancji). Dla instalacji z archiwum przez StackPilot użyj deploy.sh sellf --update dla tej instancji.",
           "systemd": "Wdróż źródła v{version}. W admin-panel uruchom bun install --frozen-lockfile i bun run build, następnie sudo systemctl restart [twoja-usługa-sellf]. Użyj nazwy i ścieżek z pliku jednostki.",
           "manual": "Wdróż wydanie v{version} tą samą procedurą, którą zainstalowano tę instancję, następnie zrestartuj aplikację. Ustaw SELLF_DEPLOYMENT_RUNTIME, aby zobaczyć instrukcje dla swojego wdrożenia.",
-          "migrations": "Przed uruchomieniem nowej wersji zrób kopię bazy i zastosuj migracje Supabase ze źródeł tego wydania: bunx supabase db push --db-url [adres-połączenia-z-bazą]. Kontenery i hosting zarządzany nie wykonują migracji przy starcie. Po wdrożeniu sprawdź uruchomioną wersję.",
+          "migrations": "Zapisz tag, adres obrazu lub commit działającej wersji. Zrób kopię bazy i zastosuj migracje z katalogu źródeł nowego wydania. Uruchom bunx supabase db push --db-url [adres-połączenia-z-bazą]. Kontenery i hosting zarządzany nie wykonują migracji przy starcie.",
+          "verify": "Po wdrożeniu sprawdź, która wersja działa.",
+          "rollback": "Aby wrócić, uruchom zapisaną wersję w ten sam sposób. Cofasz tylko kod. Zmiany w bazie zostają. Odtwórz kopię tylko wtedy, gdy poprzednia wersja nie działa ze zmienioną bazą. Odtworzenie kopii usuwa zamówienia złożone po jej wykonaniu.",
           "docs": "Przewodnik wdrożenia"
     },
     "modal": {
@@ -5925,6 +6114,8 @@
       "done": "Aktualizacja zakończona!",
       "failed": "Aktualizacja nie powiodła się",
       "rolledBack": "Poprzednia wersja została automatycznie przywrócona.",
+      "backupSkipped": "Nie utworzono pliku kopii, bo baza odrzuciła eksport (SQLSTATE {state}). Wykonaj osobną kopię.",
+      "pm2SaveFailed": "PM2 nie zapisał listy procesów, więc po restarcie serwera sklep może się nie uruchomić — ponów polecenie pm2 save na koncie, na którym działa PM2.",
       "doNotClose": "Nie zamykaj tej strony podczas aktualizacji.",
       "reload": "Odśwież stronę",
       "close": "Zamknij"
@@ -5933,6 +6124,7 @@
       "checking": "Sprawdzanie najnowszej wersji",
       "downloading": "Pobieranie nowej wersji",
       "backingUp": "Tworzenie backupu",
+      "startupCheck": "Próbne uruchomienie",
       "extracting": "Rozpakowywanie plików",
       "migrating": "Migracje bazy danych",
       "restarting": "Restart serwera"
@@ -5962,10 +6154,18 @@
       "upgrade_running": "Aktualizacja już trwa. Poczekaj, aż się skończy.",
       "upgrade_starting": "Aktualizacja właśnie się uruchamia. Poczekaj kilka sekund.",
       "migration_failed": "Migracja bazy danych nie powiodła się: {cause}",
+      "upgrade_status_lost": "Nie wiadomo, czy aktualizacja się zakończyła.",
+      "openLogAt": "Otwórz na serwerze log aktualizacji w pliku {file}.",
+      "openLog": "Otwórz log aktualizacji na serwerze.",
+      "checkMigrationRegistry": "Jeśli log wskazuje, że wynik migracji jest nieznany, sprawdź supabase_migrations.schema_migrations przed kolejną próbą.",
       "migration_state_unknown": "Nie wiadomo, czy migracje bazy danych z tego wydania zostały zastosowane. Aplikacja jest zatrzymana, żeby ani stara, ani nowa wersja nie działała na bazie w nieznanym stanie.",
       "migrationStateCause": "Błąd migracji: {cause}",
       "maintenanceKept": "Tryb serwisowy zostaje włączony (plik {file}): sklep nie przyjmuje zamówień, nawet jeśli aplikacja zostanie uruchomiona. Udana aktualizacja usunie ten plik; w przeciwnym razie usuń go sam po sprawdzeniu bazy danych.",
       "migrationStateNext": "Sprawdź w rejestrze migracji (tabela supabase_migrations.schema_migrations) wersje z tego wydania; ich zakres i katalog kopii poprzedniego kodu podaje log aktualizacji. Jeśli są wszystkie, uruchom aktualizację ponownie. Jeśli nie ma żadnej, uruchom ją ponownie albo przywróć poprzedni kod z kopii. Jeśli jest tylko część, najpierw przywróć bazę danych z ostatniej kopii zapasowej. W razie wątpliwości skontaktuj się z administratorem serwera.",
+      "database_backup_failed": "Nie udało się sprawdzić kopii. Sprawdź wolne miejsce, uprawnienia do zapisu i połączenie z bazą. Następnie ponów aktualizację.",
+      "backupSpace": "Zwolnij na serwerze co najmniej {amount} MiB.",
+      "startup_check_failed": "Nowa wersja nie uruchomiła się podczas próby. Aktualizacja została przerwana.",
+      "startup_check_failed_offline": "Nowa wersja nie uruchomiła się podczas próby. Aktualizacja została przerwana.",
       "pm2_stop_failed": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych.",
       "pm2_stop_failed_offline": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych. PM2 nie potwierdził też ponownego uruchomienia aplikacji.",
       "unchanged": "Nic nie zostało zmienione, sklep działa na wersji {version}.",
@@ -6026,6 +6226,21 @@
       "serverHeadersSteps2": "Przeładuj nginx: sudo nginx -s reload",
       "serverHeadersSteps3": "W Cloudflare wybierz Rules → Transform Rules → Modify response header → usuń \"Server\" i \"Via\".",
       "serverHeadersMessage4": "Nie udało się sprawdzić nagłówków.",
+      "authCaptchaName": "CAPTCHA w Supabase Auth",
+      "authCaptchaOn": "Supabase Auth odrzuca prośbę o mail logowania bez captchy.",
+      "authCaptchaOff": "Supabase Auth przyjmuje prośby o mail logowania bez captchy. Każdy, kto ma klucz publiczny, może zlecić wysyłkę maila z pominięciem captchy i limitów sklepu.",
+      "authCaptchaUnchecked": "Nie udało się sprawdzić captchy w Supabase Auth. Uruchom audyt ponownie za kilka minut.",
+      "authCaptchaSteps1": "Supabase Cloud: Authentication → Attack Protection → włącz „Enable CAPTCHA protection”, wybierz Turnstile albo hCaptcha, wklej klucz tajny (secret) i zapisz.",
+      "authCaptchaSteps2": "Własny serwer: ustaw GOTRUE_SECURITY_CAPTCHA_ENABLED=true, GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile (albo hcaptcha) i GOTRUE_SECURITY_CAPTCHA_SECRET, potem zrestartuj usługę Auth.",
+      "authCaptchaSteps3": "Auth przyjmuje Turnstile albo hCaptcha, nie ALTCHA. Wystarczy darmowe konto po sam klucz tajny: logowanie przez sklep działa bez zmian, także z ALTCHA.",
+      "authCaptchaSteps4": "Uruchom ten audyt ponownie.",
+      "loginCodeLengthName": "Długość kodu logowania",
+      "loginCodeLengthOk": "Linki logowania powstają z kodu o liczbie cyfr: {value0}.",
+      "loginCodeLengthShort": "Linki logowania powstają z kodu o liczbie cyfr: {value0}. Tak krótki kod można zgadnąć; ustaw 10 cyfr.",
+      "loginCodeLengthUnchecked": "Nie udało się sprawdzić długości kodu logowania. Uruchom audyt ponownie za kilka minut.",
+      "loginCodeLengthSteps1": "Supabase Cloud: Authentication → Sign In / Providers → Email → ustaw „Email OTP length” na 10 i zapisz.",
+      "loginCodeLengthSteps2": "Własny serwer: ustaw GOTRUE_MAILER_OTP_LENGTH=10 i zrestartuj usługę Auth.",
+      "loginCodeLengthSteps3": "Uruchom ten audyt ponownie.",
       "emailAutoconfirmName": "Potwierdzanie adresu e-mail",
       "emailAutoconfirmMessage": "Ustawienia uwierzytelniania nie są publicznie dostępne — prawidłowo.",
       "emailAutoconfirmMessage2": "Potwierdzanie adresu e-mail jest wyłączone. Nowe konta mogą się logować bez potwierdzenia adresu.",
@@ -6106,6 +6321,8 @@
       "trustedProxyMessage2": "TRUSTED_PROXY=true — aplikacja odczytuje zaufany adres IP z ostatniego elementu X-Forwarded-For. Limity dotyczą konkretnych klientów zamiast wspólnej grupy \"unknown\".",
       "trustedProxyMessage3": "TRUSTED_PROXY nie ma wartości \"true\" w produkcji. Wszystkie żądania za proxy trafiają do wspólnej grupy \"unknown\" — jeden klient może wyczerpać limit dla wszystkich, a limity na adres IP nie działają. Kontrola przy uruchomieniu (startup-assertions.ts) powinna odrzucić taką konfigurację; działająca aplikacja oznacza jej pominięcie.",
       "trustedProxyFix": "Dodaj TRUSTED_PROXY=true do .env.local każdej instancji działającej za Caddy / nginx / Cloudflare. Ustawiaj tę wartość tylko za reverse proxy — przy bezpośrednim dostępie do Node klient mógłby sfałszować X-Forwarded-For.",
+      "trustedProxyNoAddress": "Serwer nie widzi adresów klientów: to żądanie nie niosło żadnego, więc odwiedzających rozróżniają tylko nagłówki przeglądarki.",
+      "trustedProxyNoAddressFix": "Ustaw w pośredniku nagłówek X-Forwarded-For lub X-Real-IP albo wpisz w CLIENT_IP_HEADER nazwę nagłówka, w którym przekazuje adres klienta.",
       "trustedProxySteps1": "Sprawdź, czy instalacja jest dostępna wyłącznie przez reverse proxy (Caddy/nginx/Cloudflare), bez bezpośredniego dostępu do portu Node.",
       "trustedProxySteps2": "Połącz się z serwerem przez SSH i otwórz .env.local właściwej instancji.",
       "trustedProxySteps3": "Dodaj: TRUSTED_PROXY=true",
@@ -6199,14 +6416,20 @@
     "default": "wsparł projekt"
   },
   "tipJar": {
+    "anonymous": {
+      "n0": "Tajemniczy fan",
+      "n1": "Tajemniczy dobroczyńca",
+      "n2": "Tajemniczy patron",
+      "n3": "Sekretny fan",
+      "n4": "Anonimowy mecenas"
+    },
     "about": "O autorze",
     "recentSupporters": "Ostatni mecenasi",
     "noSupportersYet": "Bądź pierwszym wspierającym",
     "supportersCount": "{count, plural, one {# osoba wsparła} few {# osoby wsparły} many {# osób wsparło} other {# osób wsparło}}",
     "timeAgo": {
-      "justNow": "przed chwilą",
-      "minutesAgo": "{minutes} min temu",
-      "hoursAgo": "{hours} h temu",
+      "today": "dzisiaj",
+      "yesterday": "wczoraj",
       "daysAgo": "{days} dni temu"
     }
   },
@@ -6777,6 +7000,11 @@
     "payoutsLabel": "Wypłaty"
   },
   "events": {
+    "register": "Zapisz się",
+    "freeSeatAfterClick": "Wyślemy Ci link e-mailem. Miejsce będzie Twoje po kliknięciu w link.",
+    "freeSoldOut": "W międzyczasie skończyły się miejsca na ten termin. Wybierz inny.",
+    "freePriceChanged": "Ten termin nie jest już darmowy. Sprawdź cenę albo wybierz inny.",
+    "freeLinkUnavailable": "Ten link do zapisu już nie działa. Zapisz się jeszcze raz.",
     "modeUnavailable": "Tryb wydarzenia działa tylko dla produktu jednorazowego bez dowolnej ceny, który nie jest zestawem. Zmień typ produktu lub wyłącz dowolną cenę, aby go włączyć.",
     "errors": {"starts_at": "Podaj datę i godzinę początku.", "ends_at": "Koniec musi być po początku.", "timezone": "Nieznana strefa czasowa (np. Europe/Warsaw).", "online_url": "Podaj pełny link zaczynający się od https://.", "capacity": "Pula miejsc musi być liczbą całkowitą większą od zera.", "sort": "Kolejność: liczba całkowita 0–10000.", "tiers": "Dodaj przynajmniej jeden próg cenowy.", "tiers_max": "Termin może mieć najwyżej 50 progów cenowych. Usuń nadmiarowe.", "sessions_max": "Produkt może mieć najwyżej 50 terminów. Usuń nadmiarowe.", "tier_price": "Cena nie może być ujemna.", "tier_price_whole": "Cena w tej walucie musi być liczbą całkowitą.", "tier_seats": "Miejsca w progu: liczba całkowita większa od zera.", "tier_seats_capacity": "Próg nie może mieć więcej miejsc niż pula terminu.", "tier_sort": "Kolejność progów musi być unikalna (0–10000).", "tier_sale_ends_at": "Nieprawidłowa data końca sprzedaży.", "invalid": "Nieprawidłowa wartość."},
     "csvFilename": "uczestnicy",
@@ -6810,7 +7038,7 @@
     "sold": "Sprzedane",
     "held": "Zarezerwowane",
     "remaining": "Wolne",
-    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione" },
+    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione", "disputed": "W sporze" },
     "seatsLeft": "{count, plural, one {Zostało # miejsce} few {Zostały # miejsca} many {Zostało # miejsc} other {Zostało # miejsca}} w tej cenie",
     "until": "Ta cena do",
     "next": "Potem",
@@ -6866,12 +7094,12 @@
       "bank_transfer_title_template": "Szablon tytułu przelewu",
       "bank_transfer_due_days": "Termin płatności (dni)",
       "bank_transfer_max_unpaid_per_email": "Limit nieopłaconych zamówień na e-mail",
-      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy bez faktury)",
+      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy)",
       "reservation_reminder_hours": "Przypomnienie o płatności po (godzin)",
       "reservation_release_hours": "Zwolnienie miejsca i ceny po (godzin)",
       "declared_hold_hours": "Przedłużenie po „Wysłałem przelew” (godzin)",
-      "reservationHelp": "Dotyczy wydarzeń. Po wystawieniu faktury zamówienie czeka na płatność bez terminu; zwalnia je tylko anulowanie (potem wystaw korektę). O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
-      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane.",
+      "reservationHelp": "Dotyczy wydarzeń. Faktura wystawiona automatycznie trzyma miejsce do terminu płatności, potem zamówienie jest anulowane (wystaw korektę). Faktura oznaczona przez Ciebie nie ma terminu. O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
+      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane; z fakturą miejsce czeka do terminu płatności.",
       "quickPayHelp": "Wolisz zapłacić teraz kartą lub inną metodą online? Zamówienie zostanie potwierdzone od razu.",
       "quickPayButton": "Zapłać online {amount}",
       "quickPayAmountChanged": "Kwota się zmieniła. Sprawdź nową kwotę i kliknij ponownie, aby zapłacić.",
@@ -6889,6 +7117,10 @@
       "declaredLate": "Daliśmy znać sprzedawcy. Jeśli przelew dojdzie po anulowaniu, sprzedawca może go przyjąć.",
       "declaredAfterDeadline": "po terminie rezerwacji",
       "lifecycle": "Rezerwacja",
+      "accessAfterPayment": "Dostęp otrzymasz po zaksięgowaniu wpłaty.",
+      "invoiceHoldTimedAdmin": "Faktura wystawiona, czeka na płatność do terminu",
+      "grantAccessHelp": "Po włączeniu kupujący dostaje produkt przed zapłatą.",
+      "maxUnpaidHelp": "Liczony dla adresu e-mail i sieci razem: łącznie na jeden adres mieści się trzy razy tyle (nie mniej niż 10). Zalogowanemu kupującemu z potwierdzonym adresem liczą się tylko zamówienia z jego konta. Zamówienia po terminie płatności się nie liczą.",
       "invoiceHoldAdmin": "Faktura wystawiona, czeka na płatność (bez wygasania)",
       "releaseAt": "Automatyczne zwolnienie {date}",
       "reminderAt": "przypomnienie {date}",
@@ -7185,7 +7417,7 @@
         },
         "reservation": {
           "title": "Rezerwacja miejsc",
-          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Po wystawieniu faktury zamówienie czeka bez terminu."
+          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Z automatyczną fakturą czeka do terminu płatności."
         },
         "save": {
           "title": "Zapisz ustawienia",
@@ -7219,7 +7451,7 @@
         },
         "invoice": {
           "title": "Faktura wystawiona",
-          "body": "Po wystawieniu faktury zamówienie czeka na płatność bez terminu. Zwolni je dopiero anulowanie, po którym wystawiasz korektę."
+          "body": "Automatyczna faktura trzyma miejsce na wydarzeniu do terminu płatności, potem zamówienie jest anulowane. Faktura oznaczona przez Ciebie nie ma terminu: zwalnia ją tylko anulowanie. Po anulowaniu wystawiasz korektę."
         }
       }
     },
@@ -7327,6 +7559,137 @@
           "body": "Zawęź listę do typu zamówienia i statusu, a numer zamówienia otwiera jego szczegóły, z których rozliczysz przelew albo wystawisz zwrot."
         }
       }
+    }
+  },
+  "guestDetails": {
+    "title": "Potwierdź swoje dane",
+    "intro": "To Twoje pierwsze logowanie. Ze względów bezpieczeństwa prosimy o potwierdzenie danych podanych w zamówieniu z {date}.",
+    "after": "Po potwierdzeniu zapiszemy je w Twoim profilu i podpowiemy przy następnych zakupach.",
+    "confirm": "Potwierdzam dane",
+    "reject": "To nie moje dane",
+    "later": "Zdecyduję później",
+    "waitingTitle": "Dane z zamówienia czekają na potwierdzenie",
+    "waitingIntro": "Podano je w zamówieniu z {date}, jeszcze przed Twoim pierwszym logowaniem. Ze względów bezpieczeństwa zapiszemy je dopiero po potwierdzeniu.",
+    "fields": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "taxId": "NIP",
+      "address": "Adres"
+    },
+    "confirmed": {
+      "title": "Dane zapisane w profilu.",
+      "text": "Możesz je zmienić w profilu."
+    },
+    "rejected": {
+      "title": "Nie zapisaliśmy tych danych.",
+      "text": "Zakup zostaje na Twoim koncie. Swoje dane możesz wpisać w profilu."
+    },
+    "openProfile": "Otwórz profil",
+    "close": "Zamknij",
+    "error": "Nie udało się zapisać decyzji. Spróbuj ponownie."
+  },
+  "buyerCurrency": {
+    "label": "Waluta:",
+    "equivalent": "Równowartość {amount}",
+    "omnibusEquivalent": "(równowartość {amount})",
+    "hint": "Pokazujemy ceny {currency}, bo wygląda na to, że kupujesz {country}. Możesz zapłacić {base}: kliknij „Waluta”.",
+    "paying": "Płacisz {currency}.",
+    "rate": "Kurs ustalony przy otwarciu zamówienia: {unit} = {rate} (kurs z {date}).",
+    "final": "Kwota {amount} jest ostateczna i Stripe nie przelicza jej drugi raz.",
+    "taxAdded": "Kwota {amount} nie zawiera podatku: Stripe doliczy do niej podatek. Stripe nie przelicza waluty drugi raz.",
+    "payInBase": "Zapłać {base}",
+    "transfer": "Przelew tradycyjny jest dostępny tylko {base}.",
+    "switchTo": "Przełącz na {code}",
+    "unavailable": "Nie możesz teraz zapłacić {currency}, dlatego pokazujemy cenę {base}. Sprawdź kwotę i kliknij „Zapłać”.",
+    "amountChanged": "Kurs właśnie się zmienił. Wpisz kwotę {currency} jeszcze raz.",
+    "inOther": "w walucie {code}",
+    "fromOther": "z zagranicy",
+    "in": {
+      "AUD": "w dolarach australijskich",
+      "BRL": "w realach brazylijskich",
+      "CAD": "w dolarach kanadyjskich",
+      "CHF": "we frankach szwajcarskich",
+      "CNY": "w juanach",
+      "CZK": "w koronach czeskich",
+      "DKK": "w koronach duńskich",
+      "EUR": "w euro",
+      "GBP": "w funtach brytyjskich",
+      "HKD": "w dolarach hongkońskich",
+      "HUF": "w forintach",
+      "IDR": "w rupiach indonezyjskich",
+      "ILS": "w szeklach",
+      "INR": "w rupiach indyjskich",
+      "JPY": "w jenach",
+      "KRW": "w wonach",
+      "MXN": "w peso meksykańskich",
+      "MYR": "w ringgitach",
+      "NOK": "w koronach norweskich",
+      "NZD": "w dolarach nowozelandzkich",
+      "PHP": "w peso filipińskich",
+      "PLN": "w złotych",
+      "RON": "w lejach",
+      "SEK": "w koronach szwedzkich",
+      "SGD": "w dolarach singapurskich",
+      "THB": "w bahtach",
+      "TRY": "w lirach tureckich",
+      "USD": "w dolarach amerykańskich",
+      "ZAR": "w randach"
+    },
+    "from": {
+      "AD": "z Andory",
+      "AS": "z Samoa Amerykańskiego",
+      "AT": "z Austrii",
+      "AU": "z Australii",
+      "BE": "z Belgii",
+      "BG": "z Bułgarii",
+      "CA": "z Kanady",
+      "CH": "ze Szwajcarii",
+      "CY": "z Cypru",
+      "CZ": "z Czech",
+      "DE": "z Niemiec",
+      "DK": "z Danii",
+      "EC": "z Ekwadoru",
+      "EE": "z Estonii",
+      "ES": "z Hiszpanii",
+      "FI": "z Finlandii",
+      "FO": "z Wysp Owczych",
+      "FR": "z Francji",
+      "GB": "z Wielkiej Brytanii",
+      "GG": "z Guernsey",
+      "GL": "z Grenlandii",
+      "GR": "z Grecji",
+      "GU": "z Guamu",
+      "HR": "z Chorwacji",
+      "HU": "z Węgier",
+      "IE": "z Irlandii",
+      "IM": "z Wyspy Man",
+      "IT": "z Włoch",
+      "JE": "z Jersey",
+      "JP": "z Japonii",
+      "LI": "z Liechtensteinu",
+      "LT": "z Litwy",
+      "LU": "z Luksemburga",
+      "LV": "z Łotwy",
+      "MC": "z Monako",
+      "ME": "z Czarnogóry",
+      "MP": "z Marianów Północnych",
+      "MT": "z Malty",
+      "NL": "z Holandii",
+      "NO": "z Norwegii",
+      "NZ": "z Nowej Zelandii",
+      "PL": "z Polski",
+      "PR": "z Portoryko",
+      "PT": "z Portugalii",
+      "RO": "z Rumunii",
+      "SE": "ze Szwecji",
+      "SI": "ze Słowenii",
+      "SK": "ze Słowacji",
+      "SM": "z San Marino",
+      "SV": "z Salwadoru",
+      "US": "ze Stanów Zjednoczonych",
+      "VA": "z Watykanu",
+      "VI": "z Wysp Dziewiczych Stanów Zjednoczonych",
+      "XK": "z Kosowa"
     }
   }
 }

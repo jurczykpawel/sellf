@@ -8,6 +8,8 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }));
 
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ upsert: upsertMock }) }) }));
+
 import { getSeenTutorials, markTutorialSeen } from '@/lib/actions/tutorial-progress';
 
 beforeEach(() => {

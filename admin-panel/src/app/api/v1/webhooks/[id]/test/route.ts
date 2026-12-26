@@ -15,7 +15,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { isValidEventType } from '@/lib/validations/webhook';
+import { deliveryErrorFor, isValidEventType } from '@/lib/validations/webhook';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { readBodyWithByteLimit } from '@/lib/api/body-limit';
 
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       successResponse({
         success: result.success,
         http_status: result.status,
-        error: result.error,
+        error: deliveryErrorFor(result.error, auth.method),
       }),
       request
     );

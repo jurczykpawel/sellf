@@ -1,3 +1,5 @@
+import type { PaidPurchase } from '@/lib/payment/paid-purchase';
+
 export type PaymentStatus = 
   | 'account_mismatch'
   | 'refunded'
@@ -17,6 +19,7 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
+  canonical_name?: string;
   icon: string;
   price: number;
   currency: string;
@@ -37,11 +40,17 @@ export interface PaymentStatusViewProps {
   /** Masked for a visitor who is not signed in (E3-B10); then `customerEmailMasked` is true. */
   customerEmail?: string;
   customerEmailMasked?: boolean;
+  /** The order was sold through Managed Payments. */
+  managedSale?: boolean;
   sessionId?: string;
   paymentIntentId?: string;
   redirectUrl?: string;
+  /** Set when the order was charged in another currency than the product's. */
+  purchase?: PaidPurchase;
   /** False when this purchase's sign-in link was already delivered: no automatic send on this visit. */
   autoSendMagicLink?: boolean;
+  /** The check was skipped for now: ask again every 3 seconds. */
+  autoRefresh?: boolean;
 }
 
 export interface MagicLinkState {

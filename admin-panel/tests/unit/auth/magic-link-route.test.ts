@@ -114,9 +114,9 @@ describe('POST /api/auth/magic-link', () => {
     expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ successUrl: '/thanks?a=1&b=2' }));
   });
 
-  it('rejects non-JSON content-type with 415', async () => {
+  it('refuses a non-JSON content type with 403', async () => {
     const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'login' }, 'text/plain'));
-    expect(res.status).toBe(415);
+    expect(res.status).toBe(403);
   });
 
   it('rejects invalid JSON with 400 invalid_request', async () => {

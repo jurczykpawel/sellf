@@ -1,6 +1,9 @@
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
-import { COUPON_REJECTED_CODE } from '@/lib/coupons/rejection-limit';
+import { COUPON_REJECTED_CODE, COUPON_REJECTED_MESSAGE } from '@/lib/coupons/rejection-limit';
+import { holdCheckout, saleUnitsRefusal, SALE_UNITS_CODE } from '@/lib/checkout/holds';
+import { getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -11,7 +14,6 @@ import {
   CheckoutSessionOptions,
   CreateCheckoutRequest,
 } from '@/types/checkout';
-import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { validateCustomAmount } from '@/lib/payment/custom-amount';
 import { STRIPE_CONFIG, CHECKOUT_ERRORS, HTTP_STATUS } from '@/lib/stripe/config';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -20,6 +22,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { normalizeBumpIds } from '@/lib/validations/product';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
@@ -154,18 +157,23 @@ export class CheckoutService {
   /**
    * Create Stripe checkout session
    */
-  async createStripeSession(options: CheckoutSessionOptions, couponCode?: string): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  async createStripeSession(options: CheckoutSessionOptions, couponCode?: string): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
     const { product } = options;
+    const charged = options.customAmount || (product.product_type === 'subscription'
+      ? product.recurring_price ?? product.price : getEffectiveUnitPrice(product));
+    const lowPrice = belowSellerMinimum(charged, product);
+    if (lowPrice) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, lowPrice, HTTP_STATUS.BAD_REQUEST);
     const db = createAdminClient();
     const checkoutConfig = await getCheckoutConfig();
     const problem = await paymentModeProblem(db, product, {
       entry: 'embed', bumps: options.bumps, customAmount: options.customAmount, locale: options.locale ?? 'auto',
-      collectTerms: checkoutConfig.collect_terms_of_service,
+      collectTerms: checkoutConfig.collect_terms_of_service, taxMode: checkoutConfig.tax_mode,
     });
     if (problem) throw new CheckoutError(problem.status === 422 ? CheckoutErrorType.VALIDATION_ERROR : CheckoutErrorType.STRIPE_ERROR,
       problem.error, problem.status, problem.code);
-    if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
+    if ([options.product, ...(options.bumps ?? []).map(bump => bump.product)]
+      .some(item => requiresStandardCheckout((item as typeof options.product).checkout_profile, item as typeof options.product))) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
     try {
@@ -204,21 +212,29 @@ export class CheckoutService {
       // One-time: the shared pricing and order placement (Q), same as the product page.
       const { customAmount } = options;
       const isPwyw = customAmount !== undefined && customAmount > 0;
-      if (isPwyw) {
-        const minPrice = options.product.custom_price_min ?? minimumChargeAmount(options.product.currency);
-        if (customAmount < minPrice) {
-          throw new CheckoutError(
-            CheckoutErrorType.VALIDATION_ERROR,
-            `Amount must be at least ${minPrice} ${options.product.currency}`,
-            HTTP_STATUS.BAD_REQUEST
-          );
+      // The active sale price (Omnibus) when running, else the regular price; the coupon applies on top.
+      let unitPrice = getEffectiveUnitPrice(product);
+      // A limited code or sale: checked before pricing, held for the session once it exists.
+      const hold = (sessionId: string | null, expiresAt: number | null, source: string | null) => holdCheckout(db, {
+        sessionId, expiresAt, source, productId: product.id, couponId: options.coupon?.id ?? null, quantity: 1,
+        unitPrice: isPwyw ? customAmount : unitPrice, currency: product.currency, email: options.email || null,
+      });
+      const onLimitedSale = product.sale_quantity_limit != null && !isPwyw && unitPrice === product.sale_price;
+      let limited = false;
+      if (options.coupon || onLimitedSale) {
+        let check = await hold(null, null, null);
+        if (!check.ok && check.reason === 'sale') {
+          unitPrice = product.price;
+          check = await hold(null, null, null);
         }
+        if (!check.ok) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, COUPON_REJECTED_MESSAGE, HTTP_STATUS.BAD_REQUEST, COUPON_REJECTED_CODE);
+        limited = check.limited;
       }
       const order = await createCheckoutOrder(this.stripe, db, {
         uiMode: 'embedded_page',
         product: options.product,
-        // The active sale price (Omnibus) when running, else the regular price; the coupon applies on top.
-        unitPrice: getEffectiveUnitPrice(options.product),
+        unitPrice,
+        limited,
         quantity: 1,
         customAmount: isPwyw ? customAmount : undefined,
         bumps: options.bumps ?? [],
@@ -234,7 +250,14 @@ export class CheckoutService {
         },
         checkoutConfig,
         paymentConfig: null,
-      });
+      }, limited ? async (sessionId, expiresAt) => {
+        // The embed has no "Pay" step on our side: the session holds from the start.
+        const held = await hold(sessionId, expiresAt, await getRateLimitIdentifier());
+        if (held.ok) return null;
+        return held.reason === 'sale'
+          ? { ok: false, status: 409, error: saleUnitsRefusal(held.left ?? 0).error, code: SALE_UNITS_CODE }
+          : { ok: false, status: HTTP_STATUS.BAD_REQUEST, error: COUPON_REJECTED_MESSAGE, code: COUPON_REJECTED_CODE };
+      } : undefined);
       if (!order.ok) {
         throw new CheckoutError(
           order.status >= 500 ? CheckoutErrorType.STRIPE_ERROR : CheckoutErrorType.VALIDATION_ERROR,
@@ -273,7 +296,7 @@ export class CheckoutService {
    */
   private async createSubscriptionStripeSession(
     options: CheckoutSessionOptions, checkoutConfig: Awaited<ReturnType<typeof getCheckoutConfig>>,
-  ): Promise<{ clientSecret: string; sessionId: string }> {
+  ): Promise<{ clientSecret: string; sessionId: string; trialDays: number | null }> {
     const { product, returnUrl, email, userId } = options;
     const customerEmail = email?.trim();
     if (!customerEmail) {
@@ -297,10 +320,11 @@ export class CheckoutService {
     // durable Stripe Price binding (created lazily, persisted on
     // products.stripe_price_id). Webhook handlers verify sub.items.data[0].price.id
     // against this id to prove product identity.
+    const trialDays = await eligibleTrialDays(product, { userId, email: customerEmail, stripeCustomerId: customerId });
     const stripePriceId = await getOrCreateStripePriceForProduct(this.stripe, product);
 
     const sessionConfig = buildSubscriptionSessionConfig({
-      product,
+      product: { ...product, trial_days: trialDays },
       customerId,
       stripePriceId,
       returnUrl,
@@ -325,6 +349,7 @@ export class CheckoutService {
     return {
       clientSecret: session.client_secret,
       sessionId: session.id,
+      trialDays,
     };
   }
 
@@ -336,7 +361,7 @@ export class CheckoutService {
     returnUrl: string,
     userId?: string,
     options?: Pick<CheckoutSessionOptions, 'embedSessionId' | 'locale' | 'attributionRef'>
-  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     // Initialize service
     await this.initialize();
 

@@ -913,6 +913,8 @@ describe.skipIf(!hasSupabase)('verify-payment — additional branch coverage', (
     h.stripe = makeStripeShim({
       session: paidSession(cs, product.id, email, {
         payment_intent: pi,
+        // The order is newer than the account's profile.
+        created: Math.floor(Date.now() / 1000) + 1,
         metadata: {
           product_id: product.id, user_id: userId,
           first_name: 'Jan', last_name: 'Kowalski', full_name: 'Jan Kowalski',

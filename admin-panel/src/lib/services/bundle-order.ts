@@ -45,7 +45,9 @@ export async function issueLicensesForOrder(
   supabase: AnySupabaseClient,
   args: {
     productIds: string[];
-    freeGrant?: { locale: 'pl' | 'en' };
+    freeGrant?: { locale: 'pl' | 'en'; bundleMailId?: string };
+    /** Free claims: products with their own order number, and the access row such a license is bound to. */
+    claims?: Record<string, { orderId: string; accessGrantId?: string; claimedBundleId?: string }>;
     email: string;
     userId: string | null;
     orderId: string;
@@ -55,6 +57,7 @@ export async function issueLicensesForOrder(
   const siteUrl = getCanonicalOriginOrNull() ?? '';
   const licenses: NonNullable<PurchaseWebhookData['licenses']> = [];
   const issuedIds: (string | undefined)[] = [];
+  const orderIds = new Set([args.orderId]);
   for (const pid of args.productIds) {
     const res = await issueLicense(supabase, {
       productId: pid,
@@ -63,6 +66,7 @@ export async function issueLicensesForOrder(
       userId: args.userId,
       orderId: args.orderId,
       customFieldValues: args.customFieldValues,
+      ...args.claims?.[pid],
     }, { scopeToProductFields: true }).catch((error: unknown) => {
       if (!args.freeGrant) throw error;
       const message = error instanceof Error ? error.message : '';
@@ -73,6 +77,7 @@ export async function issueLicensesForOrder(
     });
     if (res) {
       issuedIds.push(res.id);
+      orderIds.add(args.claims?.[pid]?.orderId ?? args.orderId);
       licenses.push({
         productId: pid,
         token: res.token,
@@ -84,7 +89,7 @@ export async function issueLicensesForOrder(
   }
   if (!licenses.length) return licenses;
   // A license issued during an open or lost dispute is born revoked (20261103160000_license_events.sql).
-  const revoked = await supabase.from('issued_licenses').select('id').eq('order_id', args.orderId).not('revoked_at', 'is', null);
+  const revoked = await supabase.from('issued_licenses').select('id').in('order_id', [...orderIds]).not('revoked_at', 'is', null);
   if (revoked.error) throw new Error('License state unavailable');
   const revokedIds = new Set((revoked.data ?? []).map((row: { id: string }) => row.id));
   return licenses.filter((_, i) => !revokedIds.has(issuedIds[i] ?? ''));

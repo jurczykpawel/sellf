@@ -20,6 +20,9 @@ export interface IssueLicenseInput {
   userId: string | null;
   orderId: string;
   accessGrantId?: string;
+  /** The bundle whose free claim asks for this component license. */
+  claimedBundleId?: string;
+  bundleMailId?: string;
   /** End of the access the license comes with (ISO); the license never outlives it. */
   accessExpiresAt?: string | null;
   locale?: 'pl' | 'en';
@@ -167,6 +170,8 @@ export async function issueLicense(
     user_id: input.userId,
     order_id: input.orderId,
     ...(input.accessGrantId ? { access_grant_id: input.accessGrantId } : {}),
+    ...(input.bundleMailId ? { bundle_mail_batch: input.bundleMailId } : {}),
+    ...(input.claimedBundleId ? { claimed_bundle_id: input.claimedBundleId } : {}),
     ...(input.locale ? { customer_locale: input.locale } : {}),
     kid: key.kid,
     license_key: token,

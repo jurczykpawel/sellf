@@ -1,7 +1,7 @@
 /**
  * Approving a refund request: the seller sees and may change the amount for Stripe orders as for bank
  * transfers, and a list that went stale (another refund in the meantime) is re-read instead of failing.
- * @see src/app/[locale]/dashboard/refund-requests/page.tsx
+ * @see src/components/RefundRequestsPageContent.tsx
  * @see src/app/api/v1/refund-requests/[id]/route.ts
  */
 import { randomUUID } from 'node:crypto';

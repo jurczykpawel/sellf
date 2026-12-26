@@ -15,6 +15,8 @@ interface UseCouponOptions {
   signedIn?: boolean;
   /** When true, OTO hook handles coupon from URL — skip URL coupon logic here */
   isOtoMode?: boolean;
+  /** The tab's own payment session, so what it already holds does not count against its buyer. */
+  ownSession?: () => { clientSecret: string; bindingToken: string } | undefined;
 }
 
 interface UseCouponReturn {
@@ -36,8 +38,10 @@ interface UseCouponReturn {
   invalidateCoupon: () => void;
 }
 
-export function useCoupon({ authLoading, productId, email, signedIn = false, isOtoMode, enabled = true }: UseCouponOptions): UseCouponReturn {
+export function useCoupon({ authLoading, productId, email, signedIn = false, isOtoMode, enabled = true, ownSession }: UseCouponOptions): UseCouponReturn {
   const t = useTranslations('checkout');
+  const ownSessionRef = useRef(ownSession);
+  useEffect(() => { ownSessionRef.current = ownSession; });
   const searchParams = useSearchParams();
 
   const urlCoupon = enabled && !isOtoMode && searchParams.get('oto') !== '1' ? searchParams.get('coupon') : null;
@@ -65,6 +69,7 @@ export function useCoupon({ authLoading, productId, email, signedIn = false, isO
           code,
           productId,
           email: currentEmail || email,
+          ...ownSessionRef.current?.(),
         }),
       });
       const data = await res.json();

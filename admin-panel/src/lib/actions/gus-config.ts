@@ -2,6 +2,7 @@
 
 import { encryptSecret } from '@/lib/services/secret-encryption';
 import { revalidatePath } from 'next/cache';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { withAdminAuth } from '@/lib/actions/admin-auth';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
@@ -25,13 +26,13 @@ export interface SaveGUSKeyInput {
 export async function saveGUSAPIKey(input: SaveGUSKeyInput): Promise<ActionResponse<void>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminAuth(async ({ supabase }) => {
+  return withAdminAuth(async () => {
     // Basic validation
     const trimmedKey = input.apiKey.trim();
 
     // If KEEP_EXISTING sentinel, only update enabled status without touching the key
     if (trimmedKey === 'KEEP_EXISTING') {
-      const { error } = await supabase
+      const { error } = await createAdminClient()
         .from('integrations_config')
         .update({
           gus_api_enabled: input.enabled,
@@ -73,7 +74,7 @@ export async function saveGUSAPIKey(input: SaveGUSKeyInput): Promise<ActionRespo
     const encrypted = await encryptSecret(trimmedKey);
 
     // Update integrations_config with encrypted GUS key
-    const { error } = await supabase
+    const { error } = await createAdminClient()
       .from('integrations_config')
       .update({
         gus_api_key_encrypted: encrypted.encryptedKey,
@@ -104,14 +105,14 @@ export async function saveGUSAPIKey(input: SaveGUSKeyInput): Promise<ActionRespo
  * Checks both .env and database for key presence
  */
 export async function getGUSConfig(): Promise<ActionResponse<GUSConfig>> {
-  return withAdminAuth<GUSConfig>(async ({ supabase }) => {
+  return withAdminAuth<GUSConfig>(async () => {
     try {
       // Check if key is in environment (METHOD 1)
       const envKey = process.env.GUS_API_KEY;
       const hasEnvKey = !!(envKey && envKey.trim().length > 0);
 
       // Check database for encrypted key (METHOD 2)
-      const { data: config } = await supabase
+      const { data: config } = await createAdminClient()
         .from('integrations_config')
         .select('gus_api_key_encrypted, gus_api_enabled')
         .eq('id', 1)
@@ -147,9 +148,9 @@ export async function getGUSConfig(): Promise<ActionResponse<GUSConfig>> {
 export async function deleteGUSAPIKey(): Promise<ActionResponse<void>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminAuth(async ({ supabase }) => {
+  return withAdminAuth(async () => {
     // Clear GUS keys from integrations_config
-    const { error } = await supabase
+    const { error } = await createAdminClient()
       .from('integrations_config')
       .update({
         gus_api_key_encrypted: null,

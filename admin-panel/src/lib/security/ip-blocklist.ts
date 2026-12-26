@@ -3,6 +3,8 @@
  * Returns true for any address that should be unreachable from outbound webhooks.
  */
 
+import { inPrefix, ipv6Bytes, NAT64_PREFIX } from './ipv6';
+
 const IPV4_REGEX = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
 function isPrivateIPv4(address: string): boolean {
@@ -28,34 +30,22 @@ function isPrivateIPv4(address: string): boolean {
   return false;
 }
 
-function normalizeIPv6(address: string): string {
-  return address.replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
-}
+// Ranges that are never a public destination: ::/96, 64:ff9b:1::/48, fc00::/7, fe80::/10, fec0::/10, ff00::/8.
+const BLOCKED_IPV6: Array<[number[], number]> = [
+  [[], 96], [[0, 0x64, 0xff, 0x9b, 0, 1], 48], [[0xfc], 7], [[0xfe, 0x80], 10], [[0xfe, 0xc0], 10], [[0xff], 8],
+];
+// Ranges that carry an IPv4 address, which then decides: ::ffff:0:0/96, 64:ff9b::/96, 2002::/16.
+const EMBEDDED_IPV4: Array<[number[], number, number]> = [
+  [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff], 96, 12], [NAT64_PREFIX, 96, 12], [[0x20, 0x02], 16, 2],
+];
 
+/** An address with a colon that is not a valid IPv6 address is refused. */
 function isPrivateIPv6(address: string): boolean {
-  const addr = normalizeIPv6(address);
-
-  if (addr === '::' || addr === '::1') return true;       // unspecified + loopback
-
-  // IPv4-mapped (::ffff:a.b.c.d) — extract embedded IPv4 and recurse
-  const mapped = addr.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
-
-  // Hex-form IPv4-mapped (::ffff:7f00:1) — 4 trailing hex octets after ::ffff:
-  const hexMapped = addr.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (hexMapped) {
-    const high = parseInt(hexMapped[1], 16);
-    const low = parseInt(hexMapped[2], 16);
-    if (Number.isFinite(high) && Number.isFinite(low)) {
-      const ipv4 = `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
-      return isPrivateIPv4(ipv4);
-    }
-  }
-
-  if (addr.startsWith('fe80:') || addr.startsWith('fe80::')) return true; // link-local
-  if (/^f[cd][0-9a-f]{2}:/.test(addr)) return true;                       // fc00::/7 unique-local
-
-  return false;
+  const bytes = ipv6Bytes(address);
+  if (!bytes) return true;
+  if (BLOCKED_IPV6.some(([prefix, bits]) => inPrefix(bytes, prefix, bits))) return true;
+  const embedded = EMBEDDED_IPV4.find(([prefix, bits]) => inPrefix(bytes, prefix, bits));
+  return !!embedded && isPrivateIPv4(bytes.slice(embedded[2], embedded[2] + 4).join('.'));
 }
 
 /** True if the literal IP belongs to a private, loopback, link-local, or reserved range. */

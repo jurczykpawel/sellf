@@ -5,6 +5,7 @@ export async function register() {
 
     const { allowSlowConnects } = await import('@/lib/network/connect-attempts');
     allowSlowConnects();
+    if (process.env.SELLF_STARTUP_PROBE === '1') return;
 
     // Best-effort background starts: a load-time or runtime throw in either must
     // never break register()/boot, so each is wrapped independently.
@@ -43,6 +44,11 @@ export async function register() {
       const { startAuthMailRetries } = await import('@/lib/auth/magic-link/retry');
       startAuthMailRetries();
     } catch { console.warn('[auth-mail-retry] Scheduler unavailable'); }
+
+    try {
+      const { startLicenseReissue } = await import('@/lib/license-keys/reissue');
+      startLicenseReissue();
+    } catch { console.warn('[license-reissue] Scheduler unavailable'); }
 
     // One-time conversion of a Meta CAPI token saved before encryption at rest.
     // Runs in the background; on any failure the stored value stays as it is

@@ -36,6 +36,10 @@ import {
 import { collectRequiredFieldErrors, collectStep1FieldErrors, serverFieldErrors } from '@/components/ProductFormModal/hooks/required-fields';
 import { inferProductTypeFromForm } from '@/lib/product-defaults';
 import { resolveSubmitVatFields } from '../submit-vat';
+import { managedFormProblem } from '../sales-mode';
+import { MANAGED_PAYMENTS_UI_ENABLED } from '@/lib/orders/payment-mode';
+import { getSalesModeSettings } from '@/lib/actions/sales-mode';
+import { toLatinLetters } from '@/lib/utils/latin-letters';
 
 interface WaitlistWarning {
   show: boolean;
@@ -104,6 +108,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Tax mode from shop config
   const [taxMode, setTaxMode] = useState<TaxMode>('local');
+
+  // The shop switch for Managed Payments; false keeps the mode choice hidden.
+  const [managedEnabled, setManagedEnabled] = useState(false);
 
   // Whether the async readProductDefaults() fetch (below) has settled at least
   // once for this modal-open session. formData.vat_rate is seeded from that
@@ -234,6 +241,17 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         if (active) setShopConfigLoaded(true);
       });
 
+      if (MANAGED_PAYMENTS_UI_ENABLED) {
+        getSalesModeSettings().then(({ data }) => {
+          if (!active || !data) return;
+          setManagedEnabled(data.managed_payments_enabled);
+          // The shop's default only suggests the mode of a brand-new product; a duplicate keeps its own.
+          if (!product && data.managed_payments_enabled && data.default_sales_mode === 'managed') {
+            initializeForm(prev => ({ ...prev, sales_mode: 'managed' }));
+          }
+        }).catch(err => console.error('Failed to fetch payment mode settings', err));
+      }
+
       // Fetch waitlist webhook availability
       (async () => {
         try {
@@ -324,6 +342,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           lead_consent_version: product.lead_consent_version ?? initialFormData.lead_consent_version,
           lead_consent_text_pl: product.lead_consent_text_pl ?? initialFormData.lead_consent_text_pl,
           lead_consent_text_en: product.lead_consent_text_en ?? initialFormData.lead_consent_text_en,
+          delivery_consent_required: product.delivery_consent_required ?? false,
+          delivery_consent_text_pl: product.delivery_consent_text_pl || initialFormData.delivery_consent_text_pl,
+          delivery_consent_text_en: product.delivery_consent_text_en || initialFormData.delivery_consent_text_en,
           // License keys
           issue_license_on_purchase: product.issue_license_on_purchase ?? false,
           license_tier: product.license_tier ?? null,
@@ -334,9 +355,12 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           billing_interval_count: product.billing_interval_count ?? null,
           recurring_price: product.recurring_price ?? null,
           trial_days: product.trial_days ?? null,
+          payment_grace_days: product.payment_grace_days ?? 14,
           // Checkout template + custom fields (Phase 3 — checkout templates feat)
           checkout_template: (product as Product & { checkout_template?: string }).checkout_template ?? 'default',
           checkout_profile: product.checkout_profile ?? null,
+          sales_mode: product.sales_mode === 'managed' ? 'managed' : 'direct',
+          stripe_tax_code: product.stripe_tax_code ?? null,
           event_mode: product.event_mode ?? false,
           allow_repeat_purchase: product.allow_repeat_purchase ?? false,
           sessions: product.sessions ?? [],
@@ -466,10 +490,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Generate slug from product name
   const generateSlug = useCallback((name: string): string => {
-    return name
-      .toLowerCase()
-      .replace(/ł/g, 'l')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return toLatinLetters(name)
       .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
       .replace(/--+/g, '-')
@@ -702,8 +723,12 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       || (formData.event_mode && !eventSessionsSchema.safeParse(formData.sessions ?? []).success)) errors.sessions = 'invalid';
     if (!isEventCompatible(formData)) errors.event_mode = 'incompatible';
     if (formData.checkout_profile && !parseCheckoutProfile(formData.checkout_profile, { ...formData }).success) errors.checkout_profile = 'invalid';
+    if (MANAGED_PAYMENTS_UI_ENABLED && formData.sales_mode === 'managed') {
+      if (!managedEnabled || managedFormProblem(formData, taxMode, products)) errors.sales_mode = 'incompatible';
+      else if (!formData.stripe_tax_code) errors.stripe_tax_code = 'required';
+    }
     return errors;
-  }, [formData, priceDisplayValue, salePriceDisplayValue, taxMode, locale]);
+  }, [formData, priceDisplayValue, salePriceDisplayValue, taxMode, locale, managedEnabled, products]);
 
   // Validate just step-1 fields — used by "Dalej" so a missing description
   // doesn't trip the auto-jump-to-step-2 effect when the seller hasn't even
@@ -789,6 +814,14 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       oto_downsell_discount_value: oto.downsellDiscountValue,
       oto_downsell_duration_minutes: oto.downsellDurationMinutes,
     };
+    // While the choice is hidden the save says nothing about the mode; the code goes only with Managed Payments.
+    if (!MANAGED_PAYMENTS_UI_ENABLED) delete submitData.sales_mode;
+    if (!MANAGED_PAYMENTS_UI_ENABLED || submitData.sales_mode !== 'managed') delete submitData.stripe_tax_code;
+    // The suggested consent text is stored only once the seller asks buyers for the consent.
+    if (!submitData.delivery_consent_required) {
+      if (submitData.delivery_consent_text_pl === initialFormData.delivery_consent_text_pl) delete submitData.delivery_consent_text_pl;
+      if (submitData.delivery_consent_text_en === initialFormData.delivery_consent_text_en) delete submitData.delivery_consent_text_en;
+    }
 
     if (saveInFlight.current) return;
     saveInFlight.current = true;
@@ -840,6 +873,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     shopDefaultVatRate,
     taxMode,
     shopConfigLoaded,
+    managedEnabled,
     storedDataState,
     retryStoredData,
 

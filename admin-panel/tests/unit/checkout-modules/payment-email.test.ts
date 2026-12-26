@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import type { ComponentProps } from 'react';
 import en from '@/messages/en.json';
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ PaymentElement: () => null, useCheckoutElements: () => ({ type: 'loading' }) }));
@@ -25,7 +25,8 @@ it.each([true, false])('a guest keeps an editable field with the address in it (
   show(hasProfile, false);
   expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty('value', 'buyer@example.com');
 });
-it('a signed-in buyer without a profile still gets the field', () => {
+it('a signed-in buyer without a profile sees the account address as text', () => {
   show(false, true);
-  expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty('value', 'buyer@example.com');
+  expect(screen.queryByRole('textbox', { name: 'Email' })).toBeNull();
+  expect(screen.getByText('buyer@example.com')).toBeTruthy();
 });

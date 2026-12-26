@@ -14,10 +14,11 @@ const TOKEN = 'EAAapi_capi_token_abcdefghijklmnop';
 const { upserts } = vi.hoisted(() => ({ upserts: [] as Array<Record<string, unknown>> }));
 
 vi.mock('@/lib/api', async () => {
+  const { FULL_ACCESS_SCOPES } = await import('@/lib/api/scope-constants');
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
   return {
     ...actual,
-    authenticate: vi.fn(async () => ({ method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' } })),
+    authenticate: vi.fn(async () => ({ method: 'api_key', admin: { userId: 'admin-1' }, scopes: [...FULL_ACCESS_SCOPES], apiKey: { id: 'key-1' } })),
   };
 });
 

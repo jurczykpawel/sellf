@@ -1,11 +1,11 @@
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { describe, it, expect } from 'vitest';
 import {
   buildBaseSecurityHeaders,
   buildApiSecurityHeaders,
   buildEmbeddableResourceHeaders,
-  buildPublicCacheHeaders,
   EMBEDDABLE_RESOURCE_PATHS,
-  EMBEDDABLE_PUBLIC_CACHE_PATHS,
+  SELF_CACHED_API_PATHS,
 } from '@/lib/security/headers';
 import nextConfig from '../../../next.config';
 
@@ -57,14 +57,6 @@ describe('Security headers', () => {
     });
   });
 
-  describe('buildPublicCacheHeaders', () => {
-    it('allows short public caching for JWKS, revocation lists, and loginwall loader scripts', () => {
-      expect(buildPublicCacheHeaders()).toEqual([
-        { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=300' },
-      ]);
-    });
-  });
-
   describe('EMBEDDABLE_RESOURCE_PATHS', () => {
     it('contains the public runtime config + checkout embed loader', () => {
       expect(EMBEDDABLE_RESOURCE_PATHS).toContain('/embed/v1/checkout.js');
@@ -85,14 +77,6 @@ describe('Security headers', () => {
     });
   });
 
-  describe('EMBEDDABLE_PUBLIC_CACHE_PATHS', () => {
-    it('is a subset of EMBEDDABLE_RESOURCE_PATHS (only paths that also need their cache reasserted)', () => {
-      for (const path of EMBEDDABLE_PUBLIC_CACHE_PATHS) {
-        expect(EMBEDDABLE_RESOURCE_PATHS).toContain(path);
-      }
-    });
-  });
-
   describe('next.config.ts headers() resolved for a seller-embedded script', () => {
     /**
      * Models Next.js's documented behavior for `headers()` in next.config.ts:
@@ -107,34 +91,23 @@ describe('Security headers', () => {
       const result = new Map<string, string>();
       for (const rule of rules) {
         const base = rule.source.endsWith('/:path*') ? rule.source.slice(0, -'/:path*'.length) : rule.source;
-        const matches = rule.source === path || (rule.source.endsWith('/:path*') && path.startsWith(`${base}/`));
+        const matches = rule.source.startsWith('/api/:path(') ? getPathMatch(rule.source)(path) !== false
+          : rule.source === path || (rule.source.endsWith('/:path*') && path.startsWith(`${base}/`));
         if (!matches) continue;
         for (const header of rule.headers) result.set(header.key, header.value);
       }
       return result;
     }
 
-    it('gives /api/loginwall/login.js both cross-origin CORP and its own public Cache-Control', async () => {
-      const rules = await nextConfig.headers!();
-      const resolved = resolveHeaders(rules as never, '/api/loginwall/login.js');
-
+    it.each(['/api/loginwall/login.js', '/api/loginwall/gate.js'])('gives %s cross-origin CORP and leaves Cache-Control to the route', async (path) => {
+      const resolved = resolveHeaders(await nextConfig.headers!() as never, path);
+      expect(SELF_CACHED_API_PATHS).toContain(path);
       expect(resolved.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
-      expect(resolved.get('Cache-Control')).toBe('public, max-age=300, s-maxage=300');
     });
 
-    it('gives /api/loginwall/gate.js both cross-origin CORP and its own public Cache-Control', async () => {
-      const rules = await nextConfig.headers!();
-      const resolved = resolveHeaders(rules as never, '/api/loginwall/gate.js');
-
-      expect(resolved.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
-      expect(resolved.get('Cache-Control')).toBe('public, max-age=300, s-maxage=300');
-    });
-
-    it('keeps revocations current while caching public signing keys', async () => {
+    it('keeps revocations current', async () => {
       const rules = await nextConfig.headers!();
       expect(resolveHeaders(rules as never, '/api/licenses/revoked').get('Cache-Control')).toBe('no-store');
-      expect(resolveHeaders(rules as never, '/api/licenses/jwks').get('Cache-Control')).toBe('public, max-age=300, s-maxage=300');
-      expect(resolveHeaders(rules as never, '/api/v1/openapi.json').get('Cache-Control')).toBe('public, max-age=300, s-maxage=300');
     });
 
     it('leaves unrelated API routes on the strict no-store default and same-site CORP', async () => {

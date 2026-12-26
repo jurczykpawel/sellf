@@ -3,11 +3,12 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { decryptSecret } from '@/lib/services/secret-encryption'
 import type { StripeConfiguration, StripeMode } from '@/types/stripe-config'
+import { ENV_CONFIG_SENTINEL } from '@/lib/stripe/webhook-registration'
+import { webhookSecretUsable } from '@/lib/stripe/webhook-secret-key'
 
-/** encryption_iv of a row that stands for the env key (no stored key to decrypt). */
-export const ENV_CONFIG_SENTINEL = 'env_config_sentinel'
+export { ENV_CONFIG_SENTINEL }
 
-async function readActiveStripeConfig(mode: StripeMode): Promise<StripeConfiguration | null> {
+async function readActiveStripeConfig(mode: StripeMode, onReadError?: () => void): Promise<StripeConfiguration | null> {
   try {
     const adminClient = createAdminClient()
     const { data, error } = await adminClient
@@ -20,11 +21,13 @@ async function readActiveStripeConfig(mode: StripeMode): Promise<StripeConfigura
     if (error) {
       if (error.code === 'PGRST116') return null
       console.error('[readActiveStripeConfig] DB error:', error)
+      onReadError?.()
       return null
     }
     return data as unknown as StripeConfiguration
   } catch (error) {
     console.error('[readActiveStripeConfig] Error:', error)
+    onReadError?.()
     return null
   }
 }
@@ -53,8 +56,8 @@ const webhookSecretOf = (config: StripeConfiguration): Encrypted => ({
   encryption_tag: config.webhook_signing_tag ?? null,
 })
 
-export async function getDecryptedStripeKeyInternal(mode: StripeMode): Promise<string | null> {
-  const config = await readActiveStripeConfig(mode)
+export async function getDecryptedStripeKeyInternal(mode: StripeMode, onReadError?: () => void): Promise<string | null> {
+  const config = await readActiveStripeConfig(mode, onReadError)
   if (!config || config.encryption_iv === ENV_CONFIG_SENTINEL) return null
   return decryptOrNull(config, STRIPE_DB_KEY_UNREADABLE, mode)
 }
@@ -65,7 +68,7 @@ export async function getDecryptedStripeKeyInternal(mode: StripeMode): Promise<s
  */
 export async function getDecryptedWebhookSecretInternal(mode: StripeMode): Promise<string | null> {
   const config = await readActiveStripeConfig(mode)
-  if (!config) return null
+  if (!config || !await webhookSecretUsable(config)) return null
   return decryptOrNull(webhookSecretOf(config), STRIPE_DB_WEBHOOK_SECRET_UNREADABLE, mode)
 }
 
@@ -119,7 +122,7 @@ export async function getStripeWebhookSecretStatus(mode: StripeMode): Promise<St
     const data = await Promise.race([readActiveStripeConfig(mode), dbTimeout.then(() => null)])
 
     const dbPresent = Boolean(
-      data?.webhook_signing_secret_enc && data?.webhook_signing_iv && data?.webhook_signing_tag,
+      data?.webhook_signing_secret_enc && data?.webhook_signing_iv && data?.webhook_signing_tag && await webhookSecretUsable(data),
     )
     if (!dbPresent) return { envConfigured, dbPresent: false, dbDecryptable: false }
 

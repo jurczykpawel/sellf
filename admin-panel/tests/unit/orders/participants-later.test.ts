@@ -61,7 +61,7 @@ describe('participants mail', () => {
     const data = magic.mock.calls[0][0].data;
     expect(data).toMatchObject({ mail_kind: 'participants_needed', locale: 'pl', purchase_product: 'Seats' });
     expect(data.participants_url).toMatch(/\/pl\/order\/[0-9a-f-]{36}\/participants\?token=/);
-    expect(updates).toEqual([{ participants_mail_sent_at: expect.any(String) }]);
+    expect(updates).toEqual([{ participants_mail_retry_at: null, participants_mail_sent_at: expect.any(String) }]);
   });
   it('does not repeat a delivered mail, nor mail an unpaid order', async () => {
     await sendParticipantsNotice(client({ ...paid, participants_mail_sent_at: '2026-01-01T00:00:00Z' }).db, id);
@@ -72,14 +72,14 @@ describe('participants mail', () => {
     magic.mockResolvedValue({ ok: false });
     const { db, updates } = client(paid);
     await sendParticipantsNotice(db, id);
-    expect(updates).toEqual([]);
+    expect(updates).toEqual([{ participants_mail_retry_at: expect.any(String) }]);
   });
   it('counts an Auth delivery refusal as an error without marking delivery', async () => {
     magic.mockResolvedValue({ ok: false, status: 429 });
     const { db, updates } = client(paid);
     const rpc = vi.fn(async () => ({ data: [{ id, stage: 1 }], error: null }));
     expect(await runParticipantsReminders(Object.assign(db, { rpc }) as unknown as SupabaseClient<Database>)).toEqual({ processed: 0, errors: 1 });
-    expect(updates).toEqual([]);
+    expect(updates).toEqual([{ participants_mail_retry_at: expect.any(String) }]);
   });
   it('the reminder job mails each due order at its stage', async () => {
     const rpc = vi.fn(async () => ({ data: [{ id, stage: 1 }, { id, stage: 2 }], error: null }));
@@ -91,8 +91,8 @@ describe('participants mail', () => {
     expect(magic).toHaveBeenCalledTimes(2);
     expect(magic.mock.calls[0][0].data.release_text).toBeUndefined();
     expect(magic.mock.calls[1][0].data.release_text).toMatch(/Wydarzenie zbliża się/);
-    expect(updates[0]).toEqual({ participants_mail_sent_at: expect.any(String) });
-    expect(Object.keys(updates[1] as object).sort()).toEqual(['participants_mail_sent_at', 'participants_reminder2_sent_at']);
+    expect(updates[0]).toEqual({ participants_mail_retry_at: null, participants_mail_sent_at: expect.any(String) });
+    expect(Object.keys(updates[1] as object).sort()).toEqual(['participants_mail_retry_at', 'participants_mail_sent_at', 'participants_reminder2_sent_at']);
   });
   it('sends the second reminder once, only while participants are still missing', async () => {
     await sendParticipantsNotice(client({ ...paid, participants_reminder2_sent_at: '2026-01-01T00:00:00Z' }).db, id, 2);

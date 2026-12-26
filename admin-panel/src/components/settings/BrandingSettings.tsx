@@ -20,7 +20,7 @@ import {
  getThemePresets,
  checkThemeLicense,
 } from '@/lib/actions/theme';
-import { themeConfigSchema, THEME_PRESETS, themeToCSS } from '@/lib/themes';
+import { themeConfigSchema, THEME_PRESETS, themeToCSS, isParseableColor } from '@/lib/themes';
 import { evaluateCssVarsContrast } from '@/lib/themes/contrast';
 import type { ContrastIssue } from '@/lib/themes/contrast';
 import type { ThemeConfig, ThemePreset } from '@/lib/themes';
@@ -63,6 +63,8 @@ function ColorField({
 }) {
  const [id] = useState(() => `color-field-${++colorFieldCounter}`);
  const isHex = value.startsWith('#');
+ // The text as typed; the theme takes it only once it reads as a colour, leaving the field drops it.
+ const [draft, setDraft] = useState<string | null>(null);
  return (
  <div className="flex items-center gap-2">
  <input
@@ -78,8 +80,12 @@ function ColorField({
  <input
  id={id}
  type="text"
- value={value}
- onChange={(e) => onChange(e.target.value)}
+ value={draft ?? value}
+ onChange={(e) => {
+ setDraft(e.target.value);
+ if (isParseableColor(e.target.value)) onChange(e.target.value);
+ }}
+ onBlur={() => setDraft(null)}
  disabled={disabled}
  className="w-full px-2 py-1 text-xs border-2 border-sf-border-medium bg-sf-input text-sf-heading disabled:opacity-50"
  />

@@ -25,8 +25,10 @@ bash scripts/kill-dev-server.sh "$PORT" >/dev/null 2>&1 || true
 : > "$LOG"
 
 # The server's own origin: session writes accept only SITE_URL as Origin, and .env.local names :3000.
+# The tests send NEXT_PUBLIC_SITE_URL as that Origin, so both names must agree.
 SITE_URL=http://localhost:$PORT
-export SITE_URL
+NEXT_PUBLIC_SITE_URL=$SITE_URL
+export SITE_URL NEXT_PUBLIC_SITE_URL
 
 # Real ALTCHA verification (magic-link + captcha replay tests need it), regardless of .env.local.
 # Reserved test domains (example.com webhook addresses) resolve locally; see tests/helpers/test-dns.cjs.

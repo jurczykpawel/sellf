@@ -121,9 +121,9 @@ describe('checkout cart versions', () => {
   it('moves the coupon onto the saved order and releases the reservation of a coupon the confirmed cart dropped', async () => {
     const cid = (await checked(await db.from('coupons').insert({ code: `HALF_${crypto.randomUUID()}`, discount_type: 'percentage', discount_value: 50, usage_limit_global: 1 }).select('id').single())).id;
     coupons.push(cid);
-    await checked(await db.from('coupon_reservations').insert({ coupon_id: cid, customer_email: email, expires_at: '2099-01-01T00:00:00Z' }));
     const reserved = async () => (await checked(await db.from('coupon_reservations').select('id').eq('coupon_id', cid))).length;
     const { order, id } = await place([main(2, 100)], cid);
+    await checked(await db.from('coupon_reservations').insert({ coupon_id: cid, session_id: order.session_id, customer_email: email, expires_at: '2099-01-01T00:00:00Z' }));
     const withoutCoupon = { ...order, coupon_id: null };
     await checked(await begin(withoutCoupon, [main(2)]));
     await finish(order, 2, false);

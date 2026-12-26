@@ -17,22 +17,24 @@ import intent from '../../fixtures/stripe/dispute_payment_intent_won.json';
 const sinks = vi.hoisted(() => {
   vi.stubEnv('DISPOSABLE_EMAIL_WHITELIST', 'example.com');
   return {
-    disputes: vi.fn(), retrieve: vi.fn(), list: vi.fn(), intent: vi.fn(),
+    disputes: vi.fn(), charge: vi.fn(), refunds: vi.fn(), dispute: vi.fn(), retrieve: vi.fn(), list: vi.fn(), intent: vi.fn(),
     purchase: vi.fn(async () => {}), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })),
   };
 });
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: JSON.parse,
   getStripeServer: async () => ({
     checkout: { sessions: { retrieve: sinks.retrieve, list: sinks.list, listLineItems: async () => ({ data: [] }) } },
-    paymentIntents: { retrieve: sinks.intent }, disputes: { list: sinks.disputes },
+    paymentIntents: { retrieve: sinks.intent }, disputes: { list: sinks.disputes, retrieve: sinks.dispute },
+    charges: { retrieve: sinks.charge },
+    refunds: { list: sinks.refunds, retrieve: async () => (await sinks.refunds()).data[0] },
   }),
 }));
 vi.mock('@/lib/invoicing/config', () => ({
   readInvoiceConfig: async () => ({ provider: 'fakturownia', mode: 'auto', instance_id: 'test', domain: 'test', template: '{product}' }),
-  configuredProvider: async () => ({ findByExternalKey: async () => null, issue: sinks.issue }),
+  configuredProvider: async () => ({ exchangeCurrencies: ['PLN'], findByExternalKey: async () => null, issue: sinks.issue }),
 }));
 vi.mock('@/lib/tracking', async original => ({
   ...await original<typeof import('@/lib/tracking')>(), trackServerSideConversion: sinks.purchase,
@@ -67,14 +69,20 @@ export function interruptWrite(session: string, condition: string, code = '57014
   return restore;
 }
 
-export async function paidOrder() {
+/** A converted order (C1 quote): the charged amount and currency, `gross` when Stripe Tax adds VAT to a net line. */
+export interface Quote { currency: string; amount: number; gross?: number; fx: Record<string, unknown> & { base_amount: number } }
+
+export async function paidOrder(quote?: Quote) {
   vi.stubEnv('E2E_MODE', 'true');
   const key = crypto.randomUUID().replaceAll('-', '');
   const product = crypto.randomUUID(), endpoint = crypto.randomUUID(), email = key + '@example.com';
   const metadata = { product_id: product, email, ...await stripeInstanceMetadata() };
-  const pi = { ...intent, id: 'pi_' + key, receipt_email: email, metadata, amount: 10000, amount_received: 10000, currency: 'pln', status: 'succeeded' };
+  const charged = quote?.gross ?? quote?.amount ?? 10000, currency = quote?.currency ?? 'PLN';
+  const factor = currency === 'JPY' ? 1 : 100, price = quote ? quote.amount / factor : 100;
+  const pi = { ...intent, id: 'pi_' + key, receipt_email: email, metadata, amount: charged, amount_received: charged,
+    currency: currency.toLowerCase(), status: 'succeeded' };
   const session = { ...checkout.data.object, id: 'cs_test_' + key, payment_intent: pi.id, metadata,
-    customer_email: email, customer_details: { ...company, email }, amount_total: pi.amount, amount_subtotal: pi.amount, currency: pi.currency };
+    customer_email: email, customer_details: { ...company, email }, amount_total: pi.amount, amount_subtotal: quote?.amount ?? pi.amount, currency: pi.currency };
   sinks.disputes.mockResolvedValue({ data: [] });
   sinks.list.mockResolvedValue({ data: [session] });
   sinks.retrieve.mockResolvedValue(session);
@@ -103,20 +111,21 @@ export async function paidOrder() {
   await db.from('products').insert({ id: product, slug: key, name: 'Course', price: 100, currency: 'PLN',
     is_active: true, seller_id: seller.id, issue_license_on_purchase: true, license_tier: 'pro' }).throwOnError();
   const placed = await db.rpc('place_order', {
-    p_order: { product_id: product, session_id: session.id, currency: 'PLN', customer_email: email },
-    p_lines: [{ product_id: product, item_type: 'main_product', quantity: 1, unit_price: 100, total_price: 100,
-      discounted_total: 100, currency: 'PLN', product_name: 'Course', tax_behavior: 'inclusive' }],
+    p_order: { product_id: product, session_id: session.id, currency, customer_email: email, ...(quote && { fx: quote.fx }) },
+    p_lines: [{ product_id: product, item_type: 'main_product', quantity: 1, unit_price: price, total_price: price,
+      discounted_total: price, currency, product_name: 'Course', tax_behavior: quote?.gross ? 'exclusive' : 'inclusive',
+      ...(quote && { base_discounted_total: quote.fx.base_amount / 100 }) }],
   }).throwOnError();
   id = (placed.data as { transaction_id: string }).transaction_id;
   await db.rpc('store_checkout_attribution', { p_ref: session.id, p_payload: { consent: 'marketing' } }).throwOnError();
   await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://localhost/receive', secret: 'whsec_test',
-    events: ['purchase.completed'], product_filter_mode: 'selected' }).throwOnError();
+    events: ['purchase.completed', 'refund.issued', 'refund.updated', 'dispute.created'], product_filter_mode: 'selected' }).throwOnError();
   await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product }).throwOnError();
   const post = async (type: string, object: unknown) => (await POST(new Request('http://localhost/api/webhooks/stripe', {
     method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), type, data: { object } }),
   }) as never)).status;
   return {
-    id, session, webhook: () => post('checkout.session.completed', session), intent: () => post('payment_intent.succeeded', pi),
+    id, session, pi, endpoint, post, webhook: () => post('checkout.session.completed', session), intent: () => post('payment_intent.succeeded', pi),
     verify: () => verifyPaymentSession(session.id, null), verifyIntent: () => verifyPaymentIntent(pi.id, null),
     async checkDelivery() {
       const licenses = (await db.from('issued_licenses').select('license_key').eq('order_id', pi.id).throwOnError()).data;

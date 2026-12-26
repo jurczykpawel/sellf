@@ -17,15 +17,10 @@ export interface EnsureStripeProductInput {
   };
 }
 
-// Returns the persisted Stripe Product ID for a Sellf product, creating it
-// on first use. Used by createSubscriptionWithDynamicPrice (Phase 3c) because
-// stripe.subscriptions.create.items.price_data rejects inline product_data —
-// it requires a pre-existing Stripe Product id.
-//
-// The Stripe Product is cheap and persistent: name/metadata can be updated
-// later (Phase 8+) but the id stays stable across price changes / PWYW
-// amounts. Caching it on products.stripe_product_id avoids one extra Stripe
-// API round-trip per subscription create.
+// Returns the persisted Stripe Product ID for a Sellf product, creating it on first use. A
+// "pay what you want" price is described inline on it, and the webhook binds the subscription by it,
+// so two checkouts opened together must end with the one stored id. The id stays stable across
+// price changes and chosen amounts.
 export async function ensureStripeProduct(
   input: EnsureStripeProductInput,
 ): Promise<string> {
@@ -36,19 +31,19 @@ export async function ensureStripeProduct(
     metadata: { sellf_product_id: input.product.id },
   });
 
-  const { error } = await input.dataClient
+  const { data: claimed, error } = await input.dataClient
     .from('products')
     .update({ stripe_product_id: created.id })
-    .eq('id', input.product.id);
-  if (error) {
-    // Best effort — log + continue. Next call will re-create a Stripe Product;
-    // that's wasteful but not user-facing.
-    console.error(
-      '[ensureStripeProduct] failed to persist stripe_product_id for %s:',
-      input.product.id,
-      error,
-    );
-  }
+    .eq('id', input.product.id)
+    .is('stripe_product_id', null)
+    .select('id');
+  if (!error && claimed?.length) return created.id;
 
-  return created.id;
+  const { data: stored, error: readError } = await input.dataClient
+    .from('products')
+    .select('stripe_product_id')
+    .eq('id', input.product.id)
+    .single();
+  if (stored?.stripe_product_id) return stored.stripe_product_id;
+  throw new Error('Stripe product could not be saved', { cause: error ?? readError });
 }

@@ -69,7 +69,7 @@ describe('saved pricing completion', () => {
 
   it('accepts exact saved price after a sale ends and counts quantity once', async () => {
     await checked(await db.from('products').update({ sale_price: 80, sale_price_until: '2099-01-01T00:00:00Z', sale_quantity_sold: 0 }).eq('id', products[0]));
-    const tx = await place();
+    const tx = await place('stripe', {}, [line({ unit_price: 80, total_price: 160 })]);
     await checked(await db.from('products').update({ sale_price_until: '2000-01-01T00:00:00Z' }).eq('id', products[0]));
     const before = await checked(await db.from('payment_line_items').select('*').eq('transaction_id', tx.id));
     for (let i = 0; i < 2; i++) {
@@ -154,7 +154,7 @@ describe('offline completion and claiming', () => {
     const cid = (await checked(await db.from('coupons').insert({ code: `OFF_${crypto.randomUUID()}`, discount_type: 'percentage', discount_value: 20 }).select('id').single())).id; coupons.push(cid);
     await checked(await db.from('coupon_reservations').insert({ coupon_id: cid, customer_email: email, expires_at: '2099-01-01T00:00:00Z' }));
     try {
-      const tx = await place('bank_transfer', { user_id: uid, coupon_id: cid }, [line(), line({ product_id: products[1], item_type: 'order_bump', order_bump_id: bump, quantity: 1, unit_price: 20, total_price: 20, discounted_total: 16, access_duration_override: 7 })]);
+      const tx = await place('bank_transfer', { user_id: uid, coupon_id: cid }, [line({ unit_price: 80, total_price: 160 }), line({ product_id: products[1], item_type: 'order_bump', order_bump_id: bump, quantity: 1, unit_price: 20, total_price: 20, discounted_total: 16, access_duration_override: 7 })]);
       for (let i = 0; i < 2; i++) {
         const r = await offline(tx); expect(r.error).toBeNull(); expect(r.data).toMatchObject({ success: true, transaction_id: tx.id });
       }

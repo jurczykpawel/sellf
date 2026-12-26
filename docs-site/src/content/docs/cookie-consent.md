@@ -11,12 +11,21 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 > 2. **Every tracking script tagged.** GTM + Meta Pixel render as `type="text/plain" data-category=... data-service=...`. cookieconsent rewrites them to executable scripts only on opt-in. Any future tracking script you add MUST follow this convention or it will run unconditionally and break compliance.
 > 3. **Informed copy.** The banner names each provider that is actually configured and its storage horizon (e.g. "Google Tag Manager — up to 24 months", "Meta Pixel — ~7 days"). Generic copy ("we use cookies") does **not** satisfy the GDPR Art. 7 "freely given, specific and informed" standard.
 > 4. **Re-consent.** The marketing footer (`LandingFooter`) carries a "Cookie preferences" button (`data-cc="show-preferencesModal"`) so visitors can withdraw consent as easily as they gave it (GDPR Art. 7(3)). Add the same button to any other globally visible chrome you ship.
-> 5. **Cookie policy in `/privacy`.** Sellf does NOT ship a privacy or cookie policy. `/privacy` and `/terms` redirect to admin-supplied `PRIVACY_URL` / `TERMS_URL`. You are responsible for publishing a cookie inventory (name, host, lifetime, purpose) there — the banner alone is not enough.
+> 5. **Cookie policy in `/privacy`.** `/privacy` and `/terms` redirect to the document addresses saved in the shop settings (fallback: `PRIVACY_POLICY_URL` / `TERMS_OF_SERVICE_URL`); Sellf can also generate both documents. Check that your privacy policy lists the cookies (name, host, lifetime, purpose) — the banner alone is not enough.
 
 **Umami exception.** Umami runs in cookieless mode (no client cookies, anonymous visitor hashing). Under ePrivacy Art. 5(3) + GDPR recital 30, purely anonymous analytics that store nothing on the device are exempt from consent. Sellf therefore loads the Umami script unconditionally and it is **not** listed in the consent banner.
 
+**Pages without tracking.** The panel and the order pages (`/order/…`, whose address opens the order) load no Umami, GTM or Meta Pixel.
+
+**The address analytics receive.** Umami, server-side conversions (Meta, GTM Server-Side) and the tracking log get the page address with `utm_*` and ad click parameters only (`gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid`, `twclid`, `li_fat_id`, `msclkid`). Order references, e-mails and names stay in the shop, so UTM funnels work as before. GTM and Meta Pixel in the browser read the address themselves.
+
+**Buyer details after payment.** The page after payment adds the buyer's e-mail and name to the offer or thank-you address for the signed-in buyer and in the browser that placed the order. Orders without that mark (embed checkout on your page, older orders) get them on the first return, within 60 minutes of payment.
+
+**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days. The payment page sends it only from the buyer's browser: a signed-in buyer, the device that placed the order, or the first return from payment before the sign-in link was mailed.
+
 ## Table of Contents
 
+- [Currency choice cookie](#currency-choice-cookie)
 - [Who asks for consent](#who-asks-for-consent)
 - [Architecture Overview](#architecture-overview)
 - [Quick Setup](#quick-setup)
@@ -40,6 +49,10 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 ---
 
+## Currency choice cookie
+
+When [foreign sales](/foreign-sales/) are on and the buyer picks a currency on a product page, the shop stores that choice in `sellf_currency`: the bare currency code (for example `EUR`), `SameSite=Lax`, 180 days. It is written only after the click, never from the detected country, holds no identifier and serves only the choice the buyer made. Add it to the cookie list in your privacy policy.
+
 ## Who asks for consent
 
 `/dashboard/integrations` → **Consents** → *Who asks your buyers for cookie consent*. Pick one, so that a buyer is never asked twice.
@@ -54,7 +67,7 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 ### Setting up the banner from your site
 
 1. Select **Banner from your site** and your consent system (or **Detect automatically**).
-2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. Because of `async`, inline code can run before the library is loaded: if your system gives you a library and a separate start script (for example vanilla-cookieconsent from a CDN, `CookieConsent.run(…)`), make that script wait until `window.CookieConsent` exists; otherwise the banner does not appear. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
    - Saving checks the block with TrackStack's own rules and names the field TrackStack would refuse.
    - `cookie.domain` must be the shop's domain or a parent of it (shop `sklep.example.com`: `example.com` or `sklep.example.com`); otherwise the browser drops the cookie and the banner comes back on every page.
    - Server-side GTM is used only from your `sgtmOrigins`. Sellf has no default server: without `sgtmOrigins` GA4 goes straight to Google.
@@ -63,7 +76,9 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 3. Fill in the names your system needs (table below) and **Save**.
 4. **Check live** opens a shop page in a hidden frame of your browser and shows which system it found, your decision as the shop reads it, and addresses the browser blocked. Decide in your banner on your website first. With TrackStack the frame gets your configuration without tools, so no GTM or Pixel loads there. **Allow** adds a blocked address; save again to apply it (within 5 minutes).
 
-| System | How the shop reads it | What you enter | Footer "Cookie preferences" opens it | Server can read its cookie |
+In this mode the footer link is called "Cookie settings" (Polish: „Ustawienia cookies”), so your banner can refer to it by that name. With the Sellf banner it stays "Cookie preferences".
+
+| System | How the shop reads it | What you enter | Footer "Cookie settings" opens it | Server can read its cookie |
 |--------|----------------------|----------------|-----------|------------|
 | TrackStack | visitor-prefs | configuration block | yes | yes |
 | vanilla-cookieconsent | its API | cookie name if not `cc_cookie` | yes | yes |
@@ -91,6 +106,7 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - Stripe Embedded Checkout on your own page reads your banner when it creates the payment session. Later changes to consent do not update that session.
 - After you switch the consent mode, the embed on your pages follows within about 6 minutes. With your own CDN, let it keep the `Cache-Control` of `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL "Respect Existing Headers"), otherwise the old script stays for as long as the CDN is set to.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
+- Addresses of your banner scripts, sGTM servers and the Umami server need a plain host name (letters, digits, `-`, `.`); saving refuses others.
 
 ### Content Security Policy
 
@@ -226,7 +242,7 @@ When enabled, every interaction with the cookieconsent banner is logged via `POS
 }
 ```
 
-Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited to 30 requests/minute per IP.
+Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited to 30 requests per hour per client address.
 
 ---
 
@@ -237,11 +253,11 @@ Stored in `consent_logs` table with IP, User-Agent, and timestamp. Rate limited 
 ```
 User visits site
   → TrackingProvider renders in root layout
-  → cookieconsent loads + shows banner (if no sellf_consent cookie)
+  → cookieconsent loads + shows banner (if no sellf_consent_v3 cookie)
   → Scripts injected as type="text/plain" (blocked)
 
 User clicks "Accept All"
-  → cookieconsent sets cookie: sellf_consent = {"categories":["necessary","analytics","marketing"], "services":{"analytics":["gtm"],"marketing":["pixel"]}, ...}
+  → cookieconsent sets cookie: sellf_consent_v3 = {"categories":["necessary","analytics","marketing"], "services":{"analytics":["gtm"],"marketing":["pixel"]}, ...}
   → cookieconsent converts scripts from text/plain → text/javascript (executes them)
   → cookieconsent callback updates Google Consent Mode: analytics_storage → "granted"
   → POST /api/consent logs the choice (if consent_logging_enabled)
@@ -249,19 +265,19 @@ User clicks "Accept All"
 User clicks "Decline" / closes banner
   → Cookie set with all services = false
   → Scripts remain as text/plain (never execute)
-  → CAPI still sends Purchase/Lead (if send_conversions_without_consent = true)
+  → CAPI still sends Purchase/Lead in `limited` or `permissive` mode
 ```
 
 ### Script Injection
 
 `TrackingProvider` (`src/components/TrackingProvider.tsx`) injects scripts in this order:
 
-1. **Google Consent Mode V2 defaults** (always, before everything else)
-2. **cookieconsent config + library** (if `cookie_consent_enabled`)
-3. **GTM script** (managed by cookieconsent if consent enabled)
-4. **Meta Pixel script** (managed by cookieconsent if consent enabled)
-5. **Umami script** (managed by cookieconsent if consent enabled)
-6. **Custom scripts** (managed by cookieconsent based on category)
+1. **Google Consent Mode V2 defaults** (with GTM and the banner on, before everything else)
+2. **GTM script** (blocked until consent if the banner is on)
+3. **Meta Pixel script** (blocked until consent if the banner is on)
+4. **cookieconsent library + banner** (if `cookie_consent_enabled`)
+
+The Umami script loads on its own, outside the consent library.
 
 All IDs are validated before injection to prevent XSS:
 - GTM: `/^GTM-[A-Z0-9]{1,10}$/i`
@@ -287,10 +303,10 @@ After user interacts with cookieconsent, the callback updates consent:
 
 ```javascript
 gtag('consent', 'update', {
-  'analytics_storage': consent['google-tag-manager'] ? 'granted' : 'denied',
-  'ad_storage': consent['facebook-pixel'] ? 'granted' : 'denied',
-  'ad_user_data': consent['facebook-pixel'] ? 'granted' : 'denied',
-  'ad_personalization': consent['facebook-pixel'] ? 'granted' : 'denied',
+  'analytics_storage': analyticsAccepted ? 'granted' : 'denied',
+  'ad_storage': marketingAccepted ? 'granted' : 'denied',
+  'ad_user_data': marketingAccepted ? 'granted' : 'denied',
+  'ad_personalization': marketingAccepted ? 'granted' : 'denied',
 });
 ```
 
@@ -302,12 +318,12 @@ Facebook Conversions API sends events server-to-server, bypassing adblockers:
 Client: trackEvent('purchase', data)
   → POST /api/tracking/fb-capi
     → Server checks: fb_capi_enabled? capi_token exists?
-    → Server checks: hasConsent OR send_conversions_without_consent?
-    → If yes: POST https://graph.facebook.com/v18.0/{pixel_id}/events
+    → Server checks: marketing consent, or conversion_tracking_mode limited/permissive?
+    → If yes: POST https://graph.facebook.com/v25.0/{pixel_id}/events
 ```
 
 With consent: sends full data including `_fbc`, `_fbp` cookies for better matching.
-Without consent: sends hashed email + IP only (lower match rate but still valuable).
+Without consent, only `Purchase` and `Lead` can leave: `strict` sends nothing; `limited` and `permissive` send the signed-in buyer's hashed e-mail, IP and browser without `_fbc`/`_fbp`, and `limited` adds Limited Data Use.
 
 ### Event Tracking
 
@@ -317,9 +333,9 @@ Client-side tracking (`src/lib/tracking/client.ts`) provides:
 trackEvent(eventName, data, config)
 ```
 
-Before sending, it checks cookieconsent consent:
-- `hasFacebookConsent()` → reads `sellf_consent` cookie for `facebook-pixel`
-- `hasGTMConsent()` → reads `sellf_consent` cookie for `google-tag-manager`
+Before sending, it checks the consent of the active consent system:
+- `hasFacebookConsent()` → marketing category
+- `hasGTMConsent()` → analytics category
 
 Events are pushed to:
 1. GTM `dataLayer` (if GTM enabled + consent)
@@ -388,10 +404,10 @@ Visit your site in an incognito window — the cookieconsent banner should appea
 
 ### Check consent cookie
 
-Browser DevTools → Application → Cookies → look for `sellf_consent`:
+Browser DevTools → Application → Cookies → look for `sellf_consent_v3`:
 
 ```json
-{"google-tag-manager":true,"facebook-pixel":true,"umami-analytics":true}
+{"categories":["necessary","analytics","marketing"],"services":{"analytics":["gtm"],"marketing":["pixel"]}, …}
 ```
 
 ### Check scripts are blocked/unblocked
@@ -453,4 +469,4 @@ POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_c
 Cookie: _fbp=…; _fbc=…        User-Agent: <buyer's browser>
 ```
 
-`meta_event_id` is the same ID the browser Purchase uses (`purchase_<Stripe session>`), so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.
+`meta_event_id` is the same ID the browser Purchase uses. For a one-time payment, Sellf uses `purchase_cs_…` even on a return via PaymentIntent, or `purchase_pi_…` for a payment without a session. For the first subscription payment, the browser and proxy use the invoice ID (`purchase_in_…`). The subscription webhook does not send a separate Meta Purchase. For one-time payments the browser and webhook share the same ID, so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.

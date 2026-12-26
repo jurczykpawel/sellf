@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import DashboardLayout from '@/components/DashboardLayout'
+import GuestDetailsCard from '@/components/guest-details/GuestDetailsCard'
+import { getGuestDetails } from '@/lib/services/guest-details'
 
 export default async function ProfilePage() {
   const supabase = await createClient()
@@ -15,6 +17,7 @@ export default async function ProfilePage() {
   }
 
   const profile = await getProfile()
+  const guestDetails = await getGuestDetails(supabase)
 
   return (
     <DashboardLayout user={{ id: user.id, email: user.email! }}>
@@ -27,6 +30,8 @@ export default async function ProfilePage() {
             {t('subtitle')}
           </p>
         </div>
+
+        {guestDetails && <GuestDetailsCard proposal={guestDetails} />}
 
         <ProfileForm 
           initialData={profile || {}} 

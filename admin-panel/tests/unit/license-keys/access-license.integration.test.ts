@@ -11,6 +11,8 @@ import { issueLicense } from '@/lib/license-keys/issue';
 import { mutateAccess } from '@/lib/services/business-events';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { formatTransferDeadline } from '@/lib/orders/transfer-format';
+import { buildLicenseIssuedWebhookData, type LicenseIssuedDeliveryData, type RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
+import { enrichBuyerWebhook } from '@/lib/webhooks/buyer-notifications';
 import type { Database } from '@/types/database';
 
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
@@ -109,6 +111,33 @@ describe('licenses bound to access grants', () => {
       expect(claims!.exp).toBe(Math.floor(accessEnds.getTime() / 1000));
       const saved = await db.from('issued_licenses').select('expires_at').eq('id', issued.license.id).single();
       expect(new Date(saved.data!.expires_at!).getTime()).toBe(claims!.exp! * 1000);
+      await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, granted.data!.id);
+    } finally {
+      await db.from('products').update({ license_duration_days: 30 }).eq('id', product);
+    }
+  });
+  it.each([30, null])('notifications report the expiry of the attached key after an extension (product duration %s days)', async (days) => {
+    expect((await db.from('products').update({ license_duration_days: days }).eq('id', product)).error).toBeNull();
+    try {
+      const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString();
+      const granted = await mutateAccess(db, 'grant', buyer, actor(), days ? { issue_license: true, access_expires_at: day(7) } : { issue_license: true }, undefined, product).single();
+      expect(granted.error).toBeNull();
+      const issued = await issue(granted.data!.id);
+      if (!issued.ok) throw Error(issued.error);
+      const stored = await db.from('business_events').select('payload').eq('product_id', product).eq('event_type', 'license.issued')
+        .eq('payload->licenseRow->>id', issued.license.id).single();
+      const event = buildLicenseIssuedWebhookData((stored.data!.payload as { licenseRow: RevokedLicenseRow }).licenseRow, process.env.SITE_URL!);
+      if (days) {
+        const extended = await updateGrantAccess(db, { userId: buyer, accessId: granted.data!.id, actor: actor(), values: { access_expires_at: day(14) } });
+        expect(extended.error).toBeNull();
+      }
+      for (const name of ['license.issued', 'license.updated']) {
+        const sent = await enrichBuyerWebhook(name, event, db) as LicenseIssuedDeliveryData;
+        const exp = parseLicenseClaims(sent.licenseKey)!.exp;
+        expect(exp === null).toBe(!days);
+        if (exp === null) expect(sent.license.expiresAt).toBeNull();
+        else expect(Date.parse(sent.license.expiresAt!)).toBe(exp * 1000);
+      }
       await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, granted.data!.id);
     } finally {
       await db.from('products').update({ license_duration_days: 30 }).eq('id', product);

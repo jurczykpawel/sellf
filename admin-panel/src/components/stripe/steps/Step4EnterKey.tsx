@@ -1,5 +1,6 @@
 'use client'
 
+import { useStripeActionError } from '@/components/stripe/useStripeActionError'
 import { useState, useEffect } from 'react'
 import {
   ArrowRight,
@@ -17,6 +18,7 @@ import { validateStripeKey, saveStripeConfig } from '@/lib/actions/stripe-config
 import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/stripe/StripeKeyPermissionReview'
 
 export function Step4EnterKey() {
+  const actionError = useStripeActionError()
   const t = useTranslations('stripe.wizard.step4')
   const tp = useTranslations('stripe.keyPermissions')
   const { state, setApiKey, setValidationStatus, setValidationResult, setWebhookAfterSave, nextStep, previousStep } =
@@ -46,6 +48,8 @@ export function Step4EnterKey() {
   // Auto-trim on blur
   const handleBlur = () => changeKey(localKey.trim())
 
+  const formatError = actionError('INVALID_FORMAT')
+
   // Validate on input change (debounced format validation only)
   useEffect(() => {
     if (!localKey) {
@@ -61,7 +65,7 @@ export function Step4EnterKey() {
           isValid: false,
           formatValidation: {
             isValid: false,
-            errors: ['API key is too short (minimum 30 characters)'],
+            errors: [formatError],
           },
         })
       } else if (
@@ -74,7 +78,7 @@ export function Step4EnterKey() {
           isValid: false,
           formatValidation: {
             isValid: false,
-            errors: ['Invalid key prefix. Must start with rk_test_, rk_live_, sk_test_, or sk_live_'],
+            errors: [formatError],
           },
         })
       } else {
@@ -83,7 +87,7 @@ export function Step4EnterKey() {
     }, 500)
 
     return () => clearTimeout(timeout)
-  }, [localKey, setValidationResult, setValidationStatus])
+  }, [localKey, setValidationResult, setValidationStatus, formatError])
 
   // Full validation
   const handleValidate = async () => {
@@ -100,13 +104,20 @@ export function Step4EnterKey() {
           isValid: false,
           formatValidation: {
             isValid: false,
-            errors: [result.error || 'Validation failed'],
+            errors: [actionError(result.errorCode)],
           },
         })
         return
       }
 
-      setValidationResult(result.data!)
+      const data = result.data!
+      const format = data.formatValidation
+      setValidationResult(format.isValid ? data : {
+        ...data,
+        formatValidation: { ...format, errors: [
+          format.detectedMode && format.detectedMode !== state.mode ? actionError('MODE_MISMATCH') : formatError,
+        ] },
+      })
       setValidationStatus(result.data!.isValid ? 'success' : 'error')
     } catch {
       setValidationStatus('error')
@@ -114,7 +125,7 @@ export function Step4EnterKey() {
         isValid: false,
         formatValidation: {
           isValid: false,
-          errors: ['Failed to validate key. Please try again.'],
+          errors: [actionError()],
         },
       })
     }
@@ -141,7 +152,7 @@ export function Step4EnterKey() {
             isValid: false,
             errors: [result.errorCode === 'CONCURRENT_SAVE'
               ? t('concurrentSave')
-              : result.error || 'Failed to save configuration'],
+              : actionError(result.errorCode)],
           },
         })
         setIsSaving(false)
@@ -157,7 +168,7 @@ export function Step4EnterKey() {
         isValid: false,
         formatValidation: {
           isValid: false,
-          errors: ['Failed to save configuration. Please try again.'],
+          errors: [actionError()],
         },
       })
     } finally {
@@ -301,7 +312,7 @@ export function Step4EnterKey() {
                 {t('errors.connection.title', { defaultValue: 'Connection Failed' })}
               </p>
               <p className="text-sm text-sf-body">
-                {state.validationResult.connectionTest.error}
+                {actionError(state.validationResult.connectionTest.errorCode)}
               </p>
             </div>
           </div>

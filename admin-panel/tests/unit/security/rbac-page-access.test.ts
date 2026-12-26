@@ -440,6 +440,8 @@ describe('All server action files have auth wrappers', () => {
     'products.ts',
     // User profile — session-based auth (getUser), not admin
     'profile.ts',
+    // Own guest order details — session client; the database takes the account from the session
+    'guest-details.ts',
     // User preferences — session-based auth (getUser), not admin
     'preferences.ts',
     // Tutorial progress — session-based (getUser), rows are scoped to the caller by RLS
@@ -533,6 +535,8 @@ describe('All server action files have auth wrappers', () => {
       'orders-missing-participants.ts', // Admin-only list via withAdminClient
       'payments-reconciliation.ts', // Admin-only list via withAdminClient
       'currency-config.ts',
+      'sales-mode.ts', // Managed Payments shop switch via withAdminAuth
+      'free-order.ts', // cancelling a free event order, via withAdminAuth
       'currency.ts',
       'dashboard.ts',
       'gus-config.ts',
@@ -546,6 +550,7 @@ describe('All server action files have auth wrappers', () => {
       'payment-details.ts',
       'preferences.ts',
       'products.ts',
+      'guest-details.ts',
       'profile.ts',
       'security-audit.ts',
       'shop-config.ts',
@@ -586,6 +591,8 @@ describe('Cross-cutting: no privilege escalation vectors', () => {
 
     for (const file of files) {
       if (file === 'admin-auth.ts') continue; // admin-auth legitimately uses createAdminClient
+      // Any signed-in user: writes only registry tutorial ids under the session's user id (progress-limits test).
+      if (file === 'tutorial-progress.ts') continue;
       const source = readFileSync(join(actionsDir, file), 'utf-8');
 
       const importsAdminClient = /createAdminClient/.test(source);

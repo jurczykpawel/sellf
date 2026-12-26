@@ -20,6 +20,8 @@ SECRETS = {
     "github-token": r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{40,})",
     "slack-token": r"\bxox[abprs]-[A-Za-z0-9-]{10,}|hooks\.slack\.com/services/T\w+/B\w+/\w+",
     "cloudflare-token": r"\bcf(?:ut|at|k)_[A-Za-z0-9]{32,}",
+    "sellf-api-key": r"\bsf_(?:live|test)_[A-Za-z0-9]{32,}",
+    "supabase-secret-key": r"\bsb_secret_[\w-]{20,}",
 }
 # No recognisable prefix: often a date, a version or a public key, so never proof on their own.
 POSSIBLE_SECRETS = {
@@ -27,9 +29,10 @@ POSSIBLE_SECRETS = {
     "cloudflare-assignment":
         r"(?i:(?:cloudflare|\bcf)[_ -]?(?:api[_ -]?)?(?:token|key))[\"' ]*[=:][\"' ]*[\w-]{37,}",
 }
-# Signatures of the anon and service_role keys every local `supabase start` prints.
+# Signatures of the anon and service_role keys, and the secret key, every local `supabase start` prints.
 SUPABASE_DEMO = ("CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0",
-                 "EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU")
+                 "EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU",
+                 "sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz")
 ASSIGNMENT = re.compile(
     r"(?i)(?:password|passwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?([^\s\"'<>$`{}(),;]{8,})")
 PLACEHOLDER = re.compile(

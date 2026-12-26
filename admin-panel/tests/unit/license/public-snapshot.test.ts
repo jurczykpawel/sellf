@@ -5,7 +5,8 @@ import { generateSellerKeypair } from '@/lib/license-keys/keys';
 import { signLicense } from '@/lib/license-keys/format';
 import { allowSlowConnects } from '@/lib/network/connect-attempts';
 import { getPublicLicenseTier, refreshPublicLicenseSnapshot, startPublicLicenseRefresh, stopPublicLicenseRefresh } from '@/lib/license/public-snapshot';
-const mocks = vi.hoisted(() => ({ client: vi.fn(), read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), read: vi.fn(), release: { keys: [] as Array<{ kid: string; alg: string; pem: string }> } }));
+vi.mock('@/lib/license/platform-jwks.json', () => ({ default: mocks.release }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client }));
 vi.mock('@/lib/security/startup-assertions', () => ({ assertProductionStartupConfig: vi.fn() }));
 vi.mock('@/lib/network/connect-attempts', () => ({ allowSlowConnects: vi.fn() }));
@@ -19,10 +20,12 @@ const now = new Date('2026-10-16T12:00:00Z');
 function token(tier = 'pro', exp: number | null = null, overrides: Record<string, unknown> = {}): string {
   return signLicense({ v: 1, kid: key.kid, product: 'sellf-pro', email: 'fixture@example.com', order: 'fixture', tier, domain: 'example.com', iat: now.getTime() / 1000, exp, ...overrides }, key.privateKeyPem);
 }
+/** Requests for the issuer's keys; the revocation list is asked separately. */
+const keyRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/jwks'));
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(now); vi.clearAllMocks();
   vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('SITE_URL', 'https://example.com');
-  vi.stubEnv('SELLF_LICENSE_KEY', ''); vi.stubEnv('SELLF_JWKS_FALLBACK', JSON.stringify({ keys }));
+  vi.stubEnv('SELLF_LICENSE_KEY', ''); mocks.release.keys = keys;
   const chain = { select: () => chain, eq: () => chain, single: mocks.read };
   mocks.read.mockImplementation(async () => ({ data: { sellf_license: license }, error: null }));
   mocks.client.mockReturnValue({ from: () => chain }); license = token();
@@ -71,7 +74,7 @@ it('verifies offline using local keys and serves a cached tier without requests'
   expect(getPublicLicenseTier()).toBe('pro'); expect(fetch).not.toHaveBeenCalled(); expect(mocks.client).not.toHaveBeenCalled();
 });
 it('accepts a rotated key only after background refresh returns it', async () => {
-  vi.stubEnv('SELLF_JWKS_FALLBACK', '');
+  mocks.release.keys = [];
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('free');
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ keys })));
   vi.advanceTimersByTime(60 * 60 * 1000);
@@ -100,7 +103,7 @@ it.each([{ domain: 'other.example' }, { product: 'another-product' }, { tier: 'u
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('free');
 });
 it('retains a rotated local key set during subsequent issuer outages', async () => {
-  vi.stubEnv('SELLF_JWKS_FALLBACK', '');
+  mocks.release.keys = [];
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ keys })));
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('pro');
   vi.mocked(fetch).mockRejectedValue(new Error('Offline'));
@@ -114,33 +117,33 @@ it('uses the existing environment token fallback with the same local verificatio
 it('refreshes local tier every thirty seconds and remote keys only at startup and twelve hours', async () => {
   startPublicLicenseRefresh();
   await vi.advanceTimersByTimeAsync(0);
-  expect(fetch).toHaveBeenCalledTimes(1); expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(keyRequests()).toHaveLength(1); expect(mocks.read).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(mocks.read).toHaveBeenCalledTimes(2); expect(fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.read).toHaveBeenCalledTimes(2); expect(keyRequests()).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000 - 60_000);
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(keyRequests()).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(fetch).toHaveBeenCalledTimes(2); expect(mocks.read).toHaveBeenCalledTimes(1441);
+  expect(keyRequests()).toHaveLength(2); expect(mocks.read).toHaveBeenCalledTimes(1441);
 });
 it('limits unknown-key requests to one per hour even across different key IDs and failed fetches', async () => {
-  await refreshPublicLicenseSnapshot(); expect(fetch).toHaveBeenCalledTimes(1);
+  await refreshPublicLicenseSnapshot(); expect(keyRequests()).toHaveLength(1);
   license = token('pro', null, { kid: 'unknown-first' });
   vi.advanceTimersByTime(60 * 60 * 1000 - 1);
-  await refreshPublicLicenseSnapshot(); expect(fetch).toHaveBeenCalledTimes(1);
+  await refreshPublicLicenseSnapshot(); expect(keyRequests()).toHaveLength(1);
   vi.advanceTimersByTime(1);
-  await refreshPublicLicenseSnapshot(); expect(fetch).toHaveBeenCalledTimes(2);
+  await refreshPublicLicenseSnapshot(); expect(keyRequests()).toHaveLength(2);
   license = token('pro', null, { kid: 'unknown-next' });
   vi.advanceTimersByTime(60 * 60 * 1000 - 1);
-  await refreshPublicLicenseSnapshot(); expect(fetch).toHaveBeenCalledTimes(2);
+  await refreshPublicLicenseSnapshot(); expect(keyRequests()).toHaveLength(2);
   vi.advanceTimersByTime(1);
-  await refreshPublicLicenseSnapshot(); expect(fetch).toHaveBeenCalledTimes(3);
+  await refreshPublicLicenseSnapshot(); expect(keyRequests()).toHaveLength(3);
 });
 it('does not request keys early for missing tokens or a known key with an invalid signature or domain', async () => {
   await refreshPublicLicenseSnapshot();
   vi.advanceTimersByTime(60 * 60 * 1000);
   for (const next of [null, token('pro', null, { domain: 'other.example' }), token() + 'invalid']) {
     license = next; await refreshPublicLicenseSnapshot();
-    expect(getPublicLicenseTier()).toBe('free'); expect(fetch).toHaveBeenCalledTimes(1);
+    expect(getPublicLicenseTier()).toBe('free'); expect(keyRequests()).toHaveLength(1);
   }
 });
 it.each(['error', 'exception', 'client'])('retains the previous tier only until its original deadline on a database %s', async failure => {
@@ -170,5 +173,5 @@ it.each(['domain', 'signature'])('replaces a warm tier immediately after a confi
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('pro');
   license = invalid === 'domain' ? token('pro', null, { domain: 'other.example' }) : token() + 'invalid';
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('free');
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(keyRequests()).toHaveLength(1);
 });

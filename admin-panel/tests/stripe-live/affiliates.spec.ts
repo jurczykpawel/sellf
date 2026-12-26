@@ -59,13 +59,18 @@ async function card(page: Page) {
   await frame.locator('input[name="expiry"]').fill('1234'); await frame.locator('input[name="cvc"]').fill('123');
   await declineLinkSignup(frame);
 }
-async function checkout(page: Page, slug: string, email: string, coupon?: string) {
+async function checkout(page: Page, slug: string, email: string, coupon?: string, signedIn = false) {
   await acceptAllCookies(page);
   await page.goto(`/pl/p/${slug}?email=${encodeURIComponent(email)}${coupon ? `&coupon=${encodeURIComponent(coupon)}` : ''}`);
   if (coupon) await expect(page.getByRole('textbox', { name: 'Kod rabatowy' })).toHaveValue(coupon);
   await startNativeCheckout(page);
-  await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 90000 });
-  await page.locator('#checkoutEmail').fill(email); await page.locator('#fullName').fill('Affiliate Test Buyer');
+  if (signedIn) {
+    await expect(page.getByText(email, { exact: true })).toBeVisible({ timeout: 90000 });
+    await expect(page.locator('#checkoutEmail')).toHaveCount(0);
+  } else {
+    await page.locator('#checkoutEmail').fill(email, { timeout: 90000 });
+  }
+  await page.locator('#fullName').fill('Affiliate Test Buyer');
   for (const c of await page.locator('input[type="checkbox"]:not(#wantInvoice):not(#wantRecipient)').all()) if (await c.isVisible()) await c.check();
   await card(page); await page.locator('button[type="submit"]').click();
   await page.waitForURL(/\/pl\/p\/.*payment-status.*session_id=/, { timeout: 120000 });
@@ -248,7 +253,7 @@ test('subscription purchase succeeds with zero affiliate commission', async ({ p
   const suffix = randomUUID().slice(0, 8), user = await createTestUser('affiliate-subscription');
   const product = await insert('products', { slug: `affiliate-sub-${suffix}`, name: 'Subscription course', price: 0, currency: 'PLN', recurring_price: 10, billing_interval: 'month', billing_interval_count: 1, product_type: 'subscription', is_active: true, vat_exempt: true });
   try {
-    await setAuthSession(page, user.email, user.password); await checkout(page, product.slug, user.email);
+    await setAuthSession(page, user.email, user.password); await checkout(page, product.slug, user.email, undefined, true);
     await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id)).filter(p => p.status === 'completed').length, { timeout: 90000 }).toBe(1);
     const payment = (await rows('payment_transactions', 'product_id', product.id)).find(p => p.status === 'completed')!;
     await sync(request); expect(await rows('affiliate_commissions', 'payment_id', payment.id)).toHaveLength(0);

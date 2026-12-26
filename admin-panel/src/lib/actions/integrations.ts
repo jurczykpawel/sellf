@@ -32,6 +32,9 @@ const EDITABLE_INTEGRATION_FIELDS: Array<keyof IntegrationsInput> = [
   'external_consent',
 ]
 
+/** What the settings forms receive. An explicit list: the table also holds stored secrets. */
+const BROWSER_FIELDS = [...EDITABLE_INTEGRATION_FIELDS.filter(field => field !== 'facebook_capi_token'), 'facebook_capi_token_set', 'updated_at']
+
 function pickEditableIntegrations(values: Record<string, unknown>): IntegrationsInput {
   const picked: IntegrationsInput = {}
   for (const field of EDITABLE_INTEGRATION_FIELDS) {
@@ -68,11 +71,12 @@ export async function getIntegrationsConfig() {
     // status (valid/reason + tier + domain + expiry) — not just the signature snippet.
     const dbToken = (data as Record<string, unknown>)?.sellf_license as string | null | undefined
     const dbLicenseStatus = dbToken ? await getEnvLicenseStatus(dbToken, platformDomain) : null
+    // The CAPI token never reaches the browser — only whether one is set.
+    const row: Record<string, unknown> = redactCapiToken(data as Record<string, unknown>)
     return {
       success: true as const,
       data: {
-        // The CAPI token never reaches the browser — only whether one is set.
-        ...redactCapiToken(data as Record<string, unknown>),
+        ...Object.fromEntries(BROWSER_FIELDS.map(field => [field, row[field] ?? null])),
         sellf_license_env_configured: envLicenseConfigured,
         sellf_license_env_status: envLicenseStatus,
         sellf_license_status: dbLicenseStatus,

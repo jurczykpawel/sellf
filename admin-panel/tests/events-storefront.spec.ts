@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
+import { extractMagicLink, openMagicLink, waitForEmail } from './helpers/mailpit';
+import { loginAsAdmin } from './helpers/admin-auth';
 import { test, startNativeCheckout, waitForNativeCheckoutReady } from './helpers/checkout-intent';
 import { getTestDatabaseContainer } from './helpers/database-container';
 import type { Page, Response } from '@playwright/test';
@@ -29,8 +31,12 @@ async function open(page: Page, path = 'checkout', query = '') {
   await page.goto(`/pl/${path}/${product.slug}?email=event-buyer%40example.com${query}`);
   await expect(page.getByTestId('event-sessions')).toBeVisible();
 }
+/** Holds seats as other buyers: one order per five, each from its own address and network. */
 async function hold(quantity: number) {
-  return checked(await db.rpc('place_order', { p_order: { product_id: product.id, currency: 'PLN', customer_email: `${randomUUID()}@example.com`, session_id: `cs_test_${randomUUID().replaceAll('-','')}` }, p_lines: [{ product_id: product.id, item_type: 'main_product', product_name: 'Workshop', quantity, unit_price: 47, total_price: 47*quantity, discounted_total: 47*quantity, currency: 'PLN', session_id: session }] }));
+  for (let left = quantity; left > 0; left -= 5) await holdOrder(Math.min(left, 5));
+}
+async function holdOrder(quantity: number) {
+  return checked(await db.rpc('place_order', { p_order: { product_id: product.id, currency: 'PLN', customer_email: `${randomUUID()}@example.com`, session_id: `cs_test_${randomUUID().replaceAll('-','')}`, metadata: { event_ip: `seed-${randomUUID()}` } }, p_lines: [{ product_id: product.id, item_type: 'main_product', product_name: 'Workshop', quantity, unit_price: 47, total_price: 47*quantity, discounted_total: 47*quantity, currency: 'PLN', session_id: session }] }));
 }
 test('(a) product and checkout show promotional tier, timezone and hold at 47', async ({ page }) => {
   await acceptAllCookies(page); await page.goto(`/pl/p/${product.slug}`);
@@ -181,4 +187,42 @@ test('only the available date is selected when the other dates cannot be bought 
   await expect(page.locator(`input[value="${session}"]`)).toBeChecked();
   const response = await startNativeCheckout(page);
   expect(response.request().postDataJSON().sessionId).toBe(session);
+});
+
+test('a guest registers for a free date by the link from the mail; the seat is taken on the click', async ({ page }) => {
+  await checked(await db.from('product_price_tiers').update({ price: 0 }).eq('session_id', session));
+  const email = `free-guest-${randomUUID()}@example.com`;
+  const seats = async () => checked(await db.from('seat_reservations').select('status').eq('session_id', session));
+  await acceptAllCookies(page);
+  await page.goto(`/pl/checkout/${product.slug}`);
+  await page.getByPlaceholder('Adres e-mail').fill(email);
+  const terms = page.getByRole('checkbox');
+  if (await terms.count()) await terms.first().check();
+  await page.getByRole('button', { name: 'Wyślij magiczny link' }).click();
+  await expect(page.getByText('Miejsce będzie Twoje po kliknięciu w link.').last()).toBeVisible({ timeout: 30000 });
+  expect(await seats()).toEqual([]);
+  const mail = await waitForEmail(email);
+  await openMagicLink(page, extractMagicLink(mail.Text)!);
+  await expect.poll(async () => (await seats()).map(row => row.status)).toEqual(['confirmed']);
+  expect(await checked(await db.from('payment_transactions').select('status,amount,payment_provider').eq('product_id', product.id)))
+    .toEqual([{ status: 'completed', amount: 0, payment_provider: 'free' }]);
+});
+
+test('a signed-in buyer registers for a free date with one click', async ({ page }) => {
+  await checked(await db.from('product_price_tiers').update({ price: 0 }).eq('session_id', session));
+  const email = `free-member-${randomUUID()}@example.com`;
+  const created = await db.auth.admin.createUser({ email, password: 'Password123!', email_confirm: true });
+  expect(created.error).toBeNull();
+  try {
+    await acceptAllCookies(page);
+    await loginAsAdmin(page, email, 'Password123!');
+    await page.goto(`/pl/checkout/${product.slug}`);
+    await page.getByRole('button', { name: 'Zapisz się' }).click();
+    await expect.poll(async () => checked(await db.from('seat_reservations').select('status').eq('session_id', session)))
+      .toEqual([{ status: 'confirmed' }]);
+    expect(await checked(await db.from('user_product_access').select('id').eq('user_id', created.data.user!.id).eq('product_id', product.id))).toHaveLength(1);
+  } finally {
+    await db.from('payment_transactions').delete().eq('product_id', product.id);
+    await db.auth.admin.deleteUser(created.data.user!.id);
+  }
 });

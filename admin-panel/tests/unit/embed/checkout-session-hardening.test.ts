@@ -29,6 +29,7 @@ vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: mocks.checkRateLimit,
   checkRateLimitForIdentifier: mocks.checkRateLimitForIdentifier,
   getRateLimitIdentifier: vi.fn().mockResolvedValue('ip:203.0.113.9'),
+  hasRateLimitSlot: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('@/lib/services/checkout', () => ({
