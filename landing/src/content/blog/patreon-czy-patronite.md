@@ -65,9 +65,17 @@ Patreon rozlicza podatki od sprzedaży tam, gdzie ma taki obowiązek. Zapytaj ks
 
 W [Sellfie](/#pricing) nie płacisz prowizji platformie. Za standardową [kartę z EOG][s] płacisz 1,5% plus 1 zł, a za [płatności cykliczne][r] kolejne 0,7%. To 1,55 zł od osoby. Serwer za około 6 $ kosztuje 24,93 zł przy kursie 4,1542 zł za dolara (NBP, 23.12.2026).
 
+<figure><img src="/assets/blog/patreon-czy-patronite/pl/krok-1-strona.webp" alt="Klub rowerowy Filipa z miesięczną ceną na telefonie" width="1056" height="1342" loading="lazy" class="phone"></figure>
+
 Zostaje Ci o **26,97 zł miesięcznie** więcej niż na Patronite. Serwer zwraca się przy 39 osobach po 25 zł. Przy 38 lub mniej tańszy jest Patronite.
 
-Widz dostaje materiały i widzi datę odnowienia. Nie masz postów, aplikacji ani katalogu twórców. Jeśli wystarczą Ci pliki i nagrania, sprawdź, [jak ustawić abonament](/blog/sprzedaz-abonamentu/) i [jak przenieść grupę z Patreona](/blog/alternatywa-dla-patreon/).
+Widz po zakupie otwiera opis trasy i pobiera mapę, a w **Moich zakupach** sprawdza datę odnowienia.
+
+<figure><img src="/assets/blog/patreon-czy-patronite/pl/krok-2-material.webp" alt="Opis sobotniej trasy i mapa do pobrania" width="917" height="739" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/patreon-czy-patronite/pl/krok-3-data.webp" alt="Data odnowienia członkostwa w klubie" width="830" height="326" loading="lazy" class="phone"></figure>
+
+Nie masz postów, aplikacji ani katalogu twórców. Jeśli wystarczą Ci pliki i nagrania, sprawdź, [jak ustawić abonament](/blog/sprzedaz-abonamentu/) i [jak przenieść grupę z Patreona](/blog/alternatywa-dla-patreon/).
 
 [pa]: https://www.patreon.com/pricing
 [fee]: https://support.patreon.com/hc/en-us/articles/11111747095181-Creator-fees-overview

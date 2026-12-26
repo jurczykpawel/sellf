@@ -26,12 +26,12 @@ export default {
     pl: {
       slug: 'klub-filipa', shop: 'Rowerem z Filipem', name: 'Klub rowerowy Filipa', currency: 'PLN', price: 25, fan: ['ola', 'Ola Lis'],
       about: 'Co piątek nowa trasa na weekend i mapa do pobrania.', note: 'Sobota nad jeziorem',
-      text: '**32 km · 2 godziny · szuter**\n\nStart przy stacji. Na ósmym kilometrze skręć za mostem w lewo. Wracamy przez las.', file: 'Mapa pętli nad jeziorem',
+      text: '**32 km · 2 godziny · szuter**\n\nStart przy stacji. Na ósmym kilometrze skręć za mostem w lewo. Wracamy przez las.', file: 'Mapa trasy', zip: 'jezioro.zip',
     },
     en: {
       slug: 'philips-club', shop: 'Ride with Philip', name: 'Philip’s cycling club', currency: 'PLN', price: 25, fan: ['rose', 'Rose Hill'],
       about: 'A new weekend ride and downloadable map every Friday.', note: 'Saturday at the lake',
-      text: '**32 km · 2 hours · gravel**\n\nStart at the station. At kilometre eight turn left after the bridge. Return through the woods.', file: 'Lake loop map',
+      text: '**32 km · 2 hours · gravel**\n\nStart at the station. At kilometre eight turn left after the bridge. Return through the woods.', file: 'Lake loop map', zip: 'lake-loop.zip',
     },
   },
   steps: membership.steps.map((step, i) => ({

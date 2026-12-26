@@ -64,9 +64,17 @@ Patreon handles sales taxes where required. Ask your accountant whether your pay
 
 [Sellf](/en/#pricing) takes no platform commission. Stripe charges 1.5% plus PLN 1 for a [standard EEA card][s] and 0.7% for [recurring billing][r]. That adds up to PLN 1.55 per person. Hosting at about $6 costs PLN 24.93 at the December 23, 2026 NBP rate of PLN 4.1542 per dollar.
 
+<figure><img src="/assets/blog/patreon-czy-patronite/en/krok-1-strona.webp" alt="Philip’s cycling club and its monthly price on a phone" width="1056" height="1546" loading="lazy" class="phone"></figure>
+
 You keep **PLN 26.97 more per month** than on Patronite. At PLN 25 each, it takes 39 members to cover hosting with the savings on fees. For 38 or fewer, Patronite costs less.
 
-Members get the files and can see their renewal date. You give up posts, a native app and a creator directory. If files and recordings are enough, see [how to sell a subscription](/en/blog/sprzedaz-abonamentu/) and [how to move members from Patreon](/en/blog/alternatywa-dla-patreon/).
+After paying, a member opens the route notes, downloads the map and checks the renewal date under **My Purchases**.
+
+<figure><img src="/assets/blog/patreon-czy-patronite/en/krok-2-material.webp" alt="Saturday ride notes and a downloadable map" width="917" height="739" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/patreon-czy-patronite/en/krok-3-data.webp" alt="The cycling club membership renewal date" width="830" height="326" loading="lazy" class="phone"></figure>
+
+You give up posts, a native app and a creator directory. If files and recordings are enough, see [how to sell a subscription](/en/blog/sprzedaz-abonamentu/) and [how to move members from Patreon](/en/blog/alternatywa-dla-patreon/).
 
 [pa]: https://www.patreon.com/pricing
 [fee]: https://support.patreon.com/hc/en-us/articles/11111747095181-Creator-fees-overview
