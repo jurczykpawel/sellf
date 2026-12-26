@@ -15,6 +15,7 @@ import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import BankTransferForm from '@/components/checkout/BankTransferForm';
 import { getTransferAvailability } from '@/lib/orders/transfer-public';
 import { availableTransferMethod, canUseBankTransfer, productAllowsTransfer, transferBlockedBySession, transferFitsSession } from '@/lib/orders/bank-transfer-config';
+import { usePaymentDetails } from '@/hooks/usePaymentDetails';
 import { useInvoiceData } from '@/hooks/useInvoiceData';
 import { parseQuantityInput } from '@/lib/checkout-modules/quantity';
 import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
@@ -166,7 +167,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     || (seatsLeft !== null && quantity > seatsLeft);
   const eventReady = !product.event_mode || (!eventLoadError && !!eventSession?.currentTier && !eventSession.soldOut);
   const config = useConfig();
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme: currentTheme } = useTheme();
   const { track } = useTracking();
   const trackingFired = useRef(false);
   const checkoutTrackingFired = useRef(false);
@@ -174,6 +175,9 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const departed = useRef(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  // Keep the provider key and appearance stable until Stripe releases the payment fields.
+  const [resolvedTheme, setStripeTheme] = useState(currentTheme);
+  if (!paymentProcessing && resolvedTheme !== currentTheme) setStripeTheme(currentTheme);
   useReloadAfterSignOut(() => paymentProcessing || managedPaying);
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
@@ -287,6 +291,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     ? parsedProfile.data.modules.filter(module => module.id !== 'buyer' && module.id !== 'recipient') : null;
   const profile = !parsedProfile.success ? null : ownModules
     ? (ownModules.length ? { ...parsedProfile.data, modules: ownModules } : null) : parsedProfile.data;
+  const details = usePaymentDetails(invoice, parsedProfile.success, collectInvoiceRecipient, isSubscription);
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
   const bt = useTranslations('bankTransfer');
   const [transfer, setTransfer] = useState<Awaited<ReturnType<typeof getTransferAvailability>> | null>(null);
@@ -1067,7 +1072,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 onCustomFieldErrorsChange={setCustomFieldErrors}
                 isGuest={!user}
                 collectTermsOfService={collectTermsOfService}
-                collectInvoiceRecipient={collectInvoiceRecipient}
+                details={details}
                 trialDays={trialDays}
                 onTrialUsed={address => {
                   // A new session for this address shows what is due today before the buyer pays.

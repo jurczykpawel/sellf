@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setExternalConsentMode } from '@/lib/consent/browser';
 import { startExternalConsent } from '@/lib/consent/external';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 

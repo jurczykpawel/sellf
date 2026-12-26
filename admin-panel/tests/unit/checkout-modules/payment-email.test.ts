@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import type { ComponentProps } from 'react';
 import en from '@/messages/en.json';
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ PaymentElement: () => null, useCheckoutElements: () => ({ type: 'loading' }) }));
