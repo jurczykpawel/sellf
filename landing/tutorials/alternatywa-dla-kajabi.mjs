@@ -117,6 +117,10 @@ export default {
         const lesson = block(data.lesson);
         const file = block(data.file);
         await r.go(path, lesson);
+        const player = lesson.locator('player-stack');
+        await player.waitFor();
+        await r.click(player, { wide: true });
+        await r.page.waitForTimeout(1500);
         await r.look(lesson);
         await r.look(file);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

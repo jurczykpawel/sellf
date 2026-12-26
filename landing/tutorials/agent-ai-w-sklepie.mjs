@@ -55,7 +55,7 @@ export default {
       async run(r, { m }) {
         const preset = r.page.getByRole('button', { name: m('admin.apiKeys.presets.productsOnly'), exact: true });
         await r.click(preset);
-        await r.shot(this.shot.name, [r.page.getByPlaceholder(m('admin.apiKeys.keyNamePlaceholder')), preset.locator('..')], 12, 440);
+        await r.shot(this.shot.name, [r.page.getByPlaceholder(m('admin.apiKeys.keyNamePlaceholder')), preset.locator('..')], 34, 440);
       },
     },
     {
