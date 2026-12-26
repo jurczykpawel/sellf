@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-Calendly payments start on Standard at $10 per seat per month billed annually, with no support for Polish złoty. For appointments alone, Cal.com Free accepts Stripe payments in PLN, and Zencal offers Przelewy24. If you also sell worksheets or a course, a store can deliver the materials and booking link together after payment.
+Calendly payments start on Standard at $10 per seat per month billed annually, through Stripe or PayPal and in five currencies. For appointments alone, Cal.com Free also takes Stripe payments and costs nothing. If you also sell worksheets or a course, a store can deliver the materials and booking link together after payment.
 
 <figure class="film">
 <player-stack src="/assets/blog/calendly-platnosci/film-en.mp4" poster="/assets/blog/calendly-platnosci/film-en.webp" title="Calendly payments for consultations and worksheets"></player-stack>
@@ -25,15 +25,15 @@ Calendly payments start on Standard at $10 per seat per month billed annually, w
 
 Selling three coaching sessions at a time? [Calendly meeting packages](https://calendly.com/help/how-to-sell-services-using-meeting-packages-and-payment-links) start on Standard and use Stripe. You can sell a series of calls without setting up a separate store.
 
-## Can I charge in Polish złoty?
+## Which currencies can I charge in?
 
-No. Both [Stripe](https://calendly.com/help/calendly-stripe) and [PayPal](https://calendly.com/help/calendly-paypal) in Calendly support USD, CAD, AUD, EUR and GBP. A US coach can list a $50 call. If a Polish client asks for a price in PLN, you’ll need another way to collect that payment.
+Both [Stripe](https://calendly.com/help/calendly-stripe) and [PayPal](https://calendly.com/help/calendly-paypal) in Calendly support USD, CAD, AUD, EUR and GBP. A US coach can list a $50 call. For any other currency, such as Polish złoty (PLN), you’ll need another tool. Cal.com and Zencal both take PLN.
 
 ## What would a year of bookings cost?
 
 Suppose Iris helps people change careers. She sells 20 consultations a month at $50 each. That’s 20 × $50 × 12 = **$12,000** in annual sales. These prices cover one person as of December 26, 2026. Payment processing fees are separate.
 
-| Tool | Annual cost | Platform commission | PLN |
+| Tool | Annual cost | Platform commission | Takes PLN |
 | --- | --- | --- | --- |
 | [Cal.com Free](https://cal.com/pricing) | $0 | 0% | Yes |
 | [Sellf](/en/#pricing) with a free calendar | About $72 for hosting | 0% | Yes |
