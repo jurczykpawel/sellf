@@ -39,7 +39,7 @@ export default {
         pl: 'Do planu dołącza listę zakupów. Oba szablony są w jednym pliku, więc Iga wkleja jeden link do pobrania i publikuje produkt.',
         en: 'The shopping list comes in the same file as the planner. Ivy adds one download link for both templates and publishes the pack.',
       },
-      async run(r, { data, m }) {
+      async run(r, { locale, data, m }) {
         const button = (key) => r.page.getByRole('button', { name: m('admin.products.form.' + key) }).first();
         await r.click(button('sections.delivery.title'), { wide: true });
         await r.click(button('addContentItem'));
