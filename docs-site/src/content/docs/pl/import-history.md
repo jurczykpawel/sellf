@@ -78,7 +78,7 @@ Odpowiedź podaje numer zamówienia w Sellf, np. `{ "kind": "order", "ref": "451
 
 ## Cofnięcie partii
 
-`POST /api/v1/imports/{id}/revert` usuwa naraz wszystko, co partia utworzyła: zamówienia z ich pozycjami, fakturami i źródłami zakupu, dostępy i wyniki pozycji. Konta założone przez partię są usuwane, chyba że ktoś się na nie zalogował albo mają coś spoza partii (`accounts.retained` z powodem); nieudane usunięcie trafia do `accounts.failed` i jest ponawiane przy kolejnym wywołaniu cofnięcia. Cofnięcie nie wysyła webhooka i nie odwołuje wysłanego wcześniej `import.completed`. Potem `GET /api/v1/imports/{id}` pokazuje raport partii z chwili cofnięcia oraz `removed` (ile zamówień, dostępów, faktur i pozycji usunięto).
+`POST /api/v1/imports/{id}/revert` usuwa dane utworzone przez partię: zamówienia z ich pozycjami, fakturami i źródłami zakupu, dostępy i wyniki pozycji. Jeśli import ustawił język na istniejącym koncie, konto zachowa ten język po cofnięciu partii. Konta założone przez partię są usuwane, chyba że ktoś się na nie zalogował albo mają coś spoza partii (`accounts.retained` z powodem); nieudane usunięcie trafia do `accounts.failed` i jest ponawiane przy kolejnym wywołaniu cofnięcia. Cofnięcie nie wysyła webhooka i nie odwołuje wysłanego wcześniej `import.completed`. Potem `GET /api/v1/imports/{id}` pokazuje raport partii z chwili cofnięcia oraz `removed` (ile zamówień, dostępów, faktur i pozycji usunięto).
 
 Gdy na partii coś już powstało, cofnięcie kończy się odpowiedzią `409` z `details.blockers` (raport pokazuje je jako `revert_blockers`) i niczego nie zmienia. Na przykład:
 

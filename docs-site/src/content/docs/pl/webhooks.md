@@ -359,6 +359,8 @@ Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co
 produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
 wygranej lub zamknięciu zapytania (w obu przypadkach `reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
 
+Gdy po nieudanym zwrocie Sellf przywraca aktywność istniejącego dostępu na koncie, wysyła `access.updated` z `access.statusAfter: "active"`. Jeśli odtwarza usunięty wpis, wysyła `access.granted`. Przy zwykłym zakupie `reason: "purchase"` nie oznacza więc nowej sprzedaży. `sourceOrders` zawiera pasujące zamówienia. Jeśli pasuje dokładnie jedno, znajdziesz je też w `sourceOrder`, w przeciwnym razie to pole ma wartość `null`.
+
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
 `license.issued.customer` zawiera `email` oraz `userId` (`null` dla gościa).

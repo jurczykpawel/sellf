@@ -81,5 +81,7 @@ yourself.
 | GET | `/api/v1/system/maintenance` | `system:read` | Effective state, its source (`file`, `env`, `database`), the server file path |
 | PATCH | `/api/v1/system/maintenance` | `system:write` | `{ "enabled": true, "message": "…", "expected_end_at": "…" }` switches the database source; `{ "enabled": false }` turns it off and clears the note |
 
+The maintenance page shows the expected end with a time zone abbreviation. For example, on 15 January the Polish page shows 13:00 CET (Warsaw time) and the English page shows 12:00 UTC for the same moment.
+
 The expected end must be in the future (`400` otherwise). A server-side source cannot be switched
 through the API; the response says it is on (`source: "file"`) and where the file is.
