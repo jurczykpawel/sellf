@@ -2702,5 +2702,6 @@
   "9a7cc77e6c67057607dd5e65102982271ffd4f07": ["api.md"],
   "aba61b98f86e49d60387f8fe2858327e11d9877c": ["webhooks.md"],
   "f8cb875e3b6901e0b4df392852d2e2483507dba5": ["none — The consent text is unused until the seller turns the consent on, documented steps are unchanged."],
-  "44285e3871a9f808665fb987529dc79f9a961fa3": ["custom-checkout.md"]
+  "44285e3871a9f808665fb987529dc79f9a961fa3": ["custom-checkout.md"],
+  "8200219a68d6f45886df4c0d63a3c6e6b2f95053": ["none — Feature list text only, the documented customer portal is unchanged."]
 }
