@@ -251,9 +251,9 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               } catch {
                 // A health response alone cannot establish upgrade completion.
               }
-              const warnSave = confirmed && finalProgress.code === PM2_SAVE_WARNING;
+              const warning = confirmed && (finalProgress.code === PM2_SAVE_WARNING || finalProgress.code === 'database_backup_skipped');
               setUpgradeProgress({
-                ...(warnSave ? { code: PM2_SAVE_WARNING } : {}),
+                ...(warning ? { code: finalProgress.code, details: finalProgress.details } : {}),
                 step: confirmed ? 'done' : 'failed',
                 progress: confirmed ? 100 : -1,
                 message: confirmed
@@ -264,7 +264,7 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               if (confirmed) {
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(DISMISSED_KEY);
-                if (!warnSave) setTimeout(() => window.location.reload(), 3000);
+                if (!warning) setTimeout(() => window.location.reload(), 3000);
               }
               return;
             }

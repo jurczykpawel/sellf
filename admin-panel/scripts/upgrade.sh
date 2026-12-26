@@ -115,6 +115,9 @@ fi
 write_progress() {
   local step="$1" progress="$2" message="$3" warning=""
   if [ "${4:-}" = pm2_save_failed ]; then warning=',"code":"pm2_save_failed"'; fi
+  if [ "$step" = done ] && [[ "${DB_EXPORT_STATE:-}" =~ ^[0-9A-Z]{5}$ ]]; then
+    warning=',"code":"'${4:-database_backup_skipped}'","details":{"cause":"'$DB_EXPORT_STATE'"}'
+  fi
   # Escape double quotes and backslashes in message for valid JSON
   local safe_msg
   safe_msg=$(printf '%s' "$message" | sed 's/\\/\\\\/g; s/"/\\"/g')
@@ -953,11 +956,19 @@ fi
 export_pages() {
   local manifest name blocks count b page data sha seen
   manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
+  if [ -n "${free:-}" ]; then
+    local needed
+    needed=$(jq -er '(.bytes | numbers) / 1024 | ceil' <<<"$manifest") || return 1
+    if [ "$free" -lt "$needed" ]; then
+      echo $(( (needed-free+1023)/1024 )) >"$TMP_DIR/shortfall"
+      return 1
+    fi
+  fi
   manifest=$(jq -er '.list | select(length>0) | .[] | @tsv' <<<"$manifest") || return 1
   while IFS=$'\t' read -r name blocks count; do
     [[ "$name" =~ ^[a-zA-Z0-9_]+$ && "$blocks" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || return 1
     seen=0
-    for ((b=0;b<blocks;b+=256)); do
+    for ((b=0;b<blocks;b+=16)); do
       page=$(migration_rpc sellf_export "{\"tbl\":\"$name\",\"b\":$b}") || return 1
       data=$(jq -er '.data | strings' <<<"$page") || return 1
       sha=$(jq -er '.sha' <<<"$page") || return 1
@@ -969,11 +980,16 @@ export_pages() {
   done <<<"$manifest"
 }
 
+export_error() {
+  grep -Eq '^0 [45][0-9]{2}$' "$TMP_DIR/migration-response.status" 2>/dev/null || return 1
+  jq -er '.code | strings | select(test("^[0-9A-Z]{5}$"))' "$TMP_DIR/migration-response.json" 2>/dev/null
+}
+
 database_backup() {
-  local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file
+  local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file state=""
   [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$dir" || return 1
   free=$(df -Pk "$dir" | awk 'END {print $4}') || return 1
-  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 16384 ] || return 1
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 0 ] || return 1
   # The export is independent of the last successful migration's return point.
   echo "set local sellf.exporting='yes';" >"$TMP_DIR/export.sql" || return 1
   sed 's/sellf_backup/sellf_export_data/g' "$DB_SQL/copy.sql" "$DB_SQL/export.sql" >>"$TMP_DIR/export.sql" || return 1
@@ -981,30 +997,42 @@ database_backup() {
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
   local attempt
-  for attempt in 1 2 3; do
+  for attempt in 1 2 3 4 5 6; do
     if result=$(migration_rpc apply_migration "@$TMP_DIR/export.json"); then break; fi
     jq -e '.code=="40P01" or .code=="55P03"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || break
-    sleep 1
+    [ "$attempt" = 6 ] || sleep 1
   done
   if [ -n "$result" ] &&
     jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
     # PostgREST refreshes its schema cache asynchronously.
     if retry 6 migration_rpc sellf_export '{"tbl":"","b":0}' &&
-      export_pages | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
+      export_pages | gzip -1 | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
       digest=$(sha256sum <"$DB_FILE") && [ "$digest" = "$(cat "$TMP_DIR/export.sha")" ]; then
       ok=true
     fi
-    migration_rpc sellf_export '{"tbl":"finish","b":0}' >/dev/null || ok=false
+    state=$(export_error || true)
+    if ! migration_rpc sellf_export '{"tbl":"finish","b":0}' >/dev/null; then
+      if [ "$ok" = true ] || [ -n "$state" ]; then state=$(export_error || true); fi
+      ok=false
+    fi
+  else
+    state=$(export_error || true)
   fi
-  if [ "$ok" != true ]; then rm -f "$DB_FILE"; return 1; fi
-  mv "$DB_FILE" "$DB_FILE.jsonl" || return 1
-  DB_FILE="$DB_FILE.jsonl"
+  if [ "$ok" != true ]; then
+    rm -f "$DB_FILE"; DB_FILE=""
+    [ -n "$state" ] && [ "${MANUAL_RETURN:-false}" != true ] || return 1
+    DB_EXPORT_STATE="$state"
+    log "WARNING: No backup file created because the database rejected the export (SQLSTATE $state)."
+    return 0
+  fi
+  mv "$DB_FILE" "$DB_FILE.jsonl.gz" || return 1
+  DB_FILE="$DB_FILE.jsonl.gz"
   log "Verified database backup $DB_FILE SHA256 ${digest%% *}"
-  local copies=("$dir"/[0-9]*.jsonl)
+  local copies=("$dir"/[0-9]*.jsonl*)
   local i
   for ((i=0;i<${#copies[@]}-2;i++)); do
     file=${copies[i]}
-    [[ "${file##*/}" =~ ^[0-9]{14}-[a-zA-Z0-9]{8}\.jsonl$ ]] || continue
+    [[ "${file##*/}" =~ ^[0-9]{14}-[a-zA-Z0-9]{8}\.jsonl(\.gz)?$ ]] || continue
     [ "$file" = "$DB_FILE" ] || rm -f "$file" || return 1
   done
   return 0
@@ -1052,6 +1080,7 @@ apply_with_backup() {
 DB_SQL="$EXTRACT_DIR/supabase/upgrade"
 DB_RETURN=false
 DB_FILE=""
+DB_EXPORT_STATE=""
 # ===== STEP 5: BACKUP =====
 
 write_progress "backing_up" 45 "Creating backup..."
@@ -1099,7 +1128,8 @@ log "Backup created at $BACKUP_DIR"
 fi
 if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
-    fail_unchanged database_backup_failed "Could not create and verify the database backup."
+    shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
+    fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
   fi
 fi
 
@@ -1571,8 +1601,8 @@ restore_rpc() {
 
 return_database() {
   DB_MESSAGE=""
-  [ -n "${DB_FILE:-}" ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ] || return 0
-  DB_MESSAGE=" Database remains upgraded. Backup: $DB_FILE"
+  [ -n "${DB_FILE:-}${DB_EXPORT_STATE:-}" ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ] || return 0
+  DB_MESSAGE=" Database remains upgraded.${DB_FILE:+ Backup: $DB_FILE}${DB_EXPORT_STATE:+ No backup file (SQLSTATE $DB_EXPORT_STATE).}"
   if [ "$DB_RETURN" = true ] && [ ! -f "$TMP_DIR/no-return" ]; then
     "$PM2_BIN" stop "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
     if [[ "$(pm2_status || true)" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
@@ -1660,7 +1690,7 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
     else
-      if [ -n "$DB_FILE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
+      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
         [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
         with_return_point; then
         DB_RETURN=true

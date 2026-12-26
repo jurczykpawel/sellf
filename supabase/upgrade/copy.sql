@@ -7,6 +7,11 @@ declare
   bytes bigint := pg_database_size(current_database());
 begin
   if exporting then
+    -- Leave headroom for the copy, WAL and other disk users.
+    if bytes + 3 * (select sum(pg_table_size(c.oid)) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where relkind='r' and nspname in ('public','private','supabase_migrations','auth')) > 1650000000 then
+      raise exception 'Insufficient database disk for export' using errcode='53100';
+    end if;
     set local lock_timeout='150ms';
   elsif bytes < 500000000 and bytes + (select sum(pg_table_size(c.oid)) from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where relkind='r' and nspname in ('public','private','supabase_migrations','auth')) > 450000000 then

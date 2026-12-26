@@ -55,6 +55,15 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('isolated databas
     const nearLimit = sql('copy').replace('pg_database_size(current_database())', '449999999');
     expect(() => run(nearLimit)).toThrow('Database backup would exceed 450 MB');
   });
+  it('keeps multiline JSON on one JSONL line', () => {
+    expect(run(`create table public.${name} as select '{"x":
+      1}'::json data; ${sql('copy')} ${sql('export')} set local request.jwt.claim.role='service_role';
+      select array_length(string_to_array(public.sellf_export('public__${name}',0)->>'data',chr(10)),1)`)).toBe('2');
+  });
+  it('budgets space for WAL during export', () => {
+    const nearLimit = sql('copy').replace('pg_database_size(current_database())', '1899999999');
+    expect(() => run("set local sellf.exporting='yes';" + nearLimit)).toThrow('disk');
+  });
   it('exports long table names and clears a previous owned return function', () => {
     const long = name + 'x'.repeat(22);
     expect(run(`create table public.${long} as select 1 n;

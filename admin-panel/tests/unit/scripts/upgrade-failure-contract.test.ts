@@ -106,8 +106,8 @@ it('shows a script message for an unlocalized failure without secrets, markup or
 });
 
 it.each([
-  ['en', false, 1], ['pl', false, 1], ['en', false, 0], ['en', true, 1],
-] as const)('reports PM2 persistence in %s (rollback=%s, save=%i)', async (locale, rollback, save) => {
+  ['en', false, 1, ''], ['pl', false, 1, '57014'], ['en', false, 0, ''], ['en', true, 1, ''], ['en', false, 0, '57014'],
+] as const)('reports PM2 persistence in %s (rollback=%s, save=%i)', async (locale, rollback, save, backup) => {
   const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
   const source = fs.readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh'), 'utf8');
   const dir = fs.mkdtempSync(path.join(tmpdir(), 'sellf-save-'));
@@ -126,6 +126,8 @@ ${source.match(/rollback_code\(\) \{[\s\S]*?\n\}/)?.[0]}
 load_pm2_environment() { :; }
 read_env_value() { echo 3333; }
 start_app() { :; }
+return_database() { DB_MESSAGE=""; }
+DB_EXPORT_STATE="${backup}"
 HEALTH_OK=${!rollback}
 ${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`, 'test', dir]);
     expect(result.status, result.stderr.toString()).toBe(rollback ? 1 : 0);
@@ -141,7 +143,7 @@ ${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewa
     fs.rmSync(dir, { recursive: true, force: true });
   }
   const status = await (await GET(new NextRequest(`http://localhost/api/v1/system/upgrade-status?token=${token}`))).json();
-  expect(status.data.code).toBe(save ? 'pm2_save_failed' : undefined);
+  expect(status.data.code).toBe(save ? 'pm2_save_failed' : backup ? 'database_backup_skipped' : undefined);
   const fresh = { upgrade: { runtime: 'pm2', mode: 'in-place' }, started_at: '2026-01-01T00:00:00Z', current_version: '1', latest_version: '2', update_available: true };
   vi.useFakeTimers();
   let restarted = false;
@@ -168,6 +170,7 @@ ${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewa
       updateInfo: fresh as never, upgradeInProgress: false, upgradeProgress: progress, onUpgrade: () => {}, onDismiss: () => {},
     }));
     expect(screen.getByRole('heading', { name: translator('progress.done') })).toBeTruthy();
+    if (backup) expect(screen.getByText(/57014/).textContent).toMatch(locale === 'pl' ? /pliku kopii/ : /backup file/);
     if (save) expect(screen.getByText(/pm2 save/).textContent).toMatch(locale === 'pl' ? /restarcie serwera/ : /server restarts/);
     else expect(screen.queryByText(/pm2 save/)).toBeNull();
   } finally {

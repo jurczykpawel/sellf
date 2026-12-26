@@ -78,5 +78,34 @@ it.each(['40P01', '55P03', '42501'])('limits export retries for %s', code => {
     }
     if database_backup; then exit 2; fi
     wc -l <"$TMP_DIR/requests"`;
-  expect(Number(execFileSync('bash', ['-c', script], { encoding: 'utf8' }))).toBe(code === '42501' ? 1 : 3);
+  expect(Number(execFileSync('bash', ['-c', script], { encoding: 'utf8' }))).toBe(code === '42501' ? 1 : 6);
+});
+
+it.each(['ok','sql','transport','checksum','space','manual'])('handles %s during a page export', mode => {
+  const script = `
+    set -euo pipefail
+    ${helpers}
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    TMP_DIR=$INSTALL_DIR DB_SQL=../supabase/upgrade DB_EXPORT_STATE="" MANUAL_RETURN=${mode === 'manual'}
+    log() { :; }
+    retry() { shift; "$@" >/dev/null; }
+    migration_rpc() {
+      echo '0 200' >"$TMP_DIR/migration-response.status"
+      case "$1:$2" in
+        apply_migration:*) echo '{"success":true,"skipped":false}' ;;
+        *finish*) echo '{}' ;;
+        *'"tbl":""'*) echo '{"list":[["t",1,1]],"bytes":${mode === 'space' ? 100000000000000 : 1000}}' ;;
+        *) case ${mode} in
+          sql|manual|transport)
+            echo '${mode === 'transport' ? '18 500' : '0 500'}' >"$TMP_DIR/migration-response.status"
+            echo '{"code":"57014"}' >"$TMP_DIR/migration-response.json"; return 1 ;;
+          *) echo '{"data":"abc\\n","sha":"${mode === 'checksum' ? 'bad' : 'edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb'}"}' ;;
+        esac ;;
+      esac
+    }
+    if database_backup; then
+      if [ -n "$DB_EXPORT_STATE" ]; then echo "$DB_EXPORT_STATE"; else gzip -dc "$DB_FILE"; fi
+    else echo failed; fi`;
+  expect(execFileSync('bash',['-c',script],{encoding:'utf8'}).trim()).toBe(mode === 'ok' ? 'abc' : mode === 'sql' ? '57014' : 'failed');
 });

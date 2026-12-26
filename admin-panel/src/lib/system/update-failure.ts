@@ -78,6 +78,9 @@ export function describeUpdateFailure(failure: UpdateFailure | undefined, option
     ];
   }
   const lines = [t(`failure.${failure.code}`, Object.keys(values).length ? values : undefined)];
+  if (failure.code === 'database_backup_failed' && details.cause && /^\d+$/.test(details.cause)) {
+    lines.push(t('failure.backupSpace', { amount: details.cause }));
+  }
   if (details.github_message) lines.push(t('failure.githubSays', { message: details.github_message }));
   if (failure.code === 'migration_failed') {
     if (rollback) lines.push(version ? t('failure.migrationRolledBack', { version }) : t('failure.unchangedUnknown'));

@@ -113,8 +113,11 @@ The verified runner exports before maintenance using a temporary sellf_export_da
 schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
 the same transaction. The finish RPC drops the schema, trigger and endpoint.
 An interrupted export can leave staging objects until the next run. PostgreSQL
-counts each table and hashes each page. The runner compares the file with the
-stream before rotating the two JSONL files under .database-backups.
+counts each table and hashes each 16-block page. The runner checks free space
+against table bytes and rereads the compressed file to verify its SHA-256
+before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update
+without a file, with a persistent completion warning. Local and transport
+errors stop the update. Manual return still requires a verified export.
 
 Only the single 12.6 to 12.7 migration can create a return point. Its transaction
 takes fresh copies in sellf_backup and records the post-migration catalog and
@@ -136,7 +139,8 @@ the file. New auth accounts can log in but lose their new public rows.
 The database copy contains customer data until replaced. To discard it early
 run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
 together outside an update. Export locks time out after 150 ms and transient
-failures get three attempts. The persistent copy is skipped for a database
+failures get six attempts. Export skips when database size plus three times
+table bytes (copy and WAL estimate) exceeds 1.65 GB. The persistent copy is skipped for a database
 below 500 MB projected to exceed 450 MB with copied tables.
 
 The integration tests for return require a disposable sellf-kb2 stack reset to
