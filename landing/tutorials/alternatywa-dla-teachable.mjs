@@ -33,9 +33,11 @@ export default {
         await r.page.goto('/' + locale + '/p/' + slug);
         await email.waitFor();
         await r.arrive(title);
-        await r.type(email, buyer);
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
+        await email.fill(buyer);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, email], 60, 440);
+        await email.fill('');
       },
     },
     {
@@ -44,6 +46,8 @@ export default {
         en: 'He enters his email and pays seventy-nine dollars. A sign-in link lands in his inbox. Once signed in, he opens the first video about light.',
       },
       async run(r, { locale, data, m }) {
+        await r.type(r.page.getByPlaceholder('you@example.com').first(), buyer);
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await buy(r.page, '/' + locale + '/p/' + slug, m, buyer, locale === 'pl' ? 'Adam Nowak' : 'Adam Smith');
         await signInBuyer(r, buyer);
         await serveLessons(r.page, data);
@@ -67,9 +71,11 @@ export default {
         en: 'He can save the guide to his phone for a walk. If you also want to quiz Adam and issue a certificate, try Moodle.',
       },
       shot: { name: 'guide', alt: { pl: 'Ostatnie nagranie o tle i plik z ustawieniami aparatu', en: 'The final video about backgrounds and the camera settings file' } },
-      async run(r, { data }) {
+      async run(r, { data, m }) {
         const card = (name) => r.page.getByText(name, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
         await r.look(card(data.file));
+        await r.look(card(data.file).getByText(m('digitalContent.download'), { exact: true }));
+        await r.look(r.page.getByRole('heading', { name: data.name }).first());
         await r.shot(this.shot.name, [card(data.videos[2]), card(data.file)], 10, 440);
       },
     },
