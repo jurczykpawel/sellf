@@ -266,18 +266,6 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       updates.payload_field_selection = body.payload_field_selection ?? null;
     }
 
-    // Nothing to change
-    if (Object.keys(updates).length === 0 && !scopingChange) {
-      const { data: webhook } = await adminClient
-        .from('webhook_endpoints')
-        .select('id, url, events, description, is_active, secret, product_filter_mode, created_at, updated_at')
-        .eq('id', id)
-        .single();
-
-      const product_ids = await getEndpointProductIds(adminClient, id);
-      return jsonResponse(successResponse({ ...webhook, secret: await maskedWebhookSecret(webhook?.secret), product_ids }), request);
-    }
-
     // Apply non-scoping field updates (url/events/description/is_active).
     if (Object.keys(updates).length > 0 && !scopingChange) {
       updates.updated_at = new Date().toISOString();
@@ -313,13 +301,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    const { data: webhook } = await adminClient
+    const { data: webhook, error: readError } = await adminClient
       .from('webhook_endpoints')
       .select('id, url, events, description, is_active, secret, product_filter_mode, created_at, updated_at')
       .eq('id', id)
       .single();
+    if (readError) {
+      if (readError.code === 'PGRST116') return apiError(request, 'NOT_FOUND', 'Webhook not found');
+      console.error('Error reading webhook after update:', readError);
+      return apiError(request, 'INTERNAL_ERROR', 'The webhook could not be read back. Fetch it to check its current settings.');
+    }
     const product_ids = await getEndpointProductIds(adminClient, id);
-    return jsonResponse(successResponse({ ...webhook, secret: await maskedWebhookSecret(webhook?.secret), product_ids }), request);
+    return jsonResponse(successResponse({ ...webhook, secret: await maskedWebhookSecret(webhook.secret), product_ids }), request);
   } catch (error) {
     return handleApiError(error, request);
   }
