@@ -11,15 +11,15 @@
   "e430d0823ce70ea7de8f75770920a4aa1c9ba36f": ["none — corrects a missing guard inside the statistics change of this release, no change for the seller"],
   "d3222baaa7af256f1cda15d2d31501860b7c2857": ["configuration.md"],
   "a45d693336fbbfe47ead3fe0e362db0a3556c88a": ["configuration.md"],
-  "33b15f704dbb083f36946f632600bf878e07c4ee": ["none — przywraca dotychczasowe zachowanie trasy sprzed zmian w tym wydaniu"],
+  "33b15f704dbb083f36946f632600bf878e07c4ee": ["none — restores how the route worked before this release's changes"],
   "e49347c5aebf06cadc55dacbff871c47d40eb513": ["api.md"],
   "5e2fc84a0685f6b136f76c3a63164c041f18cb31": ["api.md"],
-  "777405d0e60e6cede3c62405ea75a6e9903abddd": ["none — normalizacja odstępów we wklejonych danych firmy bez zmiany formularza ani wymaganych pól"],
-  "1f0a269f3a8ebda542feeaed35f55213b38f7b1e": ["none — korekta kontrastu tokenu bez zmiany obsługi kasy"],
-  "05ac6cf82d10187c433858bc86b2e56b6ce54d27": ["none — zachowanie pól Stripe podczas zmiany motywu nie zmienia kroków płatności"],
+  "777405d0e60e6cede3c62405ea75a6e9903abddd": ["none — spacing cleanup in pasted company details, the form and required fields are unchanged"],
+  "1f0a269f3a8ebda542feeaed35f55213b38f7b1e": ["none — text contrast only, checkout steps are unchanged"],
+  "05ac6cf82d10187c433858bc86b2e56b6ce54d27": ["none — Stripe fields stay in place when the theme changes, payment steps are unchanged"],
   "cb0ce74a1a8f9dd08052f48e3e532c53efc47007": ["custom-checkout.md"],
-  "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — lokalizacja istniejących błędów Stripe bez zmiany kroków konfiguracji"],
-  "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — korekta kontrastu koloru bez zmiany obsługi sporu"],
+  "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — translation of existing Stripe errors, setup steps are unchanged"],
+  "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — badge contrast only, dispute handling is unchanged"],
   "ce1a56bf56f587018ce4da3f64c3688de116fa18": ["payment-mode.md"],
   "2f7f8f1a8c6ac82f107a98b7ff616100cea7f900": ["none — documentation does not describe keyboard focus after refund decisions"],
   "02de5806a6fc635601cfe03386d9a5f39bca3531": ["none — documentation does not describe keyboard focus after dashboard template confirmation"],
@@ -2193,19 +2193,19 @@
     "api.md"
   ],
   "5a1d7a514a9b8c449707f2abeccaae2eee407919": [
-    "none — settings screen stays hidden until the currency checkout package"
+    "foreign-sales.md"
   ],
   "4f0613ff5b7cac69590050a80eb7a15b0033b226": [
-    "none — Managed Payments stays hidden until the settings screen package"
+    "payment-mode.md"
   ],
   "fdbb4f4ff94bb87ba91c03034c6a26a5118fc2ff": [
-    "none — foreign sales settings stay hidden until the product page package"
+    "foreign-sales.md"
   ],
   "4a5092b9d4cdf5c4d5c04a1420ab656a9e710a3d": [
     "none — managed session diagnostics and embedded coupon reservation order only"
   ],
   "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
-    "none — buyer currency stays hidden until the product page package"
+    "foreign-sales.md"
   ],
   "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": ["payment-mode.md"],
   "30eca91bdaeaadc1005b7a0e0c41110c35135a06": ["payment-mode.md"],
