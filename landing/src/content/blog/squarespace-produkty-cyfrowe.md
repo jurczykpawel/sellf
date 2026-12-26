@@ -53,7 +53,7 @@ Ninie zostaje o **43,20 $** więcej niż w Plus. Przy przykładowym kursie 4 zł
 
 ## Kiedy zostać przy Squarespace?
 
-Przy trzech sprzedażach masz 360 $ obrotu. W Basic oddasz 25,20 $ prowizji. Po odjęciu 6 $ za serwer oszczędzasz na własnej kasie 19,20 $. Jeśli wolisz poświęcić ten czas na nagranie lekcji, zostań przy Basic.
+Przy trzech sprzedażach masz 360 $ obrotu. W Basic oddasz 25,20 $ prowizji. Po odjęciu 6 $ za serwer oszczędzasz na własnej kasie 19,20 $. Jeśli za tę kwotę wolisz nie zajmować się serwerem, zostań przy Basic.
 
 Przy samych plikach sprawdź [limit pobierania](https://support.squarespace.com/hc/en-us/articles/206540787-Download-products). Do produktu dodasz jeden plik do 300 MB. Link działa 24 godziny, a klient może poprosić o nowy.
 
