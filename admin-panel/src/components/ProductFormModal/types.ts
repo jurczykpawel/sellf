@@ -83,8 +83,8 @@ export interface ProductFormData {
   lead_consent_text_pl: string;
   lead_consent_text_en: string;
   delivery_consent_required: boolean;
-  delivery_consent_text_pl: string;
-  delivery_consent_text_en: string;
+  delivery_consent_text_pl?: string;
+  delivery_consent_text_en?: string;
   // License keys (signed JWT issued on purchase)
   issue_license_on_purchase: boolean;
   license_tier?: string | null;

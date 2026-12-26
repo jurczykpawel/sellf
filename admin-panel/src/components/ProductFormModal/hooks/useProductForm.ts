@@ -819,6 +819,11 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     // While the choice is hidden the save says nothing about the mode; the code goes only with Managed Payments.
     if (!MANAGED_PAYMENTS_UI_ENABLED) delete submitData.sales_mode;
     if (!MANAGED_PAYMENTS_UI_ENABLED || submitData.sales_mode !== 'managed') delete submitData.stripe_tax_code;
+    // The suggested consent text is stored only once the seller asks buyers for the consent.
+    if (!submitData.delivery_consent_required) {
+      if (submitData.delivery_consent_text_pl === initialFormData.delivery_consent_text_pl) delete submitData.delivery_consent_text_pl;
+      if (submitData.delivery_consent_text_en === initialFormData.delivery_consent_text_en) delete submitData.delivery_consent_text_en;
+    }
 
     if (saveInFlight.current) return;
     saveInFlight.current = true;
