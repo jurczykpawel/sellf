@@ -140,7 +140,7 @@ Szablony używają kolorystyki Sellf:
 - Ostrzeżenie: `#f59e0b` (żółty)
 - Błąd: `#dc2626` (czerwony)
 
-Aby zmienić logo, zaktualizuj URL w szablonach:
+Logo to plik PNG z `admin-panel/public/`, bo programy pocztowe usuwają SVG wklejony w treść. Aby zmienić logo, zaktualizuj URL w szablonach:
 ```html
-<img src="{{ .SiteURL }}/icon.png" ...>
+<img src="{{ .SiteURL }}/auth-email-logo.png" ...>
 ```

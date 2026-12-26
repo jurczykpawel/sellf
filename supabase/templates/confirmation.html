@@ -13,17 +13,7 @@
           <!-- Header -->
           <tr>
             <td align="center" style="padding: 30px 40px; background: linear-gradient(135deg, #111B2E 0%, #0D2E50 100%); border-radius: 16px 16px 0 0;">
-              <div style="width: 64px; height: 64px; background-color: rgba(0,120,187,0.15); border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px;">
-                <!--[if !mso]><!-->
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" style="display: block;">
-                  <rect width="32" height="32" rx="6" fill="#0078BB"/>
-                  <path d="M8 6h16v20H8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
-                  <line x1="16" y1="6" x2="16" y2="26" stroke="#fff" stroke-width="1.5"/>
-                  <path d="M19 13l4 3-4 3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="12" cy="16" r="2" fill="#fff"/>
-                </svg>
-                <!--<![endif]-->
-              </div>
+              <img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt="" style="display: block; margin: 0 auto 16px; border: 0;">
               <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">{{ if and .Data.purchase_product (not .Data.mail_kind) (not .Data.license_key) (not .Data.payment_received) }}{{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}Sellf{{ end }}</h1>
             </td>
           </tr>
