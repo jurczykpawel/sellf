@@ -24,7 +24,7 @@ Jak działa sprzedaż szablonów Canva i Notion we własnym sklepie? W Sellfie w
 
 Załóżmy, że Ola przygotowała dziesięć postów za 39 zł. Na pierwszym jest miejsce na zdjęcie, na drugim na opinię klienta, na trzecim na cennik. Gdyby Ola wysłała gotowe obrazki, klientka musiałaby jakoś wymazać te przykładowe ceny. W kopii szablonu klika kwotę i wpisuje swoją.
 
-Ola ma też planer tygodnia w Notion za 39 zł. Możesz kupić oba osobno za 78 zł albo zaproponować klientom [tańszy zestaw](/blog/zestaw-produktow-taniej/).
+Ola ma też planer tygodnia w Notion za 39 zł. Oba osobno kosztują 78 zł, więc Ola może zaproponować klientkom [tańszy zestaw](/blog/zestaw-produktow-taniej/).
 
 ## Jak przygotować link do szablonu?
 

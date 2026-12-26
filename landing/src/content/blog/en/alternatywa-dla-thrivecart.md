@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-For a free ThriveCart alternative, start with systeme.io or try SamCart for a similar cart with live support. Stick with ThriveCart if follow-up offers and A/B tests drive sales. For checkout on your site, Sellf takes no commission, but you handle hosting and updates and there’s no A/B testing.
+For a free ThriveCart alternative, start with systeme.io or try SamCart for a similar cart on a monthly plan. Stick with ThriveCart if follow-up offers and A/B tests drive sales. For checkout on your site, Sellf takes no commission, but you handle hosting and updates and there’s no A/B testing.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-thrivecart/film-en.mp4" poster="/assets/blog/alternatywa-dla-thrivecart/film-en.webp" title="Which ThriveCart alternative fits a single course?"></player-stack>
@@ -34,7 +34,7 @@ Say Kate teaches watercolor painting. Each month 30 people buy her $49 course, b
 
 [ThriveCart application fees](https://support.thrivecart.com/help/what-are-thrivecart-application-fees/) are extra. Fraud protection and adaptive acceptance add $3.28 a month for Kate, or about $39 a year. That’s 30 payments at $0.07 each plus 0.08% of $1,470. Tax calculation on Standard adds up to $7.35 a month if enabled.
 
-Dollar prices as of December 26, 2026 come from [Plandalf’s pricing review](https://plandalf.com/blog/2026-12-07-thrivecart-pricing), [SamCart](https://www.samcart.com/pricing) and [systeme.io](https://systeme.io/pricing). We assume rates stay flat and exclude taxes, domains, currency conversion, email software and your time. See [the costs of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
+Dollar prices as of December 26, 2026 come from [Plandalf’s pricing review](https://plandalf.com/blog/2026-12-07-thrivecart-pricing), [SamCart](https://www.samcart.com/pricing) and [systeme.io](https://systeme.io/pricing). Visitors from Europe see €42 a month for Standard on ThriveCart’s site. We assume rates stay flat and exclude taxes, domains, currency conversion, email software and your time. See [the costs of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
 ## When should you stay with ThriveCart?
 

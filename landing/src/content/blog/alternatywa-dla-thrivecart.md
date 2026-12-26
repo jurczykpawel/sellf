@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Darmowa alternatywa dla ThriveCart przy jednym kursie to systeme.io, a jeśli chcesz podobny koszyk z pomocą na żywo, sprawdź SamCart. Gdy zarabiasz na kolejnych ofertach i testach A/B, zostań w ThriveCart. Do samej kasy na stronie wystarczy Sellf bez prowizji, ale potrzebujesz serwera, dbasz o aktualizacje i nie masz testów A/B.
+Darmowa alternatywa dla ThriveCart przy jednym kursie to systeme.io, a jeśli chcesz podobny koszyk w abonamencie, sprawdź SamCart. Gdy zarabiasz na kolejnych ofertach i testach A/B, zostań w ThriveCart. Do samej kasy na stronie wystarczy Sellf bez prowizji, ale potrzebujesz serwera, dbasz o aktualizacje i nie masz testów A/B.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-thrivecart/film-pl.mp4" poster="/assets/blog/alternatywa-dla-thrivecart/film-pl.webp" title="Alternatywa dla ThriveCart na własnej stronie"></player-stack>
@@ -35,7 +35,7 @@ Załóżmy, że Kasia uczy malować akwarelą. Co miesiąc 30 osób kupuje jej k
 
 Poza tabelą są [dopłaty ThriveCart](https://support.thrivecart.com/help/what-are-thrivecart-application-fees/). Przy 30 wpłatach po 49 $ ochrona płatności i obsługa kart kosztują dodatkowo 3,28 $ miesięcznie (30 razy 0,07 $ i 0,08% z 1470 $), czyli około 39 $ rocznie. Jeśli włączysz naliczanie podatku w Standard, dolicz do 7,35 $ miesięcznie.
 
-Ceny na 26 grudnia 2026 r. w dolarach pochodzą z [przeglądu Plandalf](https://plandalf.com/blog/2026-12-07-thrivecart-pricing) i cenników [SamCart](https://www.samcart.com/pricing) oraz [systeme.io](https://systeme.io/pricing). Zakładamy stałe stawki. Pomijamy podatki, domenę, przewalutowanie, wysyłkę maili i Twój czas. Zobacz też, [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
+Ceny na 26 grudnia 2026 r. w dolarach pochodzą z [przeglądu Plandalf](https://plandalf.com/blog/2026-12-07-thrivecart-pricing) i cenników [SamCart](https://www.samcart.com/pricing) oraz [systeme.io](https://systeme.io/pricing). W Europie strona ThriveCart pokazuje 42 € miesięcznie za Standard. Zakładamy stałe stawki. Pomijamy podatki, domenę, przewalutowanie, wysyłkę maili i Twój czas. Zobacz też, [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
 ## Kiedy zostać w ThriveCart?
 
