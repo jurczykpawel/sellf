@@ -3630,3 +3630,49 @@ BEGIN
     WHERE lower(email) = lower(p_email);
   RETURN mail_id;
 END $_$;
+
+-- BEGIN coupon emails
+ALTER TABLE public.coupons ADD COLUMN legacy_oto_duplicate boolean NOT NULL DEFAULT false;
+DROP INDEX public.idx_coupons_oto_free_unique;
+
+CREATE OR REPLACE FUNCTION public.normalize_coupon_emails() RETURNS trigger
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.legacy_oto_duplicate := false;
+  END IF;
+  IF jsonb_typeof(NEW.allowed_emails) = 'array' THEN
+    SELECT coalesce(jsonb_agg(address ORDER BY first_position), '[]'::jsonb)
+      INTO NEW.allowed_emails
+      FROM (
+        SELECT lower(regexp_replace(value, '^[[:space:]]+|[[:space:]]+$', '', 'g')) AS address,
+               min(position_no) AS first_position
+          FROM jsonb_array_elements_text(NEW.allowed_emails) WITH ORDINALITY AS emails(value, position_no)
+         GROUP BY 1
+      ) AS distinct_emails;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.normalize_coupon_emails() FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER normalize_coupon_emails BEFORE INSERT OR UPDATE OF allowed_emails ON public.coupons
+FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_emails();
+
+UPDATE public.coupons SET allowed_emails = allowed_emails
+ WHERE allowed_emails <> '[]'::jsonb;
+
+-- Keep every issued code usable. The newest free code guards the key against concurrent inserts.
+WITH ranked AS (
+  SELECT id, row_number() OVER (
+    PARTITION BY oto_offer_id, allowed_emails, coupon_role ORDER BY created_at DESC, id
+  ) AS ordinal
+  FROM public.coupons
+  WHERE source_transaction_id IS NULL AND is_oto_coupon AND oto_offer_id IS NOT NULL AND coupon_role IS NOT NULL
+)
+UPDATE public.coupons c SET legacy_oto_duplicate = true
+FROM ranked r WHERE c.id = r.id AND r.ordinal > 1;
+
+CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons (oto_offer_id, allowed_emails, coupon_role)
+WHERE source_transaction_id IS NULL AND is_oto_coupon = true AND NOT legacy_oto_duplicate;
+-- END coupon emails

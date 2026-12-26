@@ -13814,6 +13814,34 @@ END $$;
 ALTER FUNCTION public.my_event_sessions(p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: normalize_coupon_emails(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.normalize_coupon_emails() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.legacy_oto_duplicate := false;
+  END IF;
+  IF jsonb_typeof(NEW.allowed_emails) = 'array' THEN
+    SELECT coalesce(jsonb_agg(address ORDER BY first_position), '[]'::jsonb)
+      INTO NEW.allowed_emails
+      FROM (
+        SELECT lower(regexp_replace(value, '^[[:space:]]+|[[:space:]]+$', '', 'g')) AS address,
+               min(position_no) AS first_position
+          FROM jsonb_array_elements_text(NEW.allowed_emails) WITH ORDINALITY AS emails(value, position_no)
+         GROUP BY 1
+      ) AS distinct_emails;
+  END IF;
+  RETURN NEW;
+END $_$;
+
+
+ALTER FUNCTION public.normalize_coupon_emails() OWNER TO postgres;
+
+--
 -- Name: normalize_coupon_redemption_email(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -19175,6 +19203,7 @@ CREATE TABLE public.coupons (
     duration text DEFAULT 'once'::text NOT NULL,
     duration_in_months integer,
     coupon_role text,
+    legacy_oto_duplicate boolean DEFAULT false NOT NULL,
     CONSTRAINT coupons_check CHECK ((((discount_type = 'fixed'::text) AND ((currency IS NULL) OR (length(currency) = 3))) OR ((discount_type = 'percentage'::text) AND (currency IS NULL)) OR ((discount_type = 'set_price'::text) AND (currency IS NOT NULL) AND (currency ~ '^[A-Z]{3}$'::text)))),
     CONSTRAINT coupons_code_check CHECK ((length(code) >= 3)),
     CONSTRAINT coupons_coupon_role_check CHECK (((coupon_role IS NULL) OR (coupon_role = ANY (ARRAY['upsell'::text, 'downsell'::text])))),
@@ -23051,7 +23080,7 @@ CREATE INDEX idx_coupons_oto_expires ON public.coupons USING btree (expires_at) 
 -- Name: idx_coupons_oto_free_unique; Type: INDEX; Schema: public; Owner: postgres
 --
 
-CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons USING btree (oto_offer_id, allowed_emails, coupon_role) WHERE ((source_transaction_id IS NULL) AND (is_oto_coupon = true));
+CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons USING btree (oto_offer_id, allowed_emails, coupon_role) WHERE ((source_transaction_id IS NULL) AND (is_oto_coupon = true) AND (NOT legacy_oto_duplicate));
 
 
 --
@@ -24720,6 +24749,13 @@ CREATE TRIGGER keep_refunded_subscription_ended BEFORE INSERT OR UPDATE ON publi
 --
 
 CREATE TRIGGER logs_monitoring_trigger AFTER INSERT ON public.admin_actions FOR EACH ROW EXECUTE FUNCTION public.logs_monitoring_trigger();
+
+
+--
+-- Name: coupons normalize_coupon_emails; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER normalize_coupon_emails BEFORE INSERT OR UPDATE OF allowed_emails ON public.coupons FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_emails();
 
 
 --
