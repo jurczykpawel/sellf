@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { acceptAllCookies } from './helpers/consent';
+import { waitForHydration } from './helpers/hydration';
 import { createTestUser, setAuthSession, supabaseAdmin } from './helpers/admin-auth';
 
 const tag = randomUUID().slice(0, 8);
@@ -75,6 +76,7 @@ test('a sign-out in another tab turns the checkout and the product page into the
   await expect(ownEmail).toBeVisible({ timeout: 30_000 });
   await expect(content).toHaveURL(new RegExp(`/p/${owned.slug}`));
 
+  await waitForHydration(content.getByRole('heading', { level: 1 }));
   await context.clearCookies({ name: /^sb-/ });
   for (const tab of [page, content]) await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
