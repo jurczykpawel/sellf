@@ -46,11 +46,11 @@ h1{font-size:clamp(34px,6vw,58px);margin:18px 0}a{display:inline-block;backgroun
 <main>${data.shop}<i></i><h1>${data.name}</h1><p>${data.intro}</p><a href="${baseUrl}/${locale}/p/${slug}">${data.button}</a></main></html>` }));
         const link = page.getByRole('link', { name: data.button });
         await page.goto(site);
+        await r.look(page.locator('h1'));
         await r.look(link);
         await r.shot(this.shot.name, [page.locator('main')], 0, 440);
         await r.click(link, { wide: true });
         await r.arrive(page.getByPlaceholder('you@example.com').first());
-        await r.look(page.getByText(data.name, { exact: true }).first());
       },
     },
     {
@@ -58,8 +58,10 @@ h1{font-size:clamp(34px,6vw,58px);margin:18px 0}a{display:inline-block;backgroun
         pl: 'Klientka klika przycisk i trafia do sklepu. Widzi, że kurs robienia świec kosztuje sto dwadzieścia dolarów. Podaje adres mailowy i płaci kartą.',
         en: 'Her customer clicks and lands in the shop. The candle making course costs a hundred and twenty dollars. She enters her email and pays by card.',
       },
-      async run(r, { m }) {
+      async run(r, { data, m }) {
         const page = r.page;
+        await r.look(page.getByText(data.name, { exact: true }).first());
+        await r.look(page.getByTestId('order-summary-total').last().locator('..'));
         await page.getByPlaceholder('you@example.com').first().fill('anna@example.com');
         await page.getByPlaceholder(/Kowalski|Doe|Smith/).fill('Anna Hill');
         const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
@@ -75,7 +77,6 @@ h1{font-size:clamp(34px,6vw,58px);margin:18px 0}a{display:inline-block;backgroun
           await sent.waitFor({ timeout: 120_000 });
         };
         await r.click(pay, { act, wide: true });
-        await r.look(sent);
       },
     },
     {
@@ -84,7 +85,8 @@ h1{font-size:clamp(34px,6vw,58px);margin:18px 0}a{display:inline-block;backgroun
         en: 'She gets a sign-in link by email. Once she opens it, she can play the first lesson and learn how to choose a wick for her candle.',
       },
       shot: { name: 'lekcja', alt: { pl: 'Pierwsza lekcja kursu robienia świec w odtwarzaczu', en: 'First candle making lesson in the video player' } },
-      async run(r, { locale, data }) {
+      async run(r, { locale, data, m }) {
+        await r.look(r.page.getByText(m('paymentStatus.magicLinkSent')));
         await signInBuyer(r, 'anna@example.com');
         const first = r.page.getByRole('heading', { name: data.card });
         await r.go(`/${locale}/p/${slug}`, first);

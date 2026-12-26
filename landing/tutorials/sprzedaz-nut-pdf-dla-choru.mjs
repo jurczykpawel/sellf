@@ -59,11 +59,11 @@ export default {
         const quantity = page.locator('#checkoutQuantity');
         const total = page.getByTestId('order-summary-total');
         await r.go(`/${locale}/checkout/${data.slug}`, quantity);
-        await r.look(total);
+        await r.look(total.locator('..'));
         await r.type(quantity, '30');
         await quantity.blur();
         await total.filter({ hasText: String(data.price * 30) }).waitFor();
-        await r.look(total);
+        await r.look(total.locator('..'));
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [quantity.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]'), total], 12, 440);
       },
