@@ -24,16 +24,17 @@ const isoDate = z.iso.datetime().optional();
 const timezone = z.string().max(64).refine(isValidTimezone).optional();
 const date = (value?: string) => (value ? new Date(value) : undefined);
 
+const includeTest = z.literal('1').optional();
 const reads = {
-  chart: z.object({ days: z.coerce.number().int().min(0).max(3650).default(30), start: isoDate, end: isoDate, productId, timezone }),
-  hourly: z.object({ productId, timezone }),
+  chart: z.object({ includeTest, days: z.coerce.number().int().min(0).max(3650).default(30), start: isoDate, end: isoDate, productId, timezone }),
+  hourly: z.object({ includeTest, productId, timezone }),
   goal: z.object({ productId }),
-  stats: z.object({ productId, goalStart: isoDate }),
+  stats: z.object({ includeTest, productId, goalStart: isoDate }),
   rates: z.object({ base: z.string().regex(/^[A-Za-z]{3}$/) }),
   defaultCurrency: z.object({}),
   currencies: z.object({}),
   products: z.object({}),
-  overview: z.object({}),
+  overview: z.object({ includeTest }),
   productDefaults: z.object({}),
 };
 
@@ -58,15 +59,15 @@ export async function GET(request: NextRequest) {
     const q = parsed.data as Record<string, string | number | undefined>;
 
     const data = await {
-      chart: () => getSalesChartData(q.days as number, date(q.start as string), date(q.end as string), q.productId as string, q.timezone as string),
-      hourly: () => getHourlyRevenueStats(q.timezone as string, q.productId as string),
+      chart: () => getSalesChartData(q.days as number, date(q.start as string), date(q.end as string), q.productId as string, q.timezone as string, q.includeTest === '1'),
+      hourly: () => getHourlyRevenueStats(q.timezone as string, q.productId as string, q.includeTest === '1'),
       goal: () => getRevenueGoal(q.productId as string),
-      stats: () => getRevenueStats(q.productId as string, date(q.goalStart as string)),
+      stats: () => getRevenueStats(q.productId as string, date(q.goalStart as string), q.includeTest === '1'),
       rates: () => getExchangeRates((q.base as string).toUpperCase()),
       defaultCurrency: () => getMyDefaultCurrency(),
       currencies: () => getUsedCurrencies(),
       products: () => getProductsList(),
-      overview: () => getDashboardStats(),
+      overview: () => getDashboardStats(q.includeTest === '1'),
       productDefaults: () => getMyShopConfig().then(productDefaultsOf),
     }[read as keyof typeof reads]();
 

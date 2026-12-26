@@ -44,7 +44,7 @@ import {
 import { invoiceResponse } from '@/lib/invoicing/api-response';
 import { lateTransferResponse } from '@/lib/orders/late-transfer-preview';
 import { metadataResponse } from '@/lib/payments/api-responses';
-import { paymentStatsResponse } from '@/lib/payments/statistics';
+import { paymentStatsQuery, paymentStatsResponse } from '@/lib/payments/statistics';
 import { refundPaymentResponse, refundRequestListItemSchema, refundRequestResponse, reviewRefundResponse } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
 import { validationResultSchema } from '@/lib/storefront-templates/json';
@@ -334,6 +334,7 @@ const COUPONS: ApiOperation[] = [
 ];
 
 const paymentResponse = z.looseObject({
+  is_test_payment: z.boolean(),
   id: z.string().uuid(), amount: z.number(), currency: z.string(),
   sales_mode: z.enum(['direct','managed']),
   document_issuer: z.enum(['shop','link']).describe('Issue a shop invoice only for shop.'),
@@ -376,7 +377,7 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'mark_payment_invoice_issued', response: transferResponse, method: 'POST', path: '/payments/{id}/invoice-issued', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Hold a transfer order without expiry (invoice issued outside Sellf)', body: transferBody('invoice-issued') },
   { operationId: 'get_late_transfer_preview', response: lateTransferResponse, method: 'GET', path: '/payments/{id}/late-transfer-preview', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Facts before accepting a late bank transfer', description: 'Price then vs now, seats left, coupon state, whether acceptance oversells. No personal data.' },
   { operationId: 'export_payments', method: 'POST', path: '/payments/export', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'csv', summary: 'Export payments as CSV', description: 'Export refusals include error.details.reason with license_required (403) or rate_limited (429) as its only item.', body: exportFiltersSchema, mcpExclude: true },
-  { operationId: 'get_payment_stats', response: paymentStatsResponse, method: 'GET', path: '/payments/stats', tag: 'Payments', scope: S.ANALYTICS_READ, summary: 'Payment statistics' },
+  { operationId: 'get_payment_stats', query: paymentStatsQuery, response: paymentStatsResponse, method: 'GET', path: '/payments/stats', tag: 'Payments', scope: S.ANALYTICS_READ, summary: 'Payment statistics' },
 ];
 
 const REFUNDS: ApiOperation[] = [

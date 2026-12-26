@@ -14,7 +14,7 @@ import {
   successResponse,
   API_SCOPES,
 } from '@/lib/api';
-import { getPaymentStatistics } from '@/lib/payments/statistics';
+import { getPaymentStatistics, paymentStatsQuery } from '@/lib/payments/statistics';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 
 export async function OPTIONS(request: NextRequest) {
@@ -47,7 +47,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const stats = await getPaymentStatistics(authResult.supabase);
+    const query = paymentStatsQuery.safeParse({ includeTest: request.nextUrl.searchParams.get('includeTest') ?? undefined });
+    if (!query.success) return apiError(request, 'INVALID_INPUT', 'Invalid payment filters');
+    const stats = await getPaymentStatistics(authResult.supabase, query.data.includeTest === '1');
 
     return jsonResponse(successResponse(stats), request);
   } catch (error) {

@@ -19,6 +19,7 @@ export default function RevenueGoal() {
   const locale = useLocale();
   const tCommon = useTranslations('common');
   const searchParams = useSearchParams();
+  const includeTest = searchParams.get('includeTest') === '1' ? '1' : undefined;
   const productId = searchParams.get('productId') || undefined;
   const { addRefreshListener, removeRefreshListener } = useRealtime();
   const { hideValues, currencyViewMode, displayCurrency } = useUserPreferences();
@@ -42,7 +43,7 @@ export default function RevenueGoal() {
 
   // Fetch both Goal configuration and Current Revenue; `signal` aborts it on unmount or a new request
   // Only the newest read applies its answer; a save starts a new one, so an older read cannot put the old goal back.
-  const beginRead = useLatestRequest(productId);
+  const beginRead = useLatestRequest(JSON.stringify([includeTest, productId]));
   const fetchData = useCallback(async (signal?: AbortSignal) => {
     const isCurrent = beginRead();
     try {
@@ -81,7 +82,7 @@ export default function RevenueGoal() {
       }
 
       // 2. Get Revenue Stats based on goal start date
-      const stats = await readDashboard<RevenueStats | null>('stats', { productId, goalStart: startDateForStats?.toISOString() }, signal);
+      const stats = await readDashboard<RevenueStats | null>('stats', { includeTest, productId, goalStart: startDateForStats?.toISOString() }, signal);
       if (stats && isCurrent()) {
         // Store raw multi-currency data
         setCurrentRevenueRaw(stats.totalRevenue);
@@ -94,7 +95,7 @@ export default function RevenueGoal() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [productId, sumAllCurrencies, beginRead]);
+  }, [includeTest, productId, sumAllCurrencies, beginRead]);
 
   // Convert goal and revenue when currency view mode changes
   // OPTIMIZED: Fetch rates ONCE for both conversions

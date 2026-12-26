@@ -69,7 +69,7 @@ test('dashboard funnel adds up and keeps details collapsed on a phone @J200', as
     await loginAsAdmin(page, admin.email, admin.password);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/pl/dashboard?productId=${product.id}`);
-    const sum = page.getByText(/Zapisane próby: 4 = 1 opłaconych \+ 1 oczekujących \+ 1 porzuconych \+ 1 innych/);
+    const sum = page.getByText(/Rozpoczęte płatności: 4 = 1 opłaconych \+ 1 oczekujących \+ 1 porzuconych \+ 1 innych/);
     await expect(sum).toBeVisible({ timeout: 30000 });
     const section = page.locator('section[aria-labelledby="checkout-funnel-title"]');
     const details = section.locator('details');

@@ -270,6 +270,10 @@ Buyers sign in with a link. A password works only when an administrator sets it,
 
 A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.
 
+## Test payments
+
+Revenue, goals, charts, the funnel and payment summaries exclude known Stripe test payments and their refunds by default. If your shop has any, open **⋯** next to the product filter and select **Include test payments**. The dashboard URL remembers the choice. The payment list and details show a **Test** label. Orders of unknown mode still count.
+
 ## Abandoned checkout funnel
 
 The admin dashboard shows recorded payment attempts for the last 7, 30 or 90 days,
@@ -277,7 +281,9 @@ with a per-product breakdown. The dashboard product filter applies. The period u
 record creation time; counts reflect current statuses. `abandoned` means marked
 abandoned after session expiration or closure. `pending` stays separate, including
 records past their expiry time. Paid includes completed, refunded, partially refunded
-and disputed payments; paid share divides these by all records in the period.
+and disputed payments; paid share divides these by payments started.
+
+**Didn’t click “Pay”** counts pending or abandoned orders opened without submitting the shop form. These are excluded from starts, pending, abandoned and the paid share denominator. Embedded forms and orders before 2026.12.6 still count from opening because the marker is unavailable. The list and details show **Unknown customer** when the guest email is missing.
 
 These are payment records, not unique buyers or a complete visit/session funnel.
 Repeated attempts, additional order rows and subscription payments may be included;

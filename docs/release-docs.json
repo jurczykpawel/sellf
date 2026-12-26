@@ -1,10 +1,10 @@
 {
-  "4ce886a7126cbbca7c557354da10ccc5fc858247": ["ui-upgrades.md"],
-  "a3e232b2c599418e4922ca7efa9a0ae03c976af0": ["ui-upgrades.md"],
-  "95b73eefdf0073ac6f4d5254444023bfdf012065": ["ui-upgrades.md"],
-  "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"],
+  "30595ec6e825292c491acc1deb76bfe97a3a352a": ["api.md"],
   "48f8ebc9034da7bf583cecb3665bd594872cf01c": ["email-setup.md"],
   "f6cef460e3df60d13965565edbf4b5bf19fd94b4": ["ui-upgrades.md"],
+  "e430d0823ce70ea7de8f75770920a4aa1c9ba36f": ["none — corrects a missing guard inside the statistics change of this release, no change for the seller"],
+  "d3222baaa7af256f1cda15d2d31501860b7c2857": ["configuration.md"],
+  "a45d693336fbbfe47ead3fe0e362db0a3556c88a": ["configuration.md"],
   "33b15f704dbb083f36946f632600bf878e07c4ee": ["none — przywraca dotychczasowe zachowanie trasy sprzed zmian w tym wydaniu"],
   "e49347c5aebf06cadc55dacbff871c47d40eb513": ["api.md"],
   "5e2fc84a0685f6b136f76c3a63164c041f18cb31": ["api.md"],
@@ -2714,5 +2714,9 @@
   "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"],
   "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"],
   "e051b9358018fd2f7bfdfdecdce5453c8eb75a89": ["none — the suggested address of a new category, tag or variant group; the seller can still type any address"],
-  "59386e8f0085663b7a3f745c1ed4851bb507d25e": ["none — line breaking of the existing amount buttons only"]
+  "59386e8f0085663b7a3f745c1ed4851bb507d25e": ["none — line breaking of the existing amount buttons only"],
+  "4ce886a7126cbbca7c557354da10ccc5fc858247": ["ui-upgrades.md"],
+  "a3e232b2c599418e4922ca7efa9a0ae03c976af0": ["ui-upgrades.md"],
+  "95b73eefdf0073ac6f4d5254444023bfdf012065": ["ui-upgrades.md"],
+  "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"]
 }

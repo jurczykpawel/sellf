@@ -3,6 +3,7 @@
 
 'use client';
 
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
@@ -127,7 +128,7 @@ export default function PaymentSessionsTable({
               </td>
               <td className="px-6 py-4 whitespace-nowrap">
                 <div className="text-sm text-sf-heading">
-                  {!session.customer_email || session.customer_email === 'pending@sellf.app' ? tCustomer('unknownCustomer') : session.customer_email}
+                  {!session.customer_email || session.customer_email === PENDING_GUEST_EMAIL ? tCustomer('unknownCustomer') : session.customer_email}
                 </div>
                 {session.user_id && (
                   <div className="text-sm text-sf-muted">

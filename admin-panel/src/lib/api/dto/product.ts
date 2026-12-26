@@ -180,7 +180,7 @@ const embeddedTerm = z.object({ id: z.uuid(), name: z.string(), slug: z.string()
 
 /** GET /api/v1/products/:id/deletion-impact (SQL product_deletion_impact). */
 export const ProductDeletionImpactDTO = z.object({
-  orders: z.number().int(), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
+  orders: z.number().int().describe('Placed orders; opened and abandoned checkouts are not counted'), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
   activeSubscriptions: z.number().int(), futureReservations: z.number().int(),
   affiliateRules: z.number().int(), affiliateCommissions: z.number().int(), bundles: z.number().int(),
   bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean().describe('An archived bundle blocks only permanent deletion') }))

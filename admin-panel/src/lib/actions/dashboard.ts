@@ -2,9 +2,9 @@
 
 import { withAdminClient } from '@/lib/actions/admin-auth'
 
-export async function getDashboardStats() {
+export async function getDashboardStats(includeTest = false) {
   const result = await withAdminClient(async ({ dataClient }) => {
-    const { data, error } = await dataClient.rpc('get_dashboard_stats')
+    const { data, error } = await dataClient.rpc('get_dashboard_stats', { p_include_test: includeTest })
 
     if (error) {
       console.error('Error fetching dashboard stats:', error)

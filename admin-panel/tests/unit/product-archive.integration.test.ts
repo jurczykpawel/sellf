@@ -49,6 +49,19 @@ it('a direct product delete keeps orders, invoices and licenses with the product
     SELECT 'contract passed';`)).toContain('contract passed');
 });
 
+it('counts only placed orders, while an abandoned attempt still archives instead of deleting (#189)', () => {
+  expect(sql(`${soldProduct}
+    INSERT INTO public.payment_transactions(product_id,customer_email,amount,currency,status,session_id)
+      SELECT id,'archive-open@example.com',4900,'PLN',s,'cs_archive_open_'||s||replace(tx::text,'-','') FROM p, unnest(ARRAY['pending','abandoned']) s;
+    ${assert(`(SELECT i->>'orders'='1' AND (i->>'hasHistory')::boolean FROM (SELECT public.product_deletion_impact(id) AS i FROM p) x)`, 'opened checkouts are not orders')}
+    DELETE FROM public.issued_licenses WHERE product_id=(SELECT id FROM p);
+    DELETE FROM public.user_product_access WHERE product_id=(SELECT id FROM p);
+    UPDATE public.payment_transactions SET product_id=NULL WHERE id=(SELECT tx FROM p);
+    UPDATE public.payment_line_items SET product_id=NULL WHERE transaction_id=(SELECT tx FROM p);
+    ${assert(`(SELECT i->>'orders'='0' AND (i->>'hasHistory')::boolean FROM (SELECT public.product_deletion_impact(id) AS i FROM p) x)`, 'an abandoned attempt still counts as history')}
+    SELECT 'contract passed';`)).toContain('contract passed');
+});
+
 it('remove_product_as archives a sold product, restores it, and deletes it permanently only from the archive @J602', () => {
   expect(sql(`${soldProduct}
     ${assert(`(SELECT impact->>'orders'='1' AND impact->>'invoices'='1' AND impact->>'licenses'='1' AND impact->>'accesses'='1'

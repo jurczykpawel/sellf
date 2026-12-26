@@ -79,6 +79,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         coupon_redemptions(coupons!coupon_redemptions_coupon_id_fkey(code)),
         invoices(status,number,view_url,error,attempts),
         user_id,
+        is_test_payment,
         session_id,
         refund_id,
         refund_status,
@@ -174,6 +175,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           };
         })(),
         user: userInfo,
+        is_test_payment: payment.is_test_payment,
         session_id: payment.session_id,
         net_total: payment.net_total,
         tax_total: payment.tax_total,

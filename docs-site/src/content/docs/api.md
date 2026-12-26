@@ -495,6 +495,7 @@ An existing active bundle containing an already archived component can still be 
 - `GET /products/{id}/deletion-impact` returns the `impact` object above without changing anything, plus
   `activeSubscriptions`, `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (count) and
   `bundleReferences` (array of `{ "id": "…", "name": "…", "archived": false }` identifying every containing bundle, including inactive or archived bundles; `archived: true` marks a bundle that blocks only permanent deletion).
+  `orders` counts placed orders only. Opened and abandoned checkouts are not in the number, but the product still has history and is archived instead of deleted.
 - Licenses (`GET /licenses`, `/licenses/{id}`) and payments of a permanently deleted product return `product.name`
   from the time of purchase.
 

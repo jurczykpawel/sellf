@@ -108,11 +108,11 @@ it.each([['EUR', EUR], ['JPY, a currency without cents', JPY]] as const)(
       await admin.auth.signInWithPassword({ email, password });
       const product = (await db.from('payment_transactions').select('product_id').eq('id', order.id).single().throwOnError()).data!.product_id!;
       const read = async () => {
-        const { data: groups } = await admin.rpc('get_revenue_groups', { p_product_id: product }).throwOnError();
-        const { data: detail } = await admin.rpc('get_detailed_revenue_stats', { p_product_id: product }).throwOnError();
-        const { data: chart } = await admin.rpc('get_sales_chart_data', { p_product_id: product,
+        const { data: groups } = await admin.rpc('get_revenue_groups', { p_product_id: product, p_include_test: true }).throwOnError();
+        const { data: detail } = await admin.rpc('get_detailed_revenue_stats', { p_product_id: product, p_include_test: true }).throwOnError();
+        const { data: chart } = await admin.rpc('get_sales_chart_data', { p_product_id: product, p_include_test: true,
           p_start_date: new Date(Date.now() - 86400_000).toISOString(), p_end_date: new Date(Date.now() + 60_000).toISOString() }).throwOnError();
-        const { data: hourly } = await admin.rpc('get_hourly_revenue_stats', { p_product_id: product }).throwOnError();
+        const { data: hourly } = await admin.rpc('get_hourly_revenue_stats', { p_product_id: product, p_include_test: true }).throwOnError();
         return { groups, detail, chart: chart!.map((row: any) => row.amount_by_currency),
           hourly: hourly!.filter((row: any) => row.orders).map((row: any) => row.amount_by_currency) };
       };
