@@ -115,6 +115,7 @@ const PUBLIC_ROUTES = new Set([
   'gus/fetch-company-data/route.ts',          // NIP autofill for checkout — public, rate-limited
   'loginwall/login.js/route.ts',              // Login wall loader script — per-product, rate-limited, no secrets
   'licenses/jwks/route.ts',                   // Seller license public keys — public keys only, rate-limited
+  'v1/[...path]/route.ts',                    // JSON 404 for unknown API v1 paths — fixed text, reads no data
   'v1/openapi.json/route.ts',                 // OpenAPI description of API v1 — no data or secrets, rate-limited
   'licenses/revoked/route.ts',                // Seller revocation list — public, rate-limited
   'licenses/exchange/route.ts',               // Replaced license key for the current one — the old token is the credential, rate-limited
