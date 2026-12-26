@@ -27,6 +27,7 @@ export default {
         }));
         const title = await openPhone(r, ctx);
         await r.page.getByText(ctx.m('checkout.saleEndsAt').split('{date}')[0].trim()).first().waitFor();
+        await r.look(r.page.getByTestId('product-price-display').first());
         await top(r);
         await r.shot(this.shot.name, [title, r.page.getByPlaceholder('you@example.com').first()], 60, phone.width);
       },
@@ -87,7 +88,7 @@ async function top(r) {
 
 export async function downloads(r, { locale, data, m }) {
   await signInBuyer(r, 'anna@example.com');
-  const cards = data.files.map(title => r.page.getByText(title, { exact: true }).locator('../..').filter({ has: r.page.getByText(m('digitalContent.download'), { exact: true }) }).first());
+  const cards = data.files.map(title => r.page.locator('div.rounded-xl').filter({ hasText: title }).filter({ hasText: m('digitalContent.download') }).last());
   await r.go('/' + locale + '/p/' + data.slug, cards[0]);
   for (const card of cards) await card.getByText(m('digitalContent.download'), { exact: true }).waitFor();
   await top(r);

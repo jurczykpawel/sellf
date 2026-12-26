@@ -42,7 +42,7 @@ A jeśli robisz planer posiłków? Zostaw puste miejsce na datę. Anna może zac
 2. Zapisz trzy pliki na dysku w chmurze. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**. Wybierz **Link do pobrania**, wpisz „Do druku, A4” i wklej adres tego pliku. Powtórz to dla A5 i wersji na tablet.
 3. Dodaj dwa lub trzy zdjęcia środka. Pokaż cały tydzień i zbliżenie jednego dnia z odręczną notatką. W opisie podaj formaty i liczbę stron. Napisz wprost, że klientka dostanie pliki do samodzielnego wydruku.
 
-<img class="phone" src="/assets/blog/sprzedaz-planerow-do-druku/pl/krok-2.webp" alt="Trzy wersje planera do pobrania po zakupie, A4, A5 i na tablet" width="780" height="530" loading="lazy">
+<img src="/assets/blog/sprzedaz-planerow-do-druku/pl/krok-2.webp" class="phone" alt="Trzy wersje planera do pobrania po zakupie, A4, A5 i na tablet" width="907" height="686" loading="lazy">
 
 Przed pierwszą sprzedażą sprawdź [jak udostępnić plik kupującej](/blog/sprzedaz-plikow-i-ebookow/). Spróbuj otworzyć każdy adres po wylogowaniu z dysku.
 
@@ -50,7 +50,7 @@ Przed pierwszą sprzedażą sprawdź [jak udostępnić plik kupującej](/blog/sp
 
 W sekcji **Sprzedaż i rozliczenia** wpisz 29 zł w polu **Cena promocyjna**. W polu **Koniec promocji** wybierz dzień i godzinę, na przykład 6 stycznia w południe czasu UTC. Zapisz produkt i sprawdź termin na stronie zakupu. Godzinę zobaczysz w UTC.
 
-<img class="phone" src="/assets/blog/sprzedaz-planerow-do-druku/pl/krok-1.webp" alt="Przekreślone 39 zł, cena 29 zł i termin końca promocji" width="780" height="360" loading="lazy">
+<img src="/assets/blog/sprzedaz-planerow-do-druku/pl/krok-1.webp" class="phone" alt="Przekreślone 39 zł, cena 29 zł i termin końca promocji" width="936" height="1668" loading="lazy">
 
 Po terminie cena sama wróci do 39 zł. Jeśli włączysz pokazywanie najniższej ceny z 30 dni i produkt ma historię cen, klientka zobaczy też tę kwotę. Więcej o tym we wpisie o [kodach rabatowych na premierę](/blog/kody-rabatowe-na-premiere/).
 

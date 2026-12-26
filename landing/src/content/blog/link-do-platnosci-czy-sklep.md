@@ -73,9 +73,9 @@ W Sellfie też możesz [wysłać link jednej osobie](/blog/oferta-dla-jednej-fir
 2. Opublikuj produkt. Na liście **Produkty** kliknij **Kopiuj link** przy ćwiczeniach.
 3. Wklej link na czacie. Anna płaci na telefonie i [potwierdza e-mail](/blog/zakup-bez-zakladania-konta/).
 
-<img src="/assets/blog/link-do-platnosci-czy-sklep/pl/krok-1.webp" alt="Zestaw ćwiczeń na liście produktów z przyciskiem kopiowania linku" width="1440" height="360" loading="lazy">
+<img src="/assets/blog/link-do-platnosci-czy-sklep/pl/krok-1.webp" alt="Zestaw ćwiczeń na liście produktów z przyciskiem kopiowania linku" width="1440" height="133" loading="lazy">
 
-<img class="phone" src="/assets/blog/link-do-platnosci-czy-sklep/pl/krok-2.webp" alt="Ćwiczenia na plecy z przyciskiem Pobierz" width="780" height="530" loading="lazy">
+<img src="/assets/blog/link-do-platnosci-czy-sklep/pl/krok-2.webp" class="phone" alt="Ćwiczenia na plecy z przyciskiem Pobierz" width="936" height="1162" loading="lazy">
 
 Za miesiąc Anna może zalogować się linkiem z maila i ponownie pobrać ćwiczenia.
 

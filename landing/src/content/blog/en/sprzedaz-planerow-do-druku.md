@@ -41,7 +41,7 @@ For a meal planner, try leaving the dates blank. Anna can start in May and print
 2. Save the PDFs to your cloud drive. Under **What the buyer gets**, click **Add Content Item**. Choose **Download Link**, enter “Print, A4” and paste the file address. Repeat for A5 and the tablet edition.
 3. Add two or three photos of the inside pages. Show a full week and a close-up of a day with a handwritten note. Include the paper sizes and page count. Tell buyers they’ll get files to print at home.
 
-<img class="phone" src="/assets/blog/sprzedaz-planerow-do-druku/en/krok-2.webp" alt="A4, A5 and tablet downloads after purchase" width="780" height="530" loading="lazy">
+<img src="/assets/blog/sprzedaz-planerow-do-druku/en/krok-2.webp" class="phone" alt="A4, A5 and tablet downloads after purchase" width="907" height="686" loading="lazy">
 
 Before you open for orders, [check the sharing settings](/en/blog/sprzedaz-plikow-i-ebookow/). Try opening each link while signed out of your drive.
 
@@ -49,7 +49,7 @@ Before you open for orders, [check the sharing settings](/en/blog/sprzedaz-pliko
 
 Under **Sales and settlement**, enter $9 in **Sale Price**. Set **Sale Ends** to a date and time, for example January 6 at noon UTC. Save and check the deadline on the checkout page. The time shown there is UTC.
 
-<img class="phone" src="/assets/blog/sprzedaz-planerow-do-druku/en/krok-1.webp" alt="The $12 price crossed out, the $9 sale price and the deadline" width="780" height="360" loading="lazy">
+<img src="/assets/blog/sprzedaz-planerow-do-druku/en/krok-1.webp" class="phone" alt="The $12 price crossed out, the $9 sale price and the deadline" width="936" height="1517" loading="lazy">
 
 The price goes back to $12 automatically. If you enable the [30-day low price display](/en/blog/kody-rabatowe-na-premiere/) and there’s a price history, buyers see that figure too.
 

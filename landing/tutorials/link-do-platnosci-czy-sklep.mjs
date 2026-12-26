@@ -19,7 +19,7 @@ export default {
         await r.go('/' + ctx.locale + '/dashboard/products', button);
         await r.page.addStyleTag({ content: 'table { zoom: .78 } html body [data-sonner-toaster] { display: block !important }' });
         await r.look(button);
-        await r.shot(this.shot.name, [button.locator('xpath=ancestor::tr[1]')], 8, 800);
+        await r.shot(this.shot.name, [button.locator('xpath=ancestor::tr[1]')], 8, 520);
       },
     },
     {
