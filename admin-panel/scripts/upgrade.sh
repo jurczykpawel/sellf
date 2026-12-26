@@ -59,6 +59,12 @@ PEM
 )
 # release-signing-key:end
 
+MANUAL_RETURN=false
+if [ "$TOKEN" = --restore-database ]; then
+  MANUAL_RETURN=true
+  TOKEN=$(node -p "require('crypto').randomUUID()")
+fi
+
 # Validate TOKEN is a UUID (prevent injection via filename)
 if ! [[ "$TOKEN" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
   echo "ERROR: Invalid token format" >&2
@@ -370,6 +376,11 @@ fi
 
 log "PM2 name: $PM2_NAME"
 
+if [ "$MANUAL_RETURN" = true ]; then
+  TMP_DIR=$(mktemp -d)
+  EXTRACT_DIR="$INSTALL_DIR"
+  trap 'rm -rf "$TMP_DIR"; cleanup_lock' EXIT
+else
 # ===== STEP 1: GET LATEST RELEASE INFO =====
 
 write_progress "checking" 5 "Checking latest release..."
@@ -732,6 +743,7 @@ if [ -f "$DOWNLOADED_UPDATER" ] && grep -qx '# sellf-upgrade-stage2:1' "$DOWNLOA
 fi
 log "Release has no stage 2; using installed updater fallback"
 fi
+fi
 
 # ===== STEP 4b: MIGRATION PREFLIGHT =====
 # Only the release's own migration files are applied. An ambiguous set stops
@@ -749,7 +761,9 @@ migration_rpc() {
   : > "$response_file"
   (umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\nContent-Type: application/json\n' \
     "$SERVICE_KEY" "$SERVICE_KEY" > "$headers_file")
-  http_status=$(curl -sS "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
+  local timeout=0
+  [ "$endpoint" != sellf_return ] || timeout=135
+  http_status=$(curl -sS --max-time "$timeout" "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
     -H "@$headers_file" \
     --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE") || rc=$?
   rm -f "$headers_file"
@@ -935,12 +949,122 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
   fi
 fi
 
+# database-backup:start
+export_pages() {
+  local manifest name blocks count b page data sha seen
+  manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
+  manifest=$(jq -er '.list | select(length>0) | .[] | @tsv' <<<"$manifest") || return 1
+  while IFS=$'\t' read -r name blocks count; do
+    [[ "$name" =~ ^[a-zA-Z0-9_]+$ && "$blocks" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || return 1
+    seen=0
+    for ((b=0;b<blocks;b+=256)); do
+      page=$(migration_rpc sellf_export "{\"tbl\":\"$name\",\"b\":$b}") || return 1
+      data=$(jq -er '.data | strings' <<<"$page") || return 1
+      sha=$(jq -er '.sha' <<<"$page") || return 1
+      [ "$(printf '%s\n' "$data" | sha256sum | cut -d' ' -f1)" = "$sha" ] || return 1
+      seen=$((seen + $(wc -l <<<"$data")))
+      printf '%s\n' "$data" || return 1
+    done
+    [ "$seen" -eq "$count" ] || return 1
+  done <<<"$manifest"
+}
+
+database_backup() {
+  local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file
+  [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$dir" || return 1
+  free=$(df -Pk "$dir" | awk 'END {print $4}') || return 1
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 16384 ] || return 1
+  # The export is independent of the last successful migration's return point.
+  sed 's/sellf_backup/sellf_export_data/g' "$DB_SQL/copy.sql" "$DB_SQL/export.sql" >"$TMP_DIR/export.sql" || return 1
+  prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
+  # Allocate first so even an unwritable destination leaves no SQL artifacts.
+  DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
+  if result=$(migration_rpc apply_migration "@$TMP_DIR/export.json") &&
+    jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
+    # PostgREST refreshes its schema cache asynchronously.
+    if retry 6 migration_rpc sellf_export '{"tbl":"","b":0}' &&
+      export_pages | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
+      digest=$(sha256sum <"$DB_FILE") && [ "$digest" = "$(cat "$TMP_DIR/export.sha")" ]; then
+      ok=true
+    fi
+    migration_rpc sellf_export '{"tbl":"finish","b":0}' >/dev/null || ok=false
+  fi
+  if [ "$ok" != true ]; then rm -f "$DB_FILE"; return 1; fi
+  mv "$DB_FILE" "$DB_FILE.jsonl" || return 1
+  DB_FILE="$DB_FILE.jsonl"
+  log "Verified database backup $DB_FILE SHA256 ${digest%% *}"
+  local copies=("$dir"/[0-9]*.jsonl)
+  local i
+  for ((i=0;i<${#copies[@]}-2;i++)); do
+    file=${copies[i]}
+    [[ "${file##*/}" =~ ^[0-9]{14}-[a-zA-Z0-9]{8}\.jsonl$ ]] || continue
+    [ "$file" = "$DB_FILE" ] || rm -f "$file" || return 1
+  done
+  return 0
+}
+
+prepare_request() {
+  local checksum
+  checksum=$(sha256sum "$1" | cut -d' ' -f1) || return 1
+  jq -n --arg v "$2" --rawfile s "$1" --arg c "$checksum" \
+    '{migration_version: $v, migration_sql: $s, content_checksum: $c}' >"$3"
+}
+
+with_return_point() {
+  local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
+  gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
+  head -1 "$schema" >"$TMP_DIR/catalog" || return 1
+  gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
+  sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
+  cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
+  cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql" >"$combined" || return 1
+  sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
+  cat "$BATCH_FILE" >>"$combined" || return 1
+  sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
+    "$DB_SQL/return.sql" | sed '/^-- target here/d' >>"$combined" || return 1
+  prepare_request "$combined" "$LAST_MIGRATION" "$PAYLOAD_FILE.next" && mv "$PAYLOAD_FILE.next" "$PAYLOAD_FILE"
+}
+
+apply_with_backup() {
+  if [ "$DB_RETURN" = true ]; then
+    if migration_rpc apply_migration "@$PAYLOAD_FILE"; then return 0; fi
+    if ! jq -e '.code=="57014"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1; then return 1; fi
+    cp "$TMP_DIR/migration-response.json" "$TMP_DIR/timeout" || return 1
+    if [ "$(pending_registry_state)" != none ]; then
+      cp "$TMP_DIR/timeout" "$TMP_DIR/migration-response.json"
+      return 1
+    fi
+    touch "$TMP_DIR/no-return" || return 1
+    log "Database snapshot timed out. Retrying migration without automatic database return. File: $DB_FILE"
+    prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE" || return 1
+  fi
+  migration_rpc apply_migration "@$PAYLOAD_FILE"
+}
+# database-backup:end
+
+DB_SQL="$EXTRACT_DIR/supabase/upgrade"
+DB_RETURN=false
+DB_FILE=""
 # ===== STEP 5: BACKUP =====
 
 write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$APPLIED_STATE" != ok ] || ! grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" ||
+    ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt" ||
+    { [ ! -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] && [ ! -f "$BACKUP_DIR/.next/standalone/server.js" ]; }; then
+    echo "Missing matching database or 2026.12.6 code backup." >&2
+    exit 1
+  fi
+  if ! migration_rpc sellf_return '{"preview":true}' | jq -er 'select(.orders!=null and .accounts!=null) | "New orders: \(.orders), new accounts: \(.accounts)"'; then
+    echo "Database return point unavailable. See $LOG_FILE" >&2
+    exit 1
+  fi
+  read -r -p "Type RESTORE to return to the previous version if no data changed: " answer
+  [ "$answer" = RESTORE ] || exit 1
+else
 # Refresh only updater-owned entries, including the legacy dotenv snapshot.
 if [ -L "$BACKUP_DIR" ]; then
   rm -f "$BACKUP_DIR"
@@ -961,6 +1085,13 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
   tar -C "$BACKUP_DIR" -xf -
 
 log "Backup created at $BACKUP_DIR"
+
+fi
+if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
+    fail_unchanged database_backup_failed "Could not create and verify the database backup."
+  fi
+fi
 
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
@@ -1103,6 +1234,7 @@ if [ -n "$PM2_STOP_PROBLEM" ]; then
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
+if [ "${MANUAL_RETURN:-false}" != true ]; then
 # ===== STEP 6b: TRIAL START =====
 write_progress "startup_check" 60 "Checking that the new version starts..."
 PROBE_PID=""
@@ -1295,6 +1427,7 @@ if [ -d "$STANDALONE_DIR" ]; then
 fi
 
 log "Files swapped"
+fi
 
 # ===== STEP 8: RUN MIGRATIONS =====
 
@@ -1339,7 +1472,7 @@ rollback_code() {
     pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
   fi
   save_pm2 || true
-  log "Previous code restored; database migrations were not reversed"
+  log "Previous code restored.${DB_MESSAGE:-}"
 }
 
 write_progress "migrating" 75 "Running database migrations..."
@@ -1409,6 +1542,61 @@ pending_registry_state() {
   fi
 }
 
+restore_rpc() {
+  local attempt
+  for attempt in 1 2 3; do
+    if migration_rpc sellf_return '{"preview":false}'; then return 0; fi
+    # Only an absent PostgREST catalog entry guarantees no execution.
+    jq -e '.code=="PGRST202"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || return 1
+    sleep 1
+  done
+  return 1
+}
+
+return_database() {
+  DB_MESSAGE=""
+  [ -n "${DB_FILE:-}" ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ] || return 0
+  DB_MESSAGE=" Database remains upgraded. Backup: $DB_FILE"
+  if [ "$DB_RETURN" = true ] && [ ! -f "$TMP_DIR/no-return" ]; then
+    "$PM2_BIN" stop "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
+    if [[ "$(pm2_status || true)" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
+      local response rc status
+      if response=$(restore_rpc) &&
+        jq -e '.restored == true' <<<"$response" >/dev/null; then
+        DB_MESSAGE=" Database restored."
+      else
+        # A dropped connection can leave the transaction executing until its timeout.
+        read -r rc status <"$TMP_DIR/migration-response.status" || rc=1
+        if [ "$rc" != 0 ] || [[ "$status" = 5* ]] || [ "$status" = 200 ]; then sleep 121; fi
+        case "$(pending_registry_state)" in
+          none) DB_MESSAGE=" Database restored." ;;
+          all) ;;
+          *)
+            maintenance_keep
+            write_failure migration_state_unknown "Database return could not be verified. Application stopped. Backup: $DB_FILE" maintenance_file "$MAINTENANCE_FILE"
+            exit 1 ;;
+        esac
+      fi
+    fi
+  fi
+  log "$DB_MESSAGE"
+}
+
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+  MIGRATION_PENDING_COUNT=1
+  DB_RETURN=true
+  return_database
+  echo "$DB_MESSAGE"
+  if [ "$DB_MESSAGE" = " Database restored." ]; then
+    rollback_code
+    MAINTENANCE_SUCCEEDED=true
+    exit 0
+  fi
+  "$PM2_BIN" restart "$PM2_NAME"
+  exit 1
+fi
+
 MIGRATION_UNKNOWN=""
 if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
   MIGRATION_SKIPPED=0
@@ -1444,12 +1632,20 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
     log "Applying $MIGRATION_PENDING_COUNT migrations in one transaction: ${PENDING_MIGRATIONS[*]}"
     # SQL and JSON travel through files, never as large process arguments.
     if ! build_migration_batch "$BATCH_FILE" "${PENDING_MIGRATIONS[@]}" 2>>"$LOG_FILE" ||
-      ! CHECKSUM=$(sha256sum "$BATCH_FILE" | cut -d' ' -f1) ||
-      ! jq -n --arg v "$LAST_MIGRATION" --rawfile s "$BATCH_FILE" --arg c "$CHECKSUM" \
-        '{migration_version: $v, migration_sql: $s, content_checksum: $c}' > "$PAYLOAD_FILE" 2>>"$LOG_FILE"; then
+      ! prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE"; then
       MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
-    elif ! RESULT=$(migration_rpc apply_migration "@$PAYLOAD_FILE"); then
+    else
+      if [ -n "$DB_FILE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
+        [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
+        with_return_point; then
+        DB_RETURN=true
+      elif [ -n "$DB_FILE" ]; then
+        log "Automatic database return unavailable. Backup: $DB_FILE"
+      fi
+    fi
+    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :
+    elif ! RESULT=$(apply_with_backup); then
       read -r RPC_EXIT RPC_STATUS < "$TMP_DIR/migration-response.status" || { RPC_EXIT=1; RPC_STATUS=000; }
       MIGRATION_CAUSE=$(jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' \
         "$TMP_DIR/migration-response.json" 2>/dev/null || true)
@@ -1584,10 +1780,11 @@ fi
 if [ ! -f "$SERVER_JS" ]; then
   log "ERROR: server.js not found — rolling back!"
   write_progress "rolling_back" 95 "Error: server.js not found. Rolling back..."
+  return_database
   if rollback_code; then
-    write_error "Upgrade failed: server.js not found. Rolled back to previous version." true
+    write_error "Upgrade failed: server.js not found. Rolled back to previous version.$DB_MESSAGE" true
   else
-    write_error "Upgrade failed: server.js not found and code restoration failed. Application remains stopped."
+    write_error "Upgrade failed: server.js not found and code restoration failed. Application remains stopped.$DB_MESSAGE"
   fi
   rm -rf "$TMP_DIR"
   exit 1
@@ -1612,10 +1809,11 @@ else
   log "ERROR: Health check failed after 60s — rolling back!"
   write_progress "rolling_back" 95 "Health check failed. Rolling back..."
 
+  return_database
   if rollback_code; then
-    write_error "Upgrade failed: health check timeout. Rolled back to previous version." true
+    write_error "Upgrade failed: health check timeout. Rolled back to previous version.$DB_MESSAGE" true
   else
-    write_error "Upgrade failed: health check timeout and code restoration failed. Application remains stopped."
+    write_error "Upgrade failed: health check timeout and code restoration failed. Application remains stopped.$DB_MESSAGE"
   fi
   rm -rf "$TMP_DIR"
   exit 1

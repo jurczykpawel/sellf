@@ -6155,6 +6155,7 @@
       "migrationStateCause": "Migration error: {cause}",
       "maintenanceKept": "Maintenance mode stays on (file {file}): the shop takes no orders even if the application is started. A successful update removes the file; otherwise delete it yourself once the database is checked.",
       "migrationStateNext": "Check the release's versions in the migration registry (table supabase_migrations.schema_migrations); the update log gives their range and the folder with the previous code. If all are present, run the update again. If none is present, run it again or restore the previous code from that folder. If only some are present, restore the database from your latest backup first. If in doubt, contact your server administrator.",
+      "database_backup_failed": "Could not create and verify the database backup. The shop is still running.",
       "startup_check_failed": "The new version failed its trial start. The update was cancelled.",
       "startup_check_failed_offline": "The new version failed its trial start. The update was cancelled.",
       "pm2_stop_failed": "PM2 could not confirm that the application stopped, so the update was cancelled before any file or the database was changed.",

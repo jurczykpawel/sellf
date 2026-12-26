@@ -212,7 +212,11 @@ Aktualizator z panelu zapisuje poprzedni kod w `.backup`. Usuwa dawny plik `.bac
 
 Jeśli cofasz wersję ręcznie, zatrzymaj aplikację i przywróć tylko pliki aplikacji. Zostaw `.env.local` w katalogu instalacji. Skopiuj go obok `server.js` w `.next/standalone/admin-panel` (w starszych wersjach w `.next/standalone`), a następnie uruchom aplikację z aktualnymi zmiennymi środowiskowymi.
 
-Aktualizator **nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia.
+Od wersji 2026.12.7 aktualizator z panelu zapisuje kopię bazy przed przerwą. Gdy nie może jej sprawdzić, przerywa aktualizację i sklep nadal działa. W katalogu instalacji w `.database-backups/` zostają dwa ostatnie sprawdzone pliki JSONL. Zawierają dane klientów, zamówienia, ustawienia, konta, skróty haseł, tożsamości i dane MFA. Ogranicz dostęp do serwera i szyfruj kopie przenoszone poza serwer. Pliki nie są szyfrowane i nie obejmują plików Storage ani aktywnych sesji. Zachowaj też osobną, sprawdzoną kopię Supabase.
+
+Przy przejściu z 2026.12.6 aktualizator tworzy dodatkową kopię w transakcji migracji. Jeśli nowa wersja nie wystartuje, próbuje przywrócić bazę przed uruchomieniem poprzedniej wersji. Nowe zamówienie, zwrot, konto lub inna zmiana danych blokuje powrót bazy. Wyjątkiem są liczniki limitów zapytań. Baza może zostać w nowej wersji również przy różnicy struktury, braku wzorca, aktualizacji ze starszej wersji lub przekroczeniu limitu czasu. Wynik i ścieżkę pliku znajdziesz w dzienniku. Jeśli rejestr nie potwierdzi wyniku, sklep pozostanie zatrzymany.
+
+Aby wrócić z 2026.12.7 na żądanie, w katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont, po czym wpisz `RESTORE`. Aktualizator najpierw zapisze kolejny plik i zastosuje te same zabezpieczenia. Potrzebuje poprzedniego kodu w `.backup` i odpowiadającej mu kopii w bazie w schemacie `sellf_backup`. Sam plik JSONL nie wystarczy.
 
 2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 

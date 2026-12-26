@@ -28,7 +28,7 @@ export interface UpdateFailure {
 export const LOCALIZED_FAILURE_CODES = [
   'github_unreachable', 'github_http', 'release_asset_missing', 'release_lookup_invalid', 'signature_invalid',
   'manifest_invalid', 'checksum_mismatch', 'archive_invalid', 'release_older', 'upgrade_running', 'upgrade_starting',
-  'startup_check_failed', 'startup_check_failed_offline',
+  'database_backup_failed', 'startup_check_failed', 'startup_check_failed_offline',
   'upgrade_status_lost', 'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
 ] as const;
 

@@ -209,7 +209,11 @@ The panel updater saves the previous code in `.backup`. It removes the old `.bac
 
 For a manual rollback, stop the app and restore only the application files. Leave the installation’s `.env.local` in place. Copy it next to `server.js` in `.next/standalone/admin-panel` (or `.next/standalone` for older layouts), then restart the app with the current environment.
 
-The updater does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating.
+From 2026.12.7 the panel saves a database copy before maintenance. If the file cannot be verified, the shop stays online and the update stops. The two latest verified JSONL files stay in `.database-backups/` under the installation directory. They contain customer data, orders, settings, account records, password hashes, identities and MFA factors. Restrict server access and encrypt any copies you move elsewhere. The files are unencrypted and omit Storage files and live sessions. Keep a separate, tested Supabase backup.
+
+When upgrading from 2026.12.6, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
+
+To request a return from 2026.12.7, run `bash scripts/upgrade.sh --restore-database "$PWD"` in the installation directory. Review the new order and account counts and enter `RESTORE`. The updater first saves another file and applies the same checks. This requires the previous code in `.backup` and the matching database copy in `sellf_backup`. The command cannot restore from JSONL alone.
 
 2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
 

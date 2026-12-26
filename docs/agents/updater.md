@@ -106,3 +106,29 @@ points to the log (older servers may omit the path) and recommends checking the
 migration registry only if the log reports an unknown outcome.
 
 Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.
+
+### Database backup and return (2026.12.7)
+
+The verified runner exports before maintenance using a temporary sellf_export_data
+schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
+the same transaction. The finish RPC drops the schema, trigger and endpoint.
+An interrupted export can leave staging objects until the next run. PostgreSQL
+counts each table and hashes each page. The runner compares the file with the
+stream before rotating the two JSONL files under .database-backups.
+
+Only the single 12.6 to 12.7 migration can create a return point. Its transaction
+takes fresh copies in sellf_backup and records the post-migration catalog and
+row versions. On SQLSTATE 57014 and a confirmed empty pending set, retry the
+plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
+The function checks service_role, serializes with migrations, locks tables and
+compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
+Only rate_limits and application_rate_limits are disposable. Supabase owns the
+separate auth.schema_migrations registry. Accounts stay in place. A refusal
+preserves the upgraded database. An unreadable outcome keeps maintenance on.
+The CLI --restore-database shares these checks and requires the matching code
+backup, confirmation and another export. See ui-upgrades.md for operators.
+
+The integration tests for return require a disposable sellf-kb2 stack reset to
+20261222120000 without seeds and SELLF_RETURN_TEST=sellf-kb2. They exercise
+the real stage 2 with a PM2 fixture, both sides of COMMIT and independent
+writes inside transactions. Never enable this option against a shared stack.
