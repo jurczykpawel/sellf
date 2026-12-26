@@ -32,7 +32,7 @@ A co wpisać w mailu do osób, które płacą w euro? Możesz spokojnie wpisać 
 2. Przy kursie wybierz **Duplikuj**. Nadaj kopii własny adres. Wpisz 29 i wybierz **EUR**. Sprawdź, czy link do pliku jest taki sam, i zapisz kopię.
 3. Na polskiej stronie pod przyciskiem zakupu wstaw adres pierwszego produktu. Na stronie dla osób płacących w euro wstaw drugi. Tak samo rozdziel linki w mailach.
 
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-1-cena.webp" alt="Cena 29 i wybrana waluta EUR w formularzu kursu" width="816" height="180" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-1-cena.webp" alt="Cena 29 i wybrana waluta EUR w formularzu kursu" width="926" height="146" loading="lazy" class="phone"></figure>
 
 Otwórz oba linki na telefonie. Sprawdź cenę tuż przed zapłatą. Jeśli proponujesz w koszyku dodatkowy zestaw szkiców, ustaw go w tej samej walucie co kurs.
 
@@ -59,7 +59,7 @@ Kiedy masz już opłacone zamówienia w obu walutach, otwórz pulpit i wybierz *
 - 30 osób po 120 zł daje 3600 zł.
 - 20 osób po 29 € daje 580 €.
 
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-2-pulpit.webp" alt="Przychód na pulpicie w złotówkach i euro" width="816" height="390" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-2-pulpit.webp" alt="Przychód na pulpicie w złotówkach i euro" width="898" height="631" loading="lazy" class="phone"></figure>
 
 Pulpit odejmuje zwroty. Jeśli chcesz poznać łączny przychód w złotówkach, wybierz **Przelicz na** i **PLN**. To szacunek. Stripe mógł przeliczyć każdą wpłatę po innym kursie.
 

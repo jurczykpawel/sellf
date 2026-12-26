@@ -62,9 +62,9 @@ Tak. Zostaw zdjęcia na blogu. Pod zdjęciem przed obróbką i po niej dodaj prz
 2. Kup zestaw na próbę. Jako gość kliknij link logowania w mailu. W zakładce **Moje zakupy** sprawdź kwotę. Wróć na stronę zestawu i kliknij **Pobierz**.
 3. W panelu sprzedawcy otwórz **Płatności** i odszukaj zakup po adresie e-mail.
 
-<figure><img src="/assets/blog/alternatywa-dla-woocommerce/pl/krok-1-zakup.webp" alt="Filtry do zdjęć za 15 dolarów w zakupach klientki" width="816" height="420" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-woocommerce/pl/krok-1-zakup.webp" alt="Filtry do zdjęć za 15 dolarów w zakupach klientki" width="950" height="749" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-woocommerce/pl/krok-2-plik.webp" alt="Plik ZIP z filtrami i przycisk Pobierz" width="816" height="220" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-woocommerce/pl/krok-2-plik.webp" alt="Plik ZIP z filtrami i przycisk Pobierz" width="917" height="245" loading="lazy" class="phone"></figure>
 
 ## Jak przenieść dotychczasowe zakupy?
 

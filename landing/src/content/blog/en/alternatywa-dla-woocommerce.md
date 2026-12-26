@@ -61,9 +61,9 @@ Yes. Keep your portfolio on WordPress. Add a buy button below a pair of before a
 2. Make a test purchase as a guest. Follow the sign-in link in your email. Check the amount under **My Purchases**. Return to the product page and click **Download**.
 3. In the seller’s dashboard, open **Payments** and find the order by email address.
 
-<figure><img src="/assets/blog/alternatywa-dla-woocommerce/en/krok-1-zakup.webp" alt="The $15 photo filters in the buyer’s purchase history" width="816" height="420" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-woocommerce/en/krok-1-zakup.webp" alt="The $15 photo filters in the buyer’s purchase history" width="950" height="682" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-woocommerce/en/krok-2-plik.webp" alt="Filter ZIP file and Download button" width="816" height="220" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-woocommerce/en/krok-2-plik.webp" alt="Filter ZIP file and Download button" width="917" height="245" loading="lazy" class="phone"></figure>
 
 ## How do I move past purchases?
 

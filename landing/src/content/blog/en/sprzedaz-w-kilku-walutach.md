@@ -31,7 +31,7 @@ What should you put in the email to your euro area readers? Pick a number you’
 2. Choose **Duplicate** and give the copy its own web address. Enter 29 and select **EUR**. Check that the download link points to the same file and save.
 3. Put the dollar checkout link on your US page and the euro link on your European page. Use those same links in the two emails.
 
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/en/krok-1-cena.webp" alt="Course price set to 29 with EUR selected" width="816" height="180" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/en/krok-1-cena.webp" alt="Course price set to 29 with EUR selected" width="926" height="146" loading="lazy" class="phone"></figure>
 
 Open both links on your phone. Check the amount due at checkout. If you also offer a pack of extra sketches at checkout, price that pack in the same currency as the course.
 
@@ -58,7 +58,7 @@ Once you have paid orders in both currencies, open the dashboard and choose **Gr
 - 30 sales at $32 bring in $960.
 - 20 sales at €29 bring in €580.
 
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/en/krok-2-pulpit.webp" alt="Dashboard revenue in dollars and euros" width="816" height="390" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/en/krok-2-pulpit.webp" alt="Dashboard revenue in dollars and euros" width="898" height="631" loading="lazy" class="phone"></figure>
 
 The dashboard deducts refunds. For a rough total in dollars, choose **Convert to** and select **USD**. Stripe may have used a different rate for each payment, so use your actual payout records when checking your bank deposits.
 
