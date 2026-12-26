@@ -53,7 +53,7 @@ For clients in Poland, you can also compare [BLIK and Przelewy24 in a store](/en
 
 Anna wants to switch careers. Before meeting Iris, she’ll pick two job postings and use a worksheet to list the requirements she already meets. Here’s how to put both parts of that purchase in Sellf.
 
-<img class="phone" src="/assets/blog/calendly-platnosci/en/krok-1.webp" width="440" height="520" alt="Consultation and prep worksheet for $50">
+<img src="/assets/blog/calendly-platnosci/en/krok-1.webp" class="phone" width="1056" height="1310" alt="Consultation and prep worksheet for $50">
 
 1. Create a $50 product called “Consultation and prep worksheet”. Mention your next available dates in the description.
 2. Open **What the buyer gets**. Under **Content Delivery**, click **Add Content Item**. Choose **Download Link** and paste the Google Drive link to the worksheet. Check that Anna can download it without requesting access.
@@ -62,7 +62,7 @@ Anna wants to switch careers. Before meeting Iris, she’ll pick two job posting
 
 Anna pays by card and follows the sign-in link in her email. She can now download her worksheet and book a time from the same page.
 
-<img class="phone" src="/assets/blog/calendly-platnosci/en/krok-2.webp" width="440" height="520" alt="Downloadable worksheet and Choose a time button">
+<img src="/assets/blog/calendly-platnosci/en/krok-2.webp" class="phone" width="1037" height="451" alt="Downloadable worksheet and Choose a time button">
 
 ## What does Sellf leave to the calendar?
 

@@ -54,7 +54,7 @@ Jeśli zależy Ci na lokalnych metodach płatności, sprawdź też, jak działaj
 
 Anna chce zmienić branżę. Przed rozmową z Igą ma wybrać dwa ogłoszenia i wypisać w arkuszu, które wymagania już spełnia. Tak możesz przygotować dla niej zakup w Sellfie.
 
-<img class="phone" src="/assets/blog/calendly-platnosci/pl/krok-1.webp" width="440" height="520" alt="Konsultacja i arkusz przygotowania za 200 zł">
+<img src="/assets/blog/calendly-platnosci/pl/krok-1.webp" class="phone" width="1056" height="1310" alt="Konsultacja i arkusz przygotowania za 200 zł">
 
 1. Dodaj produkt „Konsultacja i arkusz przygotowania” za 200 zł. W opisie podaj, kiedy masz najbliższe wolne terminy.
 2. Otwórz **Co dostaje klient**. W sekcji **Dostarczanie treści** kliknij **Dodaj element treści**. Wybierz **Link do pobrania** i wklej adres arkusza z Dysku Google. Sprawdź, czy Anna może pobrać plik bez proszenia o zgodę.
@@ -63,7 +63,7 @@ Anna chce zmienić branżę. Przed rozmową z Igą ma wybrać dwa ogłoszenia i 
 
 Anna płaci kartą i otwiera link z maila. Po zalogowaniu może pobrać arkusz i wybrać termin.
 
-<img class="phone" src="/assets/blog/calendly-platnosci/pl/krok-2.webp" width="440" height="520" alt="Arkusz do pobrania i przycisk Wybierz termin">
+<img src="/assets/blog/calendly-platnosci/pl/krok-2.webp" class="phone" width="1037" height="451" alt="Arkusz do pobrania i przycisk Wybierz termin">
 
 ## Czego Sellf nie zrobi?
 

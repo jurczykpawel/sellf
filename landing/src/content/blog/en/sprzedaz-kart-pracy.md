@@ -40,11 +40,11 @@ If you teach just one grade, use topics as categories. That way a reading newsle
 3. Edit the addition pack. Under **Organization**, select “Grade 1” in **Categories** and save. Repeat for the reading pack.
 4. Append `?category=grade-1` to your shop address. The full link might be `https://shop.example.com/en/store?category=grade-1`.
 
-<img class="phone" src="/assets/blog/sprzedaz-kart-pracy/en/krok-1.webp" width="440" height="520" alt="Grade 3 name and grade-3 slug">
+<img src="/assets/blog/sprzedaz-kart-pracy/en/krok-1.webp" class="phone" width="941" height="432" alt="Grade 3 name and grade-3 slug">
 
 Open the link on your phone before sending it. If you see Grade 2 multiplication, compare the address with the slug. An unknown slug can bring up the entire shop.
 
-<img class="phone" src="/assets/blog/sprzedaz-kart-pracy/en/krok-2.webp" width="440" height="520" alt="Addition to 10 and First syllables in Hannah’s shop">
+<img src="/assets/blog/sprzedaz-kart-pracy/en/krok-2.webp" class="phone" width="1008" height="799" alt="Addition to 10 and First syllables in Hannah’s shop">
 
 The link works on [free Sellf](/en/#pricing). Adding a clickable category list to the shop layout takes Pro.
 

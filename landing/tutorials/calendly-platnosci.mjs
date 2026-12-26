@@ -35,6 +35,7 @@ export default {
         await email.waitFor();
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, email], 60, 440);
+        await r.look(r.page.getByTestId('order-summary-total').last());
       },
     },
     {
@@ -46,6 +47,7 @@ export default {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         const pay = new RegExp('^' + m('checkout.payButton').split(' ')[0]);
         await r.buy(slug, { locale, pay, offer: sent });
+        await r.look(r.page.getByText(m('paymentStatus.paymentSuccessful')));
         await r.look(sent.locator('..'));
       },
     },

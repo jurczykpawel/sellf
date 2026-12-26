@@ -41,11 +41,11 @@ Jeśli wszystkie Twoje materiały są dla pierwszaków, podziel je według temat
 3. Otwórz produkt. W sekcji **Organizacja** zaznacz wśród kategorii „Klasa 1” i zapisz produkt. Powtórz to przy drugim zestawie dla pierwszaków.
 4. Do adresu sklepu dopisz `?category=klasa-1`. Gotowy adres wygląda tak: `https://sklep.example.com/pl/store?category=klasa-1`.
 
-<img class="phone" src="/assets/blog/sprzedaz-kart-pracy/pl/krok-1.webp" width="440" height="520" alt="Klasa 3 w polu Nazwa i klasa-3 w polu Slug">
+<img src="/assets/blog/sprzedaz-kart-pracy/pl/krok-1.webp" class="phone" width="941" height="432" alt="Klasa 3 w polu Nazwa i klasa-3 w polu Slug">
 
 Na telefonie otwórz link z wiadomości, którą chcesz wysłać. Widzisz też tabliczkę mnożenia dla drugiej klasy? Porównaj końcówkę adresu z polem **Slug**. Przy literówce sklep może pokazać wszystko.
 
-<img class="phone" src="/assets/blog/sprzedaz-kart-pracy/pl/krok-2.webp" width="440" height="520" alt="Dodawanie do 10 i Pierwsze sylaby w sklepie Hani">
+<img src="/assets/blog/sprzedaz-kart-pracy/pl/krok-2.webp" class="phone" width="1008" height="799" alt="Dodawanie do 10 i Pierwsze sylaby w sklepie Hani">
 
 Taki link działa w [bezpłatnej wersji Sellfa](/#pricing). Jeśli chcesz też dodać do strony sklepu listę kategorii do klikania, wygląd sklepu zmienisz w Pro.
 

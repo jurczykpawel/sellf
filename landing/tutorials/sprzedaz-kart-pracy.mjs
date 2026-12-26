@@ -55,6 +55,7 @@ export default {
           await button('save').click();
           await field.waitFor({ state: 'detached' });
         }, wide: true });
+        await r.look(r.page.getByRole('cell', { name: grade(data, 3), exact: true }));
       },
     },
     {
@@ -82,7 +83,7 @@ export default {
         await cards[1].waitFor();
         if (await cards[2].count()) throw new Error('Grade filter did not apply');
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, cards.slice(0, 2), 14, 440);
+        await r.shot(this.shot.name, [r.page.getByText(/^(Płatne produkty|Paid products)$/), ...cards.slice(0, 2)], 14, 440);
       },
     },
     {
@@ -108,7 +109,7 @@ async function showAddress(page, host) {
     if (window.top !== window || !location.pathname.endsWith('/store')) return;
     const sheet = new CSSStyleSheet();
     const address = `${shop}${location.pathname}${location.search}`;
-    sheet.replaceSync(`body { max-width:440px;margin:auto; padding-top: 34px !important } html::after { content: ${JSON.stringify(address)}; position: fixed; z-index: 2147483647; top: 0; left: 50%; transform: translateX(-50%); width:min(440px,100%); padding: 8px 12px; background: #fde68a; color: #1f2937; font: 600 12px/18px ui-monospace, monospace; white-space: nowrap; overflow: hidden }`);
+    sheet.replaceSync(`body { max-width:440px;margin:auto; padding-top: 34px !important } header { top: 34px !important } html::after { content: ${JSON.stringify(address)}; position: fixed; z-index: 2147483647; top: 0; left: 50%; transform: translateX(-50%); width:min(440px,100%); padding: 8px 12px; background: #fde68a; color: #1f2937; font: 600 12px/18px ui-monospace, monospace; white-space: nowrap; overflow: hidden }`);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }, host);
 }
