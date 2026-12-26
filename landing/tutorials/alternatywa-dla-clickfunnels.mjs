@@ -95,7 +95,7 @@ export default {
         const total = r.page.getByText(/38[.,]00/).first();
         await total.waitFor();
         await r.shot(this.shot.name, [section]);
-        await r.look(total);
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
     {
@@ -117,6 +117,7 @@ export default {
         const timer = banner(r, m);
         await r.look(timer);
         await r.shot(this.shot.name, [timer, r.page.getByPlaceholder('you@example.com').first()], 12, 440);
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
         await r.look(r.page.getByText(/40[.,]00/).last());
       },
     },

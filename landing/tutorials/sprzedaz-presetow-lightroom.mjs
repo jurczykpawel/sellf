@@ -50,6 +50,7 @@ export default {
         const items = r.page.getByTestId('content-item');
         await items.nth(2).waitFor();
         await r.look(items.nth(0));
+        await r.look(items.nth(1));
         await r.look(items.nth(2));
         await r.shot(this.shot.name, [items.first(), items.nth(2)], 8);
       },
@@ -79,6 +80,7 @@ export default {
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         const link = r.page.getByRole('link', { name: m('digitalContent.download'), exact: true }).first();
         await r.shot(this.shot.name, [...titles, link], 48, phone.width);
+        await r.look(titles[2]);
         // The example Drive URL serves a local prop, never a customer's file.
         const context = r.page.context();
         await context.route(mobile, (route) => route.fulfill({
