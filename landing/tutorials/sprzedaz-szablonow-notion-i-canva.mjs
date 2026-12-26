@@ -24,6 +24,7 @@ export default {
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
+        await r.look(edit.locator('xpath=ancestor::tr[1]').getByText(new RegExp(`${data.price}[.,]00`)).first());
         await r.click(edit, { act: async () => { await edit.click(); await r.page.locator('#currency').waitFor(); }, wide: true });
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.delivery.title') }).first(), { wide: true });
       },
@@ -74,6 +75,8 @@ export default {
         await r.page.context().clearCookies({ name: /^sb-/ });
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         const pay = new RegExp(`^${m('checkout.payButton').split(' ')[0]}`);
+        await r.go(`/${locale}/p/${slug}`, r.page.getByRole('heading', { name: data.name, exact: true }).first());
+        await r.look(r.page.getByTestId('order-summary-total').last());
         await r.buy(slug, { locale, pay, offer: sent });
         await r.look(sent.locator('..'));
       },

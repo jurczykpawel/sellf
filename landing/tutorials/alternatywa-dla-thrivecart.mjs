@@ -50,6 +50,7 @@ export default {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
         const row = edit.locator('xpath=ancestor::tr[1]');
+        await r.look(row.getByText(/49[.,]00/).first());
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height:none!important;zoom:.78 }' });
         await r.click(r.page.getByText(m('admin.products.generateEmbedSnippet'), { exact: true }), { wide: true });
@@ -134,7 +135,7 @@ export default {
         en: 'After payment Anna sees a message telling her to check her inbox for the sign-in link.',
       },
       async run(r, { m }) {
-        await r.look(r.page.getByText(m('paymentStatus.magicLinkSent')).locator('..'));
+        await r.look(r.page.getByText(m('paymentStatus.magicLinkSent')));
       },
     },
   ],
