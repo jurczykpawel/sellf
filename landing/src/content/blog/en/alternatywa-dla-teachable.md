@@ -13,6 +13,12 @@ draft: true
 
 For a free Teachable alternative with quizzes and certificates, install Tutor LMS on WordPress or use Moodle with a certificate plugin. Choose Thinkific Start if you want someone else to run the server. Sellf works for recordings and downloads but has no quizzes or certificates.
 
+<figure class="film">
+<player-stack src="/assets/blog/alternatywa-dla-teachable/film-en.mp4" poster="/assets/blog/alternatywa-dla-teachable/film-en.webp" title="A course with three videos and a file in Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/alternatywa-dla-teachable/film-en.webp" src="/assets/blog/alternatywa-dla-teachable/film-en.mp4"></video></noscript>
+<figcaption>Adam buys a photography course on his phone, watches the videos and downloads the cheat sheet. All details are made up.</figcaption>
+</figure>
+
 ## How much does a Teachable alternative cost at 15 sales?
 
 Suppose you sell a photography course for $79. Adam and 14 other students enroll this month. That gives you 15 sales at $79 each, or $1,185. How much do you keep?
@@ -64,5 +70,9 @@ Yes. [Moodle](https://github.com/moodle/moodle/blob/main/COPYING.txt) and [Tutor
 
 - Adam wants to watch three recordings on his phone and download a camera settings guide while out taking photos. Here’s how to [sell a video course](/en/blog/sprzedaz-kursu-wideo/).
 - You don’t need to track Adam’s progress and you can manage a server. You keep $63 more a month than on Builder in this example.
+
+<figure><img src="/assets/blog/alternatywa-dla-teachable/en/course.webp" alt="Outdoor portraits at checkout for 79 dollars" width="1056" height="1238" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-teachable/en/guide.webp" alt="The final video about backgrounds and the camera settings file" width="1027" height="958" loading="lazy" class="phone"></figure>
 
 Stick with Teachable if you make a few sales a month, already have your lessons there and would prefer to avoid server maintenance. If you also sell downloads, compare [Teachable and Podia](/en/blog/teachable-czy-podia/).

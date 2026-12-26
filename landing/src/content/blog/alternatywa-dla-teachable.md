@@ -14,6 +14,12 @@ draft: true
 
 Darmowa alternatywa dla Teachable do kursu z quizami i certyfikatem to Tutor LMS na WordPressie albo Moodle z dodatkiem do certyfikatów. Oba instalujesz u siebie, a jeśli wolisz zostawić serwer komuś innemu, wybierz Thinkific Start. Do samych nagrań i plików wystarczy Sellf, który nie ma quizów ani certyfikatów.
 
+<figure class="film">
+<player-stack src="/assets/blog/alternatywa-dla-teachable/film-pl.mp4" poster="/assets/blog/alternatywa-dla-teachable/film-pl.webp" title="Kurs z trzema nagraniami i plikiem w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/alternatywa-dla-teachable/film-pl.webp" src="/assets/blog/alternatywa-dla-teachable/film-pl.mp4"></video></noscript>
+<figcaption>Adam kupuje kurs fotografii na telefonie, ogląda nagrania i pobiera ściągę. Dane są wymyślone.</figcaption>
+</figure>
+
 ## Ile kosztuje alternatywa dla Teachable przy 15 sprzedażach?
 
 Załóżmy, że sprzedajesz kurs fotografii za 79 $. W tym miesiącu kupił go Adam i 14 innych osób. Razem dostajesz 15 razy 79 $, czyli 1185 $. Ile z tego zostanie Ci po miesiącu?
@@ -67,5 +73,9 @@ Tak. [Moodle](https://github.com/moodle/moodle/blob/main/COPYING.txt) i [Tutor L
 
 - Adam chce na spacerze otworzyć na telefonie trzy nagrania i pobrać ściągę z ustawieniami aparatu. Tak przygotujesz [kurs wideo w Sellfie](/blog/sprzedaz-kursu-wideo/).
 - Nie musisz śledzić postępów Adama i możesz zająć się serwerem. W tym przykładzie zostaje Ci o 63 $ miesięcznie więcej niż w Builderze.
+
+<figure><img src="/assets/blog/alternatywa-dla-teachable/pl/course.webp" alt="Kurs Portret w plenerze za 79 dolarów na stronie zakupu" width="1056" height="1238" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-teachable/pl/guide.webp" alt="Ostatnie nagranie o tle i plik z ustawieniami aparatu" width="1027" height="958" loading="lazy" class="phone"></figure>
 
 Jeśli sprzedajesz kilka kursów miesięcznie, lekcje masz już w Teachable i nie chcesz pilnować serwera, zostań przy Teachable. Jeśli sprzedajesz też pliki, porównaj [Teachable i Podię](/blog/teachable-czy-podia/).
