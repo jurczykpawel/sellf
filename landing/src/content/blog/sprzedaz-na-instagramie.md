@@ -20,7 +20,7 @@ Jak sprzedawać na Instagramie pliki i inne produkty cyfrowe bez własnej strony
 <figcaption>Przykładowy zakup na telefonie. Od profilu Zosi do wzoru torebki.</figcaption>
 </figure>
 
-## Jak sprzedawać na Instagramie? Dlaczego nie sklep w samym Instagramie?
+## Jak sprzedawać na Instagramie, jeśli nie w jego sklepie?
 
 W sklepie na Instagramie możesz wystawić gotową torebkę, ale [zasady opisane przez IONOS](https://www.ionos.com/digitalguide/online-marketing/social-media/instagram-shopping.md) wykluczają produkty cyfrowe, w tym instrukcję, jak taką torebkę zrobić.
 
