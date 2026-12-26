@@ -7,9 +7,9 @@ import { account, buyerValues, bump, days, item, people, profileOf, settle, sql 
 vi.mock('@/lib/rate-limiting', async original => ({ ...await original<typeof import('@/lib/rate-limiting')>(), checkRateLimit: async () => true }));
 
 /** A guest pays for two people with one add-on; then both create their accounts. */
-async function groupOrder(bumpDays: number | null, before?: (member: string, addonId: string) => Promise<void>) {
+async function groupOrder(bumpDays: number | null, before?: (member: string, addonId: string) => Promise<void>, productDays: number | null = null) {
   visitor.ip = network();
-  const course = await item({ checkout_profile: profileOf() }), addon = await bump(course.id, bumpDays), email = mail('buyer');
+  const course = await item({ checkout_profile: profileOf() }), addon = await bump(course.id, bumpDays, { auto_grant_duration_days: productDays }), email = mail('buyer');
   const opened = await openCheckout({ productId: course.id, email, quantity: 2, bumpProductIds: [addon.id] });
   const list = people(2) as Array<{ email: string }>;
   expect((await pay(opened, course.id, email, buyerValues(email, 2, list))).status).toBe(200);
@@ -24,6 +24,11 @@ describe('an add-on keeps the period it was sold for', () => {
   it('gives the buyer and every participant the period of the add-on', async () => {
     const o = await groupOrder(30);
     expect([days(o.email, o.addon.id), days(o.member, o.addon.id), days(o.kept, o.addon.id)]).toEqual([30, 30, 30]);
+  });
+
+  it.each([[53, 53], [0, null]])('puts the sold period of %s days above the product period for everyone in the group (#186)', async (sold, expected) => {
+    const o = await groupOrder(sold, undefined, 30);
+    expect([days(o.email, o.addon.id), days(o.member, o.addon.id), days(o.kept, o.addon.id)]).toEqual([expected, expected, expected]);
   });
 
   it('uses the product period for an add-on without its own', async () => {
