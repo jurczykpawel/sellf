@@ -268,7 +268,7 @@ describe('embed error response origins', () => {
   });
   it.each([404, 429])('includes CORS for a %s response', async (status) => {
     if (status === 404) mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, is_active: false } }));
-    else mocks.checkRateLimit.mockResolvedValue(false);
+    else mocks.checkRateLimit.mockImplementation(async action => action !== 'embed_free_access');
     const response = await POST(makeRequest({ productSlug: 'free-guide', email: 'buyer@example.com' }, 'https://landing.example.com'));
     expect(response.status).toBe(status);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://landing.example.com');

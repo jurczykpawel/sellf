@@ -1,3 +1,4 @@
+import { limitEmbedRequest } from '@/lib/embed/request-limit';
 import { NextResponse } from 'next/server';
 import { createChallenge } from 'altcha-lib/v1';
 
@@ -47,6 +48,8 @@ async function corsHeadersFor(request: Request): Promise<Record<string, string>>
 }
 
 export async function OPTIONS(request: Request) {
+  const limited = await limitEmbedRequest('captcha_request');
+  if (limited) return limited;
   const headers = await corsHeadersFor(request);
   if (!headers['Access-Control-Allow-Origin']) {
     return new NextResponse(null, { status: 403 });
@@ -55,6 +58,8 @@ export async function OPTIONS(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const limited = await limitEmbedRequest('captcha_request');
+  if (limited) return limited;
   const hmacKey = process.env.ALTCHA_HMAC_KEY;
 
   if (!hmacKey) {

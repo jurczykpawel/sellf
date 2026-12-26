@@ -1,3 +1,4 @@
+import { limitEmbedRequest } from '@/lib/embed/request-limit';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 
@@ -55,6 +56,8 @@ type EmbedProduct = {
 };
 
 export async function OPTIONS(request: NextRequest) {
+  const limited = await limitEmbedRequest('embed_request');
+  if (limited) return limited;
   const adminClient = createAdminClient();
   const productSlug = request.nextUrl.searchParams.get('productSlug');
   const { allowedOrigins } = productSlug
@@ -73,6 +76,8 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
+  const limited = await limitEmbedRequest('embed_request');
+  if (limited) return limited;
   const origin = request.headers.get('origin');
   const adminClient = createAdminClient();
 
