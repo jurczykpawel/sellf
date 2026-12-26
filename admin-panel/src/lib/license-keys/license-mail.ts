@@ -45,8 +45,8 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   if (isDemoMode()) return 'failed';
   let retryId: string | undefined;
   try {
-    const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
-    const locale: 'pl' | 'en' = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
+    // Without a language of its own the mail uses the buyer's: their latest order, then their account.
+    const locale: 'pl' | 'en' = input.locale ?? ((await db.rpc('buyer_mail_locale', { p_email: input.email })).data === 'pl' ? 'pl' : 'en');
     const productName = input.keys ? input.productName : await localizedProductName(db, input.productSlug, locale, input.productName);
     const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}), ...(input.replaced ? { license_replaced: 'true' } : {}) };
     delete data.purchase_mail_pending;
