@@ -14,7 +14,7 @@
 import type { UpgradeStart } from '@/lib/system/upgrade-response';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { UpgradeCapability, UpdaterCompatibility } from '@/lib/system/upgrade-runtime';
-import type { UpdateFailure, UpdateFailureDetails } from '@/lib/system/update-failure';
+import { PM2_SAVE_WARNING, type UpdateFailure, type UpdateFailureDetails } from '@/lib/system/update-failure';
 
 const STORAGE_KEY = 'sellf_update_check';
 const DISMISSED_KEY = 'sellf_update_dismissed';
@@ -251,7 +251,9 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               } catch {
                 // A health response alone cannot establish upgrade completion.
               }
+              const warnSave = confirmed && finalProgress.code === PM2_SAVE_WARNING;
               setUpgradeProgress({
+                ...(warnSave ? { code: PM2_SAVE_WARNING } : {}),
                 step: confirmed ? 'done' : 'failed',
                 progress: confirmed ? 100 : -1,
                 message: confirmed
@@ -262,7 +264,7 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               if (confirmed) {
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(DISMISSED_KEY);
-                setTimeout(() => window.location.reload(), 3000);
+                if (!warnSave) setTimeout(() => window.location.reload(), 3000);
               }
               return;
             }

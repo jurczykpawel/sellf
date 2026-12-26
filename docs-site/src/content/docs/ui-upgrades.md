@@ -72,6 +72,8 @@ verifies the live version after an in-place restart and retains script failures.
 An unavailable launcher is returned as a failed API request, not an accepted
 update. Inspect the instance upgrade log when an in-place update fails.
 
+If the update warns that PM2 could not save its process list, the shop may not start when the server restarts — run `pm2 save` again as the user running PM2.
+
 ## Which address the application listens on
 
 From the update to 2026.12.6 on, the updater starts the app on `127.0.0.1`,

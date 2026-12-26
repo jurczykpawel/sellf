@@ -6089,6 +6089,7 @@
       "done": "Aktualizacja zakończona!",
       "failed": "Aktualizacja nie powiodła się",
       "rolledBack": "Poprzednia wersja została automatycznie przywrócona.",
+      "pm2SaveFailed": "PM2 nie zapisał listy procesów, więc po restarcie serwera sklep może się nie uruchomić — ponów polecenie pm2 save na koncie, na którym działa PM2.",
       "doNotClose": "Nie zamykaj tej strony podczas aktualizacji.",
       "reload": "Odśwież stronę",
       "close": "Zamknij"

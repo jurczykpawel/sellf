@@ -72,6 +72,8 @@ Przy aktualizacji w miejscu panel sprawdza wersję po restarcie i zachowuje wyni
 błędu skryptu. Niedostępny launcher oznacza błędne żądanie API, a nie przyjętą
 aktualizację. Szczegóły niepowodzenia znajdziesz w logu aktualizacji instancji.
 
+Jeśli po aktualizacji widzisz ostrzeżenie, że PM2 nie zapisał listy procesów, po restarcie serwera sklep może się nie uruchomić — ponów polecenie `pm2 save` na koncie, na którym działa PM2.
+
 ## Na jakim adresie nasłuchuje aplikacja
 
 Już od aktualizacji do 2026.12.6 skrypt uruchamia aplikację na `127.0.0.1`,

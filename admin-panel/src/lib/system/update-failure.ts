@@ -149,6 +149,8 @@ export function sanitizeUpdateText(value: unknown, limit: number, secretValues: 
   return cleaned || undefined;
 }
 
+export const PM2_SAVE_WARNING = 'pm2_save_failed';
+
 // Lower-case words joined by underscores; digits allowed after the first letter (pm2_stop_failed).
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;
 const ASSET = /^[A-Za-z0-9._-]{1,100}$/;
