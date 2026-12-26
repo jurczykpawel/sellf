@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Darmowa alternatywa dla ThriveCart przy jednym kursie to systeme.io, a jeśli chcesz podobny koszyk w abonamencie, sprawdź SamCart. Gdy zarabiasz na kolejnych ofertach i testach A/B, zostań w ThriveCart. Do samej kasy na stronie wystarczy Sellf bez prowizji, ale potrzebujesz serwera, dbasz o aktualizacje i nie masz testów A/B.
+Darmowa alternatywa dla ThriveCart na początek, przy jednym kursie, to systeme.io, a jeśli chcesz podobny koszyk w abonamencie, sprawdź SamCart. Gdy zarabiasz na kolejnych ofertach i testach A/B, zostań w ThriveCart. Do samej kasy na stronie wystarczy Sellf bez prowizji, ale potrzebujesz serwera, dbasz o aktualizacje i nie masz testów A/B.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-thrivecart/film-pl.mp4" poster="/assets/blog/alternatywa-dla-thrivecart/film-pl.webp" title="Alternatywa dla ThriveCart na własnej stronie"></player-stack>
@@ -26,8 +26,8 @@ Załóżmy, że Kasia uczy malować akwarelą. Co miesiąc 30 osób kupuje jej k
 
 | Za co płaci Kasia | Pierwszy rok | Trzy lata |
 |---|---:|---:|
-| systeme.io za darmo | 0 $ | 0 $ |
 | Sellf, serwer po 6 $ miesięcznie | 72 $ | 216 $ |
+| systeme.io, pół roku za darmo, potem Startup po 17 $ | 102 $ | 510 $ |
 | ThriveCart Standard za rok z góry | 444 $ | 1332 $ |
 | ThriveCart Standard na zawsze | ok. 495 $ | ok. 495 $ |
 | ThriveCart Standard po 47 $ miesięcznie | 564 $ | 1692 $ |
@@ -56,7 +56,7 @@ Jeśli masz już licencję, przenosiny nie zwrócą Ci tych 495 $. Porównaj tyl
 
 ## Czy jest darmowa alternatywa?
 
-Tak. W systeme.io na darmowym planie zmieścisz jeden kurs i 2000 kontaktów. Nadal płacisz za obsługę kart.
+Tak, na początek. W systeme.io na darmowym planie zmieścisz jeden kurs i 2000 kontaktów, i [sprzedasz łącznie za 10 000 $](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). Kasia dojdzie do tej kwoty w siódmym miesiącu i przejdzie na Startup za 17 $ miesięcznie. Nadal płacisz za obsługę kart.
 
 ## Jak wygląda kasa na własnej stronie?
 

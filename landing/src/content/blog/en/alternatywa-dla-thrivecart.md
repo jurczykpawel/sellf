@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-For a free ThriveCart alternative, start with systeme.io or try SamCart for a similar cart on a monthly plan. Stick with ThriveCart if follow-up offers and A/B tests drive sales. For checkout on your site, Sellf takes no commission, but you handle hosting and updates and there’s no A/B testing.
+For a free ThriveCart alternative while you’re starting out, look at systeme.io or try SamCart for a similar cart on a monthly plan. Stick with ThriveCart if follow-up offers and A/B tests drive sales. For checkout on your site, Sellf takes no commission, but you handle hosting and updates and there’s no A/B testing.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-thrivecart/film-en.mp4" poster="/assets/blog/alternatywa-dla-thrivecart/film-en.webp" title="Which ThriveCart alternative fits a single course?"></player-stack>
@@ -25,8 +25,8 @@ Say Kate teaches watercolor painting. Each month 30 people buy her $49 course, b
 
 | What Kate pays for | Year one | Three years |
 |---|---:|---:|
-| systeme.io free plan | $0 | $0 |
 | Sellf with $6 monthly hosting | $72 | $216 |
+| systeme.io, six months free, then Startup at $17 | $102 | $510 |
 | ThriveCart Standard billed annually | $444 | $1,332 |
 | ThriveCart Standard lifetime | About $495 | About $495 |
 | ThriveCart Standard at $47 a month | $564 | $1,692 |
@@ -55,7 +55,7 @@ Already own a lifetime license? Switching won’t bring back that $495. Compare 
 
 ## Is there a free alternative?
 
-Yes. The free systeme.io plan covers one course and 2,000 contacts. You still pay card processing fees.
+Yes, to start with. The free systeme.io plan covers one course, 2,000 contacts and [up to $10,000 in total sales](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated). In this example you’d get there in month seven and move to Startup at $17 a month. You still pay card processing fees.
 
 ## How does checkout work on your own site?
 
