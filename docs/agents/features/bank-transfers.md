@@ -66,4 +66,4 @@ the administrator's manual retry. A change of the order status starts the count 
 `transfer_mail_sent_at` records successful delivery for `fulfillment-resume`. Sellf does not send its own transactional emails: Auth magic
 links remain the email channel, and sellers may send messages from `order.placed`.
 
-Transfer operation validation returns HTTP 400 with message arrays keyed by field in `error.details`. The invoice-issued body may be empty.
+Transfer operation validation returns HTTP 400 with message arrays keyed by field in `error.details`. The `invoice-issued` route ignores its request body.

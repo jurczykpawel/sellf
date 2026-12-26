@@ -15,7 +15,7 @@ it.each([
   [markPaid, { amount: '10', paidAt }, 'amount'],
   [markPaid, { amount: 10, paidAt, acceptCancelled: true }, 'reason'],
   [cancel, {}, 'reason'],
-  [invoiceIssued, { extra: true }, 'extra'],
+  [cancel, { reason: 'Test', extra: true }, 'extra'],
   [invoiceIssued, {}, 'id'],
 ] as const)('reports invalid transfer fields (%#)', async (handler, body, field) => {
   const id = field === 'id' ? 'invalid' : crypto.randomUUID();
@@ -25,4 +25,10 @@ it.each([
   expect((await response.json()).error).toMatchObject({
     code: 'VALIDATION_ERROR', message: 'Invalid transfer operation', details: { [field]: [expect.stringMatching(/./)] },
   });
+});
+
+it('ignores the request body when an invoice is marked as issued', async () => {
+  const request = new NextRequest('http://localhost/api/v1/payments/invalid', { method: 'POST', body: JSON.stringify({ extra: true }) });
+  const response = await invoiceIssued(request, { params: Promise.resolve({ id: 'invalid' }) });
+  expect(Object.keys((await response.json()).error.details)).toEqual(['id']);
 });
