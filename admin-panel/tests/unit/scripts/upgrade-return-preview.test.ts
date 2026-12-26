@@ -78,3 +78,59 @@ it.each([
   expect(result.stdout).toContain('registry');
   if (status === '0 400') expect(result.stdout).toContain('Run the command again');
 });
+
+it.each([['2026.12.6', true, true], ['2026.12.7', true, false], ['2026.12.6', false, false]] as const)(
+  'requires matching backup %s and server.js=%s for automatic return', (version, server, allowed) => {
+    const helpers = source.split('# database-backup:start')[1].split('# database-backup:end')[0];
+    const gate = source.slice(source.indexOf('      if [ -n "$DB_FILE$DB_EXPORT_STATE"'), source.indexOf('    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :'));
+    const result = execFileSync('bash',['-ec',`
+      ${helpers}
+      DB_SQL=$(mktemp -d)
+      trap 'rm -rf "$DB_SQL"' EXIT
+      BACKUP_DIR=$DB_SQL DB_FILE=file DB_EXPORT_STATE='' DB_RETURN=false
+      mkdir -p "$BACKUP_DIR/.next/standalone"
+      echo ${version} >"$BACKUP_DIR/version.txt"
+      ${server ? 'touch "$BACKUP_DIR/.next/standalone/server.js"' : ':'}
+      touch "$DB_SQL/20261222120000.gz"
+      APPLIED='[{"version":"20261222120000"}]'
+      PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+      with_return_point() { :; }
+      log() { :; }
+      if true; then
+      ${gate}
+      echo "$DB_RETURN"
+    `], { encoding:'utf8' });
+    expect(result.trim()).toBe(String(allowed));
+  });
+
+it('prints an unknown outcome and can then finish a committed manual return without another export', () => {
+  const script = `
+    set -eu
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    APPLIED_STATE=ok MANUAL_RETURN=true DB_FILE=copy DB_SQL=$INSTALL_DIR TMP_DIR=$INSTALL_DIR LOG_FILE=/dev/null
+    PM2_NAME=fixture PM2_BIN=true MAINTENANCE_FILE=marker EXTRACT_DIR=$INSTALL_DIR
+    mkdir -p "$INSTALL_DIR/.backup/.next/standalone"
+    touch "$INSTALL_DIR/.backup/.next/standalone/server.js"
+    echo 2026.12.6 >"$INSTALL_DIR/.backup/version.txt"
+    echo 2026.12.7 >"$INSTALL_DIR/version.txt"
+    echo '0 400' >"$INSTALL_DIR/migration-response.status"
+    restore_rpc() { return 1; }
+    pm2_status() { echo stopped; }
+    pending_registry_state() { echo unreadable; }
+    maintenance_keep() { :; }
+    write_failure() { :; }
+    rollback_code() { echo code-only; }
+    migration_rpc() { exit 7; }
+    database_backup() { exit 8; }
+    ${source.split('# database-backup:start')[1].split('# database-backup:end')[0]}
+    ( ${block} ) || :
+    APPLIED='[{"version":"20261222120000_release_2026_12_6"}]'
+    ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
+    ${block}
+  `;
+  const result = spawnSync('bash',['-c',script],{encoding:'utf8'});
+  expect(result.stdout + result.stderr).toMatch(/could not be verified/);
+  expect(result.stdout).toContain('code-only');
+  expect(result.status).toBe(0);
+});

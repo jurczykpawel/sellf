@@ -785,6 +785,7 @@ migration_rpc() {
 }
 
 preflight_stop() {
+  [ "${MANUAL_RETURN:-false}" != true ] || echo "$1" >&2
   fail_unchanged migration_preflight "$1"
 }
 
@@ -1075,6 +1076,10 @@ apply_with_backup() {
   fi
   migration_rpc apply_migration "@$PAYLOAD_FILE"
 }
+matching_backup() {
+  grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" &&
+    { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
+}
 # database-backup:end
 
 DB_SQL="$EXTRACT_DIR/supabase/upgrade"
@@ -1087,22 +1092,25 @@ write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
+CODE_ONLY=false
 if [ "${MANUAL_RETURN:-false}" = true ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" ||
-    ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt" ||
-    { [ ! -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] && [ ! -f "$BACKUP_DIR/.next/standalone/server.js" ]; }; then
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt"; then
     echo "Missing matching database or 2026.12.6 code backup." >&2
     exit 1
   fi
-  if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
-    ! jq -er 'select(.orders!=null and .accounts!=null and (.tables | type=="array")) |
-      "New orders: \(.orders), new accounts: \(.accounts)\nChanged tables: \(.tables | join(", "))"' <<<"$DB_PREVIEW"; then
-    echo "Database return point unavailable. See $LOG_FILE" >&2
-    exit 1
+  if jq -e 'map(.version | split("_")[0]) | max=="20261222120000"' <<<"$APPLIED" >/dev/null; then
+    CODE_ONLY=true
+  else
+    if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
+      ! jq -er 'select(.orders!=null and .accounts!=null and (.tables | type=="array")) |
+        "New orders: \(.orders), new accounts: \(.accounts)\nChanged tables: \(.tables | join(", "))"' <<<"$DB_PREVIEW"; then
+      echo "Database return point unavailable. See $LOG_FILE" >&2
+      exit 1
+    fi
+    echo "New orders will remain only in the backup file. New accounts remain, but their new purchases and access will be lost."
+    read -r -p "Type RESTORE to discard the changes listed above: " answer
+    [ "$answer" = RESTORE ] || exit 1
   fi
-  echo "New orders will remain only in the backup file. New accounts remain, but their new purchases and access will be lost."
-  read -r -p "Type RESTORE to discard the changes listed above: " answer
-  [ "$answer" = RESTORE ] || exit 1
 else
 # Refresh only updater-owned entries, including the legacy dotenv snapshot.
 if [ -L "$BACKUP_DIR" ]; then
@@ -1126,14 +1134,14 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
 log "Backup created at $BACKUP_DIR"
 
 fi
-if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; then
+if [ "$CODE_ONLY" != true ] && { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; }; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
     shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
     fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
   fi
 fi
 
-if [ "${MANUAL_RETURN:-false}" = true ]; then
+if [ "${MANUAL_RETURN:-false}" = true ] && [ "$CODE_ONLY" != true ]; then
   echo "Verified current backup: $DB_FILE"
 fi
 # ===== STEP 5b: MAINTENANCE MODE =====
@@ -1627,7 +1635,9 @@ return_database() {
           all) ;;
           *)
             maintenance_keep
-            write_failure migration_state_unknown "Database return could not be verified. Application stopped. Backup: $DB_FILE" maintenance_file "$MAINTENANCE_FILE"
+            local unknown="Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}"
+            [ "${MANUAL_RETURN:-false}" != true ] || echo "$unknown Run the command again when the registry is available." >&2
+            write_failure migration_state_unknown "$unknown" maintenance_file "$MAINTENANCE_FILE"
             exit 1 ;;
         esac
       fi
@@ -1637,6 +1647,12 @@ return_database() {
 }
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "${CODE_ONLY:-false}" = true ]; then
+    echo "Database already at 2026.12.6. Restoring the matching code."
+    rollback_code
+    MAINTENANCE_SUCCEEDED=true
+    exit 0
+  fi
   PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
   MIGRATION_PENDING_COUNT=1
   DB_RETURN=true
@@ -1692,7 +1708,7 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
     else
       if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
         [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
-        with_return_point; then
+        matching_backup && with_return_point; then
         DB_RETURN=true
       elif [ -n "$DB_FILE" ]; then
         log "Automatic database return unavailable. Backup: $DB_FILE"

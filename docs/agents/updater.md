@@ -119,7 +119,8 @@ before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update
 without a file, with a persistent completion warning. Local and transport
 errors stop the update. Manual return still requires a verified export.
 
-Only the single 12.6 to 12.7 migration can create a return point. Its transaction
+Only the single 12.6 to 12.7 migration with a backed-up 12.6 version.txt
+and server.js can create a return point. Its transaction
 takes fresh copies in sellf_backup and records the post-migration catalog and
 row versions. On a SQLSTATE error and a confirmed empty pending set, retry the
 plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
@@ -130,7 +131,9 @@ separate auth.schema_migrations registry. Accounts stay in place. The return tra
 restores the shop’s saved object, column and postgres default privileges,
 including PUBLIC and grant options, and aborts on any mismatch. A refusal
 preserves the upgraded database. An unreadable outcome keeps maintenance on.
-The CLI --restore-database shows new orders, accounts and changed tables.
+If a manual return lost the response and the registry now ends at 12.6,
+--restore-database finishes the code rollback without a second export.
+Otherwise it shows new orders, accounts and changed tables.
 RESTORE requires another verified export and sends the exact preview back.
 Only that manual call accepts changed shop data. It requires unchanged new
 order and account counts and no additional changed tables outside auth.
