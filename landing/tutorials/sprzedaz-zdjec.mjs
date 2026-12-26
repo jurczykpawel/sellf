@@ -37,7 +37,7 @@ export default {
         await preview.evaluate(img => img.decode());
         await r.look(preview);
         await top(r);
-        await r.shot(this.shot.name, [preview, r.page.getByTestId('product-price-display').first()], 16, phone.width);
+        await r.shot(this.shot.name, [preview, r.page.getByTestId('product-price-display').first()], 10, phone.width);
       },
     },
     {
@@ -45,7 +45,10 @@ export default {
         pl: 'Tę małą kopię może zapisać każdy. Kuba podpisał ją w swoim programie. Ola płaci sześćdziesiąt złotych i dostaje maila z linkiem do zdjęcia.',
         en: 'Anyone can save this small copy. Kevin signed it in his photo editor. Olive pays twenty dollars and gets a link by email.',
       },
-      run: pay,
+      async run(r, ctx) {
+        await r.look(r.page.getByTestId('product-price-display').first());
+        await pay(r, ctx);
+      },
     },
     {
       say: {

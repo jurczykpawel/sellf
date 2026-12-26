@@ -47,7 +47,7 @@ What if Kevin sells five photos a month? Take $4.40 in card fees and $6 for host
 
 Anyone can save a picture from a web page. Export a small copy and put “Kevin Photo” across the middle in your photo editor. The shop uses a square crop and checkout uses a wide one. A signature near the edge could disappear.
 
-<figure><img class="phone" src="/assets/blog/sprzedaz-zdjec/en/krok-1.webp" alt="Dawn over the lake with Kevin Photo across the middle and a $20 price" width="390" height="550" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/en/krok-1.webp" class="phone" alt="Dawn over the lake with Kevin Photo across the middle and a $20 price" width="854" height="967" loading="lazy"></figure>
 
 ## How do you list a photo in your shop?
 
@@ -63,7 +63,7 @@ Once Olive pays and confirms her email, she sees a download button and two sente
 
 > You can print the photo for your home. You can’t resell it.
 
-<figure><img class="phone" src="/assets/blog/sprzedaz-zdjec/en/krok-2.webp" alt="Print file, download button and terms under What you can do" width="390" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/en/krok-2.webp" class="phone" alt="Print file, download button and terms under What you can do" width="917" height="576" loading="lazy"></figure>
 
 If a company wants the photo for an ad, offer a [separate price option](/en/blog/trzy-warianty-cenowe/). If Olive wants three prints above her couch, [bundle the photo](/en/blog/zestaw-produktow-taniej/) with “Fog in the valley” and “First snow”.
 

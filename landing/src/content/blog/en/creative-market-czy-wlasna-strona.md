@@ -55,15 +55,15 @@ Creative Market lets you [message Olive on the site](https://support.creativemar
 
 In her own shop, Zoe charges $12 per pack. Olive buys [all three as a bundle](/en/blog/zestaw-produktow-taniej/) for $27 instead of $36.
 
-<figure><img class="phone" src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-1.webp" alt="Autumn forest with three illustration packs and a $9 saving" width="390" height="550" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-1.webp" class="phone" alt="Autumn forest with three illustration packs and a $9 saving" width="936" height="1058" loading="lazy"></figure>
 
 She confirms her email and opens **My Products** to find all three packs.
 
-<figure><img class="phone" src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-2.webp" alt="Forest animals, Leaves and Mushrooms in Olive’s My Products" width="390" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-2.webp" class="phone" alt="Forest animals, Leaves and Mushrooms in Olive’s My Products" width="821" height="2911" loading="lazy"></figure>
 
 Zoe opens **Payments** and sees Olive’s email next to the $27 payment. She still needs Olive’s permission to [send her a newsletter](/en/blog/po-zakupie-klient-na-liscie-mailowej/).
 
-<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-3.webp" alt="A $27 payment and olive@example.com in Payments" width="1000" height="110" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-3.webp" alt="A $27 payment and olive@example.com in Payments" width="737" height="230" loading="lazy"></figure>
 
 ## Which should you choose?
 

@@ -48,7 +48,7 @@ A ile zostaje Kubie? Za standardową kartę z Europejskiego Obszaru Gospodarczeg
 
 Każdy może zapisać obraz ze strony. Zrób małą kopię i dodaj w swoim programie podpis „Kuba Foto” na środku. W sklepie kadr jest kwadratowy, a na stronie zakupu szeroki. Podpis w rogu może zniknąć.
 
-<figure><img class="phone" src="/assets/blog/sprzedaz-zdjec/pl/krok-1.webp" alt="Świt nad jeziorem z podpisem Kuba Foto pośrodku i ceną 60 zł" width="390" height="550" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/pl/krok-1.webp" class="phone" alt="Świt nad jeziorem z podpisem Kuba Foto pośrodku i ceną 60 zł" width="854" height="967" loading="lazy"></figure>
 
 ## Jak wystawić zdjęcie w swoim sklepie?
 
@@ -64,7 +64,7 @@ Po zapłacie i potwierdzeniu adresu e-mail Ola widzi przycisk pobrania i dwa zda
 
 > Możesz wydrukować zdjęcie do domu. Nie możesz go odsprzedawać.
 
-<figure><img class="phone" src="/assets/blog/sprzedaz-zdjec/pl/krok-2.webp" alt="Plik do druku, przycisk pobrania i warunki pod nagłówkiem Co Ci wolno" width="390" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/pl/krok-2.webp" class="phone" alt="Plik do druku, przycisk pobrania i warunki pod nagłówkiem Co Ci wolno" width="917" height="576" loading="lazy"></figure>
 
 Jeśli firma chce użyć zdjęcia w reklamie, przygotuj [osobny wariant cenowy](/blog/trzy-warianty-cenowe/). A jeśli Ola szuka trzech zdjęć nad kanapę, dołóż „Mgłę w dolinie” i „Pierwszy śnieg” do [zestawu](/blog/zestaw-produktow-taniej/).
 

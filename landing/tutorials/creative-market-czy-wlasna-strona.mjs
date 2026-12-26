@@ -47,7 +47,10 @@ export default {
         pl: 'Osobno zapłaciłaby sto dwadzieścia złotych. W zestawie oszczędza trzydzieści. Wpisuje swój adres mailowy i płaci dziewięćdziesiąt złotych kartą.',
         en: 'Bought separately, the packs would cost thirty-six dollars. The bundle saves her nine. She enters her email address and pays twenty-seven dollars by card.',
       },
-      run: pay,
+      async run(r, ctx) {
+        await r.look(r.page.getByTestId('bundle-savings'));
+        await pay(r, ctx);
+      },
     },
     {
       say: {
