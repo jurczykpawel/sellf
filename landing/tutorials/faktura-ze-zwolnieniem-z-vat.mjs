@@ -13,7 +13,7 @@ export async function preparePage(page, shop) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display:none !important }');
     // The buyer's pages in the width of a phone.
-    if (/^\/\w+\/(p|checkout)\//.test(location.pathname)) sheet.insertRule('body { max-width:440px; margin:auto }');
+    if (/^(\/\w+)?\/(p|checkout)\//.test(location.pathname)) sheet.insertRule('body { max-width:440px; margin:auto }');
     document.adoptedStyleSheets = [sheet];
     new MutationObserver(() => {
       if (!document.body) return;
