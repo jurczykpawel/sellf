@@ -129,6 +129,117 @@ afterEach(async()=>{
  sql(`DELETE FROM public.business_events WHERE product_id='${product}';`);
  }finally{restoreBusinessEvents();}
 });
+describe('two disputes on one payment', () => {
+ const dispute = async (id:string, status='needs_response') => {
+  const {data,error}=await db.rpc('apply_payment_dispute',{
+   p_transaction_id:transaction,p_dispute_id:id,p_status:status,p_closed:status!=='needs_response',
+   p_reason:'fraudulent',p_amount:wonCharge.amount,p_currency:'pln',p_created:new Date().toISOString(),
+  });
+  expect(error).toBeNull();
+  expect(data).toBeTruthy();
+  return data;
+ };
+ async function openBoth(){
+  const a='dp_'+randomUUID(), b='dp_'+randomUUID();
+  await dispute(a);
+  await dispute(b);
+  return [a,b];
+ }
+ async function paymentStatus(){
+  const {data,error}=await db.from('payment_transactions').select('status').eq('id',transaction).single();
+  expect(error).toBeNull();
+  return data!.status;
+ }
+ it.each(['A','B'])('restores the original token when %s wins first',async first=>{
+  const [a,b]=await openBoth();
+  await dispute(first==='A'?a:b,'won');
+  const result=await dispute(first==='A'?b:a,'won');
+  expect((await state()).usable).toBe(true);
+  expect(result).toMatchObject({payment:{statusAfter:'completed'},dispute:{licenseRestored:true}});
+  expect(await paymentStatus()).toBe('completed');
+ });
+ const live=async()=>{
+  const grant=await db.from('user_product_access').select('access_expires_at').eq('user_id',buyer).eq('product_id',product).single();
+  expect(grant.error).toBeNull();
+  return grant.data!.access_expires_at===null||Date.parse(grant.data!.access_expires_at)>Date.now();
+ };
+ it.each(['A','B'])('gives the buyer the access back after both wins, %s first',async first=>{
+  const access=randomUUID();
+  sql(`BEGIN; SET LOCAL request.jwt.claims='{"role":"service_role"}';
+   DELETE FROM public.user_product_access WHERE user_id='${buyer}' AND product_id='${product}';
+   UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+    public.access_order_term(now()-interval '1 day',now()+interval '30 days',1,now()+interval '30 days','${access}')) WHERE id='${transaction}';
+   INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at,access_duration_days)
+    VALUES('${access}','${buyer}','${product}',now()-interval '1 day',now()+interval '30 days',30); COMMIT;`);
+  const [a,b]=await openBoth();
+  expect(await live()).toBe(false);
+  await dispute(first==='A'?a:b,'won');
+  expect(await live()).toBe(false);
+  const result=await dispute(first==='A'?b:a,'won');
+  expect(await live()).toBe(true);
+  expect(result).toMatchObject({dispute:{accessRestored:true,restoredAccess:[{productId:product,userId:buyer}]}});
+ });
+ it.each(['A','B'])('gives a guest the unclaimed purchase back after both wins, %s first',async first=>{
+  expect((await db.from('user_product_access').delete().eq('user_id',buyer)).error).toBeNull();
+  expect((await db.from('payment_transactions').update({user_id:null}).eq('id',transaction)).error).toBeNull();
+  const guest='guest-'+product+'@example.com';
+  expect((await db.from('guest_purchases').insert({product_id:product,customer_email:guest,session_id:order,transaction_id:transaction,transaction_amount:wonCharge.amount})).error).toBeNull();
+  const purchases=async()=>(await db.from('guest_purchases').select('id').eq('transaction_id',transaction)).data!.length;
+  const [a,b]=await openBoth();
+  expect(await purchases()).toBe(0);
+  await dispute(first==='A'?a:b,'won');
+  expect(await purchases()).toBe(0);
+  const result=await dispute(first==='A'?b:a,'won');
+  expect(await purchases()).toBe(1);
+  expect(result).toMatchObject({dispute:{accessRestored:true}});
+ });
+ it('keeps access and the key suspended while B is open',async()=>{
+  const [a]=await openBoth();
+  const result=await dispute(a,'won');
+  expect(await paymentStatus()).toBe('disputed');
+  expect(result).toMatchObject({payment:{statusAfter:'disputed'},dispute:{licenseRestored:false}});
+  expect((await state()).revoked).toBe(true);
+  const grant=await db.from('user_product_access').select('access_expires_at').eq('user_id',buyer).eq('product_id',product).single();
+  expect(grant.error).toBeNull();
+  expect(Date.parse(grant.data!.access_expires_at!)).toBeLessThanOrEqual(Date.now());
+ });
+ it.each(['won','lost'])('keeps the payment disputed when A is won and B lost (first outcome %s)',async first=>{
+  const [a,b]=await openBoth();
+  if(first==='won') await dispute(a,'won');
+  await dispute(b,'lost');
+  if(first==='lost') await dispute(a,'won');
+  expect(await paymentStatus()).toBe('disputed');
+  expect((await state()).revoked).toBe(true);
+ });
+ it('respects a partial refund after both wins',async()=>{
+  expect((await db.from('payment_transactions').update({refunded_amount:1,status:'partially_refunded'}).eq('id',transaction)).error).toBeNull();
+  const [a,b]=await openBoth();
+  await dispute(a,'won');
+  await dispute(b,'won');
+  expect(await paymentStatus()).toBe('partially_refunded');
+  expect((await state()).usable).toBe(true);
+ });
+ it('preserves a manual revocation made before both disputes',async()=>{
+  await revoke();
+  const [a,b]=await openBoth();
+  await dispute(a,'won');
+  await dispute(b,'won');
+  expect((await state()).revoked).toBe(true);
+ });
+ it('restores keys suspended by different disputes including a delayed bump',async()=>{
+  const [a,b]=await openBoth();
+  await dispute(a,'won');
+  const bump=randomUUID();
+  additionalProducts.push(bump);
+  expect((await db.from('products').insert({id:bump,name:'Delayed bump',slug:'late-bump-'+bump,price:1,currency:'PLN'})).error).toBeNull();
+  const late=await db.from('issued_licenses').insert({seller_id:h.seller,original_seller_id:h.seller,product_id:bump,email,order_id:order,kid:pair.kid,license_key:'late-'+bump}).select('revoked_by_dispute_id').single();
+  expect(late.data?.revoked_by_dispute_id).toBe(b);
+  await dispute(b,'won');
+  const rows=await db.from('issued_licenses').select('revoked_at').eq('order_id',order);
+  expect(rows.data).toEqual([{revoked_at:null},{revoked_at:null}]);
+ });
+});
+
 describe.each(SELLER_OUTCOMES)('license restoration consumer contract, ended by %s',sellerOutcome=>{
  beforeAll(()=>{ outcome=sellerOutcome; });
  it.each(['intent','quick-pay'])('records delayed main and bump licenses as revoked during a %s dispute',async kind=>{

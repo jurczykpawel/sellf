@@ -2840,7 +2840,7 @@ DECLARE
   restored boolean := false; changed integer; entitled boolean; can_restore boolean;
   next_status text; stripe_subscription text;
   reopen boolean := false; reopened jsonb; saved_access jsonb; saved_guests jsonb;
-  license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; can_restore_license boolean;
+  license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; restorable_ids uuid[];
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF p_dispute_id IS NULL OR length(p_dispute_id)>255 OR p_status NOT IN
@@ -2929,13 +2929,26 @@ BEGIN
     END IF;
   END IF;
 
-  next_status := t.status;
-  IF public.dispute_kept_by_seller(p_status) THEN
-    next_status := CASE WHEN t.status IN ('refunded','cancelled') THEN t.status
-      WHEN coalesce(t.refunded_amount,0)>=t.amount THEN 'refunded'
-      WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded'
-      ELSE d.previous_payment_status END;
-  ELSIF t.status NOT IN ('refunded','cancelled') THEN next_status := 'disputed';
+  next_status := CASE
+    WHEN t.status IN ('refunded','cancelled') THEN t.status
+    WHEN NOT public.dispute_kept_by_seller(p_status) OR EXISTS(
+      SELECT 1 FROM public.payment_disputes other WHERE other.transaction_id=t.id
+        AND other.stripe_dispute_id<>p_dispute_id AND NOT public.dispute_kept_by_seller(other.status)
+    ) THEN 'disputed'
+    WHEN coalesce(t.refunded_amount,0)>=t.amount THEN 'refunded'
+    WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded'
+    ELSE 'completed' END;
+  IF public.dispute_kept_by_seller(p_status) AND next_status IN ('completed','partially_refunded') THEN
+    -- The last win also gives back what the order's other disputes had suspended.
+    SELECT d.account_access||coalesce(jsonb_agg(o.item),'[]') INTO d.account_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.account_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) n WHERE n->>'id'=o.item->>'id');
+    SELECT d.guest_access||coalesce(jsonb_agg(o.item),'[]') INTO d.guest_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.guest_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) n WHERE n->>'id'=o.item->>'id');
+    UPDATE public.payment_disputes SET account_access=d.account_access,guest_access=d.guest_access WHERE stripe_dispute_id=p_dispute_id;
   END IF;
   -- The order and dispute state first: the access below is recomputed from it.
   UPDATE public.payment_transactions SET status=next_status,updated_at=stamp,
@@ -2958,15 +2971,20 @@ BEGIN
     END IF;
   END LOOP;
   IF public.dispute_kept_by_seller(p_status) THEN
-    can_restore := next_status IN ('completed','partially_refunded') AND NOT EXISTS(
-      SELECT 1 FROM public.payment_disputes other WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id AND NOT public.dispute_kept_by_seller(other.status));
-    can_restore_license:=can_restore;
-    IF can_restore_license THEN
+    can_restore := next_status IN ('completed','partially_refunded');
+    IF can_restore THEN
       PERFORM l.id FROM public.issued_licenses l WHERE l.order_id=ANY(public.license_order_references(t)) ORDER BY l.id FOR UPDATE;
-      FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.id=ANY(d.revoked_license_ids)
-        AND l.revoked_by_dispute_id=p_dispute_id AND l.revoked_at IS NOT NULL
+      -- Each key must still belong to the dispute that recorded its suspension.
+      restorable_ids := ARRAY(
+        SELECT l.id FROM public.payment_disputes owner_dispute
+        JOIN public.issued_licenses l ON l.revoked_by_dispute_id=owner_dispute.stripe_dispute_id
+          AND l.id=ANY(owner_dispute.revoked_license_ids)
+        WHERE owner_dispute.transaction_id=t.id AND public.dispute_kept_by_seller(owner_dispute.status)
+          AND l.revoked_at IS NOT NULL
+      );
+      FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.id=ANY(restorable_ids)
         AND NOT EXISTS(SELECT 1 FROM public.issued_licenses other WHERE other.original_seller_id=l.original_seller_id
-          AND other.order_id=l.order_id AND other.revoked_at IS NOT NULL AND other.revoked_by_dispute_id IS DISTINCT FROM p_dispute_id)
+          AND other.order_id=l.order_id AND other.revoked_at IS NOT NULL AND NOT other.id=ANY(restorable_ids))
         ORDER BY l.id FOR UPDATE
       LOOP
         UPDATE public.issued_licenses l SET revoked_at=NULL,revoked_by_dispute_id=NULL,
