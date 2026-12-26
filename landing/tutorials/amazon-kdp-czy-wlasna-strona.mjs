@@ -67,8 +67,8 @@ export default {
           contentType: 'application/pdf', body, headers: { 'content-disposition': `attachment; filename="${data.fileName}"` },
         }));
         const link = r.page.locator('a[download]').filter({ hasText: locale === 'pl' ? 'Pobierz' : 'Download' }).first();
-        await r.look(link);
-        await r.click(link, { act: async () => {
+        await r.look(link.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
+        await r.click(link, { wide: true, act: async () => {
           const [download] = await Promise.all([r.page.waitForEvent('download'), link.click()]);
           const failure = await download.failure();
           if (failure) throw new Error(failure);
