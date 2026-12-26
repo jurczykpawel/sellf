@@ -2061,7 +2061,7 @@
         "deleteBody": "Product \"{name}\" has no orders or access. It will be deleted at once. This action cannot be undone.",
         "deleteConfirm": "Delete",
         "archiveTitle": "Move to the archive?",
-        "archiveLead": "{orders, plural, =0 {The product has buyer access or licenses} one {The product has # order} other {The product has # orders}} — it will be moved to the archive.",
+        "archiveLead": "{orders, plural, =0 {The product has linked records, such as started payments, buyer access or licenses} one {The product has # order} other {The product has # orders}} — it will be moved to the archive.",
         "archiveBody": "It disappears from the store, the product list and the cart and offer pickers — it can no longer be bought. Buyers keep access to the content, and orders, invoices and licenses are kept. Find it under the \"Archive\" filter.",
         "archiveConfirm": "Move to archive",
         "permanentTitle": "Delete the product permanently?",

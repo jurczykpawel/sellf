@@ -2061,7 +2061,7 @@
         "deleteBody": "Produkt \"{name}\" nie ma zamówień ani dostępów. Zostanie usunięty od razu. Tej operacji nie można cofnąć.",
         "deleteConfirm": "Usuń",
         "archiveTitle": "Przenieść do archiwum?",
-        "archiveLead": "{orders, plural, =0 {Produkt ma dostępy kupujących lub licencje} one {Produkt ma # zamówienie} few {Produkt ma # zamówienia} many {Produkt ma # zamówień} other {Produkt ma # zamówienia}} — zostanie przeniesiony do archiwum.",
+        "archiveLead": "{orders, plural, =0 {Produkt ma powiązane dane, np. rozpoczęte płatności, dostępy kupujących lub licencje} one {Produkt ma # zamówienie} few {Produkt ma # zamówienia} many {Produkt ma # zamówień} other {Produkt ma # zamówienia}} — zostanie przeniesiony do archiwum.",
         "archiveBody": "Zniknie ze sklepu, z listy produktów i z wyboru w koszyku i ofertach — nie da się go już kupić. Kupujący zachowują dostęp do treści, a zamówienia, faktury i licencje zostają. Znajdziesz go w filtrze „Archiwum”.",
         "archiveConfirm": "Przenieś do archiwum",
         "permanentTitle": "Usunąć produkt trwale?",

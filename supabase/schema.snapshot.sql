@@ -14598,12 +14598,14 @@ CREATE FUNCTION public.product_deletion_impact(p_product_id uuid) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  WITH orders AS (
+  WITH attempts AS (
     SELECT id FROM public.payment_transactions WHERE product_id = p_product_id
     UNION SELECT transaction_id FROM public.payment_line_items WHERE product_id = p_product_id
   ), counts AS (
-    SELECT (SELECT count(*) FROM orders) AS orders,
-      (SELECT count(*) FROM public.invoices WHERE transaction_id IN (SELECT id FROM orders)) AS invoices,
+    SELECT (SELECT count(*) FROM attempts) AS attempts,
+      (SELECT count(*) FROM public.payment_transactions WHERE id IN (SELECT id FROM attempts)
+        AND status NOT IN ('pending', 'abandoned')) AS orders,
+      (SELECT count(*) FROM public.invoices WHERE transaction_id IN (SELECT id FROM attempts)) AS invoices,
       (SELECT count(*) FROM public.issued_licenses WHERE product_id = p_product_id) AS licenses,
       (SELECT count(*) FROM public.user_product_access WHERE product_id = p_product_id)
         + (SELECT count(*) FROM public.guest_purchases WHERE product_id = p_product_id AND claimed_by_user_id IS NULL) AS accesses,
@@ -14624,7 +14626,7 @@ CREATE FUNCTION public.product_deletion_impact(p_product_id uuid) RETURNS jsonb
     'affiliateRules', affiliate_rules, 'affiliateCommissions', affiliate_commissions, 'bundles', bundles,
     'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'archived',p.archived_at IS NOT NULL) ORDER BY p.name,p.id),'[]'::jsonb)
       FROM public.bundle_items bi JOIN public.products p ON p.id=bi.bundle_product_id WHERE bi.component_product_id=p_product_id),
-    'hasHistory', orders > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
+    'hasHistory', attempts > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
   FROM counts;
 $$;
 

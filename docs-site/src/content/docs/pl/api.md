@@ -147,6 +147,7 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
 - `GET /products/{id}/deletion-impact` zwraca obiekt `impact` bez żadnej zmiany, z polami `activeSubscriptions`,
   `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (liczba) i `bundleReferences`
   (tablica `{ "id": "…", "name": "…", "archived": false }` wskazująca wszystkie powiązane pakiety, także nieaktywne i archiwalne; `archived: true` oznacza pakiet, który blokuje tylko trwałe usunięcie).
+  `orders` to tylko złożone zamówienia. Otwarte i porzucone płatności nie wchodzą do tej liczby, ale produkt nadal ma historię i trafia do archiwum zamiast zniknąć.
 - Licencje (`GET /licenses`, `/licenses/{id}`) i płatności trwale usuniętego produktu zwracają `product.name` z chwili zakupu.
 
 Webhooki: archiwizacja i przywrócenie wysyłają `product.updated` (`changedFields` zawiera `archivedAt`; archiwizacja aktywnego
