@@ -84,7 +84,7 @@ it.each(['40P01', '55P03', '42501'])('limits export retries for %s', code => {
   expect(Number(execFileSync('bash', ['-c', script], { encoding: 'utf8' }))).toBe(code === '42501' ? 1 : 6);
 });
 
-it.each(['ok','sql','transport','checksum','space','manual'])('handles %s during a page export', mode => {
+it.each(['ok','empty','lost','sql','transport','checksum','space','manual'])('handles %s during a page export', mode => {
   const script = `
     set -euo pipefail
     ${helpers}
@@ -98,7 +98,8 @@ it.each(['ok','sql','transport','checksum','space','manual'])('handles %s during
       case "$1:$2" in
         apply_migration:*) echo '{"success":true,"skipped":false}' ;;
         *copy*|*finish*) echo '{}' ;;
-        *'"tbl":""'*) echo '{"list":[["t",1,1]],"bytes":${mode === 'space' ? 100000000000000 : 1000}}' ;;
+        *'"tbl":""'*) echo '{"list":[["t",${mode === 'empty' ? 32 : 1},${mode === 'lost' ? 2 : 1}]],"bytes":${mode === 'space' ? 100000000000000 : 1000}}' ;;
+        *'"b":16'*) echo '{"data":null,"sha":null}' ;;
         *) case ${mode} in
           sql|manual|transport)
             echo '${mode === 'transport' ? '18 500' : '0 500'}' >"$TMP_DIR/migration-response.status"
@@ -110,5 +111,5 @@ it.each(['ok','sql','transport','checksum','space','manual'])('handles %s during
     if database_backup; then
       if [ -n "$DB_EXPORT_STATE" ]; then echo "$DB_EXPORT_STATE"; else gzip -dc "$DB_FILE"; fi
     else echo failed; fi`;
-  expect(execFileSync('bash',['-c',script],{encoding:'utf8'}).trim()).toBe(mode === 'ok' ? 'abc' : mode === 'sql' ? '57014' : 'failed');
+  expect(execFileSync('bash',['-c',script],{encoding:'utf8'}).trim()).toBe(mode === 'ok' || mode === 'empty' ? 'abc' : mode === 'sql' ? '57014' : 'failed');
 });

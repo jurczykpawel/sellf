@@ -968,7 +968,9 @@ export_pages() {
     seen=0
     for ((b=0;b<blocks;b+=16)); do
       page=$(migration_rpc sellf_export "{\"tbl\":\"$name\",\"b\":$b}") || return 1
-      data=$(jq -er '.data | strings' <<<"$page") || return 1
+      data=$(jq -er '.data // "" | strings' <<<"$page") || return 1
+      # PostgreSQL 16+ may leave empty blocks behind; the row count catches a lost page.
+      [ -n "$data" ] || continue
       sha=$(jq -er '.sha' <<<"$page") || return 1
       [ "$(printf '%s\n' "$data" | sha256sum | cut -d' ' -f1)" = "$sha" ] || return 1
       seen=$((seen + $(wc -l <<<"$data")))
