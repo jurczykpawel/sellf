@@ -48,7 +48,7 @@ Anna can still buy the course. Your **Conversion tracking mode** determines what
 | Limited | The purchase with a request to limit data use. |
 | Permissive | The full purchase event. |
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/strict.webp" alt="Strict selected on the Consents tab" width="840" height="341" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/en/strict.webp" alt="Strict selected on the Consents tab" width="811" height="312" loading="lazy" class="phone"></figure>
 
 The panel marks Limited as recommended. I’d start with Strict, the default. It gives you a simple answer when Anna asks about privacy. If she says no, her purchase stays out of Meta. Talk to a lawyer before choosing either of the other modes.
 

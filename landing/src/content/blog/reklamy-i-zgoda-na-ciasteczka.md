@@ -49,7 +49,7 @@ Nadal może kupić kurs. O tym, co sklep wyśle do Meta ze swojego serwera, decy
 | Ograniczony | Informację o zakupie z prośbą o ograniczenie użycia danych. |
 | Pełny | Pełną informację o zakupie. |
 
-<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/strict.webp" alt="Zaznaczony tryb Ścisły na karcie Zgody" width="840" height="341" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/reklamy-i-zgoda-na-ciasteczka/pl/strict.webp" alt="Zaznaczony tryb Ścisły na karcie Zgody" width="811" height="312" loading="lazy" class="phone"></figure>
 
 Panel podpowiada tryb ograniczony. Na początek polecam domyślny tryb ścisły. Możesz wtedy powiedzieć Ani wprost „Jeśli odmówisz, nie wyślę do Meta informacji o Twoim zakupie”. Pozostałe tryby wybierz po rozmowie z prawnikiem.
 
