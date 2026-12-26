@@ -140,6 +140,7 @@ A converted order in another currency than PLN sets `InvoiceInput.exchangeCurren
 `issueInvoice` refuses with a reason when the needed one is missing.
 `issueInvoiceForTransaction(id)` claims a durable attempt before provider calls,
 looks up the stable instance/order `oid`, then issues with `oid_unique`.
+The panel and `POST /api/v1/payments/{id}/invoice` (`payments:write`, MCP `issue_payment_invoice`) share `requestInvoice`, which records `issue_requested` before manual issuance and links `issue_failed` to it on failure, including the API key ID when applicable.
 A transient buyer write failure defers the purchase webhook and automatic invoice until payment
 verification or Stripe redelivery saves the buyer. This happens before the first invoice attempt.
 Subscription events defer their own `invoice.paid` delivery and keep the original Stripe invoice.
