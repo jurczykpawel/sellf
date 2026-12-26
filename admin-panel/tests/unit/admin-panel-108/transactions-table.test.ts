@@ -17,6 +17,7 @@ const { processRefund } = vi.hoisted(() => ({ processRefund: vi.fn() }));
 vi.mock('@/lib/actions/payment', () => ({ processRefund }));
 vi.mock('@/lib/actions/payment-details', () => ({
   getPaymentDetailSections: async () => ({ success:true, data:{
+    disputes: { success:true, data:[] },
     partners: { success:true, data:[] },
     event: { success:true, data:null },
     license: { success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} },
