@@ -53,6 +53,7 @@ export default {
       async run(r, { data, locale, m }) {
         await r.buy(slug, { locale, pay: new RegExp('^' + m('checkout.payButton').split(' ')[0]), offer: r.page.getByText(m('paymentStatus.magicLinkSent')) });
         const agreement = await openPurchase(r, data, locale);
+        await r.look(agreement.locator('..'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByText(data.files[0], { exact: true }).locator('xpath=ancestor::div[2]'), agreement.locator('..')], 12, 440);
       },
@@ -66,12 +67,18 @@ export default {
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
+        // The recorder opens the checkout twice; Anna opened it once, and the archive window counts every opening as an order.
+        const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
+        if (error) throw error;
         const more = r.page.locator(`#product-more-${await r.productId(slug)}`);
         await r.go(`/${locale}/dashboard/products`, more);
         await r.click(more);
-        await r.click(r.page.getByRole('button', { name: m('admin.products.delete'), exact: true }), { wide: true });
+        const remove = r.page.getByRole('button', { name: m('admin.products.delete'), exact: true });
         const dialog = r.page.getByTestId('product-remove-dialog');
-        await r.page.getByRole('button', { name: m('admin.products.remove.archiveConfirm') }).waitFor();
+        await r.click(remove, { wide: true, act: async () => {
+          await remove.click();
+          await r.page.getByRole('button', { name: m('admin.products.remove.archiveConfirm') }).waitFor();
+        } });
         await r.look(dialog);
         await r.shot(this.shot.name, [r.page.getByRole('dialog').locator('#product-remove-title').locator('xpath=ancestor::div[2]'), dialog, r.page.getByRole('button', { name: m('admin.products.remove.archiveConfirm') })], 12, 390);
         const confirm = r.page.getByRole('button', { name: m('admin.products.remove.archiveConfirm') });
