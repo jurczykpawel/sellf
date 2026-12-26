@@ -53,9 +53,12 @@ describe.each(['dark', 'light'] as const)('%s status badges', mode => {
     if (mode === 'light') expect(token(blocks.light, '--color-sf-' + status)).toBe(ink);
     for (const bg of ['--sf-bg-base', '--sf-bg-raised']) {
       const surface = compositeOver(parseColor(value(mode, name + '-soft')), resolveOpaque(value(mode, bg)));
-      const ratio = contrastRatio(ink, surface);
-      const knownGap = mode === 'dark' && status === 'danger' && bg === '--sf-bg-raised';
-      expect(ratio, bg).toBeGreaterThanOrEqual(knownGap ? 4.205 : 4.5);
+      expect(contrastRatio(ink, surface), bg).toBeGreaterThanOrEqual(4.5);
+      if (status === 'danger') {
+        expect(contrastRatio(ink, value(mode, bg))).toBeGreaterThanOrEqual(4.5);
+        expect(value(mode, '--sf-danger-bg')).toBe('var(--sf-danger)');
+        expect(contrastRatio(value(mode, '--sf-danger-fg'), ink)).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });
