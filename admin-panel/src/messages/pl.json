@@ -6069,7 +6069,9 @@
           "pm2": "Ta instalacja PM2 nie jest gotowa do aktualizacji standalone. Ze źródeł Sellfa w wersji v{version} uruchom cd admin-panel, bun install --frozen-lockfile i bun run build, następnie pm2 reload ecosystem.config.js (pm2 restart ecosystem.config.js dla pojedynczej instancji). Dla instalacji z archiwum przez StackPilot użyj deploy.sh sellf --update dla tej instancji.",
           "systemd": "Wdróż źródła v{version}. W admin-panel uruchom bun install --frozen-lockfile i bun run build, następnie sudo systemctl restart [twoja-usługa-sellf]. Użyj nazwy i ścieżek z pliku jednostki.",
           "manual": "Wdróż wydanie v{version} tą samą procedurą, którą zainstalowano tę instancję, następnie zrestartuj aplikację. Ustaw SELLF_DEPLOYMENT_RUNTIME, aby zobaczyć instrukcje dla swojego wdrożenia.",
-          "migrations": "Przed uruchomieniem nowej wersji zrób kopię bazy i zastosuj migracje Supabase ze źródeł tego wydania: bunx supabase db push --db-url [adres-połączenia-z-bazą]. Kontenery i hosting zarządzany nie wykonują migracji przy starcie. Po wdrożeniu sprawdź uruchomioną wersję.",
+          "migrations": "Zapisz tag, adres obrazu lub commit działającej wersji. Zrób kopię bazy i zastosuj migracje z katalogu źródeł nowego wydania. Uruchom bunx supabase db push --db-url [adres-połączenia-z-bazą]. Kontenery i hosting zarządzany nie wykonują migracji przy starcie.",
+          "verify": "Po wdrożeniu sprawdź, która wersja działa.",
+          "rollback": "Aby wrócić, uruchom zapisaną wersję w ten sam sposób. Cofasz tylko kod. Zmiany w bazie zostają. Odtwórz kopię tylko wtedy, gdy poprzednia wersja nie działa ze zmienioną bazą. Odtworzenie kopii usuwa zamówienia złożone po jej wykonaniu.",
           "docs": "Przewodnik wdrożenia"
     },
     "modal": {

@@ -6069,7 +6069,9 @@
           "pm2": "This PM2 installation is not ready for the standalone updater. From your Sellf source checkout at v{version}, run cd admin-panel, bun install --frozen-lockfile and bun run build, then restart your configured process with pm2 reload ecosystem.config.js (pm2 restart ecosystem.config.js for a single instance). For a StackPilot tarball installation, use deploy.sh sellf --update for this instance instead.",
           "systemd": "Deploy the source at v{version}. In admin-panel run bun install --frozen-lockfile and bun run build, then sudo systemctl restart [your-sellf-service]. Use the service name and paths from your unit file.",
           "manual": "Deploy release v{version} using the same procedure that installed this instance, then restart the application. Set SELLF_DEPLOYMENT_RUNTIME to see instructions for your deployment.",
-          "migrations": "Before starting the new version, back up the database and apply its Supabase migrations from that release checkout: bunx supabase db push --db-url [database-connection-url]. Containers and managed hosting do not apply migrations on startup. Verify the running version after redeployment.",
+          "migrations": "Record the running version’s tag, image address or commit. Back up the database and apply the new release’s migrations from its source directory. Run bunx supabase db push --db-url [database-connection-url]. Containers and managed hosting do not apply migrations on startup.",
+          "verify": "Verify the running version after deployment.",
+          "rollback": "To roll back, redeploy the recorded version the same way. This reverts only the code. The database keeps its changes. Restore the backup only if the previous version cannot run with the updated database. Restoring it deletes orders placed since the backup.",
           "docs": "Deployment guide"
     },
     "modal": {
