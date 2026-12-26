@@ -43,9 +43,9 @@ Dla porównania wszędzie liczę amerykańską stawkę za kartę, 2,9% i 0,30 $ 
 
 Dorocie zostaje w Sellfie **o 59 $ więcej niż na Plusie**. To już po odjęciu około 6 $ za [serwer](https://www.digitalocean.com/pricing/droplets). Teraz Dorota musi zadbać o serwer i rozliczyć VAT. Jeśli sama księgowa policzy za to dodatkowo ponad 59 $ miesięcznie, taniej będzie zostać w Payhip.
 
-<figure><img src="/assets/blog/alternatywa-dla-payhip/pl/shop.webp" alt="Scenariusze lekcji za 12 $ w sklepie Doroty na telefonie" width="880" height="1100" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-payhip/pl/shop.webp" alt="Scenariusze lekcji za 12 $ w sklepie Doroty na telefonie" width="1056" height="1238" class="phone" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-payhip/pl/payment.webp" alt="Wiersz w Płatnościach z kwotą zakupu 12 $" width="1600" height="180" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-payhip/pl/payment.webp" alt="Wiersz w Płatnościach z kwotą zakupu 12 $" width="725" height="202" loading="lazy"></figure>
 
 W **Płatnościach** widzisz całe 12 $, które zapłaciła klientka. [Sellf](/#pricing) nie pobiera prowizji. Opłatę za kartę potrąca operator płatności.
 

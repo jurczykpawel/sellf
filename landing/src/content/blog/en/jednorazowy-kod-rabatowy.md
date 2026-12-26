@@ -30,17 +30,17 @@ Suppose Anna had trouble with her last order. Sophie offered her 25% off a candl
 5. Under **Product Restriction**, tick the candle making course. Click **Save Coupon**.
 6. Copy the course address and add `?coupon=FOR-ANNA` at the end. Paste the whole link into your reply.
 
-<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/coupon.webp" alt="FOR-ANNA with a 25% discount and a global limit of one use" width="880" height="1100" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/coupon.webp" alt="FOR-ANNA with a 25% discount and a global limit of one use" width="931" height="2402" class="phone" loading="lazy"></figure>
 
 Anna opens the link on her phone. She sees $24 before she even enters her email address. There’s no code to copy from the message.
 
-<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/discount.webp" alt="Candle making course at $24 with 25% off" width="880" height="1100" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/discount.webp" alt="Candle making course at $24 with 25% off" width="1056" height="1570" class="phone" loading="lazy"></figure>
 
 ## What if Anna forwards the link to a friend?
 
 After Anna buys, her friend sees the regular **$32** price. The box still says FOR-ANNA, with **Invalid coupon code** underneath. She can still buy the course at full price.
 
-<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/used.webp" alt="The $32 price and the invalid code message below the coupon field" width="880" height="1100" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/used.webp" alt="The $32 price and the invalid code message below the coupon field" width="1056" height="1426" class="phone" loading="lazy"></figure>
 
 What if Anna forwards the link before she buys? Checking the price doesn’t use up the discount. Her friend could get there first. If Anna stops halfway through payment and the code seems to have stopped working, ask her to wait 15 minutes and open the link again.
 

@@ -42,9 +42,9 @@ For a fair comparison, assume the same US card rate everywhere. At 2.9% of $1,80
 
 Dora keeps **$59 more each month with Sellf than with Payhip Plus** after about $6 for a [server](https://www.digitalocean.com/pricing/droplets). She takes care of the server and VAT herself. If her accountant alone charges more than $59 extra each month, staying with Payhip costs less.
 
-<figure><img src="/assets/blog/alternatywa-dla-payhip/en/shop.webp" alt="Lesson plans for $12 in Dora’s shop on a phone" width="880" height="1100" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-payhip/en/shop.webp" alt="Lesson plans for $12 in Dora’s shop on a phone" width="1056" height="1238" class="phone" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-payhip/en/payment.webp" alt="One row in Payments showing the $12 purchase" width="1600" height="180" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-payhip/en/payment.webp" alt="One row in Payments showing the $12 purchase" width="698" height="202" loading="lazy"></figure>
 
 The **Payments** row shows the full $12 the teacher paid. [Sellf](/en/#pricing) takes no cut. The card processor still charges its fee.
 
