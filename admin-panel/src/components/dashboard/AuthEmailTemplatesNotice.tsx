@@ -40,6 +40,7 @@ export default function AuthEmailTemplatesNotice() {
     setSaving(false);
     if (result.success) {
       setHidden(true);
+      document.getElementById('main-content')?.focus();
       toast.success(t('confirmed'));
     } else setFailed(true);
   };
