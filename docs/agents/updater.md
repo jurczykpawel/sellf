@@ -139,6 +139,8 @@ Only that manual call accepts changed shop data. It requires unchanged new
 order and account counts and no additional changed tables outside auth.
 Changes to the registry, backup or schema still block return. New orders remain only in
 the file. New auth accounts can log in but lose their new public rows.
+Manual return keeps the higher order number sequence state including is_called.
+The runner logs RPC error codes without response bodies or failing row details.
 The database copy contains customer data until replaced. To discard it early
 run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
 together outside an update. Export locks time out after 150 ms and transient

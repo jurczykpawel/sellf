@@ -752,7 +752,7 @@ fi
 # Only the release's own migration files are applied. An ambiguous set stops
 # here, before the installation, the running process or the database change.
 
-# Keep HTTP error bodies, including non-JSON responses, in the private upgrade log.
+# The response may contain customer data, even on an interrupted transfer.
 # Neither SQL nor JSON is ever passed as a large process argument, and the
 # service-role key is never a process argument: curl reads the request headers
 # from a file only this user can read (printf is a shell builtin).
@@ -771,14 +771,8 @@ migration_rpc() {
     --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE") || rc=$?
   rm -f "$headers_file"
   printf '%s %s\n' "$rc" "${http_status:-000}" > "$TMP_DIR/migration-response.status"
-  if [ "$rc" -ne 0 ]; then
-    log "ERROR: $endpoint transport failed (curl exit $rc, HTTP ${http_status:-unknown})"
-    cat "$response_file" >> "$LOG_FILE"
-    return 1
-  fi
-  if [ "$http_status" != "200" ]; then
-    log "ERROR: $endpoint HTTP $http_status; full response:"
-    cat "$response_file" >> "$LOG_FILE"
+  if [ "$rc" -ne 0 ] || [ "$http_status" != "200" ]; then
+    log "ERROR: $endpoint (curl exit $rc, HTTP ${http_status:-unknown})"
     return 1
   fi
   cat "$response_file"
@@ -934,8 +928,7 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
     preflight_stop "Migration status could not be read. Check upgrade logs. Database untouched."
   fi
   if ! jq -e -s "$REGISTRY_IS_VALID" <<< "$APPLIED" >/dev/null 2>&1; then
-    log "Invalid migration status response; full response:"
-    printf '%s\n' "$APPLIED" >> "$LOG_FILE"
+    log "Invalid migration status response"
     preflight_stop "Migration status response is invalid. Check upgrade logs. Database untouched."
   fi
   APPLIED_STATE=ok
@@ -1568,8 +1561,7 @@ build_migration_batch() {
 pending_registry_state() {
   local status present
   if status=$(migration_rpc get_migration_status '{}') && ! jq -e -s "$REGISTRY_IS_VALID" <<< "$status" >/dev/null 2>&1; then
-    log "Invalid migration status response after the migration request; full response:" >&2
-    printf '%s\n' "$status" >> "$LOG_FILE"
+    log "Invalid migration status response after the migration request" >&2
     status=""
   fi
   if [ -z "$status" ] ||
@@ -1739,23 +1731,20 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
         else "applied"
         end
       end' <<< "$RESULT" 2>/dev/null); then
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE="The migration RPC returned an invalid response (see the upgrade log)"
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     elif [ "$OUTCOME" = failed ]; then
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE=$(jq -r '.message | if type == "string" then . else "The migration RPC reported a failure" end' <<< "$RESULT")
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     elif [ "$OUTCOME" = skipped ]; then
       # Nothing ran: another process recorded the last version after the status check.
-      printf '%s\n' "$RESULT" >> "$LOG_FILE"
       MIGRATION_CAUSE="The migration registry changed during the update"
       MIGRATION_ERRORS=1
       MIGRATION_OUTCOME_CERTAIN=false
     else
-      log "Migrations applied: $RESULT"
+      log "Migrations applied: $LAST_MIGRATION"
     fi
   fi
 
@@ -1784,9 +1773,9 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
   else
     MIGRATION_COUNT=0
     if [ -n "$MIGRATION_UNKNOWN" ]; then
-      log "ERROR: Migration outcome unknown: $MIGRATION_CAUSE"
+      log "ERROR: Migration outcome unknown for $LAST_MIGRATION"
     else
-      log "ERROR: Migrations rolled back: $MIGRATION_CAUSE"
+      log "ERROR: Migrations rolled back"
     fi
   fi
   log "Migrations complete: $MIGRATION_COUNT applied, $MIGRATION_SKIPPED already applied, $MIGRATION_ERRORS errors"

@@ -47,6 +47,13 @@ begin
     select key into changed from jsonb_each(actual) where value is distinct from saved.versions->key limit 1;
     raise exception 'Data changed: %',changed;
   end if;
+  -- Keep issued numbers, including a first nextval that changed only is_called.
+  if confirmed is not null then
+    with live as materialized (select last_value,is_called from public.payment_order_number_seq)
+    update sellf_backup.public__payment_order_number_seq b
+      set last_value=s.last_value, is_called=s.is_called from live s
+      where (s.last_value,s.is_called) > (b.last_value,b.is_called);
+  end if;
   execute $restore$
 alter table sellf_backup.public__payment_line_items alter column item_type type text;
 -- rebuild here

@@ -134,3 +134,40 @@ it('prints an unknown outcome and can then finish a committed manual return with
   expect(result.stdout).toContain('code-only');
   expect(result.status).toBe(0);
 });
+
+it.each([['sellf_export',18],['sellf_export',0],['apply_migration',0]] as const)(
+  'redacts %s response with curl exit %i', (endpoint, rc) => {
+    const log = execFileSync('bash',['-ec',`
+      TMP_DIR=$(mktemp -d)
+      trap 'rm -rf "$TMP_DIR"' EXIT
+      SERVICE_KEY=fixture SUPABASE_URL=http://127.0.0.1 LOG_FILE=$TMP_DIR/log
+      log() { echo "$*" >>"$LOG_FILE"; }
+      curl() {
+        echo '{"details":"Failing row contains (encrypted_password, buyer@example.test)","code":"23505"}' >"$TMP_DIR/migration-response.json"
+        echo 500; return ${rc}
+      }
+      ${source.match(/migration_rpc\(\) \{[\s\S]*?\n\}/)?.[0]}
+      migration_rpc ${endpoint} '{}' || :
+      cat "$LOG_FILE"
+    `],{encoding:'utf8'});
+    expect(log).not.toMatch(/encrypted_password|buyer@example/);
+    expect(log).toContain(endpoint);
+    expect(log).toContain('500');
+    expect(log).toContain('curl exit ' + rc);
+  });
+
+it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order number on manual return', () => {
+  const db = getTestDatabaseContainer();
+  expect(db).toBe('supabase_db_sellf-kb2');
+  const output = execFileSync('docker',['exec','-i',db,'psql','-U','postgres','-qAt','-v','ON_ERROR_STOP=1'],{
+    encoding:'utf8', input: `
+      begin; set local search_path=''; set local request.jwt.claim.role='service_role';
+      set local client_min_messages=error;
+      alter sequence public.payment_order_number_seq restart with 700000;
+      ${databaseReturnSql()}
+      select nextval('public.payment_order_number_seq');
+      select public.sellf_return(false,public.sellf_return(true));
+      select nextval('public.payment_order_number_seq'); rollback;`,
+  });
+  expect(output.trim().split('\n').at(-1)).toBe('700001');
+},30000);

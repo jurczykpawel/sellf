@@ -260,7 +260,8 @@ describe('upgrade migration safety', () => {
     expect(result.read('install/public/asset.txt')).toBe('old-code');
     expect(result.stdout).toContain('rollback=true');
     expect(result.stdout).not.toContain('PROGRESS: done');
-    if (options.body) expect(result.log).toContain(options.body);
+    if (options.body) expect(result.log).not.toContain(options.body);
+    expect(result.log).not.toContain('error body');
     if (options.payloadFailure) expect(result.requests).toHaveLength(0);
     if (options.body?.includes('"message"')) expect(result.stdout).toMatch(/ERROR: Database migration failed: (missing relation|SQL rejected)\./);
   });
