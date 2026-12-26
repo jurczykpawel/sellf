@@ -27,8 +27,8 @@ export async function preparePage(page, shop) {
 
 export default {
   data: {
-    pl: { shop: 'Kuchnia Oli', name: 'Przepisy Oli', price: '49', currency: 'PLN', note: 'art. 113 ust. 1 ustawy o VAT' },
-    en: { shop: 'Emma’s Kitchen', name: 'Emma’s recipes', price: '15', currency: 'EUR', note: 'Small business VAT exemption' },
+    pl: { shop: 'Kuchnia Oli', name: 'Przepisy Oli', slug: 'przepisy-oli', price: '49', currency: 'PLN', note: 'art. 113 ust. 1 ustawy o VAT' },
+    en: { shop: 'Emma’s Kitchen', name: 'Emma’s recipes', slug: 'emmas-recipes', price: '15', currency: 'EUR', note: 'Small business VAT exemption' },
   },
   seed: setupShop,
   steps: [
@@ -52,7 +52,7 @@ export default {
         await note.blur();
         await page.locator('#vat-exempt-note:enabled').waitFor();
         await r.look(note);
-        await r.shot(this.shot.name, [box.locator('..'), note], 14, 440);
+        await r.shot(this.shot.name, [box.locator('..'), note], 6, 440);
       },
     },
     {
@@ -69,7 +69,7 @@ export default {
         await r.click(add, { wide: true });
         const note = page.locator('#vat_exempt_note');
         await r.type(page.locator('#name'), data.name);
-        await r.type(page.locator('#slug'), 'recipes-book');
+        await r.type(page.locator('#slug'), data.slug);
         const price = page.locator('#price');
         await r.type(price, data.price);
         // The tax row shows up once the product has a price.
@@ -77,7 +77,7 @@ export default {
         if (await note.inputValue() !== data.note || !await page.locator('#vat_exempt').isChecked()) throw new Error('Missing product exemption');
         if (await page.locator('#currency').inputValue() !== data.currency) await r.select(page.locator('#currency'), data.currency);
         await r.look(note);
-        await r.shot(this.shot.name, [price, page.locator('label[for="vat_exempt"]'), note], 14, 440);
+        await r.shot(this.shot.name, [price, page.locator('label[for="vat_exempt"]'), note], 6, 440);
         const dialog = page.getByRole('dialog');
         const publish = dialog.getByRole('button', { name: m('admin.products.form.publish.cta') });
         await r.click(publish, { act: async () => { await publish.click(); await dialog.waitFor({ state: 'detached' }); }, wide: true });
@@ -92,12 +92,12 @@ export default {
       async run(r, { locale, data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         const total = r.page.getByTestId('order-summary-total').first();
-        await r.go(`/${locale}/checkout/recipes-book`, total);
+        await r.go(`/${locale}/checkout/${data.slug}`, total);
         const row = total.locator('..');
         await row.getByText(`${m('checkout.vatExempt')} (${data.note})`, { exact: true }).waitFor();
         await r.look(row);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [row], 18, 390);
+        await r.shot(this.shot.name, [row], 8, 390);
       },
     },
   ],
