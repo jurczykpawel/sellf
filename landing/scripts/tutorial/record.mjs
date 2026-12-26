@@ -28,6 +28,15 @@ export function recorder(page, { shotsDir, db }) {
     await page.waitForTimeout(ms);
     await tidy();
   }
+  /** React can swap the element for a new one while the page starts, and the helper would watch the old one forever: look it up again every 5 s. */
+  async function hydrated(target) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const done = waitForHydration(target).then(() => true);
+      done.catch(() => {});
+      if (await Promise.race([done, page.waitForTimeout(5000)])) return;
+    }
+    throw new Error(`never hydrated: ${target}`);
+  }
   const screen = async () => {
     await tidy();
     const png = await page.screenshot({ animations: 'disabled', caret: 'initial' });
@@ -67,14 +76,14 @@ export function recorder(page, { shotsDir, db }) {
     async go(path, ready) {
       await page.goto(path, { timeout: 180_000 });
       // The dev server sometimes drops the page's stream ("Connection closed"); such a page never hydrates, so load it once more.
-      const alive = ready.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => waitForHydration(ready)).then(() => true);
+      const alive = ready.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => hydrated(ready)).then(() => true);
       if (!(await Promise.race([alive, page.waitForTimeout(60_000)]))) await page.reload({ timeout: 180_000 });
       await this.arrive(ready);
     },
     /** The same cut when something else led to the page, a link from a mail for one. */
     async arrive(ready) {
       await ready.first().waitFor({ state: 'visible', timeout: 120_000 });
-      await waitForHydration(ready);
+      await hydrated(ready);
       await settle(900);
       // From the top when that shows the element, so the first frame (the cover) keeps the whole heading.
       await ready.first().evaluate((el) => {
