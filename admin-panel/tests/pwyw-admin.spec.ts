@@ -1,3 +1,4 @@
+import { findProductRow } from './helpers/product-row';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -26,6 +27,12 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !ANON_KEY) {
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
+async function openProduct(page: Page, name: string) {
+  await page.goto('/pl/dashboard/products');
+  const row = await findProductRow(page, name);
+  await row.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+}
+
 test.describe('PWYW Admin Configuration', () => {
   let adminEmail: string;
   let adminUserId: string;
@@ -51,25 +58,14 @@ test.describe('PWYW Admin Configuration', () => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    // Retry logic for ESM import
-    let retries = 3;
-    while (retries > 0) {
-      try {
-        await setAuthSession(page, adminEmail, adminPassword);
-        break;
-      } catch (error) {
-        retries--;
-        if (retries === 0) throw error;
-        await page.waitForTimeout(1000);
-      }
-    }
-
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      await setAuthSession(page, adminEmail, adminPassword);
+    }).toPass({ timeout: 10000 });
   };
 
   test.beforeAll(async () => {
     // Create admin user
-    adminEmail = `pwyw-admin-${Date.now()}@test.com`;
+    adminEmail = `pwyw-admin-${crypto.randomUUID()}@test.com`;
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: adminEmail,
@@ -86,8 +82,8 @@ test.describe('PWYW Admin Configuration', () => {
     const { data: product, error: productError } = await supabaseAdmin
       .from('products')
       .insert({
-        name: 'PWYW Admin Test Product',
-        slug: `pwyw-admin-test-${Date.now()}`,
+        name: `PWYW Admin ${crypto.randomUUID()}`,
+        slug: `pwyw-admin-test-${crypto.randomUUID()}`,
         price: 50,
         currency: 'PLN',
         description: 'Test product for PWYW admin',
@@ -114,13 +110,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should display PWYW toggle in product form', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit on the test product
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     // Wait for modal
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
@@ -133,13 +123,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should show PWYW settings when toggle is enabled', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -157,13 +141,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should show preset inputs when preset toggle is enabled', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -183,13 +161,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should hide preset inputs when preset toggle is disabled', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -207,13 +179,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should enforce minimum price of 0 (allow free PWYW)', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -233,13 +199,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should save PWYW settings', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -265,7 +225,7 @@ test.describe('PWYW Admin Configuration', () => {
     await saveButton.click();
 
     // Wait for save
-    await page.waitForTimeout(2000);
+    await expect(page.locator('#wizard-form')).toBeHidden({ timeout: 15000 });
 
     // Verify in database
     const { data: updatedProduct } = await supabaseAdmin
@@ -291,13 +251,7 @@ test.describe('PWYW Admin Configuration', () => {
       .eq('id', testProduct.id);
 
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -314,13 +268,7 @@ test.describe('PWYW Admin Configuration', () => {
 
   test('should switch between fixed price and PWYW mode', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -352,7 +300,7 @@ test.describe('PWYW Admin - Create New Product', () => {
   let adminEmail: string;
   let adminUserId: string;
   const adminPassword = 'TestPassword123!';
-  let createdProductId: string | null = null;
+  const productName = `New PWYW Product ${crypto.randomUUID()}`;
 
   const loginAsAdmin = async (page: Page) => {
     await acceptAllCookies(page);
@@ -373,24 +321,13 @@ test.describe('PWYW Admin - Create New Product', () => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    // Retry logic for ESM import
-    let retries = 3;
-    while (retries > 0) {
-      try {
-        await setAuthSession(page, adminEmail, adminPassword);
-        break;
-      } catch (error) {
-        retries--;
-        if (retries === 0) throw error;
-        await page.waitForTimeout(1000);
-      }
-    }
-
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      await setAuthSession(page, adminEmail, adminPassword);
+    }).toPass({ timeout: 10000 });
   };
 
   test.beforeAll(async () => {
-    adminEmail = `pwyw-create-admin-${Date.now()}@test.com`;
+    adminEmail = `pwyw-create-admin-${crypto.randomUUID()}@test.com`;
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: adminEmail,
@@ -405,9 +342,7 @@ test.describe('PWYW Admin - Create New Product', () => {
   });
 
   test.afterAll(async () => {
-    if (createdProductId) {
-      await supabaseAdmin.from('products').delete().eq('id', createdProductId);
-    }
+    await supabaseAdmin.from('products').delete().eq('name', productName).throwOnError();
     if (adminUserId) {
       await supabaseAdmin.from('admin_users').delete().eq('user_id', adminUserId);
       await supabaseAdmin.auth.admin.deleteUser(adminUserId);
@@ -418,11 +353,13 @@ test.describe('PWYW Admin - Create New Product', () => {
     await loginAsAdmin(page);
     await page.goto('/pl/dashboard/products');
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
 
     // Click add product button — opens wizard (step 1: Essentials)
     const addButton = page.getByRole('button', { name: /Dodaj produkt|Add product/i });
-    await addButton.click();
+    await expect(async () => {
+      await addButton.click({ timeout: 3000 });
+      await expect(page.locator('#wizard-form')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 15000 });
 
     // Scope to the product wizard via its stable form id — the wizard footer
     // swaps Cancel→Back after step 1, so filtering by /Cancel|Anuluj/ silently
@@ -432,12 +369,11 @@ test.describe('PWYW Admin - Create New Product', () => {
 
     // Fill basic info (step 1 — Essentials: BasicInfo + Pricing). Description
     // moved to step 2 in the redesign.
-    await modal.locator('input[name="name"]').fill(`New PWYW Product ${Date.now()}`);
+    await modal.locator('input[name="name"]').fill(productName);
     await modal.locator('input[name="price"]').fill('10');
 
     // Enable PWYW (PricingSection toggle is still on step 1)
     await modal.locator('#allow_custom_price').check();
-    await page.waitForTimeout(300);
 
     // Set minimum price
     await modal.locator('#custom_price_min').fill('5');
@@ -451,21 +387,19 @@ test.describe('PWYW Admin - Create New Product', () => {
     await createButton.click();
 
     // Wait for save and wizard to close
-    await page.waitForTimeout(3000);
+    await expect(modal).toBeHidden({ timeout: 15000 });
 
     // Verify product was created with PWYW
     const { data: products } = await supabaseAdmin
       .from('products')
       .select('*')
-      .like('name', 'New PWYW Product%')
-      .order('created_at', { ascending: false })
-      .limit(1);
+      .eq('name', productName);
 
     expect(products).toHaveLength(1);
     expect(products![0].allow_custom_price).toBe(true);
     expect(products![0].custom_price_min).toBe(5);
 
-    createdProductId = products![0].id;
+
   });
 });
 
@@ -494,24 +428,13 @@ test.describe('PWYW Admin - Info Display', () => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    // Retry logic for ESM import
-    let retries = 3;
-    while (retries > 0) {
-      try {
-        await setAuthSession(page, adminEmail, adminPassword);
-        break;
-      } catch (error) {
-        retries--;
-        if (retries === 0) throw error;
-        await page.waitForTimeout(1000);
-      }
-    }
-
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      await setAuthSession(page, adminEmail, adminPassword);
+    }).toPass({ timeout: 10000 });
   };
 
   test.beforeAll(async () => {
-    adminEmail = `pwyw-info-admin-${Date.now()}@test.com`;
+    adminEmail = `pwyw-info-admin-${crypto.randomUUID()}@test.com`;
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: adminEmail,
@@ -528,8 +451,8 @@ test.describe('PWYW Admin - Info Display', () => {
     const { data, error } = await supabaseAdmin
       .from('products')
       .insert({
-        name: 'PWYW Info Test',
-        slug: `pwyw-info-${Date.now()}`,
+        name: `PWYW Info ${crypto.randomUUID()}`,
+        slug: `pwyw-info-${crypto.randomUUID()}`,
         price: 50,
         currency: 'PLN',
         is_active: true,
@@ -554,13 +477,7 @@ test.describe('PWYW Admin - Info Display', () => {
 
   test('should show Stripe minimum info when PWYW enabled', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -574,13 +491,7 @@ test.describe('PWYW Admin - Info Display', () => {
 
   test('should show PWYW help text', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/pl/dashboard/products');
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
-
-    // Click edit
-    const productRow = page.locator('tr', { hasText: testProduct.name }).first();
-    await productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click();
+    await openProduct(page, testProduct.name);
 
     const modal = page.locator('[role="dialog"], dialog').filter({ hasText: /Cancel|Anuluj/i });
     await expect(modal).toBeVisible({ timeout: 5000 });
