@@ -2698,5 +2698,6 @@
   "2c56efa2462a2b8c2221ebf6eb36d5dc93f86220": ["none — Semantic landmarks and keyboard navigation only, no change to purchase steps."],
   "f5c40980c962b14cabfc904c8987a805376a44b0": ["none — Pending button and confirmation wording only, revocation steps unchanged."],
   "2aa8e985ed7ea3263bb61cd42d4ab859ac082c5c": ["webhooks.md"],
-  "2c3714eb3737f1d57f7645f71bb3a0ee5ae08eea": ["none — Window corners and spacing only, payment details and refund steps are unchanged."]
+  "2c3714eb3737f1d57f7645f71bb3a0ee5ae08eea": ["none — Window corners and spacing only, payment details and refund steps are unchanged."],
+  "9a7cc77e6c67057607dd5e65102982271ffd4f07": ["api.md"]
 }
