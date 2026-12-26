@@ -33,6 +33,7 @@ export default {
         const dates = r.page.locator('#payment-date-range-filter');
         const status = r.page.locator('#payment-status-filter');
         await r.go('/' + locale + '/dashboard/payments', dates);
+        await r.look(status);
         if (await status.inputValue() !== 'all') await r.select(status, 'all');
         await r.select(dates, '90');
         await r.shot(this.shot.name, [status, dates, exportButton(r.page, m)], 10, 860);
@@ -63,6 +64,7 @@ export default {
           body{margin:0;display:grid;place-items:center;background:#f4f7f6;height:100vh}
           table{width:min(96%,980px);font:17px system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse;background:white;color:#193e39}
           th,td{padding:14px 10px;text-align:left;border:1px solid #cedbd8}
+          td:first-child{white-space:nowrap}
           th{background:#154940;color:white;font-size:15px}
           tr.refund{background:#fff0d6;color:#763d07}
         </style><table></table>`);
@@ -79,6 +81,8 @@ export default {
         }, [columns, ...sales.map(row => indexes.map((index, i) => i ? row[index] : row[index].slice(0, 10)))]);
         const table = r.page.locator('table');
         await r.look(table);
+        await r.look(table.locator('th').first());
+        await r.look(table.locator('th').nth(2));
         await r.shot(this.shot.name, [table], 12, 860);
       },
     },
@@ -90,6 +94,7 @@ export default {
       async run(r) {
         await r.look(r.page.locator('tr.refund'));
         await r.look(r.page.locator('tr.refund td').last());
+        await r.look(r.page.locator('tr.refund td').first());
       },
     },
   ],
