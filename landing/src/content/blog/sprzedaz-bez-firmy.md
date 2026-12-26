@@ -16,7 +16,7 @@ Tak, sprzedaż bez firmy w Polsce jest możliwa także wtedy, gdy sprzedajesz e-
 
 ## Kiedy sprzedaż bez firmy jest możliwa?
 
-Możesz prowadzić działalność nierejestrowaną jako osoba fizyczna, jeśli przez ostatnie 60 miesięcy nie prowadzisz działalności gospodarczej. Okres zawieszenia firmy też się liczy do tych 60 miesięcy. Jeśli nie masz polskiego obywatelstwa, sprawdź [warunki dla cudzoziemców](https://www.biznes.gov.pl/pl/portal/00115).
+Możesz prowadzić działalność nierejestrowaną jako osoba fizyczna, jeśli przez ostatnie 60 miesięcy nie było u Ciebie działalności gospodarczej. Czas, gdy firma była zawieszona, liczy się tak, jakby jej nie było. Jeśli nie masz polskiego obywatelstwa, sprawdź [warunki dla cudzoziemców](https://www.biznes.gov.pl/pl/portal/00115).
 
 ## Ile możesz sprzedać?
 
