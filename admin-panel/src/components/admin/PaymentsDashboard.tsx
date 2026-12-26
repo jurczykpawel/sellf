@@ -51,7 +51,7 @@ function fieldMatchesSearch(value: unknown, searchLower: string): boolean {
 export default function PaymentsDashboard() {
   const t = useTranslations('admin.payments');
   const searchParams = useSearchParams();
-  const includeTest = searchParams.get('includeTest') === '1' ? '1' : undefined;
+  const includeTest = searchParams?.get('includeTest') === '1' ? '1' : undefined;
   // `?order=1300` (or `#1300`, or the transaction id) deep-links to one order: it seeds the search and opens its details.
   const unpaidRequested = searchParams?.get('tutorial') === 'unpaid-orders';
   // Bounded by the server's search limit; a transaction id (36 characters) must survive intact.
