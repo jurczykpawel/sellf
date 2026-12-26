@@ -190,7 +190,8 @@ test.describe('Omnibus Service - Backend Functions', () => {
       .single();
 
     // Disable Omnibus globally
-    disabled = true;    const { error: updateError } = await supabaseAdmin
+    disabled = true;
+    const { error: updateError } = await supabaseAdmin
       .from('shop_config')
       .update({ omnibus_enabled: false })
       .eq('id', shopConfig!.id);
@@ -215,7 +216,8 @@ test.describe('Omnibus Service - Backend Functions', () => {
     // so admin can enable it later and have historical data
 
     // Disable Omnibus globally
-    disabled = true;    const { data: shopConfig } = await supabaseAdmin
+    disabled = true;
+    const { data: shopConfig } = await supabaseAdmin
       .from('shop_config')
       .select('id')
       .single();
