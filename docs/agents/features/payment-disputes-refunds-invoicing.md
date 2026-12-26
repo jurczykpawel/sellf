@@ -39,7 +39,9 @@ A complete set can go out immediately, even after the plain link expired. Fulfil
 `claim_license_mail` receipt. A registration failure requests webhook retry, a refused send stays in the auth mail queue.
 See `tests/unit/license-keys/won-mail.integration.test.ts`.
 
-Licenses whose revocation is still owned by that dispute return after a win; manual/refund decisions take precedence and the signed token and expiry remain unchanged. The signed delivery queue deduplicates each
+Except for refunded or cancelled orders, the payment stays disputed while any dispute is open or lost.
+The last seller win sets the status from the refunded amount and restores keys still owned by any of the order's winning disputes.
+See the two-dispute cases in `dispute-restoration.integration.test.ts`; manual/refund decisions take precedence and the signed token and expiry remain unchanged. The signed delivery queue deduplicates each
 provider dispute/status. Unmatched events check local product/subscription bindings
 through Stripe before requesting redelivery; a confirmed local binding stays
 retriable until storage succeeds, while an unrelated product is acknowledged.
