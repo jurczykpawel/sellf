@@ -68,11 +68,11 @@ Eve wants anyone with $9 to get the whole book. A reader who’s been baking wit
 2. Check **Allow customer to choose price** and set the minimum to $9.
 3. Enter $9, $14 and $19 as suggestions. Save the product and share its link under your video.
 
-<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/en/krok-1.webp" alt="Three suggested amounts and a field for a custom price" width="920" height="620" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/en/krok-1.webp" alt="Three suggested amounts and a field for a custom price" width="955" height="562" loading="lazy" class="phone"></figure>
 
 Anna picks $14, pays and opens the link in her email to download the book. Eve can see Anna’s email and the amount in **Payments**.
 
-<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/en/krok-2.webp" alt="Anna’s email and her $14 payment" width="1800" height="210" loading="lazy"></figure>
+<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/en/krok-2.webp" alt="Anna’s email and her $14 payment" width="730" height="221" loading="lazy"></figure>
 
 At $14 Eve keeps $13.29 before hosting and taxes. [Estimate the cost for your own price](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 

@@ -71,11 +71,11 @@ Ewa daje czytelnikom [wybór kwoty](/blog/zaplac-ile-chcesz/). Tak ustawisz to w
 2. Zaznacz **Pozwól klientowi wybrać cenę**. W polu **Cena minimalna** wpisz 29 zł.
 3. Podaj trzy propozycje, 29, 39 i 59 zł. Zapisz produkt i wklej link pod filmem.
 
-<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-1.webp" alt="Trzy kwoty za poradnik i pole na własną cenę" width="920" height="620" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-1.webp" alt="Trzy kwoty za poradnik i pole na własną cenę" width="955" height="562" loading="lazy" class="phone"></figure>
 
 Anna wybiera 39 zł. Po zapłacie otwiera link z maila i pobiera poradnik. Ewa w zakładce **Płatności** widzi adres Anny i kwotę.
 
-<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-2.webp" alt="Wpłata 39 zł i adres e-mail Anny" width="1800" height="210" loading="lazy"></figure>
+<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-2.webp" alt="Wpłata 39 zł i adres e-mail Anny" width="775" height="221" loading="lazy"></figure>
 
 Przy opłacie za kartę 1,5% i 1 zł z 39 zł zostaje 37,41 zł przed podatkami i serwerem. [Policz koszty dla swojej ceny](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 

@@ -49,11 +49,11 @@ Sprzedawaj modele, do których masz prawa. Przy każdej cenie napisz, kto może 
 3. Otwórz **Warianty**, kliknij **Utwórz grupę wariantów** i wpisz nazwę „Doniczka Fala”. Zaznacz oba produkty i wpisz krótkie etykiety licencji.
 4. Zapisz grupę i kliknij **Kopiuj link**. Wklej go pod filmem. Pod tym samym adresem możesz też pokazać [trzy warianty cenowe](/blog/trzy-warianty-cenowe/).
 
-<figure><img src="/assets/blog/sprzedaz-modeli-3d/pl/krok-1.webp" alt="Dwie licencje na doniczkę Fala za 25 i 120 zł" width="920" height="1740" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-modeli-3d/pl/krok-1.webp" alt="Dwie licencje na doniczkę Fala za 25 i 120 zł" width="926" height="1874" loading="lazy" class="phone"></figure>
 
 Klientka klika **Wybierz** przy drugiej opcji. Płaci i otwiera link z maila. Kiedy przed targiem chce sprawdzić, czy musi podpisać autora, zagląda pod plik.
 
-<figure><img src="/assets/blog/sprzedaz-modeli-3d/pl/krok-2.webp" alt="Pliki STL i 3MF do pobrania i zasady sprzedaży wydruków" width="920" height="620" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-modeli-3d/pl/krok-2.webp" alt="Pliki STL i 3MF do pobrania i zasady sprzedaży wydruków" width="917" height="677" loading="lazy" class="phone"></figure>
 
 Kto pobrał ZIP, może go skopiować. A jeśli klient za miesiąc zechce sprzedawać wydruki, wyślij mu [kod rabatowy](/blog/pole-na-kod-rabatowy/) na 25 zł do droższej wersji. Dopłaci 95 zł.
 

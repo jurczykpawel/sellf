@@ -6,18 +6,18 @@ const url = 'https://drive.google.com/uc?export=download&id=sourdough';
 
 export default {
   data: {
-    pl: { shop: 'Piekarnia Ewy', name: 'Chleb na zakwasie', file: 'Poradnik w PDF', currency: 'PLN', presets: [29, 39, 59] },
-    en: { shop: 'Eve’s Bakery', name: 'Sourdough Bread', file: 'Baking guide PDF', currency: 'USD', presets: [9, 14, 19] },
+    pl: { shop: 'Piekarnia Ewy', name: 'Chleb na zakwasie', file: 'Poradnik w PDF', fileName: 'chleb-na-zakwasie.pdf', currency: 'PLN', presets: [29, 39, 59] },
+    en: { shop: 'Eve’s Bakery', name: 'Sourdough Bread', file: 'Baking guide PDF', fileName: 'sourdough-bread.pdf', currency: 'USD', presets: [9, 14, 19] },
   },
 
   async seed(db, data) {
     await nameShop(db, data);
-    const { name, currency, presets, shop, file } = data;
+    const { name, currency, presets, shop, file, fileName } = data;
     const { error } = await db.from('products').insert({
       name, slug, currency, description: shop + ' · ' + file, is_active: true, ...(currency === 'PLN' && { vat_rate: 23 }),
       price: presets[0], allow_custom_price: true, custom_price_min: presets[0], show_price_presets: true, custom_price_presets: presets,
       content_delivery_type: 'content', content_config: { content_items: [
-        { id: 'bread', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: url, file_name: 'sourdough.pdf' } },
+        { id: 'bread', type: 'download_link', title: file, order: 0, is_active: true, config: { download_url: url, file_name: fileName } },
       ] },
     });
     if (error) throw error;
@@ -64,7 +64,7 @@ export default {
         const body = await sample.pdf();
         await sample.close();
         await context.route(url, route => route.fulfill({
-          contentType: 'application/pdf', body, headers: { 'content-disposition': 'attachment; filename="sourdough.pdf"' },
+          contentType: 'application/pdf', body, headers: { 'content-disposition': `attachment; filename="${data.fileName}"` },
         }));
         const link = r.page.locator('a[download]').filter({ hasText: locale === 'pl' ? 'Pobierz' : 'Download' }).first();
         await r.look(link);

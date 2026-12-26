@@ -48,11 +48,11 @@ Only sell designs you have rights to sell. Tell buyers whether they can sell pri
 3. Open **Variants**, click **Create Variant Group** and name the group “Wave planter”. Pick both products and label each with its license.
 4. Save the group and copy its link into the video description. You can also show [three pricing options](/en/blog/trzy-warianty-cenowe/) on one page.
 
-<figure><img src="/assets/blog/sprzedaz-modeli-3d/en/krok-1.webp" alt="Personal use for $6 and permission to sell prints for $30" width="920" height="1740" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-modeli-3d/en/krok-1.webp" alt="Personal use for $6 and permission to sell prints for $30" width="926" height="1807" loading="lazy" class="phone"></figure>
 
 The market seller taps **Select** on the second option, pays and opens the link in her email. When she’s making price tags on Friday night, she can check the credit requirement right under the download.
 
-<figure><img src="/assets/blog/sprzedaz-modeli-3d/en/krok-2.webp" alt="Wave planter files and license to sell prints" width="920" height="620" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-modeli-3d/en/krok-2.webp" alt="Wave planter files and license to sell prints" width="917" height="725" loading="lazy" class="phone"></figure>
 
 Anyone who downloads a ZIP can copy it. If a hobbyist later wants to sell prints, send a [$6 discount code](/en/blog/pole-na-kod-rabatowy/) for the $30 license. They pay the $24 difference.
 

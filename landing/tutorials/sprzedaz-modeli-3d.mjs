@@ -11,19 +11,19 @@ export default {
   data: {
     pl: {
       currency: 'PLN', shop: 'Pracownia Bartka', group: 'Doniczka Fala', prices: [25, 120],
-      labels: ['Dla siebie', 'Na sprzedaż wydruków'], file: 'Doniczka Fala, pliki STL i 3MF', license: 'Twoja licencja',
+      labels: ['Dla siebie', 'Na sprzedaż wydruków'], file: 'Doniczka Fala, pliki STL i 3MF', fileName: 'doniczka-fala.zip', license: 'Twoja licencja',
       terms: ['Drukuj dla siebie. Nie sprzedawaj wydruków ani nie udostępniaj plików.', 'Możesz sprzedawać dowolną liczbę wydruków bez podpisu autora. Nie udostępniaj plików.'],
     },
     en: {
       currency: 'USD', shop: 'Ben’s Studio', group: 'Wave planter', prices: [6, 30],
-      labels: ['Personal use', 'Sell prints'], file: 'Wave planter, STL and 3MF files', license: 'Your license',
+      labels: ['Personal use', 'Sell prints'], file: 'Wave planter, STL and 3MF files', fileName: 'wave-planter.zip', license: 'Your license',
       terms: ['Print for yourself. Do not sell prints or share files.', 'You may sell unlimited prints without crediting the designer. Do not share the files.'],
     },
   },
 
   async seed(db, data) {
     await nameShop(db, data);
-    const { currency, group, labels, prices, terms, file, license } = data;
+    const { currency, group, labels, prices, terms, file, fileName, license } = data;
     const { data: row, error } = await db.from('variant_groups').insert({ name: group, slug }).select('id').single();
     if (error) throw error;
     for (const [i, label] of labels.entries()) {
@@ -31,7 +31,7 @@ export default {
         name: group + ' · ' + label, slug: slug + '-' + i, currency, price: prices[i], is_active: true,
         description: group + ' · STL / 3MF', image_url: image, ...(currency === 'PLN' && { vat_rate: 23 }),
         content_delivery_type: 'content', content_config: { content_items: [
-          { id: 'zip', type: 'download_link', title: file, config: { download_url: zip, file_name: 'wave.zip' }, order: 0, is_active: true },
+          { id: 'zip', type: 'download_link', title: file, config: { download_url: zip, file_name: fileName }, order: 0, is_active: true },
           { id: 'terms', type: 'markdown_text', title: license, config: { markdown: terms[i] }, order: 1, is_active: true },
         ] },
       }).select('id').single();
@@ -61,6 +61,7 @@ export default {
         const cards = data.labels.map(label => r.page.getByRole('heading', { name: label, exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]'));
         for (const card of cards) await r.look(card);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await r.page.addStyleTag({ content: '.fixed.top-4.right-4 { visibility: hidden !important }' });
         await r.shot(this.shot.name, [title, ...cards], 14, phone.width);
       },
     },
@@ -75,6 +76,7 @@ export default {
           await select.click();
           await r.page.getByTestId('order-summary-total').first().waitFor({ timeout: 120_000 });
         } });
+        await r.look(r.page.getByTestId('order-summary-total').last());
       },
     },
     {
