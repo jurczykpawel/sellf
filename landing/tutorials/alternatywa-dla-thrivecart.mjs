@@ -93,7 +93,7 @@ export default {
         const frame = r.page.frameLocator('iframe[name="embedded-checkout"]');
         const email = frame.locator('input[name="email"]');
         await email.waitFor();
-        const dollars = frame.getByText('$49.00', { exact: true }).first();
+        const dollars = frame.getByText(/^(\$49\.00|49,00\sUSD)$/).first();
         await dollars.waitFor();
         await dollars.click();
         await r.look(email);

@@ -24,7 +24,7 @@ export default {
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
-        await r.click(edit, { wide: true });
+        await r.click(edit, { act: async () => { await edit.click(); await r.page.locator('#currency').waitFor(); }, wide: true });
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.delivery.title') }).first(), { wide: true });
       },
     },
@@ -52,7 +52,7 @@ export default {
           el.style.cssText = 'display:grid;grid-template-columns:1fr;gap:6px';
           return previous;
         });
-        await r.shot(this.shot.name, [r.page.getByTestId('content-item')], 12, 440);
+        await r.shot(this.shot.name, [r.page.getByTestId('content-item')], 6, 440);
         await row.evaluate((el, css) => el.style.cssText = css, style);
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         const act = async () => {
