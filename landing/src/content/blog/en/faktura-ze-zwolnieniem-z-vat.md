@@ -34,12 +34,12 @@ You can use the exemption and invoicing without [Sellf Pro](/en/#pricing). These
 1. Open **Settings**, then **Payments**. In the tax section, tick **Shop is VAT-exempt (zw.)**.
 2. Enter your wording under **Default exemption basis**. Click outside the field to save it.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/sklep.webp" alt="Shop exemption selected with Small business VAT exemption as the default basis" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/sklep.webp" alt="Shop exemption selected with Small business VAT exemption as the default basis" width="840" height="413" loading="lazy" class="phone"></figure>
 
 3. Add a new product and enter its price. Check the box beside the price. It should already be ticked and the wording should match the shop setting.
 4. Open each older book that qualifies. Select **VAT-exempt (zw.)**, enter the reason and save the product. Changing the shop setting leaves existing listings alone.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/produkt.webp" alt="New product with the exemption selected and the default reason filled in" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/produkt.webp" alt="New product with the exemption selected and the default reason filled in" width="931" height="350" loading="lazy" class="phone"></figure>
 
 5. For invoices, go to **Settings**, **Store**, **Invoicing**. Select Fakturownia under **Provider**. Fill in **VAT exemption basis**. Sellf uses this field for the invoice even if you wrote something different on the product.
 
@@ -49,7 +49,7 @@ In Poland, you configure delivery to the national invoicing system, KSeF, in Fak
 
 The café owner sees **VAT-exempt sale** with Emma’s explanation in parentheses and a total of €15. Try opening the checkout for your newest book and your oldest one on your phone. If the note only appears on the new book, go back to step four.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/kasa.webp" alt="Checkout showing €15 and the small business exemption in parentheses" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/kasa.webp" alt="Checkout showing €15 and the small business exemption in parentheses" width="782" height="288" loading="lazy" class="phone"></figure>
 
 ## Is exemption the same as a zero rate?
 

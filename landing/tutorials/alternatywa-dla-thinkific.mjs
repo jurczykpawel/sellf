@@ -10,8 +10,8 @@ const slug = 'shelf';
 
 export default {
   data: {
-    pl: { shop: 'Stolarnia Marka', currency: 'USD', titles: ['Półka na książki', 'Stołek', 'Skrzynka'], about: 'Nagranie warsztatu i plan w PDF.', file: 'Plan półki', video: 'Gdzie wiercić?', buyer: ['anna@example.com', 'Anna Nowak'] },
-    en: { shop: 'Mark’s Woodshop', currency: 'USD', titles: ['Bookshelf', 'Stool', 'Toolbox'], about: 'Workshop recording and PDF plan.', file: 'Shelf plan', video: 'Where to drill', buyer: ['lucy@example.com', 'Lucy Brown'] },
+    pl: { shop: 'Stolarnia Marka', currency: 'USD', titles: ['Półka na książki', 'Stołek', 'Skrzynka'], about: 'Nagranie warsztatu i plan w PDF.', file: 'Plan półki', pdf: 'polka.pdf', video: 'Gdzie wiercić?', buyer: ['anna@example.com', 'Anna Nowak'] },
+    en: { shop: 'Mark’s Woodshop', currency: 'USD', titles: ['Bookshelf', 'Stool', 'Toolbox'], about: 'Workshop recording and PDF plan.', file: 'Shelf plan', pdf: 'shelf.pdf', video: 'Where to drill', buyer: ['lucy@example.com', 'Lucy Brown'] },
   },
   async seed(db, data) {
     await setupShop(db, data);
@@ -21,7 +21,7 @@ export default {
       content_delivery_type: 'content',
       content_config: { content_items: [
         { id: 'file-1', type: 'download_link', title: index ? data.titles[index] : data.file, order: 0, is_active: true,
-          config: { download_url: `https://drive.google.com/uc?export=download&id=plan-${key}`, file_name: `${key}.pdf` } },
+          config: { download_url: `https://drive.google.com/uc?export=download&id=plan-${key}`, file_name: index ? `${key}.pdf` : data.pdf } },
         { id: 'video-1', type: 'video_embed', title: data.video, order: 1, is_active: true, config: { embed_url: `${cdn}/${key}.webm` } },
       ] },
     }));

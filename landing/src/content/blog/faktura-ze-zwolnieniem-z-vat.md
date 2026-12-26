@@ -35,12 +35,12 @@ Do zwolnienia i faktur nie potrzebujesz [wersji Pro](/#pricing). Gdy stawki usta
 1. Otwórz **Ustawienia**, potem **Płatności**. W części o podatkach zaznacz **Sklep zwolniony z VAT (zw.)**.
 2. W polu **Domyślna podstawa zwolnienia** wpisz swój przepis. Kliknij poza polem.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/sklep.webp" alt="Zwolnienie w ustawieniach sklepu i wpisany art. 113 ust. 1" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/sklep.webp" alt="Zwolnienie w ustawieniach sklepu i wpisany art. 113 ust. 1" width="840" height="451" loading="lazy" class="phone"></figure>
 
 3. Dodaj nowy produkt i wpisz cenę. Obok zobaczysz już zaznaczone zwolnienie i wpisaną podstawę.
 4. Otwórz też każdy starszy produkt, którego dotyczy zwolnienie. Zaznacz **Zwolniony z VAT (zw.)**, wpisz podstawę i zapisz zmiany. Ustawienie sklepu nie zmienia wcześniejszych ofert.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/produkt.webp" alt="Zaznaczone zwolnienie i podstawa przy cenie nowego produktu" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/produkt.webp" alt="Zaznaczone zwolnienie i podstawa przy cenie nowego produktu" width="931" height="350" loading="lazy" class="phone"></figure>
 
 5. Jeśli wystawiasz faktury przez Fakturownię, otwórz **Ustawienia**, **Sklep**, **Faktury**. W polu **Dostawca** wybierz Fakturownię. Wpisz ten sam przepis w polu **Podstawa zwolnienia z VAT**. Stąd Sellf bierze tekst na fakturę. Z produktu bierze tekst do kasy.
 
@@ -50,7 +50,7 @@ W trybie **Stripe Tax** o podatku decyduje Stripe i pomija to zaznaczenie.
 
 Klientka Oli widzi **Sprzedaż zwolniona z VAT**, a w nawiasie podstawę. Płaci 49 zł. Sprawdź to na telefonie także dla e-booka, który masz w sklepie od zeszłego roku.
 
-<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/kasa.webp" alt="Kwota 49 zł i informacja o zwolnieniu z podstawą w nawiasie" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/kasa.webp" alt="Kwota 49 zł i informacja o zwolnieniu z podstawą w nawiasie" width="782" height="326" loading="lazy" class="phone"></figure>
 
 Firma może [uzupełnić dane po NIP](/blog/faktura-po-nipie/). Jeśli płaci później, zobacz, jak obsłużyć [przelew i fakturę dla firmy](/blog/przelew-i-faktura-dla-firmy/).
 

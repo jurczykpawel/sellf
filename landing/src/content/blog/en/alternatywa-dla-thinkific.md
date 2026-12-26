@@ -58,9 +58,9 @@ For EU sales, [Thinkific’s TCommerce tax service](https://support.thinkific.co
 <figcaption>A sample purchase of Mark’s shelf workshop on a phone.</figcaption>
 </figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-thinkific/en/warsztat.webp" alt="The $59 shelf workshop on a phone" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-thinkific/en/warsztat.webp" alt="The $59 shelf workshop on a phone" width="1056" height="1238" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-thinkific/en/plan.webp" alt="Downloadable shelf plan and workshop recording after purchase" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-thinkific/en/plan.webp" alt="Downloadable shelf plan and workshop recording after purchase" width="917" height="900" loading="lazy" class="phone"></figure>
 
 [Sellf](/en/#pricing) takes no sales commission. With a server at about $6 a month, Mark keeps $76 more than on annual Start. Sellf has no student app, quizzes, certificates or lesson progress tracking. Here’s how to [sell a video course](/en/blog/sprzedaz-kursu-wideo/).
 

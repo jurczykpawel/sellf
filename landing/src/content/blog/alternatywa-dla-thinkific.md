@@ -59,9 +59,9 @@ Przy sprzedaży w UE [Thinkific](https://support.thinkific.com/hc/en-us/articles
 <figcaption>Przykładowy zakup warsztatu na telefonie.</figcaption>
 </figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-thinkific/pl/warsztat.webp" alt="Warsztat budowy półki za 59 $ na telefonie" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-thinkific/pl/warsztat.webp" alt="Warsztat budowy półki za 59 $ na telefonie" width="1056" height="1238" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-thinkific/pl/plan.webp" alt="Plan półki do pobrania i nagranie po zakupie" width="780" height="580" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-thinkific/pl/plan.webp" alt="Plan półki do pobrania i nagranie po zakupie" width="917" height="900" loading="lazy" class="phone"></figure>
 
 [Sellf](/#pricing) nie pobiera prowizji. Przy serwerze za około 6 $ Markowi zostaje o 76 $ miesięcznie więcej niż w rocznym Start. Sellf nie ma aplikacji dla uczniów, quizów, certyfikatów ani śledzenia postępu w lekcjach. Zobacz, jak [sprzedać kurs wideo](/blog/sprzedaz-kursu-wideo/).
 
