@@ -31,11 +31,14 @@ it('marks the guest claim busy while the link is being sent', async () => {
   let finish!: (value: unknown) => void;
   mocks.submit.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   render(createElement(FreeProductForm, { product, collectTermsOfService: false }));
+  const status = screen.getByRole('status');
+  expect(status.textContent).toBe('');
   fireEvent.change(screen.getByLabelText('emailAddress'), { target: { value: 'buyer@example.com' } });
   fireEvent.submit(submitButton().closest('form')!);
   await waitFor(() => expect(submitButton().getAttribute('aria-busy')).toBe('true'));
   expect(submitButton().hasAttribute('disabled')).toBe(true);
   await act(async () => { finish({ ok: true }); });
+  expect(status.textContent).toBe('checkEmailForMagicLink');
   expect(submitButton().getAttribute('aria-busy')).toBe('false');
   expect(submitButton().hasAttribute('disabled')).toBe(false);
 });

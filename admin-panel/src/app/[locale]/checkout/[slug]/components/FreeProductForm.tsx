@@ -322,12 +322,18 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           {user ? t('getYourFreeProduct') : t('getInstantAccess')}
         </h2>
         
-        {message.type && (
-          <div className={`mb-4 p-3 rounded-lg text-sm ${
-            message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
-            message.type === 'error' ? 'bg-sf-danger-soft border border-sf-danger/20 text-sf-danger' :
-            'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
-          }`}>
+        <div role="status">
+          {message.type && message.type !== 'error' && (
+            <div className={`mb-4 p-3 rounded-lg text-sm ${
+              message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
+              'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
+            }`}>
+              {message.text}
+            </div>
+          )}
+        </div>
+        {message.type === 'error' && (
+          <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-sf-danger-soft border border-sf-danger/20 text-sf-danger">
             {message.text}
           </div>
         )}

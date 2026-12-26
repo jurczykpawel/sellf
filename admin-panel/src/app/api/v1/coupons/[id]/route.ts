@@ -375,7 +375,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         return apiError(
           request,
           'CONFLICT',
-          'Coupon has redemption history and cannot be deleted. Deactivate it instead.'
+          'This coupon is linked to an order, which may be unpaid. You can deactivate it but cannot delete it.',
+          { reason: ['order_linked'] }
         );
       }
       console.error('Error deleting coupon:', deleteError);

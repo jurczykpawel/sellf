@@ -363,12 +363,11 @@ export default function CustomPaymentForm({
           // The server that saves the order details decides whether the address is accepted.
           if (errorBody?.code === 'invalid_email') {
             const detail = errorBody.detail;
-            if (detail === 'EMAIL_TOO_LONG' || detail === 'INVALID_EMAIL_FORMAT') {
-              setEmailError(t(detail === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
-              document.getElementById('checkoutEmail')?.focus();
-            } else {
-              setErrorMessage(errorBody.error || t('detailsNotSaved'));
-            }
+            const key = detail === 'EMAIL_TOO_LONG' ? 'emailTooLong'
+              : detail === 'INVALID_EMAIL_FORMAT' ? 'emailInvalidFormat'
+              : detail === 'DISPOSABLE_EMAIL' ? 'emailDisposable' : 'invalidEmail';
+            setEmailError(t(key));
+            document.getElementById('checkoutEmail')?.focus();
             setIsProcessing(false);
             return;
           }

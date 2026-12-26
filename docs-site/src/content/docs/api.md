@@ -561,6 +561,9 @@ When creating or editing a coupon, Sellf trims each address in `allowed_emails`,
 | DELETE | `/coupons/{id}` | `coupons:write` | Delete coupon |
 | GET | `/coupons/{id}/stats` | `coupons:read` | Get usage statistics |
 
+If a coupon is linked to an order (even an unpaid one) or a partner, deactivate it instead of deleting it.
+`DELETE /coupons/{id}` → `409 CONFLICT`, `error.details.reason` contains `order_linked` or `affiliate_bound`.
+
 `discount_type` accepts `percentage`, `fixed` and `set_price`.
 For `set_price`, `discount_value` is the final unit price of the main product in
 `currency` (required, must match the product). For example, `30` PLN charges 30 PLN

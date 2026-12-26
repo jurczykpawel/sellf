@@ -310,7 +310,8 @@ const COUPONS: ApiOperation[] = [
     bodyHint: 'code, discount_type (percentage|fixed|set_price), discount_value (required; amounts in major units); name, currency (required for fixed/set_price), is_active, starts_at, expires_at, usage_limit_global, usage_limit_per_user (default 1), allowed_emails[], allowed_product_ids[], exclude_order_bumps' },
   { operationId: 'get_coupon', method: 'GET', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Get a coupon' },
   { operationId: 'update_coupon', method: 'PATCH', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, summary: 'Update a coupon', bodyHint: 'Any field accepted on create; null clears expires_at and usage limits' },
-  { operationId: 'delete_coupon', method: 'DELETE', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a coupon' },
+  { operationId: 'delete_coupon', method: 'DELETE', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a coupon',
+    description: '409 CONFLICT when error.details.reason contains order_linked (including unpaid orders) or affiliate_bound (partner binding). Deactivate the coupon instead.' },
   { operationId: 'get_coupon_stats', method: 'GET', path: '/coupons/{id}/stats', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Usage statistics of a coupon',
     description: 'Discounts are added up per order currency (a coupon without a currency is used in several): '
       + 'summary.total_discount_by_currency, daily_usage[].amount_by_currency and usage_by_product[].amount_by_currency list { currency, amount } in major units; '

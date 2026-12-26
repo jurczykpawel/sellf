@@ -242,6 +242,13 @@ const CouponsPageContent: React.FC = () => {
     }
   };
 
+  const deletionHint = (err: unknown) => {
+    if (!(err instanceof ApiError)) return;
+    const reasons = err.details?.reason;
+    if (reasons?.includes('affiliate_bound')) return t('affiliateBoundHint');
+    if (reasons?.includes('order_linked')) return t('usedCouponLockedHint');
+  };
+
   const handleDelete = async (coupon: Coupon) => {
     try {
       await api.delete('coupons', coupon.id);
@@ -252,7 +259,7 @@ const CouponsPageContent: React.FC = () => {
     } catch (err) {
       if (isExpectedApiError(err)) return;
       if (err instanceof ApiError) {
-        toast.error(err.details?.reason?.includes('affiliate_bound') ? t('affiliateBoundHint') : err.message);
+        toast.error(deletionHint(err) ?? err.message);
       } else {
         toast.error(t('deleteError'));
       }
@@ -300,6 +307,7 @@ const CouponsPageContent: React.FC = () => {
       const deletableIds = new Set(deletableCoupons.map(c => c.id));
       const ids = Array.from(selectedIds).filter(id => deletableIds.has(id));
       const skipped = selectedIds.size - ids.length;
+      const hints = new Set<string>();
       let failed = 0;
 
       // Delete sequentially to avoid race conditions
@@ -308,6 +316,8 @@ const CouponsPageContent: React.FC = () => {
           await api.delete('coupons', id);
         } catch (err) {
           if (isExpectedApiError(err)) throw err;
+          const hint = deletionHint(err);
+          if (hint) hints.add(hint);
           failed++;
         }
       }
@@ -317,7 +327,7 @@ const CouponsPageContent: React.FC = () => {
       setShowBulkDeleteConfirm(false);
 
       if (failed > 0 || skipped > 0) {
-        toast.warning(t('bulkDeletePartial', { deleted: ids.length - failed, failed: failed + skipped }));
+        toast.warning(t('bulkDeletePartial', { deleted: ids.length - failed, failed: failed + skipped }), { description: [...hints].join(' ') });
       } else {
         toast.success(t('bulkDeleteSuccess', { count: ids.length }));
       }
@@ -333,6 +343,7 @@ const CouponsPageContent: React.FC = () => {
 
   const handleDeleteExpired = async () => {
     try {
+      const hints = new Set<string>();
       let failed = 0;
 
       // Delete sequentially to avoid race conditions
@@ -341,6 +352,8 @@ const CouponsPageContent: React.FC = () => {
           await api.delete('coupons', coupon.id);
         } catch (err) {
           if (isExpectedApiError(err)) throw err;
+          const hint = deletionHint(err);
+          if (hint) hints.add(hint);
           failed++;
         }
       }
@@ -350,7 +363,7 @@ const CouponsPageContent: React.FC = () => {
       setShowDeleteExpiredConfirm(false);
 
       if (failed > 0) {
-        toast.warning(t('deleteExpiredPartial', { deleted: deletableExpiredCoupons.length - failed, failed }));
+        toast.warning(t('deleteExpiredPartial', { deleted: deletableExpiredCoupons.length - failed, failed }), { description: [...hints].join(' ') });
       } else {
         toast.success(t('deleteExpiredSuccess', { count: deletableExpiredCoupons.length }));
       }
