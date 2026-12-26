@@ -23,6 +23,8 @@ import { externalConsentFields, externalConsentSchema } from '@/lib/consent/exte
 import { checkoutSettingsSchema } from '@/lib/checkout/invoice-recipient-setting';
 import { accessLicenseSchema } from '@/lib/license-keys/access';
 import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintenance/setting';
+import { accessDetailResponse, accessResponse, listedUserResponse, revokedAccessResponse, updatedAccessResponse, userResponse } from '@/lib/api/user-responses';
+import { issuedLicenseResponse, licenseResponse, listedLicenseResponse, revokedLicenseResponse } from '@/lib/license-keys/api-responses';
 import { licenseRequestSchema } from '@/lib/license-keys/request';
 import { cancelTransferResponse, transferOperationSchema, transferResponse } from '@/lib/orders/bank-transfer-admin';
 import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
@@ -401,33 +403,33 @@ const grantedAccess = z.object({
 });
 
 const USERS: ApiOperation[] = [
-  { operationId: 'list_users', method: 'GET', path: '/users', tag: 'Users', scope: S.USERS_READ, envelope: 'list', summary: 'List users',
+  { operationId: 'list_users', response: listedUserResponse, method: 'GET', path: '/users', tag: 'Users', scope: S.USERS_READ, envelope: 'list', summary: 'List users',
     query: z.object({ ...page, search: z.string().optional(), sort_by: z.string().optional(), sort_order: sortOrder }) },
-  { operationId: 'get_user', method: 'GET', path: '/users/{id}', tag: 'Users', scope: S.USERS_READ, summary: 'Get a user with product access' },
-  { operationId: 'list_user_access', method: 'GET', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_READ, envelope: 'list', summary: 'List the product access of a user', query: z.object(page) },
+  { operationId: 'get_user', response: userResponse, method: 'GET', path: '/users/{id}', tag: 'Users', scope: S.USERS_READ, summary: 'Get a user with product access' },
+  { operationId: 'list_user_access', response: accessResponse, method: 'GET', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_READ, envelope: 'list', summary: 'List the product access of a user', query: z.object(page) },
   { operationId: 'grant_user_access', method: 'POST', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_WRITE, status: [201], summary: 'Grant a user access to a product',
     description: 'product_id (required), access_duration_days?, access_expires_at? plus the license options below. Issuing a license also needs licenses:write.',
     body: accessLicenseSchema.extend({ product_id: uuid, access_duration_days: z.number().int().positive().optional(), access_expires_at: z.string().optional().describe('ISO date') }),
     response: grantedAccess,
     errors: { 409: 'ALREADY_EXISTS; LICENSE_ISSUANCE_FAILED (the access is saved, the license is not); or, for a repeated grant after its license was revoked, nothing changed: LICENSE_SIGNING_KEY_MISSING or CONFLICT as in PATCH' } },
-  { operationId: 'revoke_user_access_by_product', method: 'DELETE', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke the access of a user to a product',
-    description: 'Revokes the license issued with this grant too, unless revoke_license=false (needs licenses:write; without it the license stays and a warning is returned).',
+  { operationId: 'revoke_user_access_by_product', response: revokedAccessResponse, method: 'DELETE', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke the access of a user to a product',
+    description: 'Returns 204. A linked license is revoked unless revoke_license=false. If revocation was requested but the key lacks licenses:write, the license stays and the response is 200 with a warning.',
     query: z.object({ product_id: uuid, revoke_license: z.enum(['true', 'false']).optional() }) },
-  { operationId: 'get_user_access', method: 'GET', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_READ, summary: 'Get one access entry' },
-  { operationId: 'update_user_access', method: 'PATCH', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, summary: 'Extend or change an access entry',
+  { operationId: 'get_user_access', response: accessDetailResponse, method: 'GET', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_READ, summary: 'Get one access entry' },
+  { operationId: 'update_user_access', response: updatedAccessResponse, method: 'PATCH', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, summary: 'Extend or change an access entry',
     description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued). A key without licenses:write changes the access only; license_warning then says the license was not changed.',
     bodyHint: 'One of: extend_days, access_expires_at (ISO date), access_duration_days',
     errors: { 409: 'Nothing changed: LICENSE_SIGNING_KEY_MISSING (the grant license must be signed and no signing key is active) or CONFLICT (the same access changed at the same time; read it again and repeat)' } },
-  { operationId: 'revoke_user_access', method: 'DELETE', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke one access entry',
-    description: 'Same license rule as revoking by product.', query: z.object({ product_id: uuid.optional().describe('Ignored when accessId is given'), revoke_license: z.enum(['true', 'false']).optional() }) },
+  { operationId: 'revoke_user_access', response: revokedAccessResponse, method: 'DELETE', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke one access entry',
+    description: 'Returns 204, or 200 with a warning when a linked license cannot be revoked without licenses:write. Set revoke_license=false to retain it without a warning.', query: z.object({ product_id: uuid.optional().describe('Ignored when accessId is given'), revoke_license: z.enum(['true', 'false']).optional() }) },
 ];
 
 const LICENSES: ApiOperation[] = [
-  { operationId: 'list_licenses', method: 'GET', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_READ, envelope: 'list', summary: 'List issued licenses', description: 'E-mail and order are null for a key without users:read or payments:read.',
+  { operationId: 'list_licenses', response: listedLicenseResponse, method: 'GET', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_READ, envelope: 'list', summary: 'List issued licenses', description: 'E-mail and order are null for a key without users:read or payments:read.',
     query: z.object({ ...page, product_id: uuid.optional(), email: z.string().optional(), status: z.enum(['active', 'expired', 'revoked']).optional(), source: z.enum(['purchase', 'manual', 'api']).optional() }) },
-  { operationId: 'issue_license', method: 'POST', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_WRITE, status: [201], summary: 'Issue a license key', description: 'Emits license.issued; the buyer gets the key by mail unless sendEmail is false.', body: licenseRequestSchema },
-  { operationId: 'get_license', method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token', description: 'E-mail, order and token are null for a key without users:read or payments:read.' },
-  { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'A license key carries the order, not the single license, so this revokes every license of the same order (bump or bundle components too) and returns the ids it changed in `revokedLicenses`. Emits license.revoked and writes an audit entry for each.' },
+  { operationId: 'issue_license', response: issuedLicenseResponse, method: 'POST', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_WRITE, status: [201], summary: 'Issue a license key', description: 'Emits license.issued; the buyer gets the key by mail unless sendEmail is false.', body: licenseRequestSchema },
+  { operationId: 'get_license', response: licenseResponse, method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token', description: 'E-mail, order and token are null for a key without users:read or payments:read.' },
+  { operationId: 'revoke_license', response: revokedLicenseResponse, method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'A license key carries the order, not the single license, so this revokes every license of the same order (bump or bundle components too) and returns the ids it changed in `revokedLicenses`. Emits license.revoked and writes an audit entry for each.' },
 ];
 
 const IMPORTS: ApiOperation[] = [
