@@ -11,13 +11,13 @@ let desktop;
 
 export default {
   data: {
-    pl: { name: 'Nocny pociąg', shop: 'Muzyka Igora', currency: 'PLN', price: 40, chosen: 60, note: 'Muzyka Igora. Album od 40 zł. MP3 i FLAC.' },
-    en: { name: 'Night Train', shop: 'Owen’s Music', currency: 'USD', price: 10, chosen: 15, note: 'Owen’s Music. Album from $10. MP3 and FLAC.' },
+    pl: { name: 'Nocny pociąg', fileName: 'nocny-pociag', shop: 'Muzyka Igora', currency: 'PLN', price: 40, chosen: 60, note: 'Muzyka Igora. Album od 40 zł. MP3 i FLAC.' },
+    en: { name: 'Night Train', fileName: 'night-train', shop: 'Owen’s Music', currency: 'USD', price: 10, chosen: 15, note: 'Owen’s Music. Album from $10. MP3 and FLAC.' },
   },
-  async seed(db, { name, shop, currency, price, chosen, note }) {
+  async seed(db, { name, fileName, shop, currency, price, chosen, note }) {
     const content_items = files.map((title, order) => ({
       id: 'album-' + order, type: 'download_link', title, order, is_active: true,
-      config: { download_url: 'https://drive.google.com/file/d/1aB2c3D4e5' + order + '/view', file_name: slug + (order ? '.flac' : '.mp3') },
+      config: { download_url: 'https://drive.google.com/file/d/1aB2c3D4e5' + order + '/view', file_name: fileName + (order ? '.flac' : '.mp3') },
     }));
     await seedProduct(db, shop, currency, {
       name, slug, price, description: note, image_url: cover, content_config: { content_items },
