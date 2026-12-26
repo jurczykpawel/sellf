@@ -7,7 +7,7 @@ const code = 'LENA20';
 export default {
   data: {
     pl: { shop: 'Przerwa z Leną', name: 'Rozciąganie przy biurku', slug: 'rozciaganie', price: 15, currency: 'USD', files: ['Ćwiczenia w PDF'], links: ['Poranna rozgrzewka', 'E-book dla obserwujących', 'Plan zajęć'] },
-    en: { shop: 'Take a break with Lena', name: 'Desk stretches', slug: 'stretches', price: 15, currency: 'USD', files: ['Exercise guide PDF'], links: ['Morning warm-up', 'E-book for followers', 'Class schedule'] },
+    en: { shop: 'Take a break with Lena', name: 'Desk stretches', slug: 'stretches', price: 15, currency: 'USD', files: ['Exercises PDF'], links: ['Morning warm-up', 'E-book for followers', 'Class schedule'] },
   },
   async seed(db, data) {
     const id = await seedFiles(db, data);
@@ -38,6 +38,7 @@ export default {
           a:nth-of-type(2){background:#174f46;color:white}
         </style><main><h1>${data.shop}</h1>
           <a href="#morning">${data.links[0]}</a><a href="${url}">${data.links[1]}</a><a href="#classes">${data.links[2]}</a></main>`);
+        await r.look(r.page.getByRole('heading', { name: data.shop }));
         await r.look(r.page.getByRole('link', { name: data.links[1] }));
         await r.shot(this.shot.name, [r.page.locator('main')], 12, phone.width);
       },

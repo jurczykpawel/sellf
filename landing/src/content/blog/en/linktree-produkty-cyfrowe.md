@@ -53,11 +53,11 @@ Lena wants to give followers 20% off the book. She already runs [Sellf on her ow
 3. Copy the product address and add `?coupon=LENA20` at the end.
 4. Add a link called “E-book for followers” on the free Linktree page and paste the full address.
 
-<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/en/linki.webp" width="390" height="355" alt="Lena’s three links including E-book for followers">
+<img src="/assets/blog/linktree-produkty-cyfrowe/en/linki.webp" class="phone" width="926" height="809" alt="Lena’s three links including E-book for followers">
 
 A reader taps once and sees $12 instead of $15. That saves a trip back to the original post to copy the code into the [coupon field](/en/blog/pole-na-kod-rabatowy/).
 
-<img class="phone" src="/assets/blog/linktree-produkty-cyfrowe/en/kasa.webp" width="390" height="480" alt="Checkout with LENA20 applied, 20% off and a $12 total">
+<img src="/assets/blog/linktree-produkty-cyfrowe/en/kasa.webp" class="phone" width="835" height="1123" alt="Checkout with LENA20 applied, 20% off and a $12 total">
 
 Anyone can forward that link. To see [where buyers come from](/en/blog/skad-przychodza-kupujacy/), tag the profile and newsletter links separately.
 

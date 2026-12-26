@@ -73,6 +73,7 @@ export default {
       async run(r, { locale, data }) {
         desktop = await startPhone(r, data.shop);
         await r.go('/' + locale + '/p/' + data.slug, r.page.getByRole('heading', { name: data.name }).first());
+        await r.look(r.page.getByTestId('order-summary-total').last());
       },
     },
     {
