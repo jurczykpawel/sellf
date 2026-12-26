@@ -72,7 +72,7 @@ Zanim zamkniesz stary sklep, załóż produkty w Sellfie. Potem przez API możes
 
 Tak, na początek. W systeme.io bez podawania karty dostajesz jeden kurs i miejsce na 2000 kontaktów. Gdy sprzedasz łącznie za 10 000 $, przechodzisz na płatny plan, od 17 $ miesięcznie. Ewa ma jeszcze miejsce na 200 osób na liście.
 
-<!-- Jeśli szukasz rozwiązania open source, zobacz Moodle i Tutor LMS (/blog/alternatywa-dla-teachable/). -->
+Jeśli szukasz rozwiązania open source, zobacz [Moodle i Tutor LMS](/blog/alternatywa-dla-teachable/).
 
 ## Kiedy zostać w Kajabi?
 

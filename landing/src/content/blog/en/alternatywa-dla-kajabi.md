@@ -71,7 +71,7 @@ Create your products in Sellf first. Then you can [import customers, orders and 
 
 Yes. The free systeme.io plan includes one course and 2,000 contacts, no card required. Once you’ve sold $10,000 in total, you move to a paid plan, from $17 a month. Eve has room for 200 more subscribers.
 
-<!-- For open source options see Moodle and Tutor LMS (/en/blog/alternatywa-dla-teachable/). -->
+For open source options, see [Moodle and Tutor LMS](/en/blog/alternatywa-dla-teachable/).
 
 ## When should you stay with Kajabi?
 
