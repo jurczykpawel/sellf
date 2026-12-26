@@ -347,8 +347,11 @@ describe('upgrade migration set', () => {
   });
 
   it('applies the eight 2026.11 migrations to a database at 2026.10.6', async () => {
+    // Model the November archive and registry. Later releases also ship
+    // backup helpers and cannot be represented by these migration files alone.
     const all = readdirSync(path.resolve(__dirname, '../../../../supabase/migrations'))
-      .filter(name => name.endsWith('.sql')).map(name => name.slice(0, -4)).sort();
+      .filter(name => name.endsWith('.sql') && name.slice(0, 14) <= '20261110235907')
+      .map(name => name.slice(0, -4)).sort();
     const added = all.filter(name => name.startsWith('202611102359'));
     expect(added).toHaveLength(8);
     const result = await runUpgrade({
