@@ -9,7 +9,7 @@ export default function DeliveryConsentSection({ record }: { record?: DeliveryCo
   const t = useTranslations('admin.deliveryConsent');
   const locale = useLocale();
   return (
-    <div className="text-sm" data-testid="order-delivery-consent">
+    <div className="my-4 text-sm" data-testid="order-delivery-consent">
       <p className="font-medium text-sf-heading">{record?.required ? t('given', { date: formatAdminDate(record.acceptedAt, locale) }) : t('notRequired')}</p>
       {record?.required && record.items.map(item => (
         <p key={item.version} className="mt-1 text-sf-muted break-words">{locale === 'pl' ? '„' : '“'}{item.text}” ({item.productNames.join(', ')})</p>

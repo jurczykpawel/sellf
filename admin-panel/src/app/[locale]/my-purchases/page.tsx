@@ -563,7 +563,7 @@ export default function MyPurchasesPage() {
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (
-          <BaseModal isOpen returnFocusTo={refundOpener} onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
+          <BaseModal isOpen returnFocusTo={refundOpener} className="rounded-2xl overflow-hidden" onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
             <div className="bg-sf-raised border border-sf-border rounded-2xl max-w-md w-full p-6">
               <h2 id="buyer-refund-title" className="text-xl font-bold text-sf-heading mb-4">
                 {t('refundRequestTitle', { defaultValue: 'Request Refund' })}

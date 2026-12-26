@@ -369,7 +369,7 @@ export default function PaymentTransactionsTable({
         const showSubtotal = Math.abs(lineItemsSubtotal - paidTotal) > 0.009;
 
         return (
-        <BaseModal isOpen onClose={() => setDetailsTransactionId(null)} labelledBy="payment-details-title" showCloseButton={false} size="lg">
+        <BaseModal isOpen onClose={() => setDetailsTransactionId(null)} className="rounded-2xl overflow-hidden" labelledBy="payment-details-title" showCloseButton={false} size="lg">
           <div className="bg-sf-raised/95 border border-sf-border shadow-2xl rounded-2xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
@@ -549,7 +549,7 @@ export default function PaymentTransactionsTable({
 
       {/* Refund Modal */}
       {showRefundModal && (
-        <BaseModal isOpen onClose={closeRefundModal} labelledBy="payment-refund-title" showCloseButton={false}>
+        <BaseModal isOpen onClose={closeRefundModal} className="rounded-2xl overflow-hidden" labelledBy="payment-refund-title" showCloseButton={false}>
           <div className="bg-sf-raised/95 border border-sf-border shadow-2xl rounded-2xl p-6 max-w-md w-full">
             <h3 id="payment-refund-title" className="text-lg font-semibold text-sf-heading mb-4">
               {tRefund('titleSentence')}
