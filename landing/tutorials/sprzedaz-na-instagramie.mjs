@@ -37,6 +37,8 @@ export default {
         await r.page.goto('about:blank');
         await r.page.setContent(`<style>body{background:#ffefd9;color:#612b32;text-align:center;font:18px system-ui;margin:32px 16px}main{padding:24px 12px;background:#fffbf5;border-radius:28px}h1{font: bold 32px Georgia}a{display:block;color:white;background:#923b48;padding:16px;border-radius:32px}</style>
           <main>🧶<h1>${data.shop}</h1><p>${data.bio}</p><a href="${baseUrl}/${locale}">${data.link}</a></main>`);
+        await r.look(r.page.locator('main'));
+        await r.look(r.page.locator('h1'));
         await r.look(r.page.getByRole('link'));
         await r.shot(this.shot.name, [r.page.locator('main')], 12, phone.width);
       },

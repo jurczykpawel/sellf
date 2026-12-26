@@ -59,6 +59,8 @@ export default {
         await r.page.goto('about:blank');
         await r.page.setContent(`<style>body{background:#eceada;color:#213e34;font:18px system-ui}main{margin:28px auto;max-width:570px;padding:32px;background:#faf9f1;border-radius:22px;border-top:8px solid #d28d64}h1{font:48px Georgia;margin:20px 0}a{display:inline-block;background:#245548;color:white;border-radius:30px;padding:14px 26px;text-decoration:none}</style>
           <main>${data.shop}<h1>${data.name}</h1><p>${data.about}</p><a href="${baseUrl}/${locale}/p/${data.slug}">${data.button}</a></main>`);
+        await r.look(r.page.locator('main'));
+        await r.look(r.page.locator('h1'));
         await r.look(r.page.getByRole('link'));
         await r.shot(this.shot.name, [r.page.locator('main')], 8, 390);
       },
@@ -79,6 +81,7 @@ export default {
           await title.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         } });
         await r.look(title);
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
     {
