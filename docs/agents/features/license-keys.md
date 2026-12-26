@@ -1,8 +1,8 @@
 # License keys (sell licensed digital products)
 
 Sellers can issue ECDSA-signed license tokens to buyers on purchase, verified
-**offline** with the seller's public key (no callback at verify time). Distinct
-from `src/lib/license/verify.ts`, which licenses Sellf-the-product itself.
+**offline** with the seller's public key (no callback at verify time). The buyer SDK
+calls `verifyLicense` in `src/lib/license-keys/format.ts`.
 
 **Flow:** a seller turns on "Issue a license key on purchase" per product
 (Settings → System holds their keypair; products carry `issue_license_on_purchase`,
