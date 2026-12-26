@@ -1,4 +1,6 @@
 {
+  "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — lokalizacja istniejących błędów Stripe bez zmiany kroków konfiguracji"],
+  "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — korekta kontrastu koloru bez zmiany obsługi sporu"],
   "cf8d889e6ea93b002fc5c4695cda84dbdb476a76": ["import-history.md"],
   "04575a9bb6dd4bd9826040ce4457e3d9ddc0ff54": ["webhooks.md"],
   "22c7f5833d30e1fb4773cd4645d688ffe32de423": ["webhooks.md"],
