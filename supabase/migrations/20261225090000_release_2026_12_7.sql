@@ -3847,9 +3847,9 @@ GRANT EXECUTE ON FUNCTION public.search_order_accesses(text) TO service_role;
 
 
 -- NULL means no verified invoice mode. Historical livemode defaults to false.
-ALTER TABLE public.payment_transactions ADD COLUMN invoice_livemode boolean;
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS invoice_livemode boolean;
 
-CREATE FUNCTION public.is_test_payment(pt public.payment_transactions) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.is_test_payment(pt public.payment_transactions) RETURNS boolean
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
   SELECT CASE
     WHEN starts_with(pt.session_id, 'cs_test_') THEN true
@@ -3866,8 +3866,8 @@ $$;
 REVOKE ALL ON FUNCTION public.is_test_payment(public.payment_transactions) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_test_payment(public.payment_transactions) TO service_role;
 
-DROP FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid);
-CREATE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.get_checkout_funnel(p_days integer, p_product_id uuid);
+CREATE OR REPLACE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3929,8 +3929,8 @@ $$;
 REVOKE ALL ON FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) TO service_role;
 
-DROP FUNCTION public.get_dashboard_stats();
-CREATE FUNCTION public.get_dashboard_stats(p_include_test boolean DEFAULT false) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.get_dashboard_stats();
+CREATE OR REPLACE FUNCTION public.get_dashboard_stats(p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3967,8 +3967,8 @@ REVOKE ALL ON FUNCTION public.get_dashboard_stats(p_include_test boolean) FROM P
 GRANT EXECUTE ON FUNCTION public.get_dashboard_stats(p_include_test boolean) TO authenticated, service_role;
 COMMENT ON FUNCTION public.get_dashboard_stats(p_include_test boolean) IS '@graphql({"include": false})';
 
-DROP FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone);
-CREATE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone);
+CREATE OR REPLACE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -4025,8 +4025,8 @@ REVOKE ALL ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_go
 GRANT EXECUTE ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) TO authenticated, service_role;
 COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
-DROP FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text);
-CREATE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
+DROP FUNCTION IF EXISTS public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text);
+CREATE OR REPLACE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -4079,8 +4079,8 @@ REVOKE ALL ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_pro
 GRANT EXECUTE ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) TO authenticated, service_role;
 COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
 
-DROP FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone);
-CREATE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone);
+CREATE OR REPLACE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -4126,8 +4126,8 @@ REVOKE ALL ON FUNCTION public.get_payment_summary(p_today_start timestamp with t
 GRANT EXECUTE ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) TO authenticated, service_role;
 COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
-DROP FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid);
-CREATE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid);
+CREATE OR REPLACE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -4153,8 +4153,8 @@ REVOKE ALL ON FUNCTION public.get_revenue_groups(p_start timestamp with time zon
 GRANT EXECUTE ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) TO authenticated, service_role;
 COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) IS '@graphql({"include": false})';
 
-DROP FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text);
-CREATE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
+DROP FUNCTION IF EXISTS public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text);
+CREATE OR REPLACE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
