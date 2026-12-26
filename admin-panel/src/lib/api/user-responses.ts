@@ -45,9 +45,4 @@ export const userResponse = z.looseObject({
   }),
 });
 
-// The list handler removes its cursor column, even when it doubles as a public field.
-export const listedUserResponse = userResponse.extend({
-  email: nullableText.optional().describe('Omitted when sorting by email.'),
-  last_sign_in_at: nullableText.optional().describe('Omitted when sorting by last_sign_in_at.'),
-  product_access: z.array(accessResponse),
-});
+export const listedUserResponse = userResponse.extend({ product_access: z.array(accessResponse) });

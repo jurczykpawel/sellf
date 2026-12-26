@@ -27,8 +27,8 @@ type Operation = { operationId: string; responses: Record<number, { content: {
 
 const cases = [
   ['list_users', users, 'stats', ''],
-  ['list_users', users, 'stats', '?sort_by=email'],
-  ['list_users', users, 'stats', '?sort_by=last_sign_in_at'],
+  ['list_users', users, 'email', '?sort_by=email'],
+  ['list_users', users, 'last_sign_in_at', '?sort_by=last_sign_in_at'],
   ['get_user', user, 'product_access', ''],
   ['list_user_access', entries, 'product_id', ''],
   ['get_user_access', entry, 'user_id', ''],
