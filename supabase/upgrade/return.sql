@@ -47,6 +47,23 @@ begin
 alter table sellf_backup.public__payment_line_items alter column item_type type text;
 -- rebuild here
 alter default privileges for role postgres revoke execute on functions from public;
+do $permissions$
+declare wanted jsonb; current_acl jsonb; item jsonb; granting boolean;
+begin
+  select permissions into strict wanted from sellf_backup.guard;
+  -- Table revocations can remove column grants, so re-read before granting.
+  foreach granting in array array[false,true] loop
+    current_acl := sellf_backup.acl_snapshot();
+    for item in select jsonb_array_elements(case when granting then wanted else current_acl end)
+      except select jsonb_array_elements(case when granting then current_acl else wanted end)
+    loop
+      execute format('%s%s %s on %s %s %s%s',item->>0,case when granting then 'grant' else 'revoke' end,
+        item->>1,item->>2,case when granting then 'to' else 'from' end,item->>3,
+        case when granting and (item->>4)::boolean then ' with grant option' else '' end);
+    end loop;
+  end loop;
+  if sellf_backup.acl_snapshot() is distinct from wanted then raise exception 'Permission mismatch'; end if;
+end $permissions$;
 drop schema sellf_backup cascade;
 notify pgrst,'reload schema';
 $restore$;

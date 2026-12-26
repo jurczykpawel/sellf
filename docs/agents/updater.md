@@ -123,7 +123,9 @@ plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
 The function checks service_role, serializes with migrations, locks tables and
 compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
 Only rate_limits and application_rate_limits are disposable. Supabase owns the
-separate auth.schema_migrations registry. Accounts stay in place. A refusal
+separate auth.schema_migrations registry. Accounts stay in place. The return transaction
+restores the shop’s saved object, column and postgres default privileges,
+including PUBLIC and grant options, and aborts on any mismatch. A refusal
 preserves the upgraded database. An unreadable outcome keeps maintenance on.
 The CLI --restore-database shows new orders, accounts and changed tables.
 RESTORE requires another verified export and sends the exact preview back.
