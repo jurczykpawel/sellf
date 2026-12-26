@@ -208,6 +208,10 @@ PUT /api/v1/products/{id}/cocreator
 - Prowizje partnerów i współtwórców po **częściowym zwrocie** liczą się od kwoty, która została (od 2026.12.6).
   Późniejszy zwrot cofa też ręczną korektę, która zostawiałaby więcej niż ta prowizja; korekta zrobiona po zwrocie zostaje.
 
+## Kupony przypisane do adresów e-mail
+
+Przy zapisie kuponu Sellf usuwa spacje na początku i końcu każdego adresu w `allowed_emails`, zamienia litery na małe i usuwa powtórzenia. Kupon dla `Jan@Example.com` działa też dla `jan@example.com`.
+
 ## Kupony „ustal cenę”
 
 `discount_type` obsługuje `percentage`, `fixed` i `set_price` („ustal cenę”).

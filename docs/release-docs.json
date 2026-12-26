@@ -1,4 +1,7 @@
 {
+  "45961e0017e3c7d62aa011718ea47284adfc54b3": [
+    "api.md"
+  ],
   "c9c022a458089557ff526b80f8950fab229f1f0d": [
     "none — keeps the delivery of new bundle keys already described in license-integration.md; the grouped mail existed only on this unreleased branch"
   ],

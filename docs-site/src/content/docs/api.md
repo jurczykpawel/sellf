@@ -550,6 +550,8 @@ Issuing or revoking a key additionally requires `licenses:write`. Without that s
 
 ### Coupons
 
+When creating or editing a coupon, Sellf trims each address in `allowed_emails`, converts it to lowercase and removes duplicates. A coupon for `Jan@Example.com` also works for `jan@example.com`.
+
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
 | GET | `/coupons` | `coupons:read` | List coupons |
