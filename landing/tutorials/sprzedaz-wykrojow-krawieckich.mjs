@@ -58,6 +58,7 @@ export async function payOnPhone(r, { locale, m }) {
 }
 
 let desktop;
+const fileRows = (r, data) => data.files.map(name => r.page.getByText(name, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
 export default {
   data: {
     pl: { shop: 'Tola szyje', name: 'Spódnica z koła', slug: 'spodnica', price: 39, currency: 'PLN', files: ['Spódnica A4', 'Spódnica A0', 'Instrukcja szycia'] },
@@ -73,7 +74,8 @@ export default {
       async run(r, { locale, data }) {
         desktop = await startPhone(r, data.shop);
         await r.go('/' + locale + '/p/' + data.slug, r.page.getByRole('heading', { name: data.name }).first());
-        await r.look(r.page.getByTestId('order-summary-total').last());
+        await r.look(r.page.getByTestId('product-price-display').first());
+        await r.look(r.page.getByTestId('order-summary-total').last().locator('..'));
       },
     },
     {
@@ -118,6 +120,7 @@ export default {
           await open.click();
           await r.page.getByRole('link', { name: m('digitalContent.download'), exact: true }).nth(2).waitFor({ timeout: 120_000 });
         } });
+        for (const row of fileRows(r, data)) await r.look(row);
       },
     },
     {
@@ -127,7 +130,7 @@ export default {
       },
       shot: { name: 'pliki', alt: { pl: 'Wykrój A4, arkusz A0 i instrukcja szycia z osobnymi przyciskami Pobierz', en: 'Separate Download buttons for the A4 pattern, A0 sheet and sewing guide' } },
       async run(r, { data, m }) {
-        const rows = data.files.map(name => r.page.getByText(name, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
+        const rows = fileRows(r, data);
         await r.look(rows[0].getByRole('link', { name: m('digitalContent.download'), exact: true }));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, rows, 12, 800);
