@@ -1,0 +1,22 @@
+---
+/** Post cover drawn from the front matter: what the buyer sees in the shop and what the seller gets from it. */
+import type { Post } from '../blog';
+interface Props {
+  cover: Post['cover'];
+}
+const { product, price, field, button, result } = Astro.props.cover;
+---
+
+<div class="cover" role="img" aria-label={`${product}, ${price}. ${result}.`}>
+  <div class="cover-scene">
+    <div class="cover-product">
+      <span class="cover-name">{product}</span>
+      <span class="cover-price">{price}</span>
+      <div class="cover-form">
+        {field && <span class="cover-field">{field}</span>}
+        <span class="cover-button">{button}</span>
+      </div>
+    </div>
+    <div class="cover-result"><span>✓</span>{result}</div>
+  </div>
+</div>

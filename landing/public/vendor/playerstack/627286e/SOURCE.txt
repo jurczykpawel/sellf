@@ -1,0 +1,2 @@
+PlayerStack (Apache-2.0), github.com/jurczykpawel/playerstack commit 627286eaad5c635d0c936ca823e9d56b535ef917.
+Same files as on the AIwork site. Do not edit; replace the whole directory to upgrade.

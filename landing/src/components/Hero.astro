@@ -1,0 +1,78 @@
+---
+import { Picture } from 'astro:assets';
+import dashboard from '../assets/dashboard-dark.png';
+import { links, deployUrl } from '../content';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+---
+
+<section class="hero" aria-labelledby="hero-title" data-section="hero">
+  <div class="container">
+    <a class="badge" href={`${links.github}/blob/main/LICENSE`}
+      ><span aria-hidden="true">●</span> {t.hero.badge}</a
+    >
+    <h1 id="hero-title">
+      {t.hero.headlineTop}<br /><span>{t.hero.headlineBottom}</span>
+    </h1>
+    <p class="hero-subtitle">{t.hero.subtitle}</p>
+    <p class="hero-note">{t.hero.subtitleBottom}</p>
+    <div class="actions">
+      <a class="button primary" href={links.demo} data-cta="hero-demo"
+        >{t.hero.ctaDemo} <span aria-hidden="true">↗</span></a
+      >
+      <a class="button" href={deployUrl(locale)} data-cta="hero-deploy"
+        >{t.hero.ctaDeploy} <span aria-hidden="true">→</span></a
+      >
+    </div>
+    <ul class="trust" role="list">
+      {
+        [
+          t.hero.trustNoFees,
+          t.hero.trustOwnData,
+          t.hero.trustDeployAnywhere,
+        ].map((item) => (
+          <li>
+            <span aria-hidden="true">✓</span> {item}
+          </li>
+        ))
+      }
+    </ul>
+    <figure class="product-window">
+      <div class="window-bar">
+        <span aria-hidden="true">● ● ●</span><span
+          >Sellf / {
+            locale === 'pl' ? 'Panel sprzedawcy' : 'Seller dashboard'
+          }</span
+        ><span aria-hidden="true">↗</span>
+      </div>
+      <Picture
+        src={dashboard}
+        formats={['avif', 'webp']}
+        fallbackFormat="png"
+        widths={[480, 800, 1200, 1600]}
+        sizes="(max-width: 700px) 94vw, 1120px"
+        alt={locale === 'pl'
+          ? 'Panel Sellf z przychodami, liczbą transakcji i ostatnimi płatnościami'
+          : 'Sellf dashboard with revenue, transaction counts and recent payments'}
+        loading="eager"
+      />
+      <figcaption>
+        {
+          locale === 'pl'
+            ? 'Prawdziwy interfejs Sellf. Przykładowe dane.'
+            : 'The real Sellf interface. Sample data.'
+        }
+      </figcaption>
+    </figure>
+  </div>
+</section>
+<aside class="proof container" aria-label={t.socialProof.headline}>
+  <a href={links.github}
+    >{t.socialProof.githubLine} <span aria-hidden="true">↗</span></a
+  >
+  <p>{t.socialProof.stripeLine}</p>
+</aside>

@@ -1,0 +1,151 @@
+---
+import { copy, links, deployUrl, pageUrl } from '../content';
+import type { Locale } from '../content';
+import Hero from './Hero.astro';
+import Catalogue from './Catalogue.astro';
+import Pricing from './Pricing.astro';
+import Deploy from './Deploy.astro';
+import Previews from './Previews.astro';
+import Details from './Details.astro';
+import Layout from './Layout.astro';
+interface Props {
+  locale: Locale;
+  privacy?: boolean;
+}
+const { locale, privacy = false } = Astro.props;
+const t = copy[locale];
+const pl = locale === 'pl';
+const home = pl ? '/' : '/en/';
+const canonical = privacy ? `${pageUrl(locale)}privacy/` : pageUrl(locale);
+const title = privacy
+  ? pl
+    ? 'Prywatność | Sellf'
+    : 'Privacy | Sellf'
+  : `Sellf · ${t.hero.headlineTop} ${t.hero.headlineBottom}`;
+const description = privacy
+  ? pl
+    ? 'Informacje o prywatności i opcjonalnej analityce na stronie Sellf.'
+    : 'Privacy information and optional analytics on the Sellf website.'
+  : t.hero.metaDescription;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': 'https://sellf.app/#organization',
+    name: 'Sellf',
+    url: 'https://sellf.app/',
+    logo: 'https://sellf.app/favicon.svg',
+    sameAs: [links.github],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Sellf',
+    url: 'https://sellf.app/',
+    inLanguage: ['pl', 'en'],
+    publisher: { '@id': 'https://sellf.app/#organization' },
+  },
+  ...(!privacy
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareApplication',
+          name: 'Sellf',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Linux, macOS, Windows',
+          description: t.hero.metaDescription,
+          url: canonical,
+          image: `https://sellf.app/og-${locale}.png`,
+          isAccessibleForFree: true,
+          license: `${links.github}/blob/main/LICENSE`,
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+            name: 'Free',
+            url: deployUrl(locale),
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          inLanguage: locale,
+          mainEntity: t.faq.items.map((item) => ({
+            '@type': 'Question',
+            name: item.q,
+            acceptedAnswer: { '@type': 'Answer', text: item.a },
+          })),
+        },
+      ]
+    : []),
+];
+---
+
+<Layout
+  locale={locale}
+  path={privacy ? 'privacy/' : ''}
+  title={title}
+  description={description}
+  jsonLd={jsonLd}
+>
+      {
+        privacy ? (
+          <article class="container narrow section privacy">
+            <>
+              <p class="eyebrow">SELLF.APP</p>
+              <h1>
+                {pl ? 'Prywatność na tej stronie' : 'Privacy on this website'}
+              </h1>
+            </>
+            <p>
+              {pl
+                ? 'Ta strona prezentuje Sellf. Nie obsługuje kont kupujących ani płatności. Linki do demo, dokumentacji i ofert prowadzą do osobnych usług z ich własnymi zasadami prywatności.'
+                : 'This website presents Sellf. It does not manage buyer accounts or payments. Demo, documentation and product links lead to separate services with their own privacy policies.'}
+            </p>
+            <>
+              <h2>{pl ? 'Opcjonalny pomiar' : 'Optional measurement'}</h2>
+              <p>
+                {pl
+                  ? 'Jeśli administrator włączy Umami lub Google Tag Manager, poprosimy o zgodę przed uruchomieniem tych narzędzi. Pomiar obejmuje odsłony, kliknięcia CTA i obejrzane sekcje. Zdarzenia zawierają identyfikator zdarzenia i język strony. Nie przekazujemy treści formularzy, adresów e-mail ani pełnego adresu docelowego kliknięcia.'
+                  : 'If the administrator enables Umami or Google Tag Manager, we ask for consent before starting those tools. Measurement covers page views, CTA clicks and viewed sections. Events contain an event identifier and page language. We do not pass form contents, email addresses or full destination URLs as event properties.'}
+              </p>
+            </>
+            <>
+              <h2>{pl ? 'Twój wybór' : 'Your choice'}</h2>
+              <p>
+                {pl
+                  ? 'Wybór zgody zapisujemy lokalnie w przeglądarce. Ustawienia cookies otworzysz przyciskiem na dole strony, gdy pomiar jest skonfigurowany. Odrzucenie nie blokuje treści ani nawigacji. Po wycofaniu zgody strona przeładuje się, aby zatrzymać załadowane narzędzia.'
+                  : 'Your consent choice is stored locally in your browser. When measurement is configured, use Cookie settings at the bottom of the page to change it. Rejection does not block content or navigation. Withdrawing consent reloads the page to stop previously loaded tools.'}
+              </p>
+            </>
+            <>
+              <h2>{pl ? 'Hosting i kontakt' : 'Hosting and contact'}</h2>
+              <p>
+                {pl
+                  ? 'Dostawca hostingu może przetwarzać techniczne dane połączenia, w tym adres IP, potrzebne do dostarczenia strony. Pytania o tę stronę: hello@sellf.app. Przed uruchomieniem pomiaru operator uzupełni informacje o dostawcach i okresach przechowywania.'
+                  : 'The hosting provider may process connection data, including IP addresses, to deliver the website. Questions about this website: hello@sellf.app. Before enabling measurement, the operator will complete provider and retention information.'}
+              </p>
+            </>
+            <>
+              <p>
+                <a href="mailto:hello@sellf.app">hello@sellf.app</a>
+              </p>
+              <a class="button" href={home}>
+                {t.nav.home} →
+              </a>
+            </>
+          </article>
+        ) : (
+          <>
+            <>
+              <Hero t={t} locale={locale} />
+              <Catalogue t={t} locale={locale} />
+              <Pricing t={t} locale={locale} />
+              <Deploy t={t} locale={locale} />
+              <Previews t={t} locale={locale} />
+              <Details t={t} locale={locale} />
+            </>
+          </>
+        )
+      }
+</Layout>

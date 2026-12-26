@@ -1,0 +1,151 @@
+---
+/** One post: header with the cover, text with the film where the text speaks of it, one step to the offer. */
+import fs from 'node:fs';
+import { render } from 'astro:content';
+import Layout from './Layout.astro';
+import Cover from './Cover.astro';
+import PostMeta from './PostMeta.astro';
+import { blogCopy, blogHome, filmShop, type Post } from '../blog';
+import { links, type Locale } from '../content';
+interface Props {
+  locale: Locale;
+  post: Post;
+}
+const { locale, post } = Astro.props;
+const c = blogCopy[locale];
+const home = locale === 'pl' ? '/' : '/en/';
+const { Content } = await render(post.entry);
+const player = post.entry.body?.includes('<player-stack');
+/** Every film plays the same way and ends with the sign-up form; `filmEnd` with a `url` keeps a button instead. */
+const own = post.entry.data.filmEnd;
+const form = filmShop && !own?.url ? filmShop : undefined;
+const end = { title: c.film.title, cta: c.film.cta, url: links.demo, ...own };
+const emailGate = form && {
+  enabled: true,
+  at: 'after',
+  product: form.product,
+  remember: false,
+  altchaFormat: 'base64',
+  challengeUrl: `${form.shop}/api/leads/challenge?product=${form.product}`,
+  webhookUrl: `${form.shop}/api/leads/submit?product=${form.product}&locale=${locale}`,
+  privacy: { text: c.form.privacy, linkText: c.form.privacyLink, href: `${home}privacy/` },
+  marketingConsent: { ...c.form.consent, required: false },
+  messages: { ...c.form.messages, ...(own?.title && { title: own.title }), ...(own?.cta && { submit: own.cta }) },
+};
+const film = {
+  preload: 'none',
+  brandedThumb: { enabled: true, playLabel: c.film.play },
+  emailGate,
+  ctaEnd: {
+    enabled: !emailGate,
+    title: end.title,
+    button: { label: end.cta, url: end.url, utm: `utm_source=blog&utm_medium=film&utm_campaign=${post.slug}` },
+    showReplay: true,
+    replayLabel: c.film.replay,
+  },
+};
+const url = `https://sellf.app${post.url}`;
+// A draft has no share image of its own: publishing.mjs draws them only for posts that are out.
+const image = post.draft ? undefined : `https://sellf.app/og/blog/${post.slug}-${locale}.png`;
+const day = (date: Date) => date.toISOString().slice(0, 10);
+/** Length of an mp4 from its `mvhd` box (version 0, what ffmpeg writes); films outside git may be absent. */
+function duration(src: string) {
+  const file = `${process.cwd()}/public${src}`;
+  const bytes = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(0);
+  const at = bytes.indexOf('mvhd');
+  if (at < 0 || bytes[at + 4]) return;
+  return `PT${Math.round(bytes.readUInt32BE(at + 20) / bytes.readUInt32BE(at + 16))}S`;
+}
+const absolute = (path?: string) => path && new URL(path, url).href;
+const videos = (post.entry.body?.match(/<player-stack\b[^>]*>/g) ?? []).map((tag) => {
+  const attr = (name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+  const src = attr('src') ?? '';
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: attr('title'),
+    description: post.description,
+    thumbnailUrl: absolute(attr('poster')),
+    uploadDate: `${day(post.date)}T08:00:00Z`,
+    contentUrl: absolute(src),
+    duration: duration(src),
+  };
+});
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.description,
+    inLanguage: locale,
+    datePublished: day(post.date),
+    dateModified: day(post.updated),
+    image: image ?? `https://sellf.app/og-${locale}.png`,
+    url,
+    mainEntityOfPage: url,
+    author: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
+    publisher: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { name: 'Sellf', item: `https://sellf.app${home}` },
+      { name: 'Blog', item: `https://sellf.app${blogHome(locale)}` },
+      { name: post.title, item: url },
+    ].map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
+  },
+  ...videos,
+];
+---
+
+<Layout
+  locale={locale}
+  path={post.url.replace(home, '')}
+  title={`${post.title} · Sellf`}
+  description={post.description}
+  noindex={post.draft}
+  image={image}
+  article={{ published: post.date, modified: post.updated }}
+  jsonLd={jsonLd}
+>
+  <article class="blog post">
+    <header class="container post-head">
+      <div>
+        <a class="post-back" href={blogHome(locale)}>{c.back}</a>
+        <p class="topic">{post.topic}</p>
+        <h1>{post.title}</h1>
+        <p class="post-lead">{post.description}</p>
+        <PostMeta locale={locale} post={post} full />
+      </div>
+      <Cover cover={post.cover} />
+    </header>
+    <div class="post-body" data-film={player ? JSON.stringify(film) : undefined}>
+      <div class="container prose"><Content /></div>
+    </div>
+    <aside class="tinted post-next">
+      <div class="container">
+        <div>
+          <h2>{c.next}</h2>
+          <p>{c.nextText}</p>
+        </div>
+        <a class="button primary" href={`${home}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
+      </div>
+    </aside>
+  </article>
+  {
+    player && (
+      <>
+        {/* PlayerStack reads only absolute addresses; this runs before the deferred player upgrades the element. */}
+        <script is:inline>
+          for (const el of document.querySelectorAll('player-stack')) {
+            el.dataset.config = el.closest('[data-film]').dataset.film;
+            for (const name of ['src', 'poster'])
+              el.setAttribute(name, new URL(el.getAttribute(name), location.href).href);
+          }
+        </script>
+        <script is:inline src="/vendor/playerstack/627286e/playerstack.min.js" defer />
+      </>
+    )
+  }
+</Layout>

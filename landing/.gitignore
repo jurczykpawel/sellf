@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.env*
+!.env.example
+artifacts/
+# Films stay out of the public history; `bun run tutorial` makes them again
+public/assets/blog/*/film-pl.mp4
+public/assets/blog/*/film-en.mp4
