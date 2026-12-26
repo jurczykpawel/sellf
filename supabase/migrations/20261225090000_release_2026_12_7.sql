@@ -2058,6 +2058,23 @@ BEGIN
   ELSIF p_coupon_mode='already_redeemed' AND p_coupon_id IS NOT NULL AND NOT EXISTS(
     SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id AND coupon_id=p_coupon_id
   ) THEN RAISE EXCEPTION 'Order coupon has not been redeemed'; END IF;
+  IF jsonb_typeof(tx.order_details->'participants'->'people')='array'
+    AND NOT coalesce(tx.payment_provider='bank_transfer' AND (tx.metadata->>'access_on_placement')::boolean,false) THEN
+    INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,session_id,transaction_id)
+    SELECT DISTINCT lower(btrim(person->>'email')),li.product_id,0,NULL,tx.id
+    FROM jsonb_array_elements(tx.order_details->'participants'->'people') person CROSS JOIN public.payment_line_items li
+    WHERE li.transaction_id=tx.id AND li.item_type='order_bump' AND public.validate_email_format(lower(btrim(person->>'email')))
+      AND lower(btrim(person->>'email'))<>lower(tx.customer_email) ON CONFLICT DO NOTHING;
+    -- Take the orders that participant claims will lock before touching sale counters.
+    PERFORM 1 FROM public.payment_transactions t WHERE EXISTS (
+      SELECT 1 FROM public.guest_purchases gp
+      JOIN auth.users u ON u.email=gp.customer_email AND u.email_confirmed_at IS NOT NULL
+      JOIN public.guest_purchases g ON g.customer_email=u.email
+      WHERE gp.transaction_id=tx.id AND gp.claimed_by_user_id IS NULL
+        AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL
+        AND (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)))
+      ORDER BY t.id FOR UPDATE;
+  END IF;
   -- Only units sold at the sale price count, judged by the saved line price in the product currency; a line whose
   -- price cannot be told counts. What is added is recorded, so a full refund returns exactly that.
   FOR line IN SELECT li.product_id,li.quantity FROM public.payment_line_items li JOIN public.products p ON p.id=li.product_id
@@ -2077,11 +2094,6 @@ BEGIN
   IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
     PERFORM public.settle_transfer_product_access(tx.id); RETURN jsonb_build_object('success',true,'access_granted',true); END IF;
   IF jsonb_typeof(tx.order_details->'participants'->'people')='array' THEN
-    INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,session_id,transaction_id)
-    SELECT DISTINCT lower(btrim(person->>'email')),li.product_id,0,NULL,tx.id
-    FROM jsonb_array_elements(tx.order_details->'participants'->'people') person CROSS JOIN public.payment_line_items li
-    WHERE li.transaction_id=tx.id AND li.item_type='order_bump' AND public.validate_email_format(lower(btrim(person->>'email')))
-      AND lower(btrim(person->>'email'))<>lower(tx.customer_email) ON CONFLICT DO NOTHING;
     PERFORM public.claim_guest_purchases_for_user(u.id) FROM auth.users u WHERE u.email_confirmed_at IS NOT NULL AND EXISTS(
       SELECT 1 FROM public.guest_purchases gp WHERE gp.transaction_id=tx.id AND gp.customer_email=u.email AND gp.claimed_by_user_id IS NULL);
   END IF;
