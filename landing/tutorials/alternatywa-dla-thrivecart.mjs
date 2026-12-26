@@ -53,6 +53,14 @@ export default {
         await r.click(row.getByRole('button', { name: m('admin.products.moreActions') }));
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height:none!important;zoom:.78 }' });
         await r.click(r.page.getByText(m('admin.products.generateEmbedSnippet'), { exact: true }), { wide: true });
+        // The panel runs on localhost here; a seller sees the shop's own address, also after each option changes the code.
+        await r.page.locator('pre code').evaluate((el) => {
+          const fix = () => {
+            if (el.firstChild?.data.includes(location.origin)) el.firstChild.data = el.textContent.replace(location.origin, 'https://shop.example.com');
+          };
+          fix();
+          new MutationObserver(fix).observe(el, { childList: true, characterData: true, subtree: true });
+        });
       },
     },
     {
@@ -68,10 +76,9 @@ export default {
         await r.type(r.page.getByPlaceholder(m('embedSnippet.optionLabelPlaceholder'), { exact: true }), data.label);
         await r.click(price);
         const code = r.page.locator('pre code');
-        snippet = await code.textContent();
+        snippet = (await code.textContent()).replace('https://shop.example.com', new URL(r.page.url()).origin);
         if (!snippet.includes('data-show-price="true"') || !snippet.includes(data.label)) throw new Error('Missing button options');
-        await code.evaluate(el => el.textContent = el.textContent.replace(location.origin, 'https://shop.example.com'));
-        await r.shot(this.shot.name, [modal.locator('..'), price.locator('..')], 14, 440);
+        await r.shot(this.shot.name, [modal.locator('..'), price.locator('..')], 6, 440);
         await r.click(r.page.getByRole('button', { name: m('embedSnippet.copyCode') }).first(), { wide: true });
       },
     },

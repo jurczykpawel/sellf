@@ -64,11 +64,11 @@ Tak, na początek. W systeme.io na darmowym planie zmieścisz jeden kurs i 2000 
 2. W menu produktu kliknij **Generuj kod osadzania koszyka**. Zaznacz **Tryb modal**.
 3. W polu **Tekst na przycisku** wpisz „Kupuję kurs”. Zaznacz **Pokaż cenę na przycisku** i skopiuj kod.
 
-<img src="/assets/blog/alternatywa-dla-thrivecart/pl/krok-1.webp" class="phone" width="420" height="340" alt="Tryb modal z tekstem Kupuję kurs i włączoną ceną" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-thrivecart/pl/krok-1.webp" class="phone" width="890" height="326" alt="Tryb modal z tekstem Kupuję kurs i włączoną ceną" loading="lazy">
 
 Wklej kod pod zdjęciem. Klientka klika przycisk, podaje e-mail w okienku i płaci kartą. Po płatności dostaje mailem link do logowania.
 
-<img src="/assets/blog/alternatywa-dla-thrivecart/pl/krok-2.webp" class="phone" width="420" height="420" alt="Kasa w okienku z ceną kursu akwareli i polem na e-mail" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-thrivecart/pl/krok-2.webp" class="phone" width="1008" height="2542" alt="Kasa w okienku z ceną kursu akwareli i polem na e-mail" loading="lazy">
 
 W okienku nie ma dodatków. Jeśli chcesz [zaproponować drugi produkt](/blog/jak-zwiekszyc-wartosc-zamowienia/), pod przyciskiem umieść link do strony produktu w Sellfie.
 

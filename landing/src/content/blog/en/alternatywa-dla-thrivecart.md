@@ -63,11 +63,11 @@ Yes, to start with. The free systeme.io plan covers one course, 2,000 contacts a
 2. In the product menu choose **Generate embed checkout snippet** and check **Modal mode**.
 3. Enter “Buy the course” under **Button text**. Check **Show price on the button** and copy the code.
 
-<img src="/assets/blog/alternatywa-dla-thrivecart/en/krok-1.webp" class="phone" width="420" height="340" alt="Modal mode with Buy the course entered and the price option checked" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-thrivecart/en/krok-1.webp" class="phone" width="890" height="326" alt="Modal mode with Buy the course entered and the price option checked" loading="lazy">
 
 Paste the code below the painting. A buyer clicks the button, enters an email address in the window and pays by card. A sign-in link arrives by email.
 
-<img src="/assets/blog/alternatywa-dla-thrivecart/en/krok-2.webp" class="phone" width="420" height="420" alt="Checkout window showing the course price and email field" loading="lazy">
+<img src="/assets/blog/alternatywa-dla-thrivecart/en/krok-2.webp" class="phone" width="1008" height="2568" alt="Checkout window showing the course price and email field" loading="lazy">
 
 The window doesn’t show order bumps. To [offer a second product](/en/blog/jak-zwiekszyc-wartosc-zamowienia/), point your button to the Sellf product page instead.
 

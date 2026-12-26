@@ -44,7 +44,7 @@ Olivia also sells a weekly Notion planner for $19. The two products cost $38 sep
 2. Under **Content Delivery**, click **Add Content Item**. Set **Content type** to **External link**.
 3. Enter “10 Instagram posts” as the title and paste the template URL starting with https. Enter “Add to Canva” under **Button label** and save the product.
 
-<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/en/krok-1.webp" class="phone" width="420" height="340" alt="External link with the template title, URL and Add to Canva label" loading="lazy">
+<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/en/krok-1.webp" class="phone" width="922" height="624" alt="External link with the template title, URL and Add to Canva label" loading="lazy">
 
 **Download Link** is for [selling files](/en/blog/sprzedaz-plikow-i-ebookow/) from supported services such as Dropbox. The default list excludes Canva and Notion.
 
@@ -52,7 +52,7 @@ Olivia also sells a weekly Notion planner for $19. The two products cost $38 sep
 
 A buyer who pays by card as a guest gets a sign-in link by email. Once signed in, they click **Add to Canva** on the product page. The template opens in a new tab.
 
-<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/en/krok-2.webp" class="phone" width="420" height="420" alt="Purchased Instagram pack with an Add to Canva button" loading="lazy">
+<img src="/assets/blog/sprzedaz-szablonow-notion-i-canva/en/krok-2.webp" class="phone" width="989" height="226" alt="Purchased Instagram pack with an Add to Canva button" loading="lazy">
 
 If you sell Notion templates, try “Open in Notion” and add a short instruction using **Text (Markdown)**. “Click Duplicate and choose a workspace for your planner.”
 
