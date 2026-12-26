@@ -5,16 +5,16 @@ const card = (page, name) => page.getByRole('article').filter({ hasText: name })
 
 export default {
   data: {
-    pl: { names: ['Nocna zmiana, wyłączność', 'Mokry asfalt', 'Ostatni autobus'], shop: 'Bity Filipa', currency: 'PLN', price: 800, regular: 120, files: ['Bit WAV', 'Ścieżki ZIP'], agreement: 'Umowa', text: 'Nocna zmiana na wyłączność. Filip nie sprzeda kolejnych licencji na ten bit.' },
-    en: { names: ['Night Shift, exclusive', 'Wet Asphalt', 'Last Bus'], shop: 'Finn’s Beats', currency: 'USD', price: 250, regular: 30, files: ['Beat WAV', 'Stems ZIP'], agreement: 'Agreement', text: 'Night Shift exclusive. Finn will sell no further licenses for this beat.' },
+    pl: { names: ['Nocna zmiana, wyłączność', 'Mokry asfalt', 'Ostatni autobus'], shop: 'Bity Filipa', currency: 'PLN', price: 800, regular: 120, files: ['Bit WAV', 'Ścieżki ZIP'], fileNames: ['nocna-zmiana.wav', 'nocna-zmiana-sciezki.zip'], agreement: 'Umowa', text: 'Nocna zmiana na wyłączność. Filip nie sprzeda kolejnych licencji na ten bit.' },
+    en: { names: ['Night Shift, exclusive', 'Wet Asphalt', 'Last Bus'], shop: 'Finn’s Beats', currency: 'USD', price: 250, regular: 30, files: ['Beat WAV', 'Stems ZIP'], fileNames: ['night-shift.wav', 'night-shift-stems.zip'], agreement: 'Agreement', text: 'Night Shift exclusive. Finn will sell no further licenses for this beat.' },
   },
 
   async seed(db, data) {
     await nameShop(db, data);
-    const { names, currency, price, regular, shop, files, agreement, text } = data;
+    const { names, currency, price, regular, shop, files, fileNames, agreement, text } = data;
     const items = files.map((title, order) => ({
       id: 'file-' + order, type: 'download_link', title, order, is_active: true,
-      config: { download_url: 'https://drive.google.com/uc?export=download&id=nightshift' + order, file_name: order ? 'stems.zip' : 'beat.wav' },
+      config: { download_url: 'https://drive.google.com/uc?export=download&id=nightshift' + order, file_name: fileNames[order] },
     }));
     items.push({ id: 'license', type: 'markdown_text', title: agreement, order: 2, is_active: true, config: { markdown: text } });
     const { error } = await db.from('products').insert(names.map((name, i) => ({
