@@ -27,15 +27,16 @@ Assume the same [Stripe rate for US domestic cards](https://stripe.com/pricing?l
 
 | Platform | Monthly plan or hosting | Platform fee on sales | Hannah keeps |
 |---|---:|---:|---:|
-| [systeme.io Free](https://systeme.io/pricing) | $0 | $0 | $835.77 |
+| [systeme.io Free](https://systeme.io/pricing), up to $10,000 in sales | $0 | $0 | $835.77 |
 | [Sellf](/en/#pricing) | $6 | $0 | $829.77 |
+| systeme.io Startup | $17 | $0 | $818.77 |
 | [Payhip Free](https://payhip.com/pricing) | $0 | $43.50 | $792.27 |
 | [Podia Shaker](https://www.podia.com/pricing) | $84 | $0 | $751.77 |
 | Podia Mover | $42 | $43.50 | $750.27 |
 
 Prices as of December 26, 2026. Podia bills annually in this example. The Sellf estimate uses a [sample server price](https://www.digitalocean.com/pricing/droplets). We’ve left out taxes, domain registration, currency conversion, Hannah’s time and any separate email service.
 
-Hannah keeps the most on systeme.io Free. It covers one course, 500 students and 2,000 contacts. At 30 new students a month, she’ll cross the student limit in month 17 if everyone stays enrolled.
+In the first year Hannah keeps the most on systeme.io Free. It covers one course, 500 students and 2,000 contacts. The free plan runs [up to $10,000 in total sales](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated), and Hannah gets there in month twelve. After that she pays $17 a month for Startup, and her own store leaves her $11 more.
 
 ## When should you keep Podia?
 
@@ -46,9 +47,9 @@ Hannah keeps the most on systeme.io Free. It covers one course, 500 students and
 
 ## Is there a free alternative?
 
-Podia offers a 14-day trial. Two options in the table let you keep selling without a monthly subscription.
+Podia offers a 14-day trial. Two options in the table let you start without a monthly subscription.
 
-- Pick **systeme.io** if you also want email and one automated campaign will do.
+- Pick **systeme.io** if you also want email and one automated campaign will do. It’s free until you’ve sold $10,000 in total.
 - Pick **Payhip** for downloadable recipe books. Its free plan takes 5% of sales and Payhip handles EU and UK VAT on digital downloads. Compare [Sellfy and Payhip](/en/blog/sellfy-czy-payhip/) for more on selling files.
 
 ## Who should run a Sellf store?

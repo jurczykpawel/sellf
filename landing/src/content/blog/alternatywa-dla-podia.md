@@ -28,15 +28,16 @@ Załóżmy tę samą [stawkę Stripe](https://stripe.com/pricing?locale=en-US) d
 
 | Gdzie Hania sprzedaje | Abonament lub serwer miesięcznie | Prowizja platformy | Ile zostaje |
 |---|---:|---:|---:|
-| [systeme.io Free](https://systeme.io/pricing) | 0 $ | 0 $ | 835,77 $ |
+| [systeme.io Free](https://systeme.io/pricing), do 10 000 $ sprzedaży | 0 $ | 0 $ | 835,77 $ |
 | [Sellf](/#pricing) | 6 $ | 0 $ | 829,77 $ |
+| systeme.io Startup | 17 $ | 0 $ | 818,77 $ |
 | [Payhip Free](https://payhip.com/pricing) | 0 $ | 43,50 $ | 792,27 $ |
 | [Podia Shaker](https://www.podia.com/pricing) | 84 $ | 0 $ | 751,77 $ |
 | Podia Mover | 42 $ | 43,50 $ | 750,27 $ |
 
 Ceny z 26 grudnia 2026 r. W Podii Hania płaci z góry za rok. Dla Sellfa przyjęliśmy przykładowy [koszt serwera](https://www.digitalocean.com/pricing/droplets). Pomijamy podatki, domenę, przewalutowanie, czas Hani i ewentualny koszt osobnego programu do maili.
 
-Najwięcej zostaje Hani w darmowym systeme.io. Zmieści tam jeden kurs, 500 kursantów i 2000 kontaktów. Jeśli co miesiąc dopisuje 30 nowych osób i wszyscy zachowują dostęp, w siedemnastym miesiącu przekroczy limit kursantów.
+W pierwszym roku najwięcej zostaje Hani w darmowym systeme.io. Zmieści tam jeden kurs, 500 kursantów i 2000 kontaktów. Darmowy plan działa [do 10 000 $ sprzedaży łącznie](https://help.systeme.io/article/1509-how-systeme-io-s-subscription-plans-are-moderated), a Hania dojdzie do tej kwoty w dwunastym miesiącu. Potem płaci 17 $ miesięcznie za Startup i wtedy własny sklep zostawia jej o 11 $ więcej.
 
 ## Kiedy zostać w Podii?
 
@@ -47,9 +48,9 @@ Jeśli pobierasz VAT, [Podia pomaga go naliczyć](https://help.podia.com/en/arti
 
 ## Czy jest darmowa alternatywa?
 
-Podia daje 14 dni na próbę. Jeśli chcesz sprzedawać dłużej bez abonamentu, masz dwie opcje z tabeli.
+Podia daje 14 dni na próbę. Jeśli chcesz zacząć bez abonamentu, masz dwie opcje z tabeli.
 
-- **systeme.io** wybierz, jeśli chcesz też wysyłać maile i wystarczy Ci jedna kampania.
+- **systeme.io** wybierz, jeśli chcesz też wysyłać maile i wystarczy Ci jedna kampania. Za darmo sprzedasz łącznie za 10 000 $.
 - **Payhip** wybierz, gdy sprzedajesz przepisy w PDF. Na darmowym planie oddajesz 5% od sprzedaży. Payhip pobiera i odprowadza VAT od plików cyfrowych w UE i Wielkiej Brytanii. Zobacz też [Sellfy czy Payhip](/blog/sellfy-czy-payhip/).
 
 ## Dla kogo własny sklep w Sellfie?
