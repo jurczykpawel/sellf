@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const tier = await resolveCurrentTier();
     if (!hasFeature(tier, 'csv-export')) {
       return NextResponse.json(
-        { error: 'CSV export requires a Sellf license. Register at sellf.app to get a free key.' },
+        { error: 'CSV export requires a Sellf license. Register at sellf.app to get a free key.', code: 'license_required' },
         { status: 403 }
       );
     }
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     if (!rateLimitOk) {
       return NextResponse.json(
-        { error: 'Rate limit exceeded. Maximum 5 exports per hour.' },
+        { error: 'Rate limit exceeded. Maximum 5 exports per hour.', code: 'rate_limited' },
         { status: 429 }
       );
     }

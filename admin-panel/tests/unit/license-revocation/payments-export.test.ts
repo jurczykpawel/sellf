@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/admin/payments/export/route';
 
 const caller = vi.hoisted(() => ({ user: null as { id: string } | null, tier: 'free' }));
+vi.mock('@/lib/rate-limiting', async importActual => ({
+  ...(await importActual<typeof import('@/lib/rate-limiting')>()),
+  checkRateLimit: async () => false,
+}));
 vi.mock('@/lib/license/resolve', () => ({ resolveCurrentTier: async () => caller.tier }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: caller.user }, error: null }) } }) }));
 vi.mock('@/lib/supabase/admin', () => ({
@@ -22,9 +26,17 @@ describe('admin payments export', () => {
   });
 
   it('answers 403 to an administrator of a shop without a license', async () => {
-    caller.user = { id: 'admin' };
+    caller.user = { id: crypto.randomUUID() };
     caller.tier = 'free';
     const response = await post();
-    expect([response.status, await response.json()]).toEqual([403, { error: expect.stringContaining('requires a Sellf license') }]);
+    expect([response.status, await response.json()]).toEqual([403, { code: 'license_required', error: expect.stringContaining('requires a Sellf license') }]);
+  });
+
+  it('identifies the hourly export limit', async () => {
+    caller.user = { id: crypto.randomUUID() };
+    caller.tier = 'registered';
+    const response = await post();
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ code: 'rate_limited', error: 'Rate limit exceeded. Maximum 5 exports per hour.' });
   });
 });

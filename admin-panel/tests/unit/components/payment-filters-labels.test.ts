@@ -6,6 +6,7 @@
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import pl from '@/messages/pl.json';
 import PaymentFilters from '@/components/admin/PaymentFilters';
 
@@ -16,7 +17,7 @@ vi.mock('next-intl', () => ({
   },
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 it.each([
   ['completed', 'Zakończona'], ['awaiting_payment', 'Oczekuje na przelew'], ['partially_refunded', 'Częściowo zwrócona'],
@@ -46,4 +47,27 @@ it('keeps the previous search when pasted text exceeds the limit', () => {
   expect(screen.getByRole('alert').textContent).toContain('200');
   vi.runOnlyPendingTimers();
   expect(change).not.toHaveBeenCalled();
+});
+
+it.each([
+  [403, 'license_required', 'Eksport włącza darmowy klucz Sellf.'],
+  [429, 'rate_limited', 'Limit to 5 eksportów na godzinę. Spróbuj później.'],
+  [403, undefined, 'Nie udało się wyeksportować płatności'],
+  [500, undefined, 'Nie udało się wyeksportować płatności'],
+  [0, undefined, 'Nie udało się wyeksportować płatności'],
+] as const)('explains export failure %s (%s)', async (status, reason, message) => {
+  vi.stubGlobal('fetch', async () => {
+    if (!status) throw new TypeError('offline');
+    return Response.json({ error: { details: reason && { reason: [reason] } } }, { status });
+  });
+  render(createElement(PaymentFilters, {
+    filters: { status: 'all', dateRange: 'all', searchTerm: '' }, onFiltersChange: vi.fn(), onRefresh: vi.fn(), onSearchPendingChange: vi.fn(),
+  }));
+  fireEvent.click(screen.getByRole('button', { name: /Eksportuj CSV/ }));
+  await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+  render(createElement('div', null, vi.mocked(toast.error).mock.calls[0][0] as React.ReactNode));
+  expect(screen.getByText(message)).toBeTruthy();
+  if (reason === 'license_required') {
+    expect(screen.getByRole('link', { name: /ustawieniach licencji/ }).getAttribute('href')).toBe('/dashboard/settings?tab=license');
+  }
 });

@@ -129,3 +129,15 @@ describe('POST /api/v1/payments/export — scope gate', () => {
     expect(body.error.code).toBe('FORBIDDEN');
   });
 });
+
+it.each([
+  ['free', 403, 'license_required'],
+  ['registered', 429, 'rate_limited'],
+] as const)('identifies the export refusal for %s shops', async (tier, status, reason) => {
+  mockKeyScopes(['payments:read']);
+  resolveCurrentTierMock.mockResolvedValueOnce(tier);
+  if (status === 429) vi.mocked((await import('@/lib/rate-limiting')).checkRateLimit).mockResolvedValueOnce(false);
+  const response = await POST(makeRequest(makeKey('e')));
+  expect(response.status).toBe(status);
+  expect((await response.json()).error.details).toEqual({ reason: [reason] });
+});

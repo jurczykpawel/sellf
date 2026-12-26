@@ -359,7 +359,7 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'issue_payment_invoice', method: 'POST', path: '/payments/{id}/invoice', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Issue through the configured provider or return the existing invoice (number, view_url). Use mark_payment_invoice_issued for invoices issued outside Sellf.' },
   { operationId: 'mark_payment_invoice_issued', method: 'POST', path: '/payments/{id}/invoice-issued', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Hold a transfer order without expiry (invoice issued outside Sellf)', body: transferBody('invoice-issued') },
   { operationId: 'get_late_transfer_preview', method: 'GET', path: '/payments/{id}/late-transfer-preview', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Facts before accepting a late bank transfer', description: 'Price then vs now, seats left, coupon state, whether acceptance oversells. No personal data.' },
-  { operationId: 'export_payments', method: 'POST', path: '/payments/export', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'csv', summary: 'Export payments as CSV', body: exportFiltersSchema, mcpExclude: true },
+  { operationId: 'export_payments', method: 'POST', path: '/payments/export', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'csv', summary: 'Export payments as CSV', description: 'Export refusals include error.details.reason with license_required (403) or rate_limited (429) as its only item.', body: exportFiltersSchema, mcpExclude: true },
   { operationId: 'get_payment_stats', method: 'GET', path: '/payments/stats', tag: 'Payments', scope: S.ANALYTICS_READ, summary: 'Payment statistics' },
 ];
 
