@@ -13,14 +13,23 @@ export const transferOperationSchema = z.discriminatedUnion('action', [
     acceptCancelled: z.boolean().optional(), reason: reason.optional(),
     // Accepting it over a seat limit (session or the order's price tier) is a second explicit decision.
     acceptOversold: z.boolean().optional() }).strict()
-    .refine(v => !v.acceptCancelled || !!v.reason),
+    .refine(v => !v.acceptCancelled || !!v.reason, { path: ['reason'], message: 'A cancelled order requires a reason' }),
   z.object({ action: z.literal('cancel'), reason }).strict(),
   z.object({ action: z.literal('invoice-issued') }).strict(),
 ]);
-export interface TransferOperationResult { success: boolean; error?: string; code?: string; warning?: string; invoiceCorrectionRequired?: boolean }
+export interface TransferOperationResult { success: boolean; error?: string; details?: Record<string, string[]>; code?: string; warning?: string; invoiceCorrectionRequired?: boolean }
 export async function operateTransfer(db: SupabaseClient<Database>, actor: string, id: string, input: unknown, apiKeyId?: string): Promise<TransferOperationResult> {
   const parsed = transferOperationSchema.safeParse(input);
-  if (!z.uuid().safeParse(id).success || !parsed.success) return { success: false, error: 'Invalid transfer operation' };
+  const paymentId = z.uuid().safeParse(id);
+  if (!paymentId.success || !parsed.success) {
+    const details: Record<string, string[]> = Object.create(null);
+    for (const issue of parsed.error?.issues ?? []) {
+      const fields = issue.code === 'unrecognized_keys' ? issue.keys : [String(issue.path[0] ?? 'body')];
+      for (const field of fields) (details[field] ??= []).push(issue.message);
+    }
+    if (!paymentId.success) details.id = paymentId.error.issues.map(issue => issue.message);
+    return { success: false, error: 'Invalid transfer operation', details };
+  }
   const op = parsed.data;
   const { data, error } = await db.rpc('admin_bank_transfer_order', { p_id: id, p_actor: actor, p_action: op.action,
     p_amount: op.action === 'mark-paid' ? op.amount : undefined, p_paid_at: op.action === 'mark-paid' ? op.paidAt : undefined,

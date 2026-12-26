@@ -150,3 +150,11 @@ describe('one source of truth for formats and limits', () => {
     expect(detectTaxId('1'.repeat(41))).toEqual({ status: 'invalid', code: 'tax_id_too_long' });
   });
 });
+
+it('normalizes pasted company fields before checking length and saving', () => {
+  const buyer = { ...section().buyer, company_name: ' Studio\tNowak ', address: 'A\r\nB', city: 'Nowy' + ' '.repeat(120) + 'Sącz' };
+  expect(validateInvoiceSection(section({ buyer }), { recipientEnabled: false })).toMatchObject({
+    ok: true, buyer: { company_name: 'Studio Nowak', address: 'A B', city: 'Nowy Sącz' },
+  });
+  expect(validateInvoiceSection(section({ buyer: { ...buyer, city: 'A\u000bB' } }), { recipientEnabled: false }).ok).toBe(false);
+});
