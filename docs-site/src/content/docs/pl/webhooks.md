@@ -24,6 +24,11 @@ odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostaw
 ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
 zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
 
+Gdy `PATCH /api/v1/webhooks/{id}` nie może odczytać webhooka po zmianie, odpowiada
+`500` (albo `404`, gdy webhook w tym czasie usunięto) zamiast `200` bez części pól
+(od 2026.12.7). Po `500` zmiana może być już zapisana: odczytaj webhook, żeby to
+sprawdzić.
+
 Sellf przechowuje każdy sekret podpisujący zaszyfrowany kluczem `APP_ENCRYPTION_KEY`
 instancji, więc kopia zapasowa ani kopia bazy nie zawiera wartości, którą da się
 podpisać dostawę. Sekrety zapisane przez wersje sprzed 2026.12.2 są szyfrowane przy

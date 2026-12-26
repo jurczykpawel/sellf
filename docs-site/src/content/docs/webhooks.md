@@ -23,6 +23,11 @@ check which secret a receiver uses without exposing a value that could sign a fa
 delivery. Deliveries, retries and test sends are still signed with the full secret.
 If you did not save the secret, rotate it to get a new full value.
 
+If `PATCH /api/v1/webhooks/{id}` cannot read the webhook back after the update, it
+answers `500` (or `404` when the webhook was deleted in the meantime) instead of `200`
+with missing fields (since 2026.12.7). After a `500` the change may already be saved:
+read the webhook to check.
+
 Sellf stores every signing secret encrypted with the instance `APP_ENCRYPTION_KEY`,
 so a database backup or copy does not contain a value that can sign a delivery.
 Secrets saved by versions before 2026.12.2 are encrypted at the first start after
