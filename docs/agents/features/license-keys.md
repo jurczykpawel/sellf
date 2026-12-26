@@ -115,6 +115,7 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   `GET /api/admin/licenses` returns `other_licenses_of_order` and `order_products`
   (`license-keys/order-siblings.ts`); the Licenses screen names those products in its confirmation
   (`confirmRevokeOrder`) before it calls the API. Backlog: carry the license id in the token.
+  The panel disables only the pending row’s revoke button and restores it on HTTP or network failure.
 - **`license.revoked` / `license.restored` webhooks** — a license status trigger records both
   events in `business_events` with the same transaction as the license update. The worker
   projects metadata through `license-revoke-webhook-payload.ts`; signed tokens never enter
