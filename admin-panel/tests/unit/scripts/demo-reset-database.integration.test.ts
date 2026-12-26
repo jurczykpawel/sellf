@@ -107,7 +107,7 @@ describe('demo_reset_data() on the migrated schema', () => {
   it('leaves no table that migrations fill empty', () => {
     expect(filled).toContain('payment_providers');
     expect(Object.entries(after.rows).filter(([, count]) => count === 0).map(([name]) => name)).toEqual([]);
-    expect(after.providers).toEqual(['bank_transfer', 'import', 'stripe']);
+    expect(after.providers).toEqual(['bank_transfer', 'free', 'import', 'stripe']);
   });
 
   it('puts the settings a visitor changed back to the defaults', () => {
