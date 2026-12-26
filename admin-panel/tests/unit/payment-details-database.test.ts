@@ -12,7 +12,7 @@ afterAll(async () => {
 it('loads its own order through all real relation projections', async () => {
  await db.from('products').insert({ id, name: 'Details', slug: `details-${id}`, price: 1, currency: 'USD', is_active: true }).throwOnError();
  const tx = await db.from('payment_transactions').insert({
-   product_id: id, customer_email: `${id}@example.com`, amount: 100, currency: 'USD', status: 'completed', session_id: `cs_${id}`,
+   product_id: id, customer_email: `${id}@example.com`, amount: 100, currency: 'USD', status: 'completed', session_id: `cs_${id.replaceAll('-', '')}`,
  }).select('id').single();
  expect(tx.error).toBeNull();
  const result = await getPaymentDetailSections(tx.data!.id);

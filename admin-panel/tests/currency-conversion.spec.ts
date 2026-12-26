@@ -102,7 +102,7 @@ test.describe('Currency Conversion Feature', () => {
 
     for (const tx of transactions) {
       await supabaseAdmin.from('payment_transactions').insert({
-        session_id: `cs_test_currency_${crypto.randomUUID()}`,
+        session_id: `cs_test_currency_${crypto.randomUUID().replaceAll('-', '')}`,
         product_id: productId,
         customer_email: tx.email,
         amount: tx.amount,

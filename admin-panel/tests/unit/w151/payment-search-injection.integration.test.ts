@@ -10,7 +10,7 @@ import { paymentSearchQuery } from '@/lib/payments/search';
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const db = SUPABASE_URL && KEY ? createClient(SUPABASE_URL, KEY) : null;
-const tag = `w151${crypto.randomUUID()}`;
+const tag = `w151${crypto.randomUUID().replaceAll('-', '')}`;
 const ids: string[] = [];
 
 describe.skipIf(!db)('payment search with hostile input', () => {
