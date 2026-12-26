@@ -65,7 +65,7 @@ Needs an API key with `imports:write` (existing keys do not have it) and `produc
 
 Admin API of a Sellf instance. Authenticate with `Authorization: Bearer <API key>` (Settings → API Keys). Each operation lists the scope it needs in `x-required-scope`. Amounts are in major currency units unless stated otherwise.
 
-Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 122 operations; each line: method and path — operationId · required scope — summary.
+Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 123 operations; each line: method and path — operationId · required scope — summary.
 
 ### Products
 
@@ -161,6 +161,7 @@ Orders and transactions: list, details, metadata, refunds, bank-transfer handlin
 - `POST /api/v1/payments/{id}/refund` — `refund_payment` · payments:refund — Refund a payment (full or partial)
 - `POST /api/v1/payments/{id}/mark-paid` — `mark_payment_paid` · payments:write — Record a received bank transfer
 - `POST /api/v1/payments/{id}/cancel` — `cancel_payment` · payments:write — Cancel an unpaid bank-transfer order
+- `POST /api/v1/payments/{id}/invoice` — `issue_payment_invoice` · payments:write — Issue through the configured provider or return the existing invoice (number, view_url). Use mark_payment_invoice_issued for invoices issued outside Sellf.
 - `POST /api/v1/payments/{id}/invoice-issued` — `mark_payment_invoice_issued` · payments:write — Hold a transfer order without expiry (invoice issued outside Sellf)
 - `GET /api/v1/payments/{id}/late-transfer-preview` — `get_late_transfer_preview` · payments:read — Facts before accepting a late bank transfer
 - `POST /api/v1/payments/export` — `export_payments` · payments:read · not in MCP — Export payments as CSV

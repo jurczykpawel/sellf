@@ -32,15 +32,19 @@ export async function issuedInvoice(transactionId: string, client: SupabaseClien
   if (order && linkIssuesDocument(order)) return null;
   return data?.number && data.view_url ? { number: data.number, viewUrl: data.view_url } : null;
 }
-export async function issueInvoiceForTransaction(transactionId: string, options: { manual?: boolean; retry?: boolean; client?: SupabaseClient } = {}): Promise<IssueResult | null> {
+export type ManualIssueResult = IssueResult & { reason?: 'missing' | 'unconfigured' | 'busy' | 'audit' };
+export async function issueInvoiceForTransaction(transactionId: string, options: { manual?: boolean; retry?: boolean; client?: SupabaseClient } = {}): Promise<ManualIssueResult | null> {
   try {
     const client = options.client ?? createAdminClient();
-    const { data: tx } = await client.from('payment_transactions').select('*').eq('id', transactionId).single();
+    const { data: tx, error } = await client.from('payment_transactions').select('*').eq('id', transactionId).maybeSingle();
+    if (error) throw error;
     if (tx && linkIssuesDocument(tx)) {
       return options.manual ? { success: false, code: 'linkDocument', error: 'Link issues the document for this order' } : null;
     }
     const config = await readInvoiceConfig(client);
-    if (!config || config.provider === 'none' || (!options.manual && !options.retry && config.mode !== 'auto')) return null;
+    if (options.manual && !tx) return { success: false, reason: 'missing', error: config && config.provider !== 'none' ? 'Order is not invoiceable' : undefined };
+    if (!config || config.provider === 'none') return options.manual ? { success: false, reason: 'unconfigured' } : null;
+    if (!options.manual && !options.retry && config.mode !== 'auto') return null;
     // An order paid outside Sellf (history import) was invoiced, if at all, where it was paid.
     if (!tx || !['completed','partially_refunded','awaiting_payment'].includes(tx.status) || providerKind(tx.payment_provider) === 'external') {
       return { success: false, error: 'Order is not invoiceable' };

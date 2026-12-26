@@ -613,6 +613,7 @@ In `managed` mode Link issues the document even when the shop handles tax.
 | POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds (`amount`, `reason`); optional `Idempotency-Key` header; a bank transfer order needs `bank_transfer_sent: true` (see below) |
 | POST | `/payments/{id}/mark-paid` | `payments:write` | Book a bank transfer (`amount` minor units, `paidAt`); for a cancelled order add `acceptCancelled: true` and `reason`, and `acceptOversold: true` when the preview says `oversold`, otherwise 409 `CONFLICT` with `error.details.code: ["oversold_confirmation_required"]` ([Bank transfers](/bank-transfers/)) |
 | POST | `/payments/{id}/cancel` | `payments:write` | Cancel an unpaid bank transfer order (`reason`) |
+| POST | `/payments/{id}/invoice` | `payments:write` | Issue through the shop’s provider without a request body. Returns `number` and `view_url` for the same invoice on repeat calls. Retry later on 409 `CONFLICT` (issuance in progress). Configure the provider on 503 `SERVICE_UNAVAILABLE`. |
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
 
