@@ -46,7 +46,8 @@ export default {
         await r.click(tab, { wide: true });
         const box = page.locator('#shop-vat-exempt');
         const note = page.locator('#vat-exempt-note');
-        await r.click(box, { act: () => box.check() });
+        // The panel ticks the box only once the shop is saved, so `check()` would give up too early.
+        await r.click(box, { act: async () => { await box.click(); await page.locator('#shop-vat-exempt:checked:enabled').waitFor(); } });
         await r.type(note, data.note);
         await note.blur();
         await page.locator('#vat-exempt-note:enabled').waitFor();
