@@ -92,3 +92,5 @@ The upgrade POST returns the server log path (`log_file`) alongside the token.
 The hook keeps it through restarts. On health polling timeout, `upgrade_status_lost`
 points to the log (older servers may omit the path) and recommends checking the
 migration registry only if the log reports an unknown outcome.
+
+Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.

@@ -43,6 +43,8 @@ After updating to **2026.12.0**:
 
 ## Deployment steps
 
+Record the running version’s tag, image address or commit. To roll back, redeploy the recorded version the same way. This reverts only the code. The database keeps its changes. Restore the backup only if the previous version cannot run with the updated database. Restoring it deletes orders placed since the backup.
+
 Back up the database, check out the target release, and apply its migrations
 **before starting the new app**:
 

@@ -43,6 +43,8 @@ Po aktualizacji do **2026.12.0**:
 
 ## Procedura wdrożenia
 
+Zapisz tag, adres obrazu lub commit działającej wersji. Aby wrócić, uruchom zapisaną wersję w ten sam sposób. Cofasz tylko kod. Zmiany w bazie zostają. Odtwórz kopię tylko wtedy, gdy poprzednia wersja nie działa ze zmienioną bazą. Odtworzenie kopii usuwa zamówienia złożone po jej wykonaniu.
+
 Zrób kopię bazy, pobierz źródła docelowego wydania i zastosuj migracje
 **przed uruchomieniem nowej aplikacji**:
 
