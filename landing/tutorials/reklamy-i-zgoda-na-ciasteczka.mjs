@@ -129,7 +129,9 @@ export default {
         await buyerPhone(r);
         await r.page.context().clearCookies({ name: 'sellf_consent_v3' });
         const reject = r.page.getByRole('button', { name: locale === 'pl' ? 'Odrzuć wszystkie' : 'Reject all', exact: true }).first();
-        await r.go('/' + locale + '/p/' + slug, reject);
+        // The banner is not a React component, so the page is ready when its heading is.
+        await r.go('/' + locale + '/p/' + slug, r.page.locator('h1'));
+        await reject.waitFor();
         await r.look(reject);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByText(locale === 'pl' ? 'Używamy ciasteczek' : 'We use cookies', { exact: true }), reject.locator('..').locator('..')], 16, phone.width);
