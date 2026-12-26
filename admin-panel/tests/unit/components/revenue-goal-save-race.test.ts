@@ -50,3 +50,17 @@ it('keeps a goal just saved when an earlier refresh answers later with the old g
   await act(async () => { finishStale(goal(1000000)); });
   expect(container.textContent).toContain('$20,000');
 });
+
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: notify } }));
+
+it.each(['save', 'reset'])('reports failed goal %s and keeps the draft', async action => {
+  read.mockImplementation(async name => name === 'goal' ? goal(100000) : stats);
+  save.mockResolvedValue({ success: false });
+  render(createElement(RevenueGoal));
+  fireEvent.click(await screen.findByText('setGoal'));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '5000' } });
+  await act(async () => { fireEvent.click(screen.getByText(action)); });
+  expect(notify).toHaveBeenCalledWith('goalUpdateFailed');
+  expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('5000');
+});

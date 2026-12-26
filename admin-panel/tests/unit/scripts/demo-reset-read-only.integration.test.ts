@@ -27,7 +27,7 @@ const writes: Record<string, string> = {
   products: `DELETE FROM public.products WHERE id IS NOT NULL`,
   rules: `UPDATE public.attribution_channel_rules SET channel = 'visitor' WHERE is_default`,
   attribution: `PERFORM public.save_attribution_config(1, '[]'::jsonb)`,
-  goal: `PERFORM public.set_revenue_goal(1, now())`,
+  goal: `PERFORM public.set_revenue_goal(1, now(), 'PLN')`,
   refund: `PERFORM public.process_refund_request(gen_random_uuid(), 'approve', 'x')`,
   keyAdd: `INSERT INTO public.api_keys(name, key_prefix, key_hash, admin_user_id)
     VALUES ('visitor', 'sf_live_visi', 'visitor-hash', (SELECT id FROM public.admin_users WHERE user_id = auth.uid()))`,

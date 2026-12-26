@@ -2033,6 +2033,7 @@
       "showValues": "Pokaż wartości",
       "hideValues": "Ukryj wartości",
       "resetProgressTitle": "Resetuj postęp (zacznij liczyć od teraz)",
+      "goalUpdateFailed": "Nie udało się zmienić celu sprzedaży. Spróbuj ponownie.",
       "goalCurrencyNote": "Cel jest zapisany w domyślnej walucie sklepu",
       "goalConvertedNote": "Przeliczone na {currency} (szacunkowo)"
     },

@@ -2033,6 +2033,7 @@
       "showValues": "Show values",
       "hideValues": "Hide values",
       "resetProgressTitle": "Reset progress (start counting from now)",
+      "goalUpdateFailed": "Could not update the revenue goal. Try again.",
       "goalCurrencyNote": "Goal is saved in shop's default currency",
       "goalConvertedNote": "Converted to {currency} (estimate)"
     },

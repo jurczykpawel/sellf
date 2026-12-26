@@ -114,7 +114,7 @@ BEGIN
   -- Administrator functions that write past row security; the panel refuses all three in demo mode.
   REVOKE EXECUTE ON FUNCTION public.process_refund_request(uuid, text, text) FROM authenticated;
   REVOKE EXECUTE ON FUNCTION public.save_attribution_config(integer, jsonb) FROM authenticated;
-  REVOKE EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, uuid) FROM authenticated;
+  REVOKE EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) FROM authenticated;
 
   -- =========================================================
   -- STEP 2: SEED — DEMO ADMIN USER

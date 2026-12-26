@@ -1,6 +1,7 @@
 'use server'
 
 import { withAdminClient } from '@/lib/actions/admin-auth'
+import { getMyDefaultCurrency } from '@/lib/actions/shop-config'
 import { getDateInTimezone } from '@/lib/timezone'
 
 export interface CurrencyAmount {
@@ -123,7 +124,7 @@ export async function getRevenueGoal(productId?: string): Promise<{ amount: numb
         data: {
           amount: Number(data[0].goal_amount),
           startDate: data[0].start_date as string,
-          currency: (data[0].currency as string) || 'USD'
+          currency: data[0].currency ?? await getMyDefaultCurrency()
         }
       }
     }

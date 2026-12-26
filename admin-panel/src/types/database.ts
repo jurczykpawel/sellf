@@ -4315,6 +4315,7 @@ export type Database = {
       revenue_goals: {
         Row: {
           created_at: string
+          currency: string | null
           goal_amount: number
           id: string
           product_id: string | null
@@ -4323,6 +4324,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          currency?: string | null
           goal_amount: number
           id?: string
           product_id?: string | null
@@ -4331,6 +4333,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          currency?: string | null
           goal_amount?: number
           id?: string
           product_id?: string | null
@@ -7168,6 +7171,7 @@ export type Database = {
       get_revenue_goal: {
         Args: { p_product_id?: string }
         Returns: {
+          currency: string
           goal_amount: number
           start_date: string
         }[]
@@ -8810,6 +8814,7 @@ export type Database = {
       }
       set_revenue_goal: {
         Args: {
+          p_currency: string
           p_goal_amount: number
           p_product_id?: string
           p_start_date: string

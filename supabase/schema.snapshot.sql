@@ -9021,7 +9021,7 @@ ALTER FUNCTION public.get_public_integrations_config() OWNER TO postgres;
 -- Name: get_revenue_goal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone)
+CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone, currency text)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -9031,7 +9031,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT rg.goal_amount, rg.start_date
+  SELECT rg.goal_amount, rg.start_date, rg.currency
   FROM public.revenue_goals rg
   WHERE (p_product_id IS NULL AND rg.product_id IS NULL)
      OR (p_product_id IS NOT NULL AND rg.product_id = p_product_id);
@@ -17114,10 +17114,10 @@ END $$;
 ALTER FUNCTION public.set_product_webhook_revision() OWNER TO postgres;
 
 --
--- Name: set_revenue_goal(bigint, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: set_revenue_goal(bigint, timestamp with time zone, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -17127,19 +17127,21 @@ BEGIN
   END IF;
 
   IF p_product_id IS NULL THEN
-    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, updated_at)
-    VALUES (NULL, p_goal_amount, p_start_date, NOW())
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (NULL, p_goal_amount, p_start_date, p_currency, NOW())
     ON CONFLICT ((1)) WHERE product_id IS NULL
     DO UPDATE SET
       goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
       start_date = EXCLUDED.start_date,
       updated_at = NOW();
   ELSE
-    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, updated_at)
-    VALUES (p_product_id, p_goal_amount, p_start_date, NOW())
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (p_product_id, p_goal_amount, p_start_date, p_currency, NOW())
     ON CONFLICT (product_id) WHERE product_id IS NOT NULL
     DO UPDATE SET
       goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
       start_date = EXCLUDED.start_date,
       updated_at = NOW();
   END IF;
@@ -17147,13 +17149,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) OWNER TO postgres;
 
 --
--- Name: FUNCTION set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
 
 
 --
@@ -20559,7 +20561,9 @@ CREATE TABLE public.revenue_goals (
     goal_amount bigint NOT NULL,
     start_date timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    currency text,
+    CONSTRAINT revenue_goals_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text))
 );
 
 
@@ -29904,9 +29908,9 @@ function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_pa
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | service_role | EXECUTE | postgres | -
 function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | postgres | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.settle_subscription_state() | postgres | EXECUTE | postgres | -
