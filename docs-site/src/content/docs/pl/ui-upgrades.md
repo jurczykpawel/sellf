@@ -60,8 +60,8 @@ Supabase jest osobną usługą, także w wariancie full-stack.
 | Zwykły PM2 ze źródeł | `scripts/deploy.sh` (najnowsze stabilne wydanie albo podany tag): zależności z zamrożonego lockfile, build, przeładowanie PM2 z Twoim `ecosystem.config.js`. |
 | Tylko systemd | Zbuduj wydanie jak wyżej, następnie `sudo systemctl restart <twoja-usługa-sellf>` zgodnie z katalogiem roboczym i nazwą w jednostce. |
 | `docker run` | Pobierz `ghcr.io/jurczykpawel/sellf:<wersja>` i odtwórz kontener z nowego obrazu, zachowując zmienne, porty oraz sieci. Sam restart pozostawia stary obraz. |
-| Compose: docker-simple / full-stack | Wpisz w `.env` linię `SELLF_IMAGE` wypisaną przez `scripts/verify-image.sh <wersja>` (albo `SELLF_VERSION=<wersja>`, bez sprawdzenia podpisu); `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
-| Coolify | Zmień tag obrazu albo commit wydania dla builda Dockerfile i wybierz Redeploy. Dla Compose ustaw `SELLF_VERSION` i ponownie wdróż zasób. |
+| Compose: docker-simple / full-stack | Jeśli w `.env` jest `SELLF_IMAGE`, w katalogu wydania `v<wersja>` uruchom `scripts/verify-image.sh <wersja>` i zastąp starą linię `SELLF_IMAGE` wypisaną linią. Tylko bez `SELLF_IMAGE` ustaw `SELLF_VERSION=<wersja>`. W katalogu z `docker-compose.yml` sprawdź, czy `docker compose config --images` pokazuje nowy adres obrazu. Następnie uruchom `docker compose pull sellf` i `docker compose up -d --force-recreate sellf`. |
+| Coolify | Zmień tag obrazu albo commit wydania dla builda Dockerfile i wybierz Redeploy. Jeśli w zmiennych zasobu Compose jest `SELLF_IMAGE`, w katalogu wydania `v<wersja>` uruchom `scripts/verify-image.sh <wersja>` i zastąp starą linię `SELLF_IMAGE` wypisaną linią. Tylko bez `SELLF_IMAGE` ustaw `SELLF_VERSION=<wersja>`. W katalogu z `docker-compose.yml` i zmiennymi zasobu sprawdź, czy `docker compose config --images` pokazuje nowy adres obrazu. Wdróż zasób ponownie. |
 | Vercel | Wdróż źródła wydania z dotychczasowymi zmiennymi projektu; poczekaj na Ready i promuj wdrożenie do produkcji. |
 | Netlify | Wdróż źródła wydania z dotychczasowymi zmiennymi strony; poczekaj na Published. |
 

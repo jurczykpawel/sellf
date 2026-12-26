@@ -211,9 +211,7 @@ If you used Supabase Cloud (Step 2, Option A), backups are handled for you.
 
 In Coolify dashboard:
 1. Open your Sellf app
-2. **Deployments → Redeploy** — pulls the image tag configured in
-   `docker-compose.yml` (bump `SELLF_VERSION` first if you want a newer
-   release) and restarts the container
+2. If the Compose resource defines `SELLF_IMAGE`, run `scripts/verify-image.sh <version>` from the `v<version>` release directory and replace the old `SELLF_IMAGE` line with the printed line. Set `SELLF_VERSION=<version>` only if `SELLF_IMAGE` is absent. In the directory with `docker-compose.yml`, using the resource variables, check that `docker compose config --images` shows the new image address. Select **Deployments → Redeploy**.
 3. **Run any new migrations manually** (see Step 3.5) — Sellf does not run
    migrations automatically on restart
 
