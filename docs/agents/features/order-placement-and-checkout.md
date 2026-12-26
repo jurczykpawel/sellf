@@ -477,3 +477,5 @@ The subscription invoice handler emits invoice.paid without a separate server Me
 
 Card checkout localizes all invalid_email responses at the address field and focuses it. Disposable addresses have their own explanation.
 Free checkout announces sending and confirmation in a persistent status region and failures as alerts.
+
+ProductPurchaseView owns the main landmark across templates, including embedded layout. PaymentStatusLayout and the variant selector each provide their own main-content target.

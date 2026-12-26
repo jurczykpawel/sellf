@@ -68,7 +68,7 @@ export default function ProductPurchaseView({ product, paymentMethodOrder, expre
       <FloatingToolbar position="top-right" />
       <DemoResetCountdown />
 
-      <div id="main-content" tabIndex={-1}>
+      <main id="main-content" tabIndex={-1}>
       {showWaitlist ? (
         <>
           <WaitlistForm product={product} unavailableReason={unavailableReason} />
@@ -80,7 +80,7 @@ export default function ProductPurchaseView({ product, paymentMethodOrder, expre
         <PaidProductForm product={product} paymentMethodOrder={paymentMethodOrder} expressCheckoutConfig={expressCheckoutConfig} taxMode={taxMode} layoutMode={layoutMode} collectTermsOfService={collectTermsOfService} collectInvoiceRecipient={collectInvoiceRecipient} bundleContents={bundleContents} buyerCurrency={buyerCurrency} />
       )}
 
-      </div>
+      </main>
       {/* Sellf branding — hidden when a valid license is active. In embedded
           mode the host template (e.g. tip-jar) takes responsibility for branding. */}
       {!licenseValid && layoutMode === 'standalone' && <SellfBranding />}
