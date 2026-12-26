@@ -239,11 +239,11 @@ Instance status, maintenance mode and self-upgrade.
 Key management. Panel session only: an API key cannot manage keys.
 
 - `GET /api/v1/api-keys` — `list_api_keys` · panel session only · not in MCP — List API keys (without secrets)
-- `POST /api/v1/api-keys` — `create_api_key` · panel session only · not in MCP — Create an API key (secret shown once)
+- `POST /api/v1/api-keys` — `create_api_key` · panel session only · not in MCP — Create an API key (full key shown once)
 - `GET /api/v1/api-keys/{id}` — `get_api_key` · panel session only · not in MCP — Get an API key
 - `PATCH /api/v1/api-keys/{id}` — `update_api_key` · panel session only · not in MCP — Rename or deactivate an API key
 - `DELETE /api/v1/api-keys/{id}` — `revoke_api_key` · panel session only · not in MCP — Revoke an API key
-- `POST /api/v1/api-keys/{id}/rotate` — `rotate_api_key` · panel session only · not in MCP — Rotate an API key (old key keeps working during the grace period)
+- `POST /api/v1/api-keys/{id}/rotate` — `rotate_api_key` · panel session only · not in MCP — Rotate an API key (full new key shown once)
 
 ### Meta
 

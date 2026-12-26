@@ -12,6 +12,11 @@
  * @see ./spec.ts (document builder)
  * @see src/app/api/v1/openapi.json/route.ts
  */
+import { dashboardResponse, revenueResponse, topProductsResponse } from '@/lib/payments/analytics-responses';
+import { attributionResponse } from '@/lib/attribution/report';
+import { savedIntegrationsResponse } from '@/lib/integrations/api-response';
+import { systemStatusResponse, updateCheckResponse, upgradeStatusResponse } from '@/lib/system/api-responses';
+import { keyListResponse, createdKeyResponse, keyDetailResponse, updatedKeyResponse, revokedKeyResponse, rotatedKeyResponse } from '@/lib/api/api-key-responses';
 import { UpgradeStartResponse } from '@/lib/system/upgrade-response';
 import { webhookResponses } from '@/lib/webhooks/api-responses';
 import { z } from 'zod';
@@ -489,12 +494,12 @@ const WEBHOOKS: ApiOperation[] = [
 ];
 
 const ANALYTICS: ApiOperation[] = [
-  { operationId: 'get_dashboard', method: 'GET', path: '/analytics/dashboard', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Dashboard overview', query: z.object({ product_id: uuid.optional() }) },
-  { operationId: 'get_revenue', method: 'GET', path: '/analytics/revenue', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Revenue statistics',
+  { operationId: 'get_dashboard', response: dashboardResponse, method: 'GET', path: '/analytics/dashboard', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Dashboard overview', query: z.object({ product_id: uuid.optional() }) },
+  { operationId: 'get_revenue', response: revenueResponse, method: 'GET', path: '/analytics/revenue', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Revenue statistics',
     query: z.object({ period: z.string().optional(), start_date: z.string().optional(), end_date: z.string().optional(), product_id: uuid.optional(), group_by: z.string().optional() }) },
-  { operationId: 'get_top_products', method: 'GET', path: '/analytics/top-products', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Best-selling products',
+  { operationId: 'get_top_products', response: topProductsResponse, method: 'GET', path: '/analytics/top-products', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Best-selling products',
     query: z.object({ period: z.string().optional(), limit, sort_by: z.string().optional() }) },
-  { operationId: 'get_purchase_attribution', method: 'GET', path: '/analytics/attribution', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Where purchases came from (aggregated, no personal data)',
+  { operationId: 'get_purchase_attribution', response: attributionResponse, method: 'GET', path: '/analytics/attribution', tag: 'Analytics', scope: S.ANALYTICS_READ, summary: 'Where purchases came from (aggregated, no personal data)',
     query: attributionQuerySchema, queryFromRoute: true },
 ];
 
@@ -524,17 +529,17 @@ const SETTINGS: ApiOperation[] = [
   { operationId: 'get_checkout_settings', method: 'GET', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_READ, summary: 'Read checkout settings', response: checkoutSettingsSchema },
   { operationId: 'update_checkout_settings', method: 'PATCH', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_WRITE, summary: 'Change checkout settings', body: checkoutSettingsSchema, response: checkoutSettingsSchema },
   { operationId: 'get_integrations', method: 'GET', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_READ, summary: 'Read tracking and consent integrations (no secrets)', response: integrationsResponse },
-  { operationId: 'update_integrations', method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations', body: integrationsBody,
+  { operationId: 'update_integrations', response: savedIntegrationsResponse, method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations', body: integrationsBody,
     description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does. Setting umami_script_url, umami_website_id, gtm_container_id, gtm_server_container_url, facebook_pixel_id, ga4_measurement_id, google_ads_conversion_id or external_consent needs a key with full access (403 otherwise); null is always accepted.' },
 ];
 
 const SYSTEM: ApiOperation[] = [
-  { operationId: 'get_system_status', method: 'GET', path: '/system/status', tag: 'System', scope: S.SYSTEM_READ, summary: 'Detailed system status' },
-  { operationId: 'check_for_update', method: 'GET', path: '/system/update-check', tag: 'System', scope: S.SYSTEM_READ, summary: 'Check for a newer Sellf release',
+  { operationId: 'get_system_status', response: systemStatusResponse, method: 'GET', path: '/system/status', tag: 'System', scope: S.SYSTEM_READ, summary: 'Detailed system status' },
+  { operationId: 'check_for_update', response: updateCheckResponse, method: 'GET', path: '/system/update-check', tag: 'System', scope: S.SYSTEM_READ, summary: 'Check for a newer Sellf release',
     query: z.object({ force: z.enum(['true', 'false']).optional().describe('Bypass the one-hour cache') }) },
   { operationId: 'start_upgrade', method: 'POST', path: '/system/upgrade', tag: 'System', scope: S.SYSTEM_WRITE, status: [202], noBody: true, summary: 'Start the self-upgrade',
     description: 'Returns a token for get_upgrade_status and the server log path for this upgrade. One upgrade at a time.', response: UpgradeStartResponse },
-  { operationId: 'get_upgrade_status', method: 'GET', path: '/system/upgrade-status', tag: 'System', scope: S.SYSTEM_READ, summary: 'Progress of a running upgrade', query: z.object({ token: uuid }) },
+  { operationId: 'get_upgrade_status', response: upgradeStatusResponse, method: 'GET', path: '/system/upgrade-status', tag: 'System', scope: S.SYSTEM_READ, summary: 'Progress of a running upgrade', query: z.object({ token: uuid }) },
   { operationId: 'get_maintenance_mode', method: 'GET', path: '/system/maintenance', tag: 'System', scope: S.SYSTEM_READ, summary: 'Read maintenance mode and its source',
     description: 'Active when the server file, SELLF_MAINTENANCE or the database switch is on; the file wins. Says where the file is looked for.', response: maintenanceStatusSchema },
   { operationId: 'update_maintenance_mode', method: 'PATCH', path: '/system/maintenance', tag: 'System', scope: S.SYSTEM_WRITE, summary: 'Switch maintenance mode (database source) on or off',
@@ -544,12 +549,12 @@ const SYSTEM: ApiOperation[] = [
 
 const sessionOnly = { tag: 'API keys' as const, auth: 'session' as const, mcpExclude: true };
 const API_KEYS: ApiOperation[] = [
-  { ...sessionOnly, operationId: 'list_api_keys', method: 'GET', path: '/api-keys', summary: 'List API keys (without secrets)' },
-  { ...sessionOnly, operationId: 'create_api_key', method: 'POST', path: '/api-keys', status: [201], summary: 'Create an API key (secret shown once)', bodyHint: 'name, scopes[], rate_limit_per_minute?, expires_at?' },
-  { ...sessionOnly, operationId: 'get_api_key', method: 'GET', path: '/api-keys/{id}', summary: 'Get an API key' },
-  { ...sessionOnly, operationId: 'update_api_key', method: 'PATCH', path: '/api-keys/{id}', summary: 'Rename or deactivate an API key', bodyHint: 'name?, is_active?' },
-  { ...sessionOnly, operationId: 'revoke_api_key', method: 'DELETE', path: '/api-keys/{id}', summary: 'Revoke an API key', query: z.object({ reason: z.string().optional() }) },
-  { ...sessionOnly, operationId: 'rotate_api_key', method: 'POST', path: '/api-keys/{id}/rotate', status: [201, 207], summary: 'Rotate an API key (old key keeps working during the grace period)' },
+  { ...sessionOnly, operationId: 'list_api_keys', response: keyListResponse, method: 'GET', path: '/api-keys', summary: 'List API keys (without secrets)' },
+  { ...sessionOnly, operationId: 'create_api_key', response: createdKeyResponse, method: 'POST', path: '/api-keys', status: [201], summary: 'Create an API key (full key shown once)', bodyHint: 'name, scopes[], rate_limit_per_minute?, expires_at?' },
+  { ...sessionOnly, operationId: 'get_api_key', response: keyDetailResponse, method: 'GET', path: '/api-keys/{id}', summary: 'Get an API key' },
+  { ...sessionOnly, operationId: 'update_api_key', response: updatedKeyResponse, method: 'PATCH', path: '/api-keys/{id}', summary: 'Rename or deactivate an API key', bodyHint: 'name?, is_active?' },
+  { ...sessionOnly, operationId: 'revoke_api_key', response: revokedKeyResponse, method: 'DELETE', path: '/api-keys/{id}', summary: 'Revoke an API key', query: z.object({ reason: z.string().optional() }) },
+  { ...sessionOnly, operationId: 'rotate_api_key', response: rotatedKeyResponse, method: 'POST', path: '/api-keys/{id}/rotate', status: [201, 207], summary: 'Rotate an API key (full new key shown once)', bodyHint: 'grace_period_hours? (0–168, default 24)', description: 'Zero disables the old key immediately. HTTP 207 means the old key remains active.' },
 ];
 
 const META: ApiOperation[] = [

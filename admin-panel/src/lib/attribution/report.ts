@@ -184,3 +184,18 @@ export function toWebhookAttribution(view: PurchaseAttributionView): WebhookAttr
     affiliateMemberId: view.affiliate_member_id,
   };
 }
+
+const major = z.number().describe('Major currency units (e.g. PLN)');
+export const attributionResponse = z.looseObject({
+  rows: z.array(z.looseObject({
+    ...Object.fromEntries(ATTRIBUTION_DIMENSIONS.map(name => [name, z.string().nullable().optional()])),
+    currency: z.string().nullable(), orders: z.number(), paid_orders: z.number(), free_orders: z.number(),
+    customers: z.number(), gross: major, refunded: major, net: major, net_per_customer: major,
+    avg_days_to_purchase: z.number().nullable(),
+  })),
+  filters: z.looseObject({
+    from: z.string(), to: z.string(), touch: attributionQuerySchema.shape.touch.unwrap(),
+    group_by: z.array(z.enum(ATTRIBUTION_DIMENSIONS)), product_id: z.string().nullable(),
+  }),
+  generated_at: z.string(),
+});
