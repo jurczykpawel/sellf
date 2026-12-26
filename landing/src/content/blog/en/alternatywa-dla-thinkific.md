@@ -19,14 +19,14 @@ Suppose Mark teaches three woodworking workshops on Thinkific. Students build a 
 
 | Plan | Monthly cost | Sales fees | Cards | Left |
 |---|---:|---:|---:|---:|
-| [Thinkific Start](https://www.thinkific.com/pricing/) monthly | $109 | $0.00 | $50.28 | $1315.72 |
-| [Thinkific Start](https://www.thinkific.com/pricing/) annual | $82 | $0.00 | $50.28 | $1342.72 |
-| [LearnWorlds Starter](https://www.learnworlds.com/pricing/) annual | $44 | $125.00 | $50.28 | $1255.72 |
-| [Podia Mover](https://www.podia.com/pricing) annual | $42 | $73.75 | $50.28 | $1308.97 |
-| [Podia Shaker](https://www.podia.com/pricing) annual | $84 | $0.00 | $50.28 | $1340.72 |
-| [Teachable Builder](https://www.teachable.com/pricing) annual | $69 | $0.00 | $50.28 | $1355.72 |
-| [systeme.io Startup](https://systeme.io/pricing) monthly | $17 | $0.00 | $50.28 | $1407.72 |
-| [Sellf](https://www.digitalocean.com/pricing/droplets) server | $6 | $0.00 | $50.28 | $1418.72 |
+| [Thinkific Start](https://www.thinkific.com/pricing/) monthly | $109 | $0.00 | $50.28 | $1,315.72 |
+| [Thinkific Start](https://www.thinkific.com/pricing/) annual | $82 | $0.00 | $50.28 | $1,342.72 |
+| [LearnWorlds Starter](https://www.learnworlds.com/pricing/) annual | $44 | $125.00 | $50.28 | $1,255.72 |
+| [Podia Mover](https://www.podia.com/pricing) annual | $42 | $73.75 | $50.28 | $1,308.97 |
+| [Podia Shaker](https://www.podia.com/pricing) annual | $84 | $0.00 | $50.28 | $1,340.72 |
+| [Teachable Builder](https://www.teachable.com/pricing) annual | $69 | $0.00 | $50.28 | $1,355.72 |
+| [systeme.io Startup](https://systeme.io/pricing) monthly | $17 | $0.00 | $50.28 | $1,407.72 |
+| [Sellf](https://www.digitalocean.com/pricing/droplets) server | $6 | $0.00 | $50.28 | $1,418.72 |
 
 Prices as of December 26, 2026. Annual plans show one month of the upfront payment. To isolate platform costs, I used the same [US card rate](https://stripe.com/pricing) throughout. That’s 2.9% of $1,475 plus $0.30 for each of 25 payments, or $50.28 rounded at the end. Your processor may charge differently. The figures exclude taxes, currency conversion and a domain.
 
