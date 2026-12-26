@@ -62,7 +62,7 @@ Hannah adds the lesson text to her product. A new student pays by card, follows 
 
 ## When does a plan with no transaction fees pay off?
 
-With annual billing, Shaker costs $84 minus $42 extra per month. That $42 difference equals 5% of $840. Mover costs less below $840 in monthly sales and Shaker costs less above it. At $870 Hannah would save just $1.50 a month by upgrading. If sales peak around the holidays, [compare costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) using your monthly average for the year.
+With annual billing, Shaker costs $42 more a month than Mover ($84 against $42). That difference equals 5% of $840. Mover costs less below $840 in monthly sales and Shaker costs less above it. At $870 Hannah would save just $1.50 a month by upgrading. If sales peak around the holidays, [compare costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) using your monthly average for the year.
 
 ## How do you move the course?
 

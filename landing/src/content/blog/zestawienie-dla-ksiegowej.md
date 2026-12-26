@@ -22,7 +22,7 @@ draft: true
 
 ## Jak pobrać zestawienie sprzedaży dla księgowej?
 
-Załóżmy, że jest 2 stycznia. Księgowa prosi Cię o grudzień. W panelu masz do wyboru ostatnie 30 dni. Gdybyś dziś wybrał ten zakres, zgubisz początek grudnia.
+Załóżmy, że jest 2 stycznia. Księgowa prosi Cię o grudzień. W panelu jest zakres **Ostatnie 30 dni**, ale 2 stycznia zabraknie w nim początku grudnia. Dlatego weź dłuższy.
 
 1. Jeśli jeszcze nie masz klucza Registered, [zarejestruj się w Sellfie](/#pricing) i wklej klucz w zakładce **Licencja** w ustawieniach.
 2. Otwórz **Płatności**. Wyczyść pole wyszukiwania i wybierz **Wszystkie statusy**. Jeśli wybierzesz tylko zakończone płatności, pominiesz zwroty.
@@ -73,4 +73,4 @@ Nie. Brakuje w nim choćby NIP-u i danych firmy. Zapytaj księgową, które [fak
 
 ## Zestawienie przy działalności nierejestrowanej
 
-Sprzedaż za dany dzień wpisujesz do [uproszczonej ewidencji sprzedaży](https://biznes.gov.pl/pl/portal/00115) najpóźniej przed pierwszą sprzedażą następnego dnia, więc miesięczny plik przyda Ci się do sprawdzenia, czy niczego nie pominąłeś.
+Sprzedaż za dany dzień wpisujesz do [uproszczonej ewidencji sprzedaży](https://biznes.gov.pl/pl/portal/00115) najpóźniej przed pierwszą sprzedażą następnego dnia, więc miesięczny plik przyda Ci się do sprawdzenia, czy nic nie wypadło.
