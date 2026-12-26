@@ -34,6 +34,11 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('isolated databas
     }).trim();
   }
   it.each([
+    'alter table public.products alter column price set default 17',
+    'alter table public.products alter column name drop not null',
+    'alter table public.products disable row level security',
+    'alter table public.products force row level security',
+    'alter table public.products set (fillfactor=75)',
     'create publication seller_pub for table public.products',
     'create schema seller_view; create view seller_view.v as select public.is_admin()',
     'create policy seller_policy on storage.objects using(public.is_admin())',
@@ -44,6 +49,25 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('isolated databas
     expect(run(`create schema sellf_backup; ${sql('catalog')}
       create temporary table baseline as select sellf_backup.catalog() c;
       ${change}; select c<>sellf_backup.catalog() from baseline`)).toBe('t');
+  });
+  it('retires old return points and orphaned export functions before any ordinary export', () => {
+    expect(run(`create schema sellf_backup; comment on schema sellf_backup is 'Sellf upgrade v1';
+      create function public.sellf_export(text,int) returns int language sql as $$select 1$$;
+      comment on function public.sellf_export(text,int) is 'Sellf export v1';
+      set local sellf.stage='update'; ${sql('copy')}
+      select to_regnamespace('sellf_backup') is null, to_regprocedure('public.sellf_export(text,int)') is null`)).toBe('t|t');
+  });
+  it('keeps the active return point when the manual export starts', () => {
+    expect(run(`create schema sellf_backup; comment on schema sellf_backup is 'Sellf upgrade v1';
+      create table sellf_backup.marker(id int);
+      set local sellf.stage='manual'; ${sql('copy')}
+      select to_regclass('sellf_backup.marker') is not null`)).toBe('t');
+  });
+  it('only reloads schema_migrations in the platform registry schema', () => {
+    expect(run(`create schema sellf_backup;
+      create table supabase_migrations.${name}(id int);
+      create table sellf_backup.supabase_migrations__${name} as select 5 id;
+      ${sql('load')} select count(*) from supabase_migrations.${name}`)).toBe('0');
   });
   it('loads by column name including identity, omitting generated values', () => {
     expect(run(`create schema sellf_backup;

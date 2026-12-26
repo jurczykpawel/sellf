@@ -100,6 +100,7 @@ async function releaseMigrations(brokenSecond: boolean) {
 interface ProxyOptions {
   returnFault?: 'before' | 'after';
   checkReturn?: () => void;
+  timeoutPage?: boolean;
   /** Close the apply_migration connection unanswered once the real call returned. */
   dropAfterCommit?: boolean;
   /** Replace the real apply_migration answer once the real call returned. */
@@ -109,11 +110,16 @@ interface ProxyOptions {
 }
 
 /** Forwards RPC calls to the real API, optionally replacing what the updater receives. */
-async function startProxy({ returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
+async function startProxy({ timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
   let applied = false;
   const proxy = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (timeoutPage && request.url?.endsWith('/sellf_export') && JSON.parse(body).tbl.startsWith('public__')) {
+      response.writeHead(500);
+      response.end(JSON.stringify({ code: '57014', details: 'private row contents' }));
+      return;
+    }
     const returning = request.url?.endsWith('/sellf_return');
     if (returning) checkReturn?.();
     if (returning && returnFault === 'before') {
@@ -334,7 +340,7 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
     cleanupSql.push(`delete from public.payment_transactions where customer_email='${email}';
       delete from public.products where slug='${token}'; delete from public.shop_config where shop_name='${token}';`);
     const checks: string[] = [];
-    const proxy = await startProxy({ returnFault: fault, checkReturn() {
+    const proxy = await startProxy({ returnFault: fault, timeoutPage: fault === 'after', checkReturn() {
       for (const change of [
         order('b'),
         `update public.payment_transactions set refunded_amount=10 where customer_email='${email}'`,
@@ -364,6 +370,8 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
     } });
     try {
       const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, true);
+      if (fault === 'after') expect(result.log).toContain('SQLSTATE 57014');
+      expect(result.log).not.toContain('private row contents');
       expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');
       expect(result.started).toBe('new-codeold-code');
       expect(checks.pop()).toBe('t');

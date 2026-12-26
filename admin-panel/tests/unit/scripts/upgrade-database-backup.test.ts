@@ -71,12 +71,15 @@ it.each(['40P01', '55P03', '42501'])('limits export retries for %s', code => {
     trap 'rm -rf "$INSTALL_DIR"' EXIT
     TMP_DIR=$INSTALL_DIR DB_SQL=../supabase/upgrade
     sleep() { :; }
+    log() { :; }
     migration_rpc() {
       echo request >>"$TMP_DIR/requests"
+      echo '0 500' >"$TMP_DIR/migration-response.status"
       echo '{"code":"${code}"}' >"$TMP_DIR/migration-response.json"
       return 1
     }
-    if database_backup; then exit 2; fi
+    database_backup
+    test "$DB_EXPORT_STATE" = '${code}'
     wc -l <"$TMP_DIR/requests"`;
   expect(Number(execFileSync('bash', ['-c', script], { encoding: 'utf8' }))).toBe(code === '42501' ? 1 : 6);
 });
@@ -94,7 +97,7 @@ it.each(['ok','sql','transport','checksum','space','manual'])('handles %s during
       echo '0 200' >"$TMP_DIR/migration-response.status"
       case "$1:$2" in
         apply_migration:*) echo '{"success":true,"skipped":false}' ;;
-        *finish*) echo '{}' ;;
+        *copy*|*finish*) echo '{}' ;;
         *'"tbl":""'*) echo '{"list":[["t",1,1]],"bytes":${mode === 'space' ? 100000000000000 : 1000}}' ;;
         *) case ${mode} in
           sql|manual|transport)

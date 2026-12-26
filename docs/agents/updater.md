@@ -112,7 +112,10 @@ Manual upgrade instructions show the running version to record, database backup 
 The verified runner exports before maintenance using a temporary sellf_export_data
 schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
 the same transaction. The finish RPC drops the schema, trigger and endpoint.
-An interrupted export can leave staging objects until the next run. PostgreSQL
+The next run removes marked export functions and schemas independently.
+Starting an update retires the previous return point when the code backup
+is replaced, even if there is no migration or the later data copy fails.
+A manual return keeps that point during its own export. PostgreSQL
 counts each table and hashes each 16-block page. The runner checks free space
 against table bytes and rereads the compressed file to verify its SHA-256
 before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update

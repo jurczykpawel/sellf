@@ -10,6 +10,13 @@ language plpgsql security definer set search_path='' as $page$
 declare s text; r record; a jsonb:='[]'; n bigint;
 begin
   if (select auth.role()) is distinct from 'service_role' then raise exception 'Forbidden'; end if;
+  if tbl='copy' then
+    execute $rows$
+    set local sellf.exporting='yes';
+-- copy rows here
+    $rows$;
+    return '{}'::jsonb;
+  end if;
   if tbl='finish' then
     drop schema sellf_backup cascade;
     drop function public.sellf_export(text,int);

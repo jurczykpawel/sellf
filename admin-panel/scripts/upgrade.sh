@@ -979,27 +979,35 @@ export_error() {
   jq -er '.code | strings | select(test("^[0-9A-Z]{5}$"))' "$TMP_DIR/migration-response.json" 2>/dev/null
 }
 
+export_rpc() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if migration_rpc "$@"; then return 0; fi
+    grep -Eq '^0 ' "$TMP_DIR/migration-response.status" &&
+      jq -e '.code=="40P01" or .code=="55P03" or .code=="PGRST202"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || return 1
+    [ "$attempt" = 6 ] || sleep 1
+  done
+  return 1
+}
+
 database_backup() {
   local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file state=""
   [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$dir" || return 1
   free=$(df -Pk "$dir" | awk 'END {print $4}') || return 1
   [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt 0 ] || return 1
   # The export is independent of the last successful migration's return point.
-  echo "set local sellf.exporting='yes';" >"$TMP_DIR/export.sql" || return 1
-  sed 's/sellf_backup/sellf_export_data/g' "$DB_SQL/copy.sql" "$DB_SQL/export.sql" >>"$TMP_DIR/export.sql" || return 1
+  local stage=update
+  [ "${MANUAL_RETURN:-false}" != true ] || stage=manual
+  echo "set local sellf.stage='$stage';" >"$TMP_DIR/export.sql" || return 1
+  cat "$DB_SQL/copy.sql" >>"$TMP_DIR/export.sql" || return 1
+  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" | sed 's/sellf_backup/sellf_export_data/g' >>"$TMP_DIR/export.sql" || return 1
   prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
-  local attempt
-  for attempt in 1 2 3 4 5 6; do
-    if result=$(migration_rpc apply_migration "@$TMP_DIR/export.json"); then break; fi
-    jq -e '.code=="40P01" or .code=="55P03"' "$TMP_DIR/migration-response.json" >/dev/null 2>&1 || break
-    [ "$attempt" = 6 ] || sleep 1
-  done
-  if [ -n "$result" ] &&
+  if result=$(export_rpc apply_migration "@$TMP_DIR/export.json") &&
     jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
     # PostgREST refreshes its schema cache asynchronously.
-    if retry 6 migration_rpc sellf_export '{"tbl":"","b":0}' &&
+    if export_rpc sellf_export '{"tbl":"copy","b":0}' >/dev/null &&
       export_pages | gzip -1 | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
       digest=$(sha256sum <"$DB_FILE") && [ "$digest" = "$(cat "$TMP_DIR/export.sha")" ]; then
       ok=true

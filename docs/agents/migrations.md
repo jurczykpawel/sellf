@@ -146,3 +146,11 @@ Compare across supported PostgreSQL majors before release. Pretty-printed
 constraints avoid differences in nested AND parentheses. PostgreSQL 17 omits
 redundant qualifiers in the two single-table views. Restore maps columns by
 name, preserves identity values and lets PostgreSQL recompute generated values.
+
+The catalog also checks column defaults, nullability, RLS flags and relation
+options. Comments are excluded from return eligibility. Only schema_migrations
+is reloaded in supabase_migrations. During schema:check the clean database
+regenerates the latest return template in a temporary directory. If its
+uncompressed content differs, regenerate the current timestamp with
+`bash supabase/upgrade/generate.sh TIMESTAMP supabase_db_PROJECT` from the
+repository root on a clean current local database and commit the gzip file.

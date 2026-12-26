@@ -18,4 +18,4 @@ set search_path='';
 select pg_get_triggerdef(oid)||';' from pg_trigger where tgrelid in ('auth.users'::regclass,'auth.identities'::regclass) and not tgisinternal order by tgname;
 select format('alter publication %I add table %I.%I;',pubname,schemaname,tablename) from pg_publication_tables where schemaname='public' order by 1;
 SQL
-} | gzip -n >"$1.gz"
+} | gzip -n >"${3:-$1.gz}"

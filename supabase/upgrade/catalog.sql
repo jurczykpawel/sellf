@@ -15,14 +15,16 @@ refs(c,id) as (
  cross join lateral pg_identify_object(classid,objid,objsubid) o
  where coalesce(o.schema,'') not in ('pg_toast','sellf_backup','private','public')
  and not exists(select from pg_trigger where classid='pg_trigger'::regclass and oid=objid and tgisinternal)
- union all select relkind::text||':'||oid::regclass||case
+ union all select relkind::text||':'||oid::regclass||':'||jsonb_build_array(relrowsecurity,relforcerowsecurity,reloptions)::text||case
    when relkind in ('v','m') then md5(case
      -- PG 17 omits redundant qualifiers in these two single-table views.
      when relname='payment_system_health' then replace(pg_get_viewdef(oid),'payment_transactions.','')
      when relname='rate_limit_summary' then replace(pg_get_viewdef(oid),'rate_limits.','')
      else pg_get_viewdef(oid) end)
    when relkind='i' then md5(pg_get_indexdef(oid)) else '' end from pg_class where relnamespace in (select * from ns)
- union all select 'column:'||attrelid::regclass||'.'||attname||':'||format_type(atttypid,atttypmod) from pg_attribute join pg_class on attrelid=oid where relnamespace in (select * from ns) and attnum>0 and not attisdropped
+ union all select 'column:'||attrelid::regclass||'.'||attname||':'||format_type(atttypid,atttypmod)||':'||
+   jsonb_build_array(attnotnull,pg_get_expr(adbin,adrelid))::text from pg_attribute join pg_class c on attrelid=c.oid
+   left join pg_attrdef on adrelid=attrelid and adnum=attnum where relnamespace in (select * from ns) and attnum>0 and not attisdropped
  union all select 'function:'||oid::regprocedure||':'||md5(pg_get_functiondef(oid)) from pg_proc where pronamespace in (select * from ns)
  union all select 'type:'||oid::regtype from pg_type where typnamespace in (select * from ns)
  union all select 'policy:'||polrelid::regclass||'.'||polname||':'||md5(jsonb_build_array(polcmd,polpermissive,

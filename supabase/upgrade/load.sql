@@ -4,7 +4,8 @@ declare r record; cols text; values_sql text;
 begin
   for r in select relname,replace(relname,'__','.') t from pg_class
     where relnamespace='sellf_backup'::regnamespace and relkind='r'
-      and relname not like 'auth__%' and relname<>'guard' order by relname loop
+      and relname not like 'auth__%' and relname<>'guard'
+      and (not starts_with(relname,'supabase_migrations__') or relname='supabase_migrations__schema_migrations') order by relname loop
     if exists(select from pg_class where oid=to_regclass(r.t) and relkind='S') then
       execute format('select setval(%L,last_value,is_called) from sellf_backup.%I',r.t,r.relname);
     else
