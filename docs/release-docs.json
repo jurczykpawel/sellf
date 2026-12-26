@@ -2703,5 +2703,8 @@
   "aba61b98f86e49d60387f8fe2858327e11d9877c": ["webhooks.md"],
   "f8cb875e3b6901e0b4df392852d2e2483507dba5": ["none — The consent text is unused until the seller turns the consent on, documented steps are unchanged."],
   "44285e3871a9f808665fb987529dc79f9a961fa3": ["custom-checkout.md"],
-  "8200219a68d6f45886df4c0d63a3c6e6b2f95053": ["none — Feature list text only, the documented customer portal is unchanged."]
+  "8200219a68d6f45886df4c0d63a3c6e6b2f95053": ["none — Feature list text only, the documented customer portal is unchanged."],
+  "4485e5a114de914a3cbb1b948185ad09dce042dd": ["api.md"],
+  "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"],
+  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"]
 }

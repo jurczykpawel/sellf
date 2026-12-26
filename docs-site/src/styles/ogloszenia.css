@@ -1,0 +1,21 @@
+/* Announcements (public/ogloszenia.js) read role names; give them Starlight's tokens. */
+.og {
+  --layer: var(--sl-color-bg-nav);
+  --ink: var(--sl-color-white);
+  --ink-2: var(--sl-color-gray-2);
+  --line: var(--sl-color-hairline-light);
+  --accent-struct: var(--sl-color-text-accent);
+  --accent-cta: var(--sl-color-text-accent);
+  --on-accent-cta: var(--sl-color-black);
+  --font-text: var(--__sl-font);
+  --font-display: var(--__sl-font);
+  --radius-card: 0.5rem;
+  --radius-control: 0.5rem;
+}
+
+/* Starlight fixes these to the top of the window; with a top bar on screen they stand that much lower. */
+.page > .header { top: var(--og-top, 0px); }
+.sidebar-pane { top: calc(var(--sl-nav-height) + var(--og-top, 0px)); }
+.sl-menu-button { top: calc((var(--sl-nav-height) - var(--sl-menu-button-size)) / 2 + var(--og-top, 0px)); }
+mobile-starlight-toc nav { top: calc(var(--sl-nav-height) - 1px + var(--og-top, 0px)); }
+.right-sidebar { top: var(--og-top, 0px); }
