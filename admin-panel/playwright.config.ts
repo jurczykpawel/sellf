@@ -1,3 +1,4 @@
+import { APP_VERSION, baseVersion } from './src/lib/version';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
@@ -266,7 +267,11 @@ export default defineConfig({
         : `NODE_OPTIONS=${SERVER_NODE_OPTIONS} E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} bun run ${APP_COMMAND}`,
       // The server's canonical origin is the address the tests reach it at, whatever .env.local says:
       // the same-origin guards on session writes compare the request Origin with SITE_URL.
-      env: { SITE_URL: `http://localhost:${APP_PORT}`, ...templateAuthorEnvironment() },
+      env: {
+        SITE_URL: `http://localhost:${APP_PORT}`,
+        SELLF_UPDATE_CHECK_URL: 'data:application/json,' + encodeURIComponent(JSON.stringify({ tag_name: 'v' + baseVersion(APP_VERSION) })),
+        ...templateAuthorEnvironment(),
+      },
       url: `http://localhost:${APP_PORT}`,
       // Never reuse — port 3000 may be occupied by another project (e.g. ReelStack)
       reuseExistingServer: !isTemplateAuthorMode && process.env.PW_REUSE_SERVER === '1',
