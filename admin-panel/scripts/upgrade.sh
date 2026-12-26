@@ -107,12 +107,13 @@ fi
 
 # Write progress JSON safely using printf to avoid injection via message
 write_progress() {
-  local step="$1" progress="$2" message="$3"
+  local step="$1" progress="$2" message="$3" warning=""
+  if [ "${4:-}" = pm2_save_failed ]; then warning=',"code":"pm2_save_failed"'; fi
   # Escape double quotes and backslashes in message for valid JSON
   local safe_msg
   safe_msg=$(printf '%s' "$message" | sed 's/\\/\\\\/g; s/"/\\"/g')
-  printf '{"step":"%s","progress":%d,"message":"%s","timestamp":"%s"}\n' \
-    "$step" "$progress" "$safe_msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROGRESS_FILE"
+  printf '{"step":"%s","progress":%d,"message":"%s","timestamp":"%s"%s}\n' \
+    "$step" "$progress" "$safe_msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$warning" > "$PROGRESS_FILE"
 }
 
 write_error() {
@@ -866,6 +867,11 @@ start_app() {
     retry 12 curl -sf "http://localhost:$2/api/health" || return 1
   fi
 }
+save_pm2() {
+  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 && return 0
+  log "WARNING: PM2 could not save its process list. Run pm2 save again as the user running PM2."
+  return 1
+}
 # app-start:end
 
 # Read Supabase connection info from .env.local
@@ -1234,7 +1240,7 @@ rollback_code() {
     "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
     pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
   fi
-  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
+  save_pm2 || true
   log "Previous code restored; database migrations were not reversed"
 }
 
@@ -1506,8 +1512,9 @@ if start_app "$(basename "$SERVER_JS")" "$PORT"; then HEALTH_OK=true; fi
 
 if [ "$HEALTH_OK" = "true" ]; then
   MAINTENANCE_SUCCEEDED=true
-  "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
-  write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!"
+  save_code=""
+  save_pm2 || save_code=pm2_save_failed
+  write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!" "$save_code"
   log "Upgrade complete! Version: $TAG_NAME"
 else
   log "ERROR: Health check failed after 60s — rolling back!"

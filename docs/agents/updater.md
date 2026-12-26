@@ -86,6 +86,8 @@ database registry records a release timestamp under a different name. The panel
 reports success only for the script's `step:"done"`. Stackpilot follows the same
 rule.
 
+A failed `pm2 save` logs a retry warning on either start, preserves the original rollback error and adds `code: "pm2_save_failed"` only to `done`, keeping the confirmed success and warning visible until manual reload.
+
 The capability check (`getUpgradeCapability`) runs `pm2 jlist` with asynchronous `execFile`; reads share one run and remember it for 10 s. `POST /api/v1/system/upgrade` always asks again (`{ fresh: true }`).
 
 The upgrade POST returns the server log path (`log_file`) alongside the token.

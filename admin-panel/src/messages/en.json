@@ -6089,6 +6089,7 @@
       "done": "Upgrade complete!",
       "failed": "Upgrade failed",
       "rolledBack": "The previous version has been automatically restored.",
+      "pm2SaveFailed": "PM2 could not save its process list, so the shop may not start when the server restarts — run pm2 save again as the user running PM2.",
       "doNotClose": "Do not close this page during the upgrade.",
       "reload": "Reload page",
       "close": "Close"
