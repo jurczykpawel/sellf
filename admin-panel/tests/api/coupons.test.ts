@@ -364,6 +364,24 @@ describe('Coupons API v1', () => {
   describe('PATCH /api/v1/coupons/:id', () => {
     let testCouponId: string;
 
+    it('normalizes restricted addresses on creation and replacement', async () => {
+      const key = crypto.randomUUID();
+      const email = key + '@example.com';
+      const result = await post<ApiResponse<Coupon>>('/api/v1/coupons', {
+        code: key.replaceAll('-', '').toUpperCase(),
+        discount_type: 'percentage',
+        discount_value: 20,
+        allowed_emails: [` ${email.toUpperCase()} `],
+      });
+      const coupon = result.data.data!;
+      createdCouponIds.push(coupon.id);
+      expect(coupon.allowed_emails).toEqual([email]);
+      const updated = await patch<ApiResponse<Coupon>>(`/api/v1/coupons/${coupon.id}`, {
+        allowed_emails: [` A${key}@B.pl `, `a${key}@b.pl`],
+      });
+      expect(updated.data.data?.allowed_emails).toEqual([`a${key}@b.pl`]);
+    });
+
     it('should update coupon fields', async () => {
       const createResult = await post<ApiResponse<Coupon>>('/api/v1/coupons', {
         code: uniqueCode(),

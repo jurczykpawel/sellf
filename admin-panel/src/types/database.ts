@@ -1531,6 +1531,7 @@ export type Database = {
           is_active: boolean
           is_oto_coupon: boolean
           is_public: boolean
+          legacy_oto_duplicate: boolean
           name: string | null
           oto_offer_id: string | null
           source_transaction_id: string | null
@@ -1557,6 +1558,7 @@ export type Database = {
           is_active?: boolean
           is_oto_coupon?: boolean
           is_public?: boolean
+          legacy_oto_duplicate?: boolean
           name?: string | null
           oto_offer_id?: string | null
           source_transaction_id?: string | null
@@ -1583,6 +1585,7 @@ export type Database = {
           is_active?: boolean
           is_oto_coupon?: boolean
           is_public?: boolean
+          legacy_oto_duplicate?: boolean
           name?: string | null
           oto_offer_id?: string | null
           source_transaction_id?: string | null

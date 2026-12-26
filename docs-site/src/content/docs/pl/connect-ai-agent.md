@@ -105,10 +105,10 @@ Pozostaw go nieaktywnym i niewidocznym na liście. Zwróć ID, adres podglądu
 administratora i strony płatności. Nie publikuj.
 ```
 
-Oczekiwane wywołania (API również domyślnie ustawia `is_active` na false):
+API domyślnie ustawia `is_active: true`. Aby zapisać szkic, przekaż `is_active: false` przy tworzeniu produktu.
 
 ```json
-{"name":"create_product","arguments":{"body":{"name":"Zeszyt automatyzacji","slug":"zeszyt-automatyzacji","price":49.99,"currency":"PLN","description":"Praktyczny zeszyt z trzema ćwiczeniami.","long_description":"Przećwicz automatyzację w trzech ćwiczeniach z instrukcjami.","features":[{"title":"W zestawie","items":["Zeszyt","Trzy ćwiczenia"]}],"product_type":"one_time","is_listed":false}}}
+{"name":"create_product","arguments":{"body":{"name":"Zeszyt automatyzacji","slug":"zeszyt-automatyzacji","price":49.99,"currency":"PLN","description":"Praktyczny zeszyt z trzema ćwiczeniami.","long_description":"Przećwicz automatyzację w trzech ćwiczeniach z instrukcjami.","features":[{"title":"W zestawie","items":["Zeszyt","Trzy ćwiczenia"]}],"product_type":"one_time","is_active":false,"is_listed":false}}}
 {"name":"get_product","arguments":{"id":"PRODUCT_UUID"}}
 ```
 

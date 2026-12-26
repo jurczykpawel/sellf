@@ -282,6 +282,10 @@ in the same transaction. Sellers see waiting orders in the payments page panel (
 
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
+### Coupon email restrictions
+
+The normalize_coupon_emails trigger trims, lowercases and deduplicates allowed_emails in first-seen order for all writers. API validation checks trimmed input before insertion. During the 12.7 upgrade, older free OTO codes colliding after normalization keep their IDs and roles. Only those older copies (legacy_oto_duplicate) are outside the unique index. New inserts always participate when eligible.
+
 ### Set-price coupons and cart tracking
 
 On the paid checkout, wait for account lookup before checking a URL coupon. Use the account address for a signed-in buyer. A rejected code stays editable with a localized message and the regular total. Do not substitute an automatic coupon.
