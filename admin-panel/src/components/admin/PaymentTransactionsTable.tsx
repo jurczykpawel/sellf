@@ -24,6 +24,7 @@ import FreeOrderSection from '@/components/admin/FreeOrderSection';
 import PaymentLicenseLink from '@/components/admin/PaymentLicenseLink';
 import DeliveryConsentSection from '@/components/admin/DeliveryConsentSection';
 import PaymentEventSection from '@/components/admin/PaymentEventSection';
+import PaymentDisputeSection from '@/components/admin/PaymentDisputeSection';
 import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
 import AttributionSection from '@/components/admin/AttributionSection';
 import InvoiceSection from '@/components/admin/InvoiceSection';
@@ -481,6 +482,7 @@ export default function PaymentTransactionsTable({
 <PaymentExchangeSection transaction={detailsTransaction} />
 <DeliveryConsentSection record={detailsTransaction.delivery_consent} />
 <PaymentEventSection result={detailSections?.event ?? null} currency={detailsTransaction.currency} />
+<PaymentDisputeSection result={detailSections?.disputes ?? null} />
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
 <BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />

@@ -75,6 +75,7 @@ Stripe collects the data for the document. If the product's cart has a buyer dat
 - Refund as usual in Sellf or in the Stripe Dashboard. Buyers can also contact [Link support](https://support.link.com/topics/sold-through-link), and in certain cases Stripe itself refunds within 60 days of the purchase.
 - A partial refund keeps the access, a full refund removes it.
 - An open dispute suspends the access. Winning restores it, losing does not. Stripe may charge a dispute fee.
+- In payment details, **Dispute** shows each dispute’s status and the disputed amount when recorded.
 
 ## Invoicing from other software
 

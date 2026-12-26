@@ -1,5 +1,7 @@
 # Payment disputes
 
+The admin payment dialog loads each dispute through `getPaymentDetailSections` with independent error handling. It shows the stored status and optional minor-unit amount and currency from `payload.dispute`, sharing labels with reconciliation. Stripe dispute IDs stay on the server.
+
 `payment_disputes` stores service-only entitlement snapshots and the persisted
 consumer outcome. `apply_payment_dispute` locks the payment, saves each account grant as it was before
 the dispute (`account_access`, IDs kept) and removes unclaimed guest purchases until resolution. Every

@@ -75,6 +75,7 @@ Dane do dokumentu zbiera Stripe. Jeśli produkt ma w koszyku pole z danymi nabyw
 - Zwrot zrobisz jak zwykle w Sellfie albo w panelu Stripe. Kupujący może też napisać do [pomocy Link](https://support.link.com/topics/sold-through-link), a Stripe w określonych przypadkach sam zwraca pieniądze do 60 dni od zakupu.
 - Częściowy zwrot zostawia dostęp, pełny go odbiera.
 - Otwarty spór wstrzymuje dostęp. Wygrany go przywraca, przegrany nie. Stripe może pobrać opłatę za spór.
+- W szczegółach płatności sekcja **Spór** pokazuje stan każdego sporu oraz jego kwotę, jeśli została zapisana.
 
 ## Faktury z innych programów
 
