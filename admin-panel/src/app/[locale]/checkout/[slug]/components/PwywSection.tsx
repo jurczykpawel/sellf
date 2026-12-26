@@ -84,7 +84,7 @@ export default function PwywSection({
 
           {/* Preset Buttons */}
           {product.show_price_presets && presets.length > 0 && (
-              <div className="flex gap-2 mb-3">
+              <div className="flex flex-wrap gap-2 mb-3">
                 {presets
                   .map((preset) => (
                     <button
@@ -92,7 +92,7 @@ export default function PwywSection({
                       type="button"
                       onClick={() => onPresetClick(preset)}
                       className={`
-                        px-4 py-2 rounded-lg border text-sm font-medium transition-all
+                        px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap transition-all
                         ${customAmount === preset
                           ? 'bg-sf-accent-bg border-sf-accent text-white'
                           : 'bg-sf-raised border-sf-border text-sf-heading hover:bg-sf-hover'}
