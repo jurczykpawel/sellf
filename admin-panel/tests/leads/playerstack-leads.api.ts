@@ -125,13 +125,17 @@ describe('PlayerStack lead HTTP contract', () => {
     await fetch(url, { headers: { cookie }, redirect: 'manual' });
     const repeated = await db.from('webhook_logs').select('id').eq('endpoint_id', endpoint.data!.id); expect(repeated.data).toHaveLength(1);
   });
-  it('enforces the email limit independently of the IP bucket', async () => {
-    const email = `limit-${randomUUID()}@example.com`;
-    for (let i = 0; i < 6; i++) {
+  it('counts an address after a valid proof only, five a day per network, independently of the IP bucket', async () => {
+    const email = `limit-${randomUUID()}@example.com`; emails.push(email);
+    const send = async (broken: boolean) => {
       await db.from('application_rate_limits').delete().eq('action_type', 'leads_submit');
       const c = await challenge(product.id);
-      expect((await post({ ...body(c), email, altcha: 'invalid' })).status).toBe(i < 5 ? 400 : 429);
-      expect((await post({ ...body(c), email })).status).toBe(400);
-    }
+      const response = await post({ ...body(c), email, ...(broken ? { altcha: 'invalid' } : {}) });
+      return { status: response.status, error: (await response.json()).error as string | undefined };
+    };
+    for (let i = 0; i < 6; i++) expect(await send(true)).toEqual({ status: 400, error: 'Invalid verification' });
+    // Auth may answer a quick repeat for one address with its own cooldown, which has another message.
+    for (let i = 0; i < 5; i++) expect((await send(false)).error ?? 'sent').toMatch(/^(sent|Unable to send email)$/);
+    expect(await send(false)).toEqual({ status: 429, error: 'Too many requests' });
   });
 });

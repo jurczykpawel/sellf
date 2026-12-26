@@ -35,7 +35,7 @@ if [ -z "${PLAYERSTACK_TEST_DIST:-}" ] && git -C "$PS_REPO" cat-file -e "$PIN^{c
 fi
 bun tests/fixtures/playerstack-leads/server.mjs > "$LOG_DIR/fixture.log" 2>&1 & PIDS+=($!)
 # Links in e-mails must point at this app, whatever .env.local says.
-NEXT_PUBLIC_SITE_URL="$LEADS_API_BASE_URL" NEXT_PUBLIC_BASE_URL="$LEADS_API_BASE_URL" \
+SITE_URL="$LEADS_API_BASE_URL" NEXT_PUBLIC_SITE_URL="$LEADS_API_BASE_URL" NEXT_PUBLIC_BASE_URL="$LEADS_API_BASE_URL" \
 RATE_LIMIT_TEST_MODE=true LEADS_E2E_TRANSPORT=1 SELLF_TELEMETRY_DISABLED=true SELLF_EMBED_ALLOWED_ORIGINS="$LEADS_ALLOWED_ORIGIN" \
   NODE_OPTIONS="--import $PWD/tests/fixtures/playerstack-leads/webhook-transport.mjs" \
   bun run dev --port "$LEADS_APP_PORT" --hostname 127.0.0.1 > "$LOG_DIR/app.log" 2>&1 & PIDS+=($!)
