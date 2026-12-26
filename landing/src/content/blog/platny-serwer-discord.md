@@ -35,11 +35,11 @@ Załóżmy, że Kasia prowadzi klub książki. Co miesiąc czytelnicy głosują,
 3. W sekcji **Co dostaje klient** klika **Dodaj element treści** i wybiera **Tekst (Markdown)**. Wkleja zaproszenie i pisze, do kogo odezwać się po wejściu. W publicznym opisie podaje tylko termin spotkania i zasady klubu.
 4. Robi próbny zakup na inny adres. Sprawdza na telefonie, czy przed zapłatą widać cenę, a po płatności kartą i potwierdzeniu adresu da się otworzyć zaproszenie.
 
-<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-1.webp" alt="Treść zaproszenia i jej podgląd w panelu Kasi" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-1.webp" alt="Treść zaproszenia i jej podgląd w panelu Kasi" width="854" height="794" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-2.webp" alt="Klub książki na telefonie z ceną 39 zł miesięcznie" width="830" height="1380" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-2.webp" alt="Klub książki na telefonie z ceną 39 zł miesięcznie" width="1056" height="1397" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-3.webp" alt="Zaproszenie na Discorda i instrukcja dla czytelniczki po zakupie" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/pl/krok-3.webp" alt="Zaproszenie na Discorda i instrukcja dla czytelniczki po zakupie" width="917" height="451" loading="lazy" class="phone"></figure>
 
 Sellf pokazuje tę treść tylko kupującym z aktywnym dostępem. Kiedy abonament się kończy, Sellf zamyka dostęp w sklepie, a rolę na Discordzie zdejmujesz Ty albo Twój automat.
 

@@ -44,7 +44,7 @@ export default {
         const preview = r.page.getByTestId('markdown-preview');
         await r.look(text);
         await r.look(preview);
-        await r.shot(this.shot.name, [text, preview], 12, 440);
+        await r.shot(this.shot.name, [text, preview], 6, 440);
       },
     },
     {

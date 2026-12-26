@@ -60,9 +60,9 @@ These are monthly rates as of December 26, 2026. Each $0.30 transaction charge a
 - **Patreon** makes sense if your fans already use it and pay for regular releases such as monthly photo collections. Compare [Patreon costs](/en/blog/alternatywa-dla-patreon/).
 - **Sellf** fits an existing group that needs checkout on its own domain. Tom takes cards for memberships and hosts the chat separately. Sellers in Poland can also offer BLIK for one-off workshops priced in złoty.
 
-<figure><img src="/assets/blog/alternatywa-dla-whop/en/krok-1.webp" alt="Tom’s group checkout on a phone at $15 a month" width="830" height="1380" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-whop/en/krok-1.webp" alt="Tom’s group checkout on a phone at $15 a month" width="1056" height="1294" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-whop/en/krok-2.webp" alt="My Purchases showing the renewal date and Cancel subscription button" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-whop/en/krok-2.webp" alt="My Purchases showing the renewal date and Cancel subscription button" width="960" height="336" loading="lazy" class="phone"></figure>
 
 ## Is there a free alternative?
 

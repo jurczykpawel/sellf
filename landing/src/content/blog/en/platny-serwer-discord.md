@@ -34,11 +34,11 @@ Take Kate’s book club as an example. Readers vote on next month’s book and m
 3. Under **What the buyer gets**, she clicks **Add Content Item** and selects **Text (Markdown)**. She pastes the invite and tells readers who to contact when they arrive. The public description gives the meeting date and club rules.
 4. She tests the purchase on her phone with a different email address. She checks that the price is visible before payment and that the invite appears after she pays by card and confirms her email.
 
-<figure><img src="/assets/blog/platny-serwer-discord/en/krok-1.webp" alt="Invitation text and preview in Kate’s product editor" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/en/krok-1.webp" alt="Invitation text and preview in Kate’s product editor" width="854" height="794" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/platny-serwer-discord/en/krok-2.webp" alt="Book club checkout on a phone at $9 a month" width="830" height="1380" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/en/krok-2.webp" alt="Book club checkout on a phone at $9 a month" width="1056" height="1294" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/platny-serwer-discord/en/krok-3.webp" alt="Discord invitation and joining instructions after purchase" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platny-serwer-discord/en/krok-3.webp" alt="Discord invitation and joining instructions after purchase" width="917" height="451" loading="lazy" class="phone"></figure>
 
 Only buyers with active access can see that content. When a subscription ends, Sellf closes access in the shop. You or your automation remove the role on Discord.
 

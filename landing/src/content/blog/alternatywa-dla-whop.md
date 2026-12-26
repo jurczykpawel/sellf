@@ -61,9 +61,9 @@ Ceny z 26.12.2026 przy rozliczeniu miesięcznym. Przy każdej stawce 0,30 $ od w
 - **Patreon** pasuje, gdy fani już tam są i płacą za kolejne materiały, np. comiesięczne albumy. Zobacz, [ile kosztuje Patreon](/blog/alternatywa-dla-patreon/).
 - **Sellf** sprawdzi się, gdy masz już grupę i chcesz przyjmować wpłaty na własnej stronie. Możesz też sprzedawać pojedyncze warsztaty w złotych z BLIK-iem. Abonament Tomek pobiera kartą. Czat i grupę prowadzi osobno.
 
-<figure><img src="/assets/blog/alternatywa-dla-whop/pl/krok-1.webp" alt="Strona grupy Tomka na telefonie z ceną 15 dolarów miesięcznie" width="830" height="1380" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-whop/pl/krok-1.webp" alt="Strona grupy Tomka na telefonie z ceną 15 dolarów miesięcznie" width="1056" height="1409" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-whop/pl/krok-2.webp" alt="Moje zakupy z datą odnowienia i przyciskiem Anuluj subskrypcję" width="830" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-whop/pl/krok-2.webp" alt="Moje zakupy z datą odnowienia i przyciskiem Anuluj subskrypcję" width="960" height="336" loading="lazy" class="phone"></figure>
 
 ## Czy jest darmowa alternatywa?
 
