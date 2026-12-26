@@ -88,9 +88,11 @@ async function prepare(page, shop) {
       if (!document.body) return;
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let node; (node = walk.nextNode()); ) {
+        // The page's data travels in inline scripts; a change there would leave the page dead.
+        if (node.parentElement.closest('script,style')) continue;
         if (/^(test mode|sandbox|tryb testowy|środowisko testowe)$/i.test(node.data.trim()))
           node.parentElement.style.visibility = 'hidden';
-        else if (/ sandbox/i.test(node.data)) node.data = name;
+        else if (/ sandbox$/i.test(node.data.trim())) node.data = name;
       }
     };
     new MutationObserver(clean).observe(document, { subtree: true, childList: true, characterData: true });
