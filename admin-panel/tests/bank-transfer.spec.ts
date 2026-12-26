@@ -1,5 +1,5 @@
-import { useSupabaseBuyerEmails } from './helpers/buyer-email-setting-playwright';
-useSupabaseBuyerEmails();
+import { useSupabaseBuyerEmails as registerBuyerEmails } from './helpers/buyer-email-setting-playwright';
+registerBuyerEmails();
 /** Traditional transfer buyer and administrator acceptance. */
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import pl from '@/messages/pl.json';
@@ -11,7 +11,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { transferPlacement } from './helpers/transfer-placement';
 import { clickPaymentAction } from './helpers/payment-action';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
@@ -50,7 +50,7 @@ test.afterAll(async ({ browser }) => {
       const users = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users;
       for (const user of users.filter(u => u.email === buyerEmail)) await db.auth.admin.deleteUser(user.id);
     }
-    if (shop) {
+    if (shop && shop.tax_mode !== 'stripe_tax') {
       const page = await browser.newPage();
       try {
         await loginAsAdmin(page, 'demo@sellf.app', 'demo123'); await page.goto('/pl/dashboard/settings');
@@ -59,6 +59,7 @@ test.afterAll(async ({ browser }) => {
           page.getByRole('button', { name: 'Stała stawka', exact: true }).click()]);
       } finally { await restoreBaselineTaxMode(db); await page.close(); }
     }
+    if (shop?.tax_mode === 'stripe_tax') await db.from('shop_config').update({ tax_mode: shop.tax_mode }).eq('id', shop.id).throwOnError();
     if (bankConfig) await db.from('bank_transfer_config').upsert(bankConfig as never);
     if (invoiceConfig) await db.from('invoicing_config').upsert(invoiceConfig as never);
   } finally { if (savedTerms !== undefined) await restoreCheckoutTerms(browser, settingsAdmin, savedTerms); }
