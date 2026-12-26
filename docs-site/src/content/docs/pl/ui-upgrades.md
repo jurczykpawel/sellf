@@ -113,8 +113,11 @@ nie wyszło z serwera.
 | tylko część, albo odpowiedzi nie da się odczytać jako listy wpisów | zostawia aplikację zatrzymaną z kodem `migration_state_unknown` |
 
 W ostatnim przypadku nie wiadomo, czy migracje weszły, więc nie startuje ani stara,
-ani nowa wersja. Panel mówi to po polsku i podpowiada, co sprawdzić w rejestrze
-i co zrobić dalej; dokładny zakres wersji i katalog z poprzednim kodem podaje log
+ani nowa wersja. Gdy zatrzymana aplikacja nie odpowiada, panel informuje,
+że nie może potwierdzić zakończenia aktualizacji, i odsyła do logu na serwerze.
+Pokazuje też ścieżkę, jeśli ją otrzymał. Jeśli według logu wynik migracji jest
+nieznany, przed kolejną próbą sprawdź `supabase_migrations.schema_migrations`.
+Dokładny zakres wersji i katalog z poprzednim kodem podaje log
 aktualizacji. Pusta lub nieczytelna odpowiedź rejestru nie dowodzi, że baza się nie
 zmieniła.
 

@@ -87,3 +87,8 @@ reports success only for the script's `step:"done"`. Stackpilot follows the same
 rule.
 
 The capability check (`getUpgradeCapability`) runs `pm2 jlist` with asynchronous `execFile`; reads share one run and remember it for 10 s. `POST /api/v1/system/upgrade` always asks again (`{ fresh: true }`).
+
+The upgrade POST returns the server log path (`log_file`) alongside the token.
+The hook keeps it through restarts. On health polling timeout, `upgrade_status_lost`
+points to the log (older servers may omit the path) and recommends checking the
+migration registry only if the log reports an unknown outcome.

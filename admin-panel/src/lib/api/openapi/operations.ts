@@ -12,6 +12,7 @@
  * @see ./spec.ts (document builder)
  * @see src/app/api/v1/openapi.json/route.ts
  */
+import { UpgradeStartResponse } from '@/lib/system/upgrade-response';
 import { z } from 'zod';
 import { API_SCOPES, type ApiScope } from '@/lib/api/scope-constants';
 import { ProductArchivedDTO, ProductCreateDTO, ProductDeletionImpactDTO, ProductRelationsDTO, ProductResponseDTO, ProductUpdateDTO } from '@/lib/api/dto/product';
@@ -520,7 +521,7 @@ const SYSTEM: ApiOperation[] = [
   { operationId: 'check_for_update', method: 'GET', path: '/system/update-check', tag: 'System', scope: S.SYSTEM_READ, summary: 'Check for a newer Sellf release',
     query: z.object({ force: z.enum(['true', 'false']).optional().describe('Bypass the one-hour cache') }) },
   { operationId: 'start_upgrade', method: 'POST', path: '/system/upgrade', tag: 'System', scope: S.SYSTEM_WRITE, status: [202], noBody: true, summary: 'Start the self-upgrade',
-    description: 'Returns a token immediately; follow progress with get_upgrade_status. One upgrade at a time.' },
+    description: 'Returns a token for get_upgrade_status and the server log path for this upgrade. One upgrade at a time.', response: UpgradeStartResponse },
   { operationId: 'get_upgrade_status', method: 'GET', path: '/system/upgrade-status', tag: 'System', scope: S.SYSTEM_READ, summary: 'Progress of a running upgrade', query: z.object({ token: uuid }) },
   { operationId: 'get_maintenance_mode', method: 'GET', path: '/system/maintenance', tag: 'System', scope: S.SYSTEM_READ, summary: 'Read maintenance mode and its source',
     description: 'Active when the server file, SELLF_MAINTENANCE or the database switch is on; the file wins. Says where the file is looked for.', response: maintenanceStatusSchema },
