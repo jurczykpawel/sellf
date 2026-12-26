@@ -71,7 +71,7 @@ test('a sign-out in another tab turns the checkout and the product page into the
   const content = await context.newPage();
   await page.goto(`/pl/checkout/${paid.slug}`);
   await content.goto(`/pl/p/${owned.slug}`);
-  const ownEmail = page.locator(`input[value="${buyer.email}"]`);
+  const ownEmail = page.locator('[id="buyer.email"]').filter({ hasText: buyer.email });
   await expect(ownEmail).toBeVisible({ timeout: 30_000 });
   await expect(content).toHaveURL(new RegExp(`/p/${owned.slug}`));
 
@@ -79,6 +79,8 @@ test('a sign-out in another tab turns the checkout and the product page into the
   for (const tab of [page, content]) await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
   await expect(ownEmail).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('#checkoutEmail')).toBeEditable({ timeout: 30_000 });
+  await expect(page.locator('#checkoutEmail')).toHaveValue('');
   await expect(content.locator('input[type="email"]')).toBeEditable({ timeout: 30_000 });
 });
 

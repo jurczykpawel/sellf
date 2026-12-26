@@ -94,7 +94,9 @@ Przykład: produkt o `price: 29` w PLN kosztuje 29 zł; płatność za niego ma 
 
 Odpowiedź z danymi produktu zawiera `sales_mode` i `stripe_tax_code`. Gdy pominiesz `sales_mode` przy tworzeniu produktu, API zapisze zwykłą sprzedaż (`direct`), nawet jeśli sklep podpowiada inny tryb płatności. Przy edycji przez PATCH pominięte pola zachowują swoją wartość.
 
-Tryb `managed` jest zarezerwowany dla płatności Stripe przez Link. Włącznik jest na razie ukryty, a formularz zakupu nadal tworzy zwykłe sesje. Gdy sklep ma ten tryb wyłączony, API odrzuca przejście na `managed`. Tryb wymaga kodu podatkowego Stripe (`txcd_` i osiem cyfr) i zakupu jednorazowego. Wyklucza wydarzenia, własną kwotę kupującego i przelew tradycyjny. Przy `direct` kod może mieć wartość `null`. Dodatek musi mieć ten sam tryb płatności co produkt główny. Przy różnicy API zwraca HTTP **400**.
+Osadzony checkout i CAPTCHA mają osobne limity po 120 żądań na minutę. Po odpowiedzi HTTP 429 odczekaj 60 sekund przed kolejną próbą.
+
+Tryb `managed` jest zarezerwowany dla płatności Stripe przez Link. Włącz [Managed Payments](/pl/payment-mode/) w **Ustawienia → Płatności** i ustaw cenę brutto. Gdy sklep ma ten tryb wyłączony, API odrzuca przejście na `managed`. Tryb wymaga kodu podatkowego Stripe z listy w edytorze produktu (`txcd_` i osiem cyfr) i zakupu jednorazowego. Wyklucza wydarzenia, własną kwotę kupującego i przelew tradycyjny. Przy `direct` kod może mieć wartość `null`. Dodatek musi mieć ten sam tryb płatności co produkt główny. Przy różnicy API zwraca HTTP **400**.
 
 Poniższe starsze pola są rozpoznawane i walidowane, ale **ignorowane**, ponieważ nie mają kolumn w tabeli produktów:
 
@@ -164,7 +166,7 @@ E-maile kupujących i identyfikatory zamówień wymagają `users:read` albo `pay
 | `GET /imports/{id}` | `revert_blockers[].email` nie jest zwracane |
 | `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` nie jest zwracane |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
-| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` i `token` (podpisany token zawiera e-mail i zamówienie kupującego) |
+| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` i tylko w szczegółach `token` (podpisany token zawiera e-mail i zamówienie kupującego) |
 | `GET /refund-requests`, `GET /refund-requests/{id}` | `customer_email`, `transaction_id`, `transaction.id`, `transaction.customer_email`, `transaction.stripe_payment_intent_id` |
 
 Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadzi poza sklep przy włączonym `pass_params_to_redirect`: zmiana któregokolwiek z tych pól na taki wynik zwraca **403**.
@@ -175,7 +177,9 @@ Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadz
 | `webhooks:read` | Podgląd konfiguracji webhooków i statusu dostaw (treść dostaw wymaga też `users:read` lub `payments:read`) |
 | `webhooks:write` | Zarządzanie webhookami, które wysyłają dane kupujących pod wskazany adres |
 
-`PATCH /payments/{id}` dopisuje Twoje `metadata` do zamówienia. Nazwy używane przez sklep są odrzucane (**400**, z ich listą): `locale`, `email`, `user_id`, `product_id`, pola kuponu, dodatków, faktury, sporu i wydarzenia oraz każda nazwa zaczynająca się od `_`, `sf_` lub `sellf_`. Całość mieści się w 32 KB (zamówienie już większe przyjmuje zmianę, która go nie powiększa). Dziennik audytu zapisuje klucz i nazwy zmienionych pól, bez wartości.
+Lista i szczegóły płatności zawierają pole `is_test_payment`. Domyślnie `GET /payments/stats` pomija rozpoznane płatności testowe Stripe. Aby je uwzględnić, wywołaj `GET /payments/stats?includeTest=1` z uprawnieniem `analytics:read`.
+
+`PATCH /payments/{id}` dopisuje Twoje `metadata` do zamówienia. Nazwy używane przez sklep są odrzucane (**400**, z ich listą): `locale`, `email`, `user_id`, `product_id`, `base_unit_price`, `base_bump_prices`, `fx_rounding`, `delivery_consent`, pola kuponu, dodatków, faktury, sporu i wydarzenia oraz każda nazwa zaczynająca się od `_`, `sf_` lub `sellf_`. Całość mieści się w 32 KB (zamówienie już większe przyjmuje zmianę, która go nie powiększa). Dziennik audytu zapisuje klucz i nazwy zmienionych pól, bez wartości.
 
 ## Udział współtwórcy
 
@@ -362,7 +366,7 @@ Szablony witryny używają `templates:read`, `templates:write` (szkice i dodanie
 
 ## Licencje (Pro)
 
-Pole `tier` w liście i szczegółach licencji pochodzi z zapisanego tokenu wystawionej licencji. Zachowuje wartość z chwili wystawienia także po zmianie poziomu produktu lub jego trwałym usunięciu; brak poziomu w licencji daje `null`. Lista nie zwraca tokenów; odczyt jednej licencji je zawiera.
+Pole `tier` w liście i szczegółach licencji pochodzi z zapisanego tokenu wystawionej licencji. Zachowuje wartość z chwili wystawienia także po zmianie poziomu produktu lub jego trwałym usunięciu; brak poziomu w licencji daje `null`. Lista nie zwraca tokenów. W szczegółach licencji pole `token` ma wartość `null`, jeśli klucz nie ma uprawnienia `users:read` ani `payments:read`.
 
 Klucz API z uprawnieniem `licenses:write` wydaje licencję przez `POST /api/v1/licenses`
 (`{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`) i odwołuje ją

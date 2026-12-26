@@ -276,6 +276,10 @@ Kupujący logują się linkiem. Hasło działa tylko wtedy, gdy ustawi je admini
 
 Chwilowy błąd sieci lub przekroczenie limitu zapytań przy sprawdzaniu sesji w przeglądarce nie wylogowuje kupującego ani administratora. Nieprawidłowa sesja lub usunięte konto nadal wymagają ponownego zalogowania.
 
+## Cel sprzedaży
+
+Pulpit zachowuje cel w walucie, w której go zapisano. Zmiana waluty wyświetlania nie zmienia celu. Jeśli zapis się nie uda, na pulpicie zobaczysz komunikat o błędzie.
+
 ## Płatności testowe
 
 Przychód, cel sprzedaży, wykresy, lejek i podsumowanie płatności domyślnie pomijają rozpoznane płatności testowe Stripe i ich zwroty. Jeśli masz takie płatności, obok filtra produktu otwórz **⋯** i zaznacz **Uwzględnij płatności testowe**. Adres pulpitu zapamięta wybór. Na liście płatności i w szczegółach zobaczysz oznaczenie **Testowa**. Zamówienia o nieznanym trybie nadal wliczamy do sprzedaży.
