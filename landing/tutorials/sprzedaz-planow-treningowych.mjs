@@ -47,8 +47,10 @@ export default {
         await signIn();
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go('/' + locale + '/dashboard/products', edit);
-        await r.click(edit, { wide: true });
-        await r.page.waitForFunction(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), m('admin.products.form.updateProduct'));
+        await r.click(edit, { wide: true, act: async () => {
+          await edit.click();
+          await r.page.waitForFunction(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), m('admin.products.form.updateProduct'));
+        } });
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.delivery.title') }).first(), { wide: true });
       },
     },

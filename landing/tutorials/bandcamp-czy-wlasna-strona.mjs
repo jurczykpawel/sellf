@@ -30,7 +30,7 @@ export default {
         pl: 'Jak sprzedać album za czterdzieści złotych i pozwolić słuchaczom zapłacić więcej? Igor wystawia Nocny pociąg w swoim sklepie. Anna otwiera stronę na telefonie.',
         en: 'How do I sell an album for ten dollars and let fans pay more if they want to? Owen puts Night Train up for sale. Anna opens his store on her phone.',
       },
-      async run(r, { locale, data }) {
+      async run(r, { locale, data, m }) {
         desktop = await asPhone(r);
         await r.page.context().clearCookies({ name: /^sb-/ });
         await maskStripePage(r.page);
@@ -52,6 +52,7 @@ export default {
         // On a phone the Polish symbol breaks in the middle of "zł"; remove once the preset buttons keep their amount on one line.
         await r.page.addStyleTag({ content: 'button.px-4.py-2.text-sm { white-space: nowrap; padding-inline: 12px }' });
         await r.look(title);
+        await r.look(r.page.getByRole('heading', { name: m('checkout.customPrice.title') }).locator('..'));
       },
     },
     {
@@ -90,7 +91,7 @@ export default {
         await cards[1].waitFor();
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, cards, 10, phone.width);
-        await r.look(cards[1]);
+        for (const card of cards) await r.look(card);
       },
     },
     {
