@@ -37,7 +37,7 @@ Do zwolnienia i faktur nie potrzebujesz [wersji Pro](/#pricing). Gdy stawki usta
 
 <figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/sklep.webp" alt="Zwolnienie w ustawieniach sklepu i wpisany art. 113 ust. 1" width="780" height="580" loading="lazy" class="phone"></figure>
 
-3. Dodaj nowy produkt. Zobaczysz już zaznaczone zwolnienie i wpisaną podstawę.
+3. Dodaj nowy produkt i wpisz cenę. Obok zobaczysz już zaznaczone zwolnienie i wpisaną podstawę.
 4. Otwórz też każdy starszy produkt, którego dotyczy zwolnienie. Zaznacz **Zwolniony z VAT (zw.)**, wpisz podstawę i zapisz zmiany. Ustawienie sklepu nie zmienia wcześniejszych ofert.
 
 <figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/pl/produkt.webp" alt="Zaznaczone zwolnienie i podstawa przy cenie nowego produktu" width="780" height="580" loading="lazy" class="phone"></figure>

@@ -36,7 +36,7 @@ You can use the exemption and invoicing without [Sellf Pro](/en/#pricing). These
 
 <figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/sklep.webp" alt="Shop exemption selected with Small business VAT exemption as the default basis" width="780" height="580" loading="lazy" class="phone"></figure>
 
-3. Add a new product. Check the box beside the price. It should already be ticked and the wording should match the shop setting.
+3. Add a new product and enter its price. Check the box beside the price. It should already be ticked and the wording should match the shop setting.
 4. Open each older book that qualifies. Select **VAT-exempt (zw.)**, enter the reason and save the product. Changing the shop setting leaves existing listings alone.
 
 <figure><img src="/assets/blog/faktura-ze-zwolnieniem-z-vat/en/produkt.webp" alt="New product with the exemption selected and the default reason filled in" width="780" height="580" loading="lazy" class="phone"></figure>

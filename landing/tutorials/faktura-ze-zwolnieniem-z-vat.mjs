@@ -68,12 +68,13 @@ export default {
         await page.addStyleTag({ content: '@media (min-width:700px){.sf-modal-overlay > div > div { zoom:.7; height:128vh !important; max-height:none !important }}' });
         await r.click(add, { wide: true });
         const note = page.locator('#vat_exempt_note');
-        await note.waitFor();
-        if (await note.inputValue() !== data.note || !await page.locator('#vat_exempt').isChecked()) throw new Error('Missing product exemption');
         await r.type(page.locator('#name'), data.name);
         await r.type(page.locator('#slug'), 'recipes-book');
         const price = page.locator('#price');
         await r.type(price, data.price);
+        // The tax row shows up once the product has a price.
+        await note.waitFor();
+        if (await note.inputValue() !== data.note || !await page.locator('#vat_exempt').isChecked()) throw new Error('Missing product exemption');
         if (await page.locator('#currency').inputValue() !== data.currency) await r.select(page.locator('#currency'), data.currency);
         await r.look(note);
         await r.shot(this.shot.name, [price, page.locator('label[for="vat_exempt"]'), note], 14, 440);
