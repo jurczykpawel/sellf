@@ -187,7 +187,8 @@ against its own saved lines. Store `presentment_amount` and `presentment_currenc
 **Panel and product page (MP5).** `MANAGED_PAYMENTS_UI_ENABLED` in `lib/orders/payment-mode.ts` (`false` until the
 release guide package) hides the shop setting (`ManagedPaymentsSettings`, action `lib/actions/sales-mode.ts`) and the
 product form's choice (`PaymentModeSection`); a hidden choice saves no mode. The form and the server share
-`managedProductProblem`; `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
+`managedProductProblem` (API v1 create, and any PATCH touching a field the rule reads, via
+`lib/api/managed-product-guard.ts`); `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
 editor offers the main product's mode only. The product page follows the data, not the flag: `ProductPurchasePage` marks
 a managed product and `ManagedCheckout` shows e-mail (guest with a code), own profile modules (phone, participants;
 buyer and recipient are Stripe's), custom fields and terms. One `POST /api/create-payment-intent` checks them all
