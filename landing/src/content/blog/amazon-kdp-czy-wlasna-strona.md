@@ -75,7 +75,7 @@ Ewa daje czytelnikom [wybór kwoty](/blog/zaplac-ile-chcesz/). Tak ustawisz to w
 
 Anna wybiera 39 zł. Po zapłacie otwiera link z maila i pobiera poradnik. Ewa w zakładce **Płatności** widzi adres Anny i kwotę.
 
-<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-2.webp" alt="Wpłata 39 zł i adres e-mail Anny" width="770" height="221" loading="lazy"></figure>
+<figure><img src="/assets/blog/amazon-kdp-czy-wlasna-strona/pl/krok-2.webp" alt="Wpłata 39 zł i adres e-mail Anny" width="766" height="221" loading="lazy"></figure>
 
 Przy opłacie za kartę 1,5% i 1 zł z 39 zł zostaje 37,41 zł przed podatkami i serwerem. [Policz koszty dla swojej ceny](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
