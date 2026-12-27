@@ -13,7 +13,7 @@ export default defineConfig({
     const original = project.testIgnore ?? [];
     const ignore = Array.isArray(original) ? original : [original];
     const separate = project.name === 'chromium'
-      ? ['**/invoicing.spec.ts', '**/login-routing.spec.ts', '**/runtime-urls.spec.ts']
+      ? ['**/invoicing.spec.ts', '**/login-routing.spec.ts', '**/loopback-bind.spec.ts', '**/runtime-urls.spec.ts']
       : [];
     return { ...project, testIgnore: [...ignore, ...separate, ...(exclusion ? [new RegExp(exclusion)] : [])] };
   }),
