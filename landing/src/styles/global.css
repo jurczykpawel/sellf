@@ -1294,15 +1294,21 @@ dialog h2 {
 .prose ol > li::marker {
   font: 700 1.35em Geist, 'Geist fallback', Arial, sans-serif;
 }
-.prose figure {
+/* A shop address is one long word: it has to break on a phone. */
+.prose code {
+  overflow-wrap: anywhere;
+}
+.prose figure,
+.prose > img {
   margin-block: 40px 48px;
 }
 /* A picture taken at phone width stays that narrow, so it is not blown up on a desktop. */
-.prose figure img.phone {
+.prose img.phone {
   max-width: 440px;
   margin-inline: auto;
 }
 .prose figure img,
+.prose > img,
 .film player-stack,
 .film video {
   display: block;
