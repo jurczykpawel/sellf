@@ -12,7 +12,7 @@ import { takeGuestDetailsScreen } from '@/lib/services/guest-details'
 import { claimPendingFreeGrants, productSlugHandledByRedirect, attachFreeGrantRequest } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
-import { renderChangePendingPage, renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
+import { renderChangePendingPage, renderConfirmPage, renderContinuePage } from '@/lib/auth/magic-link/confirm-page'
 import { emailLinkAccount, linkAccountEmail } from '@/lib/auth/magic-link/link-account'
 import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
 import { maskEmail } from '@/lib/utils/mask-email'
@@ -60,7 +60,7 @@ interface SignInInput {
   code?: string
   tokenHash?: string
   type: SupportedOtpType
-  /** 307 for a link opened by its own browser, 303 after a button press. */
+  /** 307 for a link opened by its own browser; 303 after a button press, which a successful sign-in answers with a page. */
   status: 307 | 303
 }
 
@@ -144,8 +144,10 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     redirectPath = `${prefix ? `/${prefix}` : ''}/auth/guest-details?next=${encodeURIComponent(redirectPath)}`
   }
 
-  // Create redirect response and transfer auth cookies
-  const redirectResponse = NextResponse.redirect(new URL(redirectPath, origin), status)
+  // A button press (303) is answered with a page that goes on by itself, see renderContinuePage.
+  const destination = new URL(redirectPath, origin)
+  const page = status === 303 ? renderContinuePage(pathLocale(request) ?? 'en', destination.href) : null
+  const redirectResponse = page ? new NextResponse(page.body, page) : NextResponse.redirect(destination, status)
   cookieJar.cookies.getAll().forEach(cookie => {
     redirectResponse.cookies.set(cookie.name, cookie.value, cookie)
   })

@@ -64,7 +64,8 @@ async function press(fields: Record<string, string>): Promise<string> {
     headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
     body: new URLSearchParams(fields).toString(),
   }));
-  const location = new URL(response.headers.get('location')!);
+  const onward = (await response.clone().text()).match(/<meta http-equiv="refresh" content="0;url=([^"]+)"/)?.[1];
+  const location = new URL(onward ?? response.headers.get('location')!);
   expect(location.searchParams.get('error')).toBeNull();
   return location.pathname;
 }

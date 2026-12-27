@@ -86,7 +86,7 @@ describe('account mails lead through the sign-in callback', () => {
     expect((await db.auth.admin.getUserById(id)).data.user!.email).toBe(before);
 
     const second = await press(links[1]);
-    expect(second.status).toBe(303);
+    expect(second.status).toBe(200);
     expect(signedIn(second)).toBe(true);
     expect((await db.auth.admin.getUserById(id)).data.user!.email).toBe(after);
   });
@@ -98,7 +98,7 @@ describe('account mails lead through the sign-in callback', () => {
     const link = button(await mailTo(email), 'recovery');
     await scan(link);
     const response = await press(link);
-    expect(response.status).toBe(303);
+    expect(response.status).toBe(200);
     expect(signedIn(response)).toBe(true);
   });
 
@@ -111,7 +111,7 @@ describe('account mails lead through the sign-in callback', () => {
     await scan(link);
     expect((await db.auth.admin.getUserById(data.user!.id)).data.user!.email_confirmed_at).toBeFalsy();
     const response = await press(link);
-    expect(response.status).toBe(303);
+    expect(response.status).toBe(200);
     expect(signedIn(response)).toBe(true);
   });
 });

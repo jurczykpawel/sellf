@@ -1215,7 +1215,9 @@
       "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}.",
       "linkAccount": "This link signs in as {linkEmail}.",
       "changePendingTitle": "Confirmation received",
-      "changePendingDescription": "One more step: open the link sent to your other e-mail address and confirm there. The address changes after both confirmations."
+      "changePendingDescription": "One more step: open the link sent to your other e-mail address and confirm there. The address changes after both confirmations.",
+      "signedInTitle": "Signed in",
+      "continue": "Continue"
     },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",

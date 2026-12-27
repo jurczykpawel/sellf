@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test';
 import { setAuthSession, supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { verifyGateToken } from '@/lib/loginwall/token';
-import { extractMagicLink, followMagicLinkWith, waitForEmail } from './helpers/mailpit';
+import { continueUrl, extractMagicLink, followMagicLinkWith, waitForEmail } from './helpers/mailpit';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -144,8 +144,8 @@ test.describe('Loginwall flow', () => {
       expect(new URL(link!).searchParams.get('redirect_to')).toBe(returnPath);
       // Follow the real handoff with browser cookies before opening the routed customer fixture.
       const callback = await followMagicLinkWith(page.context().request, link!);
-      expect(callback.status()).toBe(303);
-      const protectUrl = callback.headers()['location'];
+      expect(callback.status()).toBe(200);
+      const protectUrl = continueUrl(await callback.text())!;
       expect(new URL(protectUrl).pathname + new URL(protectUrl).search).toBe(returnPath);
       const protectedPage = await page.context().request.get(protectUrl, { maxRedirects: 0 });
       expect(protectedPage.status()).toBe(307);
