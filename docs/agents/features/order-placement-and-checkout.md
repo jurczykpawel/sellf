@@ -69,6 +69,14 @@ Market rates must be less than 144 hours old and at most five minutes in the fut
 for the same provider and base currency share one fetch (three-second timeout, 60-second
 backoff on failure). Saving the settings invalidates both caches for `shop-config`.
 
+### Prices on an open checkout
+
+Only the current cart uses the order returned by `create-payment-intent`. In either currency, including the Managed
+Payments step, the summary and Pay use the saved amounts. A changed price is announced before payment. The main
+line's list amount divided by quantity replaces an outdated unit price and removes the previous promotion and counter.
+Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
+For transfers the form sends `shownUnitPrice`. A changed non-event price returns 409 and the new price before placement.
+
 ### Buyer currency
 
 The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurrency` only when the shop converts and
@@ -187,7 +195,8 @@ against its own saved lines. Store `presentment_amount` and `presentment_currenc
 **Panel and product page (MP5).** `MANAGED_PAYMENTS_UI_ENABLED` in `lib/orders/payment-mode.ts` (`false` until the
 release guide package) hides the shop setting (`ManagedPaymentsSettings`, action `lib/actions/sales-mode.ts`) and the
 product form's choice (`PaymentModeSection`); a hidden choice saves no mode. The form and the server share
-`managedProductProblem`; `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
+`managedProductProblem` (API v1 create, and any PATCH touching a field the rule reads, via
+`lib/api/managed-product-guard.ts`); `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
 editor offers the main product's mode only. The product page follows the data, not the flag: `ProductPurchasePage` marks
 a managed product and `ManagedCheckout` shows e-mail (guest with a code), own profile modules (phone, participants;
 buyer and recipient are Stripe's), custom fields and terms. One `POST /api/create-payment-intent` checks them all
@@ -440,7 +449,10 @@ Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-
 the holds of `p_session_id` never count against it, and it stores only with `p_store`. "Pay" (`update-payment-metadata`)
 holds; the embed holds when the session opens and first takes over the buyer's own hold (`takeOverHolds`: same e-mail,
 network, product; the old session is expired first, a paid one keeps its hold); opening the on-site checkout and the transfer
-form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). The hold takes
+form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). After a successful check without a unit hold, `holdCheckout` reads the product again. A sold-out sale has no active
+unit count. For a non-event at the sale price (before coupons, in the product currency), sold plus requested above
+the limit still means 409 with zero left. A coupon alone can set `limited`. A date ending alone keeps the saved price.
+The hold takes
 the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
 session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
 closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own

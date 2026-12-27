@@ -155,6 +155,20 @@ export async function GET(request: Request) {
       return;
     }
 
+    // Claiming again from the form gives what was added to a free bundle since; the buyer is redirected either way.
+    if (grantRequestId && product.is_active) {
+      try {
+        await grantFreeProductAccess(supabase, createAdminClient(), {
+          product: { id: product.id, slug },
+          user: { id: user.id, email: user.email ?? '' },
+          couponCode: couponCode ?? undefined,
+          ...(requestedLocale === 'pl' || requestedLocale === 'en' ? { locale: requestedLocale } : {}),
+        });
+      } catch (error) {
+        console.error('[ProductAccess] Repeat claim failed:', error);
+      }
+    }
+
     // User has access - check content delivery type for redirect products
     const contentConfig = product.content_delivery_type === 'redirect'
       ? await loadProductContentConfig(createAdminClient(), product.id)

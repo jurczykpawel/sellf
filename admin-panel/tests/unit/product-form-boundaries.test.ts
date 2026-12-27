@@ -129,6 +129,20 @@ it('validates new-product content before submission', async () => {
 });
 
 
+it.each([
+  ['equal to the price', { sale_price: 10 }, false], ['above the price', { sale_price: 12 }, false], ['below the price', { sale_price: 9 }, true],
+  ['unused with an own amount', { sale_price: 10, allow_custom_price: true, custom_price_min: 5 }, true],
+  ['unused by a subscription', { sale_price: 10, product_type: 'subscription' as const, recurring_price: 20, billing_interval: 'month' as const, billing_interval_count: 1 }, true],
+])('saves a sale price %s: %o', async (_, fields, saved) => {
+  const onSubmit = vi.fn();
+  const { result } = renderHook(() => useProductForm({ isOpen: true, onSubmit }));
+  await act(async () => {});
+  act(() => { result.current.setFormData({ ...base, ...fields }); result.current.setPriceDisplayValue('10'); });
+  await act(async () => result.current.handleSubmit({ preventDefault() {} } as React.FormEvent));
+  expect(onSubmit).toHaveBeenCalledTimes(saved ? 1 : 0);
+  expect(result.current.fieldErrors.sale_price).toBe(saved ? undefined : 'invalid');
+});
+
 it('guards the first pointer click after opening a duplicate, then allows a later click', async () => {
   vi.useFakeTimers();
   try {

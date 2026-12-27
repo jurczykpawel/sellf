@@ -119,7 +119,7 @@ request never left the server.
 | What the registry shows | What the updater does |
 |---|---|
 | every migration of the release | starts the new version |
-| none of them, read twice 15 s apart | restores the previous code |
+| none of them on two consecutive checks | restores the previous code |
 | only some of them, or an answer that cannot be read as a list of entries | leaves the application stopped with the code `migration_state_unknown` |
 
 In the last case nobody knows whether the migrations went in, so neither the old
@@ -135,10 +135,11 @@ page: the updater creates `<stack>/admin-panel/MAINTENANCE` and deletes it on su
 of the previous code and on an early stop. After `migration_state_unknown` the file stays, so the
 shop takes no orders even if the application is started; see [Maintenance mode](/maintenance/).
 
-Limitation: two reads 15 s apart do not catch a transaction that commits more than
-15 s after the connection broke. The updater would then assume nothing changed and
-restore the previous code. If the shop misbehaves after such a failure, check the
-migration registry.
+If the registry shows none of the pending migrations, the panel updater checks
+again. It waits 15 seconds after a database error with a SQLSTATE code. If the
+connection drops or the reply lacks that code, it waits 70 seconds because
+the database may still commit the changes. With longer custom timeouts the
+migration may finish after the second check.
 
 Before replacing files, the updater waits for PM2 to confirm that the application
 stopped. If PM2 does not confirm it, the update ends before any file or the database
@@ -209,11 +210,17 @@ The panel updater saves the previous code in `.backup`. It removes the old `.bac
 
 For a manual rollback, stop the app and restore only the application files. Leave the installation’s `.env.local` in place. Copy it next to `server.js` in `.next/standalone/admin-panel` (or `.next/standalone` for older layouts), then restart the app with the current environment.
 
-From 2026.12.7 the panel attempts a database backup before maintenance. If the database rejects the export, the update continues and the panel and log warn that no file was created. The in-database return point is independent. A local error, failed checksum or lost connection stops the update while the shop stays online. The two latest verified gzip files (`.jsonl.gz`) stay in `.database-backups/` under the installation directory. They contain customer data, orders, settings, account records, password hashes, identities and MFA factors. Restrict server access and encrypt any copies you move elsewhere. The files are unencrypted and omit Storage files and live sessions. Keep a separate, tested Supabase backup.
+From 2026.12.7 the panel attempts a database backup before maintenance. If the database rejects the export, the update continues and the panel and log warn that no file was created. During the one update from 2026.12.6 to 2026.12.7 the open panel is still the old one and does not show this warning: check the update log or the `.database-backups/` directory. The panel warning works from the next update on. The in-database return point is independent. A local error, failed checksum or lost connection stops the update while the shop stays online. The two latest verified gzip files (`.jsonl.gz`) stay in `.database-backups/` under the installation directory. They contain customer data, orders, settings, account records, password hashes, identities and MFA factors. Restrict server access and encrypt any copies you move elsewhere. The files are unencrypted and omit Storage files and live sessions. Keep a separate, tested Supabase backup.
 
 When upgrading from 2026.12.6, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
 
-**Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes. The updater verifies a new file and prints its path. New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear. If the new order or account count changes or another shop table changes, run the command again to review the new preview. Session refreshes and further changes in tables already listed do not block return. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the database is already at 2026.12.6, it restores only the matching code.
+**Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes.
+
+The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to restart the installed version and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If the restart does not work, run `pm2 start <name>`.
+
+New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear.
+
+If the new order or account count changes or another shop table changes, run the command again to review the new preview. Session refreshes and further changes in tables already listed do not block return. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the database is already at 2026.12.6, it restores only the matching code.
 
 You need the previous code in `.backup` and the matching database copy. JSONL alone cannot restore the shop. The database copy contains customer data and stays in `sellf_backup` until the next update replaces the code backup, even if there are no new migrations. To remove it earlier and give up database return, run this in the Supabase SQL Editor while no update is running.
 

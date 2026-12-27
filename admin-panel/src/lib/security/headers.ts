@@ -28,6 +28,8 @@ export const EMBEDDABLE_RESOURCE_PATHS = [
   '/api/runtime-config',
   '/api/loginwall/login.js',
   '/api/loginwall/gate.js',
+  // The logo in account and purchase mails; a webmail shows it from its own domain.
+  '/auth-email-logo.png',
 ] as const;
 
 /**

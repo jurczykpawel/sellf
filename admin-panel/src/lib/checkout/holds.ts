@@ -32,7 +32,17 @@ export async function holdCheckout(db: SupabaseClient<Database>, input: {
     p_store: input.store ?? true,
   });
   if (error) throw new Error(`Checkout hold unavailable: ${error.message}`);
-  return resultSchema.parse(data);
+  const result = resultSchema.parse(data);
+  // A limited coupon alone also sets limited. A sold-out sale no longer returns a unit count.
+  if (!result.ok || (result.limited && !input.couponId)) return result;
+  const { data: product, error: readError } = await db.from('products')
+    .select('sale_price, sale_quantity_limit, sale_quantity_sold, event_mode').eq('id', input.productId).single();
+  if (readError) throw new Error(`Checkout hold unavailable: ${readError.message}`);
+  if (!product.event_mode && product.sale_price === input.unitPrice && product.sale_quantity_limit != null
+    && (product.sale_quantity_sold ?? 0) + input.quantity > product.sale_quantity_limit) {
+    return { ok: false, reason: 'sale', left: 0 } as const;
+  }
+  return result;
 }
 
 /**

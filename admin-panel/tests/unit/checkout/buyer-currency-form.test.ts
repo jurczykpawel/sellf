@@ -43,8 +43,11 @@ let offers = 0;
 const amounts: Record<string, object> = { EUR: { amount: 2299, fxRate: 0.2298162, fxRateAt: at, fxRounding: true }, PLN: { amount: 9999 } };
 const opened = (body: Record<string, unknown>, extra: object = {}) => {
   const id = `cs_test_${calls.length}`; const currency = String(body.currency ?? 'PLN');
+  const custom = typeof body.customAmount === 'number' ? Math.round(body.customAmount * 100) : null;
+  const listAmount = custom ?? (currency === 'EUR' ? 2299 : 9999);
   return Response.json({ clientSecret: `${id}_secret_x`, checkoutSessionId: id, bindingToken: id, currency, discount: 0, minimumApplied: false,
-    items: [{ productId: 'product', listAmount: currency === 'EUR' ? 2299 : 9999, amount: 0 }], ...amounts[currency], ...extra });
+    items: [{ productId: 'product', listAmount, amount: listAmount }], ...amounts[currency],
+    ...(custom ? { amount: custom } : {}), ...extra });
 };
 beforeEach(() => {
   calls = []; offers = 0; track.mockClear(); document.cookie = 'sellf_currency=; max-age=0; path=/';
@@ -79,6 +82,9 @@ it('keeps the add-on after a switch and saves the clicked choice', async () => {
   amounts.EUR = { ...amounts.EUR, amount: 2999 };
   fireEvent.click(screen.getByRole('button', { name: /Szablony/ })); await pay('Zapłać 29.99 EUR');
   amounts.EUR = { ...amounts.EUR, amount: 2299 };
+  session = body => opened(body, { amount: 12999, items: [
+    { productId: 'product', listAmount: 9999, amount: 9999 }, { productId: 'extra', listAmount: 3000, amount: 3000 },
+  ] });
   fireEvent.change(screen.getByLabelText('Waluta:'), { target: { value: 'PLN' } });
   await pay('Zapłać 129.99 PLN');
   expect(calls.at(-1)).toMatchObject({ currency: 'PLN', bumpProductIds: ['extra'], email: 'buyer@example.com', clientSecret: 'cs_test_2_secret_x' });
@@ -188,4 +194,89 @@ it('opens a linked amount equal to the minimum without an error', async () => {
   session = body => opened(body, { amount: 230, fxRate: 0.2291, items: [{ productId: 'product', listAmount: 230, amount: 230 }] });
   show({ allow_custom_price: true, custom_price_min: 10, sale_price: null }); await pay('Zapłać 2.3 EUR');
   expect(calls[0]).toMatchObject({ currency: 'EUR', customAmount: 2.3 });
+});
+it('does not call an amount invalid before the buyer types one in the new currency', async () => {
+  offer = async () => Response.json({ ...eur, currency: 'PLN', reason: 'product', country: null });
+  show({ allow_custom_price: true, custom_price_min: 30, sale_price: null }); await pay('Zapłać 119.99 PLN');
+  const before = calls.length;
+  fireEvent.change(screen.getByLabelText('Waluta:'), { target: { value: 'EUR' } });
+  const input = document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  expect(input.value).toBe('');
+  const invalid = () => [pl.checkout.customPrice.invalidAmount, pl.checkout.invalidAmount].filter(message => text().includes(message));
+  expect(invalid()).toEqual([]);
+  for (const button of screen.queryAllByRole('button', { name: /^Zapłać \d/ })) expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(calls).toHaveLength(before);
+  fireEvent.change(input, { target: { value: '8' } }); fireEvent.change(input, { target: { value: '' } });
+  expect(text()).toContain(pl.checkout.customPrice.invalidAmount);
+});
+
+vi.mock('@stripe/react-stripe-js', () => ({ EmbeddedCheckoutProvider: () => null, EmbeddedCheckout: () => null }));
+const limited = { price: 100, sale_price: 50, sale_quantity_limit: 1 };
+const amountText = (id: string) => screen.getByTestId(id).textContent?.replace(/\u00a0/g, ' ');
+const newPrice = 'Cena się zmieniła. Sprawdź nową kwotę przed zapłatą.';
+const priced = (body: Record<string, unknown>, amount: number) => opened(body, {
+  amount, items: [{ productId: 'product', listAmount: amount, amount }],
+});
+it.each([limited, { price: 50, sale_price: null }, { price: 100, sale_price: 50 }])('shows the saved price before Pay for %o', async fields => {
+  session = body => priced(body, 10000);
+  show(fields, false);
+  await pay('Zapłać 100 PLN');
+  expect(amountText('order-summary-total')).toBe('100,00 zł');
+  expect(amountText('product-price-display')).toBe('100,00 zł');
+  expect(screen.queryByTestId('sale-quantity-remaining')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe(newPrice);
+});
+it('keeps the active sale without a notice for a matching order', async () => {
+  session = body => priced(body, 5000);
+  show(limited, false);
+  await pay('Zapłać 50 PLN');
+  expect(amountText('order-summary-total')).toBe('50,00 zł');
+  expect(screen.getByTestId('sale-quantity-remaining')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+it('shows the updated sale price in both currencies', async () => {
+  session = body => opened(body, { amount: 2299, baseUnitPrice: 100 });
+  show(limited);
+  await pay('Zapłać 22.99 EUR');
+  expect(text()).toContain('Zapłać w złotych (100,00 zł)');
+  expect(screen.queryByTestId('sale-quantity-remaining')).toBeNull();
+  expect(text()).toContain(newPrice);
+});
+it('uses the saved add-on price and coupon in the breakdown', async () => {
+  state.coupon = { code: 'HALF', discount_type: 'percentage', discount_value: 50 };
+  session = body => opened(body, { amount: 7000, discount: 7000, items: [
+    { productId: 'product', listAmount: 10000, amount: 5000 }, { productId: 'extra', listAmount: 4000, amount: 2000 },
+  ] });
+  show(limited, false);
+  fireEvent.click(await screen.findByRole('button', { name: /Szablony/ }));
+  await pay('Zapłać 70 PLN');
+  expect(amountText('order-summary-total')).toBe('70,00 zł');
+  expect(text()).toContain('Szablony40,00 zł');
+  expect(text()).toContain('-70,00 zł');
+});
+it('shows the saved amount beside Managed Payments', async () => {
+  session = body => priced(body, 10000);
+  show({ ...limited, sales_mode: 'managed', slug: 'managed-price' }, false);
+  fireEvent.click(await screen.findByRole('button', { name: pl.checkout.managed.proceed }));
+  await screen.findByTestId('managed-payment');
+  expect(amountText('order-summary-total')).toBe('100,00 zł');
+  expect(screen.queryByTestId('sale-quantity-remaining')).toBeNull();
+  expect(text()).toContain(newPrice);
+});
+it('keeps the order amount without a notice when the sale ends by date while the checkout is open', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-01T12:00:00Z') });
+  try {
+    const fields = { price: 100, sale_price: 50, sale_price_until: '2030-01-01T12:01:00Z' };
+    session = body => priced(body, 5000);
+    const view = () => React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' },
+      React.createElement(PaidProductForm, { product: { ...product, ...fields }, collectTermsOfService: false, buyerCurrency: false } as unknown as React.ComponentProps<typeof PaidProductForm>));
+    const { rerender } = render(view());
+    await pay('Zapłać 50 PLN');
+    vi.setSystemTime(new Date('2030-01-01T12:02:00Z'));
+    rerender(view());
+    expect(amountText('order-summary-total')).toBe('50,00 zł');
+    expect(amountText('product-price-display')).toBe('50,00 zł');
+    expect(screen.getByRole('button', { name: 'Zapłać 50 PLN' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally { vi.useRealTimers(); }
 });

@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useLocale } from 'next-intl';
 import { Product } from '@/types';
-import { validateWholeAmounts } from '@/lib/validations/product';
+import { salePriceTooHigh, validateWholeAmounts } from '@/lib/validations/product';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
 import { parseMoneyInput } from '@/lib/currency/parse-money-input';
@@ -718,7 +718,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   const collectSaveErrors = useCallback((): Record<string, string> => {
     const errors = collectRequiredFieldErrors(formData, priceDisplayValue, taxMode);
     if (!marketingFieldsSchema.safeParse(formData.marketing_fields).success) errors.marketing_fields = 'invalid';
-    if (parseMoneyInput(salePriceDisplayValue, formData.currency, locale).error) errors.sale_price = 'invalid';
+    if (parseMoneyInput(salePriceDisplayValue, formData.currency, locale).error || salePriceTooHigh(formData)) errors.sale_price = 'invalid';
     if (validateWholeAmounts({ sessions: formData.sessions }, formData.currency).length
       || (formData.event_mode && !eventSessionsSchema.safeParse(formData.sessions ?? []).success)) errors.sessions = 'invalid';
     if (!isEventCompatible(formData)) errors.event_mode = 'incompatible';

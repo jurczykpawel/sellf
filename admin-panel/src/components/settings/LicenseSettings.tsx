@@ -45,11 +45,13 @@ export default function LicenseSettings() {
  setValidationError(null);
 
  try {
- const result = await updateIntegrationsConfig({ sellf_license: license || null }) as { success: boolean; error?: string; details?: Record<string, string[]> };
+ const result = await updateIntegrationsConfig({ sellf_license: license || null }) as { success: boolean; error?: string; licenseError?: 'invalid' | 'revoked'; details?: Record<string, string[]> };
 
  if (!result.success || result.error) {
  // Extract specific error message for license
- const licenseError = result.details?.sellf_license?.[0];
+ const licenseError = result.details?.sellf_license
+  ? t(result.licenseError === 'revoked' ? 'errorRevoked' : 'errorInvalid')
+  : null;
  if (licenseError) {
  setValidationError(licenseError);
  toast.error(licenseError);

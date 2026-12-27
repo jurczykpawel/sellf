@@ -212,6 +212,7 @@ fail_unchanged() {
     message="$message Nothing was changed; the shop is still running the version installed before this attempt."
   fi
   message="$message${note:+ $note}"
+  [ "${ECHO_FAILURE:-false}" != true ] || echo "$message" >&2 || true
   log "ERROR: $message"
   write_failure "$code" "$message" installed_version "${installed#v}" ${details[@]+"${details[@]}"}
   rm -rf "${TMP_DIR:-}"
@@ -764,12 +765,20 @@ migration_rpc() {
   : > "$response_file"
   (umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\nContent-Type: application/json\n' \
     "$SERVICE_KEY" "$SERVICE_KEY" > "$headers_file")
+  # A limit only where the database ends the statement itself; the registry settles the outcome.
   local timeout=0
-  [ "$endpoint" != sellf_return ] || timeout=135
+  case "$endpoint" in
+    sellf_return) timeout=135 ;;
+    sellf_export) timeout=70 ;;
+    apply_migration) [ "${DB_EXPORT_INSTALLED:-false}" != true ] || timeout=70 ;;
+  esac
+  [ "$timeout" = 0 ] || timeout=${RPC_TIMEOUT_SECONDS:-$timeout}
   http_status=$(curl -sS --max-time "$timeout" "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
     -H "@$headers_file" \
     --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE") || rc=$?
   rm -f "$headers_file"
+  # jq 1.6 (Debian 12) exits 0 for empty input, which would read as a database error code.
+  [ -s "$response_file" ] || echo null >"$response_file"
   printf '%s %s\n' "$rc" "${http_status:-000}" > "$TMP_DIR/migration-response.status"
   if [ "$rc" -ne 0 ] || [ "$http_status" != "200" ]; then
     log "ERROR: $endpoint (curl exit $rc, HTTP ${http_status:-unknown})"
@@ -996,6 +1005,9 @@ export_rpc() {
   return 1
 }
 
+# An unfinished copy may hold customer data.
+drop_partial_backup() { [[ "${DB_FILE:-}" == *.jsonl.gz ]] || rm -f "${DB_FILE:-}"; }
+
 database_backup() {
   local dir="$INSTALL_DIR/.database-backups" free result ok=false digest file state=""
   [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$dir" || return 1
@@ -1010,8 +1022,10 @@ database_backup() {
   prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
+  [ "${MANUAL_RETURN:-false}" = true ] || trap 'drop_partial_backup; exit 1' HUP INT TERM
   if result=$(export_rpc apply_migration "@$TMP_DIR/export.json") &&
     jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
+    DB_EXPORT_INSTALLED=true
     # PostgREST refreshes its schema cache asynchronously.
     if export_rpc sellf_export '{"tbl":"copy","b":0}' >/dev/null &&
       export_pages | gzip -1 | tee "$DB_FILE" | sha256sum >"$TMP_DIR/export.sha" &&
@@ -1053,6 +1067,9 @@ prepare_request() {
     '{migration_version: $v, migration_sql: $s, content_checksum: $c}' >"$3"
 }
 
+# Undoes the export's limit on apply_migration; runs before the schema guard reads it.
+RESET_RPC_LIMIT='alter function public.apply_migration(text,text,text) reset statement_timeout;'
+
 with_return_point() {
   local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
   gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
@@ -1060,7 +1077,7 @@ with_return_point() {
   gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
   sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
   cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
-  cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql" >"$combined" || return 1
+  { echo "$RESET_RPC_LIMIT"; cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql"; } >"$combined" || return 1
   sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
   cat "$BATCH_FILE" >>"$combined" || return 1
   sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
@@ -1101,7 +1118,7 @@ log "Backing up current installation..."
 BACKUP_DIR="$INSTALL_DIR/.backup"
 CODE_ONLY=false
 if [ "${MANUAL_RETURN:-false}" = true ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt"; then
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7(-rc\.[0-9]+)?$' "$INSTALL_DIR/version.txt"; then
     echo "Missing matching database or 2026.12.6 code backup." >&2
     exit 1
   fi
@@ -1140,17 +1157,14 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
 
 log "Backup created at $BACKUP_DIR"
 
-fi
-if [ "$CODE_ONLY" != true ] && { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; }; then
+if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
     shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
     fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
   fi
 fi
-
-if [ "${MANUAL_RETURN:-false}" = true ] && [ "$CODE_ONLY" != true ]; then
-  echo "Verified current backup: $DB_FILE"
 fi
+
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
 # From here until the update ends the shop answers with the maintenance page: the app reads the
@@ -1269,6 +1283,26 @@ pm2_status() {
     end' <<< "$list" 2>>"$LOG_FILE"
 }
 
+# A manual return that has not reached the database ends with the installed version running.
+cancel_return() {
+  trap '' HUP INT TERM
+  local message="$1"
+  "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
+  if [ "$(pm2_status || true)" != online ]; then
+    echo "$message PM2 did not confirm restart. Check 'pm2 status $PM2_NAME'; if it is stopped, run 'pm2 start $PM2_NAME'." >&2 || true
+    fail_unchanged database_backup_failed "$message" app_stopped 1
+  fi
+  echo "$message Restarted $PM2_NAME." >&2 || true
+  fail_unchanged database_backup_failed "$message"
+}
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  # PIPE: writing to a closed terminal must not stop the cleanup. With only the code left to
+  # restore, the database is already back, so no signal may interrupt.
+  trap '' PIPE
+  if [ "$CODE_ONLY" = true ]; then trap '' HUP INT TERM
+  else trap 'drop_partial_backup; cancel_return "Interrupted. Database return cancelled."' HUP INT TERM; fi
+fi
+
 # Files and the database change only after PM2 confirms the process is down.
 PM2_STOP_PROBLEM=""
 if ! "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1; then
@@ -1280,6 +1314,7 @@ elif ! [[ "$PM2_STATE" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
 fi
 if [ -n "$PM2_STOP_PROBLEM" ]; then
   PM2_STOP_MESSAGE="$PM2_STOP_PROBLEM, so the update stopped before replacing any file or changing the database."
+  ECHO_FAILURE=${MANUAL_RETURN:-false}
   if [ "$(pm2_status || true)" != online ]; then
     # Nothing was replaced yet, so the installed version can serve again.
     "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
@@ -1292,7 +1327,15 @@ if [ -n "$PM2_STOP_PROBLEM" ]; then
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
-if [ "${MANUAL_RETURN:-false}" != true ]; then
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$CODE_ONLY" != true ]; then
+    if ! database_backup; then
+      shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
+      cancel_return "Could not verify the backup. Database return cancelled. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.} Log: $LOG_FILE."
+    fi
+    echo "Verified current backup: $DB_FILE" || true
+  fi
+else
 # ===== STEP 6b: TRIAL START =====
 write_progress "startup_check" 60 "Checking that the new version starts..."
 PROBE_PID=""
@@ -1551,6 +1594,7 @@ build_migration_batch() {
   quote="sellf_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   last="${!#}"
   : > "$output"
+  [[ " $* " != *" 20261225090000_release_2026_12_7 "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
   for version in "$@"; do
     if grep -qF "\$${quote}" "$INSTALL_DIR/supabase/migrations/$version.sql"; then
       log "ERROR: Migration $version contains the batch quote; retry the update"
@@ -1642,7 +1686,7 @@ return_database() {
           *)
             maintenance_keep
             local unknown="Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}"
-            [ "${MANUAL_RETURN:-false}" != true ] || echo "$unknown Run the command again when the registry is available." >&2
+            [ "${MANUAL_RETURN:-false}" != true ] || echo "$unknown Run the command again when the registry is available." >&2 || true
             write_failure migration_state_unknown "$unknown" maintenance_file "$MAINTENANCE_FILE"
             exit 1 ;;
         esac
@@ -1654,7 +1698,7 @@ return_database() {
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "${CODE_ONLY:-false}" = true ]; then
-    echo "Database already at 2026.12.6. Restoring the matching code."
+    echo "Database already at 2026.12.6. Restoring the matching code." || true
     rollback_code
     MAINTENANCE_SUCCEEDED=true
     exit 0
@@ -1662,14 +1706,16 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
   PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
   MIGRATION_PENDING_COUNT=1
   DB_RETURN=true
+  # From here the database may be returning, and only the registry knows.
+  trap '' HUP INT TERM
   return_database
-  echo "$DB_MESSAGE"
+  echo "$DB_MESSAGE" || true
   if [ "$DB_MESSAGE" = " Database restored." ]; then
     rollback_code
     MAINTENANCE_SUCCEEDED=true
     exit 0
   fi
-  "$PM2_BIN" restart "$PM2_NAME"
+  "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1
   exit 1
 fi
 
@@ -1766,10 +1812,12 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
   # none (read twice) -> rolled back, anything else (unreadable, malformed,
   # partial) -> unknown.
   if [ "$MIGRATION_ERRORS" -gt 0 ] && [ "$MIGRATION_OUTCOME_CERTAIN" = false ]; then
+    # Read the error before the registry request replaces the response files.
+    RECHECK_SECONDS=70 # 50s statement, 10s connection pool, 10s margin
+    if export_error >/dev/null && jq -se 'length==1' "$TMP_DIR/migration-response.json" >/dev/null; then RECHECK_SECONDS=15; fi
     MIGRATION_STATE=$(pending_registry_state)
     if [ "$MIGRATION_STATE" = none ]; then
-      # A request cut off at a gateway may still be committing.
-      sleep "${MIGRATION_RECHECK_SECONDS:-15}"
+      sleep "${MIGRATION_RECHECK_SECONDS:-$RECHECK_SECONDS}"
       MIGRATION_STATE=$(pending_registry_state)
     fi
     case "$MIGRATION_STATE" in

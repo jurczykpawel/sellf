@@ -174,3 +174,17 @@ it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order 
   });
   expect(output.trim().split('\n').at(-1)).toBe('700001');
 },30000);
+
+it.each([['2026.12.7', 0], ['2026.12.7-rc.2', 0], ['v2026.12.7-rc.12', 0], ['2026.12.8', 1], ['2026.12.7-beta', 1]])(
+  'manual return from installed version %s exits %i', (version, status) => {
+    const start = source.indexOf('  if [ "$APPLIED_STATE" != ok ] || ! matching_backup');
+    const guard = source.slice(start, source.indexOf('  if jq -e', start));
+    const result = spawnSync('bash', ['-c', `
+      INSTALL_DIR=$(mktemp -d); trap 'rm -rf "$INSTALL_DIR"' EXIT
+      echo ${version} >"$INSTALL_DIR/version.txt"
+      APPLIED_STATE=ok; matching_backup() { :; }
+      if true; then
+      ${guard}
+      fi`]);
+    expect(result.status).toBe(status);
+  });

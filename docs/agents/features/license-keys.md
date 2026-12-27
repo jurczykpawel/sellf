@@ -23,6 +23,8 @@ one mail unless suppressed by the caller or buyer email policy. A repeat claim w
 access skips lead emission; for a bundle held by a free claim `sendAddedBundleLicenses` issues and mails only the
 licenses of components that have none and whose access runs, and only when the database accepts the repeat claim. New keys awaiting mail carry the bundle ID in `issued_licenses.bundle_mail_batch`. A single update freezes them under a shared unique batch ID. An accepted repeat claim resumes unfinished batches with that same mail receipt until the channel accepts them, then clears the marker. A key revoked
 while the access stayed is never sent or put on `lead.captured` again.
+Opening a product-page form link (`free_grant`) with active access to an active product runs the same repeat claim in
+`auth/product-access`; the redirect stays the same, also when the claim fails.
 
 **Revoking a free bundle:** `mutate_access` with `revoke_license` on a component takes its own key only. On the
 bundle, when the bundle's own license is revoked, it also revokes the keys marked with a bundle claim, except

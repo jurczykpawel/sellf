@@ -1,4 +1,7 @@
 {
+  "0f14cb9ba2825a1fb9f77eabcd0f30011a1dfd3b": ["custom-checkout.md"],
+  "0ba7867e7e55e184f3df02a384d0e192b1fb3f01": ["custom-checkout.md"],
+  "9df65c6ba51de8747fc11be8baa2699d6aa4b916": ["custom-checkout.md"],
   "a96e973af23b9ad9a37a67d0a39d942c54d35fb9": ["ui-upgrades.md"],
   "147a8a0b50fbdbf7b44f6d65ee3d4bc69bb07283": ["ui-upgrades.md"],
   "6f3f877a28e8539fa68acc606b6f086e7d5c83a5": ["ui-upgrades.md"],
@@ -2721,5 +2724,19 @@
   "a3e232b2c599418e4922ca7efa9a0ae03c976af0": ["ui-upgrades.md"],
   "95b73eefdf0073ac6f4d5254444023bfdf012065": ["ui-upgrades.md"],
   "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"],
-  "dd704578a4a24932a4265004528275b9cf9fe596": ["none — focus stays in the edited checkout field; the documented fields, steps and messages are unchanged"]
+  "dd704578a4a24932a4265004528275b9cf9fe596": ["none — focus stays in the edited checkout field; the documented fields, steps and messages are unchanged"],
+  "889ef1f7cbbf779c2323e72ab67e4068f6fa89f5": ["none — the documented database backup and return now also finish on larger shops; steps and messages are unchanged"],
+  "3288569c596752542bdbb5431067b02aff334a87": ["none — pages load again with HOSTNAME=127.0.0.1, as the deployment pages already describe"],
+  "9ab945ee064047e00f55d115155f21121b3dfcb5": ["ui-upgrades.md"],
+  "ae5608e501f60724f5add9380bd8700c18066d44": ["api.md"],
+  "13f3aa17aa9aead69e58f0688947ef43e1941425": ["none — an emptied amount field no longer shows an error before the buyer types; checkout steps are unchanged"],
+  "5bf65cfe4c8cc60763abc7dfd3d1cbb36fe103bb": ["ui-upgrades.md"],
+  "7e56f1be2eab9afafc61b65e56f36a2e36f2b8bb": ["ui-upgrades.md"],
+  "b0a01005269aa586489cb444272383b676d31fb3": ["api.md", "custom-checkout.md"],
+  "cd6549909d66d7483c79a1c2e8fd832c65d7410f": ["custom-checkout.md"],
+  "e0ed988f528382a04191130fe1ea7e422cfb5453": ["none — the add-on card no longer scrolls sideways on a phone; checkout steps are unchanged"],
+  "913829bfc05f586a9ed2cafa4955293d45ffad6d": ["license-integration.md"],
+  "4c16065bca98baca08b3ec8c2da2c59af044cd4f": ["none — a refused Sellf license key is now explained in the panel language; steps and the API answer are unchanged"],
+  "305b8841ade72b2f8b0f13c430811ac945ea4cbf": ["none — text that is not a Sellf license key is now explained in the panel language; steps are unchanged"],
+  "e8cf411a06ff1c5e2b406cd3302f6013580d2321": ["email-setup.md"]
 }

@@ -48,7 +48,7 @@ import { calculatePricing } from '@/hooks/usePricing';
 import { useCartTracking } from '@/hooks/useCartTracking';
 import { useBuyerCurrency } from '@/hooks/useBuyerCurrency';
 import { buyerBumps, buyerCoupon, buyerPrice, buyerProduct } from '@/lib/fx/buyer';
-import { fromMinorUnits } from '@/lib/currency/minor-units';
+import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import OrderSummary from '@/components/checkout/OrderSummary';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
@@ -124,7 +124,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const quantityConfig = parsedProfile.success ? parsedProfile.data.modules.find(module => module.id === 'quantity') : undefined;
   // Managed Payments: Stripe collects the invoice data and takes the payment on its own embedded page.
   const managed = product.sales_mode === 'managed';
-  const [managedPaying, setManagedPaying] = useState(false);
+  const managedPaying = managed && !!buyer.order;
   const [quantity, setQuantity] = useState(quantityConfig?.min ?? 1);
   const [quantityInput, setQuantityInput] = useState(String(quantity));
   const changeQuantity = (value: string) => {
@@ -333,6 +333,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       ? amount : getInitialAmount().toString();
   });
   const [amountCurrency, setAmountCurrency] = useState(baseProduct.currency);
+  // True while the page itself emptied the field: nothing to call invalid yet.
+  const [awaitingAmount, setAwaitingAmount] = useState(false);
   if (buyer.ready && buyer.currency !== amountCurrency) {
     setAmountCurrency(buyer.currency);
     // The link carries an amount in the product currency. After a switch the buyer types the amount again.
@@ -340,6 +342,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     // Rounding the conversion must not take a linked amount below the minimum it meets in the product currency.
     const floor = linked !== null && linked >= (baseProduct.custom_price_min ?? minimumChargeAmount(baseProduct.currency))
       ? product.custom_price_min ?? minimumChargeAmount(product.currency) : 0;
+    setAwaitingAmount(buyer.changed);
     if (product.allow_custom_price) setCustomAmountInput(buyer.changed ? ''
       : String(linked !== null && quote ? Math.max(buyerPrice(linked, quote), floor) : getInitialAmount()));
   }
@@ -368,6 +371,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   const customAmountError = !product.allow_custom_price ? null : parsedAmount === null
     ? t('customPrice.invalidAmount') : checkCustomAmount(customAmount);
+  // Payment still waits on customAmountError; only the messages hold back.
+  const amountUntouched = awaitingAmount && customAmountInput === '';
 
   // Compute isPwywFree once — shared with PwywSection
   const isPwywFree =
@@ -443,7 +448,9 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   });
 
   const [saleLeft, setSaleLeft] = useState<number | null>(null);
-  const pricedProduct = saleLeft === 0 ? { ...product, sale_price: null } : product;
+  const [transferPrice, setTransferPrice] = useState<number | null>(null);
+  const pricedProduct = activeMethod === 'transfer' && transferPrice != null ? { ...product, price: transferPrice, sale_price: null }
+    : saleLeft === 0 ? { ...product, sale_price: null } : product;
   // The same product in its own currency, for what is counted from the price before conversion.
   const pricedBase = saleLeft === 0 ? { ...baseProduct, sale_price: null } : baseProduct;
 
@@ -522,14 +529,30 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     currency: buyerCurrency ? buyer.currency : undefined,
   });
   const cartReady = !sessionQueuePending && !quantityInvalid && !coupon.isVerifyingCoupon && lastCheckoutSessionSignature === checkoutSessionSignature;
-  // An open converted order is shown with its saved amounts, not with the ones computed here.
-  const order = quote && cartReady && buyer.order?.currency === quote.currency ? buyer.order : null;
+  const current = managed ? managedPaying : activeMethod === 'online' && clientSecret && cartReady;
+  const order = current && buyer.order?.currency === product.currency ? buyer.order : null;
+  const unit = order ? fromMinorUnits(order.items[0].listAmount / quantity, order.currency) : effectiveUnitPrice;
+  const unitChanged = !product.allow_custom_price && (unit !== effectiveUnitPrice
+    || (order?.baseUnitPrice != null && order.baseUnitPrice !== getEffectiveUnitPrice(pricedBase)));
+  const changed = order && (unitChanged || order.amount !== toMinorUnits(localPricing.totalPayable, product.currency));
+  const shownProduct = unitChanged ? { ...pricedProduct, price: unit, sale_price: null } : pricedProduct;
+  const shownBase = changed && order.baseUnitPrice != null ? { ...pricedBase, price: order.baseUnitPrice, sale_price: null } : pricedBase;
+  const shownBumps = changed ? availableBumps.map(bump => {
+    const line = order.items.find(item => item.productId === bump.bump_product_id);
+    return line ? { ...bump, bump_price: fromMinorUnits(line.listAmount, order.currency) } : bump;
+  }) : availableBumps;
   const pricing = order ? {
-    ...localPricing, minimumApplied: order.minimumApplied,
+    ...(changed ? priceCart(product.currency, unit, shownBumps, appliedCoupon) : localPricing), minimumApplied: order.minimumApplied,
     basePrice: fromMinorUnits(order.items[0].listAmount, order.currency),
     discountAmount: fromMinorUnits(order.discount, order.currency),
     totalPayable: fromMinorUnits(order.amount, order.currency),
   } : localPricing;
+  // The notice compares the order with what the page showed before it: a sale that ends by date
+  // while the checkout is open moves the local price, not the order the buyer is looking at.
+  const [amountBefore, setAmountBefore] = useState<number>();
+  const localAmount = toMinorUnits(localPricing.totalPayable, product.currency);
+  if (!order && !Object.is(amountBefore, localAmount)) setAmountBefore(localAmount);
+  const priceMoved = changed && order.amount !== amountBefore;
 
   const eventRegistration = () => {
     if (!eventSessionId || quantityInvalid) return null;
@@ -734,6 +757,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           return;
         }
         if (code === 'INVALID_CUSTOM_AMOUNT') {
+          setAwaitingAmount(true);
           setCustomAmountInput('');
           void refresh();
           return;
@@ -786,13 +810,16 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           user={user}
           customAmount={customAmount}
           customAmountInput={customAmountInput}
-          customAmountError={customAmountError}
+          customAmountError={amountUntouched ? null : customAmountError}
           isFreeAccess={isFreeAccess}
           isFullDiscountCoupon={isFullDiscountCoupon}
           hasAccess={hasAccess}
           error={error}
           pwyw={{ ...pwyw, handlePwywFreeAccess: claimFreeAccess }}
-          onAmountInputChange={setCustomAmountInput}
+          onAmountInputChange={(value) => {
+            setAwaitingAmount(false);
+            setCustomAmountInput(value);
+          }}
           onPresetClick={(preset) => {
             setCustomAmountInput(preset.toLocaleString(locale, { useGrouping: false }));
             setError(null);
@@ -844,7 +871,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       {/* Order Bumps */}
       {buyer.ready && !isSubscription && !hasAccess && !error && (!isFreeAccess || isFreeEvent) && searchParams.get('hide_bump') !== 'true' && (
         <OrderBumpList
-          bumps={availableBumps}
+          bumps={shownBumps}
           selectedBumpIds={selectedBumpIds}
           onToggle={toggleBump}
         />
@@ -922,7 +949,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
               {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm consent={deliveryConsent} onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm shownUnitPrice={effectiveUnitPrice} onPriceChange={setTransferPrice}
+              consent={deliveryConsent} onSaleUnits={left => { setTransferPrice(null); setSaleLeft(left); }} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}
@@ -942,6 +970,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             </div>
           )}
 
+          {priceMoved && !saleSoldOut && <p role="alert" className="mb-4 text-sm font-medium text-sf-warning">{t('orderPriceChanged')}</p>}
           {(saleSoldOut || saleTooMany) && (
             <p role="alert" data-testid="sale-units-notice" className="mb-4 text-sm font-medium text-sf-danger">
               {saleSoldOut ? t('saleSoldOut') : t('saleUnitsLeft', { count: saleLeft ?? 0 })}
@@ -979,7 +1008,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           )}
 
           {!buyer.ready && <PaymentFormSkeleton />}
-          {buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && (
+          {buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && !amountUntouched && (
             <OrderSummary
               productName={quantity > 1 ? `${product.name} × ${quantity}` : product.name}
               currency={product.currency}
@@ -994,7 +1023,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               quantityInvalid={quantityInvalid}
               customAmountError={product.allow_custom_price ? customAmountError : null}
               appliedCoupon={appliedCoupon ?? undefined}
-              bumpProducts={availableBumps}
+              bumpProducts={shownBumps}
               selectedBumpIds={selectedBumpIds}
               intervalLabel={isSubscription ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale) : undefined}
               trialDays={trialDays}
@@ -1004,7 +1033,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
               taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
               baseTotal={product.allow_custom_price ? null
-              : priceCart(baseProduct.currency, getEffectiveUnitPrice(pricedBase), baseBumps, coupon.appliedCoupon).totalPayable} />
+              : priceCart(baseProduct.currency, getEffectiveUnitPrice(shownBase), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}
 
@@ -1053,7 +1082,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 onProcessingChange={setPaymentProcessing}
                 onEmailChange={setFormEmail}
                 onEmailCommit={commitGuestEmail}
-                bumpProducts={availableBumps}
+                bumpProducts={shownBumps}
                 selectedBumpIds={selectedBumpIds}
                 onChangeAccount={handleSignOutAndCheckout}
                 customAmountError={product.allow_custom_price ? customAmountError : null}
@@ -1132,7 +1161,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 if (refusal.error === 'You already have access to this product') grantAccess();
               }}
               onFreeAccess={grantAccess}
-              onPaymentStep={setManagedPaying}
+              onOrder={setOrder}
             >
               {profile && <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={false} />}
               {customFieldDefs.length > 0 && <CustomCheckoutFieldsForm fields={customFieldDefs} values={customFieldValues}
@@ -1160,8 +1189,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...pricedProduct, vat_rate: null, vat_exempt: false } : pricedProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
-            baseProduct={baseProduct} buyer={buyer} disabled={paymentProcessing} />
+          <ProductShowcase freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+            baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
       </div>

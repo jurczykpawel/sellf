@@ -125,14 +125,14 @@ export function validateCheckoutAmount(amount: unknown, product: CheckoutOrderPr
 const payableMinor = (specs: CheckoutLineSpec[]) => specs.reduce((sum, spec) => sum + computeLinePayableMinor(spec), 0);
 
 /** What the checkout page shows for a saved order, in minor units. `amount` includes local VAT; the margin stays private. */
-export function checkoutAmounts(pricing: CheckoutOrderPricing) {
+export function checkoutAmounts(pricing: CheckoutOrderPricing, baseUnitPrice?: number) {
   return {
     currency: pricing.currency,
     amount: payableMinor(pricing.specs),
     items: pricing.specs.map(spec => ({ productId: spec.productId, listAmount: spec.listAmountMinor, amount: spec.unitAmountMinor })),
     discount: toMinorUnits(pricing.discountAmount, pricing.currency),
     minimumApplied: pricing.minimumApplied,
-    ...(pricing.fx ? { fxRate: pricing.fx.fx_rate, fxRateAt: pricing.fx.fx_rate_at, fxRounding: pricing.fxRounding } : {}),
+    ...(pricing.fx ? { baseUnitPrice, fxRate: pricing.fx.fx_rate, fxRateAt: pricing.fx.fx_rate_at, fxRounding: pricing.fxRounding } : {}),
   };
 }
 export type CheckoutAmounts = ReturnType<typeof checkoutAmounts>;

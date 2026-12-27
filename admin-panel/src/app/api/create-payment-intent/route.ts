@@ -711,7 +711,7 @@ export async function POST(request: NextRequest) {
           paymentIntentId: null,
           bindingToken: previousBindingToken,
           endedBumpOffers,
-          ...checkoutAmounts(pricing),
+          ...checkoutAmounts(pricing, unitPrice),
         });
       }
       checkoutMetadata[ATTRIBUTION_REF_KEY] = attributionRef;
@@ -776,7 +776,7 @@ export async function POST(request: NextRequest) {
       paymentIntentId: null,
       bindingToken: opened.bindingToken,
       endedBumpOffers,
-      ...checkoutAmounts(pricing),
+      ...checkoutAmounts(pricing, unitPrice),
     });
   } catch (error) {
     if (error instanceof ApiPayloadTooLargeError) {
