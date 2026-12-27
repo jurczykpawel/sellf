@@ -85,7 +85,7 @@ Anna wybiera 60 zł. Po płatności potwierdza adres e-mail i widzi oba pliki.
 
 Pieniądze trafiają na konto Stripe Igora. W **Płatnościach** Igor widzi 60 zł i adres Anny. Na wysyłkę reklam poproś o osobną zgodę.
 
-<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/wplata.webp" alt="Wpłata 60 zł i e-mail Anny w Płatnościach" width="751" height="259" loading="lazy"></figure>
+<figure><img src="/assets/blog/bandcamp-czy-wlasna-strona/pl/wplata.webp" alt="Wpłata 60 zł i e-mail Anny w Płatnościach" width="746" height="259" loading="lazy"></figure>
 
 ## Czy można mieć oba?
 

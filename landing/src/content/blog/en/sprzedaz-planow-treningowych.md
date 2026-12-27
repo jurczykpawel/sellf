@@ -65,7 +65,7 @@ Check the preview below the field. Replace the sample exercises and numbers with
 
 Dana meant to write 12 reps for squats. She opens the product, replaces 15 with 12 and checks the row in the preview.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/tekst.webp" alt="Text in Markdown and the table preview showing 12 reps for squats" width="1435" height="890" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/en/tekst.webp" alt="Text in Markdown and the table preview showing 12 reps for squats" width="1406" height="862" loading="lazy"></figure>
 
 Dana saves once. Anna refreshes the page and sees 12. Everyone else with access gets the same correction. If only Anna needs a different number, leave the shared table alone.
 

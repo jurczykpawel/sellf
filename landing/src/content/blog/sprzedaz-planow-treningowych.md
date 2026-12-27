@@ -66,7 +66,7 @@ Pod polem zobaczysz, jak wygląda tabela. Podmień ćwiczenia i liczby na swoje.
 
 Daria zauważa, że przy przysiadach wpisała 15, a miało być 12. Otwiera produkt, zmienia jedną liczbę i sprawdza w podglądzie, czy trafiła we właściwy wiersz.
 
-<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/tekst.webp" alt="Pole Tekst w Markdown i podgląd tabeli z 12 powtórzeniami przy przysiadach" width="1435" height="890" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-planow-treningowych/pl/tekst.webp" alt="Pole Tekst w Markdown i podgląd tabeli z 12 powtórzeniami przy przysiadach" width="1406" height="862" loading="lazy"></figure>
 
 Daria zapisuje produkt. Anna odświeża stronę i widzi 12. Tak samo ma każda osoba z dostępem do planu. Jeśli poprawka dotyczy tylko Anny, zostaw wspólną tabelę w spokoju.
 
