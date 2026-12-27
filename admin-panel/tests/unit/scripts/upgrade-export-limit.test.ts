@@ -14,9 +14,16 @@ const fn = (name: string) => source.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]
 const helpers = [source.split('# database-backup:start')[1].split('# database-backup:end')[0],
   fn('migration_rpc'), fn('build_migration_batch'), fn('pending_registry_state'), source.match(/^REGISTRY_IS_VALID=.*$/m)![0]].join('\n');
 
+it('limits export and migration to 50 seconds and keeps return at 120 seconds', () => {
+  const sql = (name: string) => readFileSync('../supabase/upgrade/' + name + '.sql', 'utf8');
+  expect(sql('export').match(/set statement_timeout to '50s'/g)).toHaveLength(2);
+  expect(sql('return')).toContain("set statement_timeout to '120s'");
+});
+
 describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than the API role limit', () => {
   const key = randomUUID().replaceAll('-', '');
   const rows = 6000;
+  const alter = 'zz_alter_' + key, truncate = 'zz_truncate_' + key;
   let dir = '';
   const psql = (query: string) => execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-X', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'],
     { input: query, encoding: 'utf8' }).trim();
@@ -60,22 +67,29 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than
     expect(out.split(`seed_${key}`).length - 1).toBe(rows);
   }, 300_000);
 
-  it('lets the shop write during the copy and keeps one consistent state', async () => {
+  it('lets the shop write during the copy and keeps one consistent state', async ({ onTestFinished }) => {
     await limit('60s');
-    const active = () => psql(`select count(*) from pg_stat_activity where state='active' and query like '%"sellf_export"%' and pid<>pg_backend_pid()`) !== '0';
+    onTestFinished(() => { psql(`drop table if exists public.${alter}, public.${truncate}`); });
+    psql(`create table public.${alter} as select 11 as id; create table public.${truncate} as select 22 as id`);
+    const active = () => psql(`select count(*) from pg_stat_activity
+      where pid in (select pid from pg_locks where relation='public.audit_log'::regclass and granted)
+      and state='active' and query like '%"sellf_export"%' and pid<>pg_backend_pid()`) !== '0';
     const copy = copied();
     for (let i = 0; i < 500 && !active(); i++) await sleep(20);
-    await sleep(500);
+
     const started = Date.now();
     psql(`insert into public.payment_transactions(customer_email,amount,currency,session_id) values ('late_${key}@kb2.test',100,'PLN','cs_${key}');
       insert into public.audit_log(table_name,operation) values ('late_${key}','INSERT')`);
     const waited = Date.now() - started;
     const stillCopying = active();
+    psql(`begin; alter table public.${alter} alter column id type bigint; truncate public.${truncate}; commit`);
     const out = await copy;
     expect(waited).toBeLessThan(1000);
     expect(stillCopying).toBe(true);
     expect(out).toContain(`seed_${key}`);
     expect(out).not.toContain(`late_${key}`);
+    const saved = out.split('\n').filter(line => line.includes(key) && line.includes('public__zz_')).map(line => JSON.parse(line));
+    expect(saved).toEqual([[`public__${alter}`, { id: 11 }], [`public__${truncate}`, { id: 22 }]]);
   }, 300_000);
 
   // Runs last: it upgrades the stack and returns it. The earlier exports stand for an interrupted update.

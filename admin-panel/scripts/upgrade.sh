@@ -1143,17 +1143,14 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
 
 log "Backup created at $BACKUP_DIR"
 
-fi
-if [ "$CODE_ONLY" != true ] && { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ] || [ "${MANUAL_RETURN:-false}" = true ]; }; then
+if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
     shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
     fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
   fi
 fi
-
-if [ "${MANUAL_RETURN:-false}" = true ] && [ "$CODE_ONLY" != true ]; then
-  echo "Verified current backup: $DB_FILE"
 fi
+
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
 # From here until the update ends the shop answers with the maintenance page: the app reads the
@@ -1295,7 +1292,22 @@ if [ -n "$PM2_STOP_PROBLEM" ]; then
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
-if [ "${MANUAL_RETURN:-false}" != true ]; then
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$CODE_ONLY" != true ]; then
+    if ! database_backup; then
+      shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
+      message="Could not verify the backup. Database return cancelled. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.} Log: $LOG_FILE."
+      "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
+      if [ "$(pm2_status || true)" != online ]; then
+        echo "$message PM2 did not confirm restart. Check pm2 status $PM2_NAME." >&2
+        fail_unchanged database_backup_failed "$message" app_stopped 1
+      fi
+      echo "$message Restarted $PM2_NAME." >&2
+      fail_unchanged database_backup_failed "$message"
+    fi
+    echo "Verified current backup: $DB_FILE"
+  fi
+else
 # ===== STEP 6b: TRIAL START =====
 write_progress "startup_check" 60 "Checking that the new version starts..."
 PROBE_PID=""
@@ -1770,10 +1782,12 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
   # none (read twice) -> rolled back, anything else (unreadable, malformed,
   # partial) -> unknown.
   if [ "$MIGRATION_ERRORS" -gt 0 ] && [ "$MIGRATION_OUTCOME_CERTAIN" = false ]; then
+    # Read the error before the registry request replaces the response files.
+    RECHECK_SECONDS=70 # 50s statement, 10s connection pool, 10s margin
+    if export_error >/dev/null && jq -se 'length==1' "$TMP_DIR/migration-response.json" >/dev/null; then RECHECK_SECONDS=15; fi
     MIGRATION_STATE=$(pending_registry_state)
     if [ "$MIGRATION_STATE" = none ]; then
-      # A request cut off at a gateway may still be committing.
-      sleep "${MIGRATION_RECHECK_SECONDS:-15}"
+      sleep "${MIGRATION_RECHECK_SECONDS:-$RECHECK_SECONDS}"
       MIGRATION_STATE=$(pending_registry_state)
     fi
     case "$MIGRATION_STATE" in

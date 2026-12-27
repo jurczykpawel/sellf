@@ -17,6 +17,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
@@ -101,6 +102,7 @@ interface ProxyOptions {
   returnFault?: 'before' | 'after';
   checkReturn?: () => void;
   timeoutPage?: boolean;
+  dropDuringMigration?: boolean;
   /** Close the apply_migration connection unanswered once the real call returned. */
   dropAfterCommit?: boolean;
   /** Replace the real apply_migration answer once the real call returned. */
@@ -110,8 +112,9 @@ interface ProxyOptions {
 }
 
 /** Forwards RPC calls to the real API, optionally replacing what the updater receives. */
-async function startProxy({ timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
+async function startProxy({ dropDuringMigration, timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
   let applied = false;
+  let committed: Promise<string> | undefined;
   const proxy = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
@@ -126,10 +129,16 @@ async function startProxy({ timeoutPage, returnFault, checkReturn, dropAfterComm
       request.socket.destroy();
       return;
     }
-    const upstream = await fetch(`${SUPABASE_URL}${request.url}`, {
+    const pending = fetch(`${SUPABASE_URL}${request.url}`, {
       method: 'POST', body,
       headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
     });
+    if (dropDuringMigration && request.url?.endsWith('/apply_migration')) {
+      committed = pending.then(r => r.text());
+      request.socket.destroy();
+      return;
+    }
+    const upstream = await pending;
     const text = await upstream.text();
     if (returning && returnFault === 'after') {
       request.socket.destroy();
@@ -157,10 +166,14 @@ async function startProxy({ timeoutPage, returnFault, checkReturn, dropAfterComm
   await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve));
   const address = proxy.address();
   if (!address || typeof address === 'string') throw new Error('Missing proxy address');
-  return { url: `http://127.0.0.1:${address.port}`, close: () => new Promise<void>(resolve => proxy.close(() => resolve())) };
+  return {
+    committed: () => committed,
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>(resolve => proxy.close(() => resolve())),
+  };
 }
 
-async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, testReturn = false) {
+async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, mode: 'normal' | 'manual' | 'startupFailure' | 'delayedCommit' = 'normal') {
   const source = readFileSync(scriptPath, 'utf8');
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-migration-tx-'));
   directories.push(dir);
@@ -180,13 +193,14 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
     writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), folder === release ? probeServer : code);
     writeFileSync(path.join(folder, 'version.txt'), code === 'old-code' ? '2026.11.1\n' : '2026.11.2\n');
   }
-  if (testReturn) {
+  if (mode === 'manual' || mode === 'startupFailure') {
+    writeFileSync(path.join(release, 'version.txt'), '2026.12.7\n');
     cpSync('../supabase/upgrade', path.join(release, 'supabase/upgrade'), { recursive: true });
     writeFileSync(path.join(install, 'version.txt'), '2026.12.6\n');
   }
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
   writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
-  writeFileSync(path.join(bin, 'sleep'), quickSleep, { mode: 0o755 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n', { mode: 0o755 });
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
 if [ "$1" = start ]; then head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; fi
 if [ "$1" = jlist ]; then echo '[]'; fi
@@ -194,7 +208,7 @@ if [ "$1" = jlist ]; then echo '[]'; fi
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
 ${pm2Health(address.port)}
-${testReturn ? `curl() {
+${mode === 'startupFailure' ? `curl() {
   if [[ "$*" == *"http://localhost:"* ]]; then
     grep -q old-code "$FIXTURE_DIR/started"
   else command curl "$@"; fi
@@ -212,10 +226,10 @@ ${between(source, '# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== FIREWAL
 `);
   try {
     const code = await execute('bash', [path.join(dir, 'harness.sh')], {
-      env: { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: '0' },
+      env: { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' },
     }).then(() => 0).catch((error: { code: number }) => error.code);
     const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8') : '';
-    return { code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
+    return { dir, code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
   } finally {
     await new Promise<void>(resolve => health.close(() => resolve()));
   }
@@ -286,6 +300,33 @@ DROP SCHEMA IF EXISTS ${foreignSchema};`);
     expect(run.started).toBe('new-code');
   });
 
+  it('waits for a migration still running when the client disconnects', async () => {
+    const { migrations, names } = await releaseMigrations(false);
+    migrations[names[0]] += 'SELECT pg_sleep(2);';
+    const proxy = await startProxy({ dropDuringMigration: true });
+    try {
+      const run = await runUpgrade(migrations, proxy.url, 'delayedCommit');
+      expect(JSON.parse((await proxy.committed())!).success).toBe(true);
+      expect(await registry()).toEqual(expect.arrayContaining(names));
+      expect(run.log).toContain('registry shows none');
+      expect(run.started).toBe('new-code');
+      expect(run.log).toContain('registry shows all 3');
+      expect(run.progress.step).toBe('done');
+    } finally { await proxy.close(); }
+  });
+
+  it('restores previous code after HTTP 504 and two empty readings', async () => {
+    const { migrations } = await releaseMigrations(true);
+    const proxy = await startProxy({ replyAfterCommit: { status: 504, body: 'Gateway timeout' } });
+    try {
+      const run = await runUpgrade(migrations, proxy.url);
+      expect(run.log.match(/registry shows none/g)).toHaveLength(2);
+      expect(run.started).toBe('old-code');
+      expect(run.progress.message).toContain('The database API answered HTTP 504');
+      expect(run.progress.rollback).toBe(true);
+    } finally { await proxy.close(); }
+  });
+
   it('starts the new version when the connection drops after COMMIT', async () => {
     const { migrations, tables } = await releaseMigrations(false);
     const proxy = await startProxy({ dropAfterCommit: true });
@@ -325,6 +366,53 @@ DROP SCHEMA IF EXISTS ${foreignSchema};`);
 
 // Opt-in only. Start from the disposable 12.6 stack without seed data.
 describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return on failed startup', () => {
+  it('restarts on a failed manual export and saves the last payment before return', async () => {
+    const db = getTestDatabaseContainer();
+    expect(db).toBe('supabase_db_sellf-kb2');
+    const version = '20261225090000_release_2026_12_7';
+    const token = 'cs_' + randomUUID().replaceAll('-', '');
+    const run = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, SUPABASE_URL, 'manual');
+    const { dir } = run;
+    try {
+      expect(run.code, run.log).toBe(0);
+      // Complete another order first so the preview already includes tables written by payment triggers.
+      psql(`insert into public.payment_transactions(customer_email,amount,currency,session_id,status)
+        values ('${token}@kb2.test',100,'PLN','${token}','pending'), ('other${token}@kb2.test',100,'PLN','${token}_other','pending');
+        update public.payment_transactions set status='completed' where session_id='${token}_other'`);
+      writeFileSync(path.join(dir, 'bin/pm2'), `#!/bin/bash
+case "$1" in
+  stop) test -f "$FIXTURE_DIR/install/MAINTENANCE" || exit 1
+    echo stopped > "$FIXTURE_DIR/state"
+    if [ "$DISK" = ok ]; then
+      docker exec ${db} psql -U postgres -c "update public.payment_transactions set status='completed' where status='pending' and session_id='${token}'"
+    fi ;;
+  restart|start) echo online > "$FIXTURE_DIR/state" ;;
+  jlist) echo '[{"name":"sellf-fixture","pm2_env":{"status":"'$(cat "$FIXTURE_DIR/state")'"}}]' ;;
+esac`);
+      const restore = async (disk: string) => {
+        mkdirSync(path.join(dir, 'scratch'), { recursive: true });
+        return execute('bash', ['-c', 'bash "$FIXTURE_DIR/harness.sh" <<< RESTORE'], {
+          env: { ...process.env, FIXTURE_DIR: dir, MANUAL_RETURN: 'true', DISK: disk, PATH: `${dir}/bin:${process.env.PATH}` },
+        });
+      };
+      writeFileSync(path.join(dir, 'bin/df'), '#!/bin/bash\nif [ "$DISK" = ok ]; then /bin/df "$@"; else echo "disk 0 0 1"; fi\n', { mode: 0o755 });
+      await expect(restore('full')).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(/backup.*MiB/) });
+      expect(readFileSync(path.join(dir, 'state'), 'utf8').trim()).toBe('online');
+      expect(existsSync(path.join(dir, 'install/MAINTENANCE'))).toBe(false);
+      expect(psql(`select status from public.payment_transactions where session_id='${token}'`)).toBe('pending');
+      const { stdout } = await restore('ok');
+      const file = stdout.match(/Verified current backup: (.+)/)![1];
+      const row = gunzipSync(readFileSync(file)).toString().split('\n')
+        .find(line => line.includes('public__payment_transactions') && JSON.parse(line)[1].session_id === token);
+      expect(JSON.parse(row!)[1].status).toBe('completed');
+      expect(await registry()).not.toContain(version);
+    } finally {
+      if ((await registry()).includes(version)) {
+        psql("begin; set local request.jwt.claim.role='service_role'; select public.sellf_return(false,public.sellf_return(true)); commit;");
+      }
+    }
+  }, 120_000);
+
   it.each(['before', 'after'] as const)('settles a dropped response %s commit', async fault => {
     expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
     const version = '20261225090000_release_2026_12_7';
@@ -369,7 +457,7 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
         from unnest(array['anon','authenticated']) r`));
     } });
     try {
-      const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, true);
+      const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, 'startupFailure');
       if (fault === 'after') expect(result.log).toContain('SQLSTATE 57014');
       expect(result.log).not.toContain('private row contents');
       expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');

@@ -4,6 +4,7 @@ declare
   source record;
   target text;
   exporting boolean := coalesce(current_setting('sellf.exporting',true),'')='yes';
+  snapshot boolean := exporting and current_setting('transaction_isolation')='repeatable read';
   stage text := nullif(current_setting('sellf.stage',true),'');
   bytes bigint := pg_database_size(current_database());
   size_bytes bigint;
@@ -34,6 +35,14 @@ begin
       raise exception 'Insufficient database disk for export' using errcode='53100';
     end if;
     set local lock_timeout='150ms';
+    if snapshot then
+      -- Protect even the last table from a rewrite or TRUNCATE while the shop keeps writing.
+      select string_agg(c.oid::regclass::text,',' order by nspname,relname) into target
+      from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where relkind='r' and (nspname in ('public','private','supabase_migrations')
+        or (nspname='auth' and relname in ('users','identities','mfa_factors')));
+      execute 'lock table '||target||' in access share mode';
+    end if;
   elsif bytes < 500000000 and bytes + size_bytes > 450000000 then
     raise exception 'Database backup would exceed 450 MB';
   end if;
@@ -46,8 +55,7 @@ begin
   loop
     target := source.nspname||'__'||source.relname;
     if octet_length(target)>63 or target !~ '^[a-zA-Z0-9_]+$' then target := 'table_'||md5(target); end if;
-    -- The export reads one snapshot, so the running shop keeps writing.
-    if source.relkind='r' and not (exporting and current_setting('transaction_isolation')='repeatable read') then
+    if source.relkind='r' and not snapshot then
       execute format('lock table %s in share mode',source.relation);
     end if;
     execute format('create table sellf_backup.%I as table %s',target,source.relation);

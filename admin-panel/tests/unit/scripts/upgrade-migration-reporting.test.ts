@@ -87,7 +87,8 @@ TMP_DIR="$FIXTURE_DIR/scratch"
 BACKUP_DIR="$FIXTURE_DIR/backup"
 TAG_NAME=v2026.10.0
 HEALTH_OK=true
-MIGRATION_RECHECK_SECONDS=0
+unset MIGRATION_RECHECK_SECONDS
+sleep() { echo "recheck $1"; }
 log() { printf '%s\\n' "$*"; }
 write_progress() { printf 'PROGRESS: %s %s\\n' "$1" "$3"; }
 write_error() { printf 'WRITE_ERROR: %s\\n' "$1"; }
@@ -193,17 +194,24 @@ describe('upgrade.sh migration reporting', () => {
   it.each(['not JSON', '', 'null', '[]', '{}', '{"success":"true"}', '{"success":true}\nnot JSON'])(
     'counts an invalid RPC result as an error: %j', async (result) => {
       const run = await runHarness([{ version: first, result }]);
+      expect(run.stdout).toContain('recheck 70');
       expect(run.stdout).toContain('Migrations complete: 0 applied, 0 already applied, 1 errors');
       expect(run.stdout).toContain('WRITE_ERROR: Database migration failed:');
       expect(run.code).toBe(1);
     },
   );
 
+  it('waits for the full interval when the gateway sends multiple responses', async () => {
+    const run = await runHarness([{ version: first, result: '{"code":"57014"}\n{}', httpError: true }]);
+    expect(run.stdout).toContain('recheck 70');
+  });
+
   it('reports an HTTP error with the database message', async () => {
     const run = await runHarness([
       { version: first, result: 'should not be requested' },
       { version: second, result: '{"code":"42P01","details":null,"hint":null,"message":"Migration 20260523130711_webhook_secret_whsec_prefix failed: boom"}', httpError: true },
     ]);
+    expect(run.stdout).toContain('recheck 15');
     expect(run.calls).toBe(`${second}\n`);
     expect(run.stdout).toContain('WRITE_ERROR: Database migration failed: Migration 20260523130711_webhook_secret_whsec_prefix failed: boom.');
     expect(run.code).toBe(1);
