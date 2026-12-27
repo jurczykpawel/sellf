@@ -226,3 +226,56 @@ test('a signed-in buyer registers for a free date with one click', async ({ page
     await db.auth.admin.deleteUser(created.data.user!.id);
   }
 });
+
+for (const zero of ['a free date', 'a full coupon'] as const) {
+  test(`a guest with the buyer module registers through ${zero} @w514`, async ({ page }) => {
+    const code = `FREE${randomUUID().slice(0, 8).toUpperCase()}`;
+    const email = `buyer-guest-${randomUUID()}@example.com`;
+    await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] } }).eq('id', product.id));
+    const other = (await checked(await db.from('product_sessions').insert({ product_id: product.id, starts_at: '2099-07-01T12:00:00Z', title: 'Lipcowy' }).select('id').single())).id;
+    await checked(await db.from('product_price_tiers').insert({ session_id: other, price: 77, sort: 0 }));
+    if (zero === 'a free date') await checked(await db.from('product_price_tiers').update({ price: 0 }).eq('session_id', session));
+    else await checked(await db.from('coupons').insert({ code, name: code, discount_type: 'percentage', discount_value: 100, allowed_product_ids: [product.id] }));
+    let sent = 0;
+    page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname.includes('magic-link')) sent += 1; });
+    const field = page.getByPlaceholder('Adres e-mail');
+    const send = page.getByRole('button', { name: 'Wyślij magiczny link' });
+    const pick = (id: string) => page.locator(`input[value="${id}"]`).check();
+    try {
+      await acceptAllCookies(page);
+      await page.goto(`/pl/checkout/${product.slug}?session=${session}${zero === 'a full coupon' ? `&coupon=${code}` : ''}`);
+      await field.fill('a@b');
+      const terms = page.getByRole('checkbox', { name: /regulamin|warunki/i });
+      if (await terms.count()) await terms.first().check();
+      await send.click();
+      await expect(page.locator('[id="buyer.first_name-error"]')).toBeVisible();
+      await page.locator('[id="buyer.first_name"]').fill('Jan');
+      await page.locator('[id="buyer.last_name"]').fill('Nowak');
+      await expect(page.getByRole('alert').filter({ hasText: /e-mail/i })).toBeVisible();
+      await field.fill(email);
+      await expect(page.getByRole('alert').filter({ hasText: /e-mail/i })).toHaveCount(0);
+      // The address survives a paid date and back, and a refresh.
+      await pick(other);
+      if (zero === 'a free date') await expect(page.locator('#checkoutEmail')).toHaveValue(email, { timeout: 30000 });
+      await pick(session);
+      await expect(field).toHaveValue(email);
+      await page.reload();
+      await pick(session);
+      await expect(field).toHaveValue(email);
+      await page.locator('[id="buyer.first_name"]').fill('Jan');
+      await page.locator('[id="buyer.last_name"]').fill('Nowak');
+      if (await terms.count()) await terms.first().check();
+      expect(sent).toBe(0);
+      await send.click();
+      const mail = await waitForEmail(email);
+      expect(sent).toBe(1);
+      await openMagicLink(page, extractMagicLink(mail.Text)!);
+      await expect.poll(async () => (await checked(await db.from('seat_reservations').select('status').eq('session_id', session))).map(row => row.status)).toEqual(['confirmed']);
+      const order = await checked(await db.from('payment_transactions').select('customer_email,order_details').eq('product_id', product.id).eq('payment_provider', 'free').single());
+      expect(order.customer_email).toBe(email);
+      expect(order.order_details).toMatchObject({ buyer: { first_name: 'Jan', last_name: 'Nowak', email } });
+    } finally {
+      await db.from('coupons').delete().eq('code', code);
+    }
+  });
+}
