@@ -34,6 +34,7 @@ import {
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
+import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -201,7 +202,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check product exists before update
     const { data: existingCheck, error: existsError } = await supabase
       .from('products')
-      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect')
+      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect, sales_mode, price_includes_vat, vat_rate')
       .eq('id', id)
       .single();
 
@@ -240,6 +241,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const profileErrors = await checkoutProfileErrors({ ...existingCheck, ...sanitizedData });
     if (profileErrors.length) throw new ApiValidationError('Validation failed', { _errors: profileErrors });
+
+    // Only a PATCH that touches the rule is checked, so a product saved earlier in a bad state
+    // can still be renamed or disabled.
+    const managedFields = ['sales_mode', 'product_type', 'allow_custom_price', 'event_mode', 'price_includes_vat', 'vat_rate', 'checkout_profile'];
+    if (managedFields.some(field => sanitizedData[field] !== undefined)) {
+      await assertManagedProductSellable({ ...existingCheck, ...sanitizedData });
+    }
 
     // Server-side empty-bundle guard (mirrors the client PublishChecklist): if the
     // effective post-update state is an ACTIVE bundle, it must have >= 1 component.

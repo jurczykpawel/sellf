@@ -37,6 +37,7 @@ import {
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
+import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -259,6 +260,7 @@ export async function POST(request: NextRequest) {
       });
     }
     await assertProductTermsExist(supabase, { categories, tags });
+    await assertManagedProductSellable(sanitizedData);
 
     // Server-side empty-bundle guard (mirrors the client PublishChecklist): a bundle
     // that is published (active) must have at least one component, otherwise it just

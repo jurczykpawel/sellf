@@ -28,7 +28,7 @@ const featureSection = z.object({
 });
 
 const baseShape = {
-  sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement and a Stripe tax code.'),
+  sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement, a Stripe tax code and a one-time, tax-inclusive price (net only at 0% VAT), without events, custom pricing or bank transfer.'),
   stripe_tax_code: stripeTaxCode.optional(),
   event_mode: z.boolean().optional(),
   allow_repeat_purchase: z.boolean().optional(),

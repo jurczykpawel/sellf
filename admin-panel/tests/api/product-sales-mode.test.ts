@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { get, patch, post, supabaseAdmin } from './setup';
+import en from '@/messages/en.json';
 
 const db = supabaseAdmin();
 const slug = `mode-${crypto.randomUUID()}`;
@@ -39,6 +40,33 @@ describe('Product payment mode via v1', () => {
     expect((await patch(path, { stripe_tax_code: null })).status).toBe(400);
     expect((await patch(path, { allow_custom_price: true })).status).toBe(400);
     expect((await get(path)).data).toMatchObject({ data: managed });
+  });
+
+  const net = { price_includes_vat: false, vat_rate: 23 };
+  const refused = (code: keyof typeof en.managedCheckout) => ({ status: 400, data: { error: {
+    code: 'VALIDATION_ERROR', details: { sales_mode: [en.managedCheckout[code]] } } } });
+
+  it('names sales_mode when the saved result cannot be sold through Managed Payments', async () => {
+    await enableManaged();
+    const netRefused = refused('MANAGED_NET_PRICE_UNAVAILABLE');
+    expect(await post('/api/v1/products', { ...product, ...managed, ...net })).toMatchObject(netRefused);
+    const created = await post<{ data: { id: string } }>('/api/v1/products', { ...product, ...managed, price_includes_vat: true, vat_rate: 23 });
+    expect(created.status).toBe(201);
+    const path = `/api/v1/products/${created.data.data.id}`;
+    expect(await patch(path, net)).toMatchObject(netRefused);
+    expect(await patch(path, { allow_custom_price: true })).toMatchObject(refused('MANAGED_CUSTOM_PRICE_UNAVAILABLE'));
+    expect((await patch(path, { ...managed, price_includes_vat: true, vat_rate: 8, name: slug })).status).toBe(200);
+    expect((await patch(path, { sales_mode: 'direct', ...net })).status).toBe(200);
+    expect(await patch(path, { sales_mode: 'managed' })).toMatchObject(netRefused);
+  });
+
+  it('lets the seller rename, disable and repair a product saved earlier in a bad state', async () => {
+    await enableManaged();
+    const { data } = await db.from('products').insert({ ...product, ...managed, ...net }).select('id').single().throwOnError();
+    const path = `/api/v1/products/${data.id}`;
+    expect((await patch(path, { name: slug + ' renamed' })).status).toBe(200);
+    expect((await patch(path, { is_active: false })).status).toBe(200);
+    expect((await patch(path, { sales_mode: 'direct' })).status).toBe(200);
   });
 
   it('returns a validation error on create and replacement of a mixed-mode bump', async () => {
