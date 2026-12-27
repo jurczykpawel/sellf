@@ -24,7 +24,7 @@ Example at 1 PLN = €0.2298 including the margin: PLN 99.99 becomes €22.99, a
 - With Stripe Tax and a price without tax, the note under the order says that Stripe will add tax to the shown amount.
 - The clicked choice is remembered in the `sellf_currency` cookie for 180 days. See [Cookie consent](/cookie-consent/#currency-choice-cookie).
 - The rate is fixed when the order opens. A later change of the rate, the margin or the price endings does not change that order.
-- If a currency stops being available, the page returns to the product currency, says so and waits for another click on **Pay**. When the rates do not arrive within 4 seconds, the page sells in the product currency.
+- If a currency stops being available, a new order returns to the product currency: the page says so and waits for another click on **Pay**. An order that is already open can still be paid in the chosen currency at its fixed rate. When the rates do not arrive within 4 seconds, the page sells in the product currency.
 
 ## What stays in the product currency
 

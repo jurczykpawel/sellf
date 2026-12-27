@@ -24,7 +24,7 @@ Przykład przy kursie 1 zł = 0,2298 € razem z marżą: 99,99 zł to 22,99 €
 - Przy Stripe Tax i cenie bez podatku zdanie pod zamówieniem mówi, że Stripe doliczy podatek do pokazanej kwoty.
 - Kliknięty wybór pamięta ciasteczko `sellf_currency` przez 180 dni. Zobacz [zgody na ciasteczka](/pl/cookie-consent/#ciasteczko-z-wyborem-waluty).
 - Kurs ustalamy przy otwarciu zamówienia. Późniejsza zmiana kursu, marży albo końcówek nie zmienia tego zamówienia.
-- Gdy waluta przestaje być dostępna, strona wraca do waluty produktu, mówi o tym i czeka na ponowne kliknięcie **Zapłać**. Gdy kursy nie nadejdą w 4 sekundy, strona sprzedaje w walucie produktu.
+- Gdy waluta przestaje być dostępna, nowe zamówienie wraca do waluty produktu: strona mówi o tym i czeka na ponowne kliknięcie **Zapłać**. Zamówienie już otwarte można nadal opłacić w wybranej walucie po ustalonym kursie. Gdy kursy nie nadejdą w 4 sekundy, strona sprzedaje w walucie produktu.
 
 ## Co zostaje w walucie produktu
 
