@@ -54,7 +54,7 @@ Przed sprzedażą otwórz linki w prywatnym oknie telefonu. Jeśli widzisz proś
 
 Klient płaci kartą i otwiera link z maila. Przy materiale „Na telefon” wybiera **Pobierz**. Obok ma nagranie. Zacznij je od tego samego przycisku, żeby mógł klikać razem z Tobą.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-2.webp" alt="Materiały po zakupie z osobnym przyciskiem pobierania na telefon" width="600" height="722" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/pl/krok-2.webp" alt="Materiały po zakupie z osobnym przyciskiem pobierania na telefon" width="907" height="461" loading="lazy" class="phone"></figure>
 
 Otwórz zdjęcie w Lightroomie. Wybierz **Presets**, na iPhonie jeszcze **Yours**, a potem w menu **Import Presets** i pobrany plik. Jeśli telefon zgłosi błąd przy otwieraniu DNG, spróbuj mimo to [zaimportować go w Lightroomie](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
 

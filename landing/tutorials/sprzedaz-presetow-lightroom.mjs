@@ -79,7 +79,8 @@ export default {
         await r.go('/' + locale + '/p/' + slug, titles[0]);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         const link = r.page.getByRole('link', { name: m('digitalContent.download'), exact: true }).first();
-        await r.shot(this.shot.name, [...titles, link], 48, phone.width);
+        const cards = titles.slice(0, 2).map((title) => title.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]'));
+        await r.shot(this.shot.name, cards, 10, phone.width);
         await r.look(titles[2]);
         // The example Drive URL serves a local prop, never a customer's file.
         const context = r.page.context();

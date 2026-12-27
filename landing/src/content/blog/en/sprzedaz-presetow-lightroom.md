@@ -53,7 +53,7 @@ Open the links in a private browser tab on your phone. If you have to request ac
 
 They pay by card and follow the sign-in link in their email. They can tap **Download** next to “For your phone” and watch the guide on the same page. Start your recording on that very button so they can follow along.
 
-<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-2.webp" alt="Purchased materials with a separate download for phones" width="600" height="722" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-presetow-lightroom/en/krok-2.webp" alt="Purchased materials with a separate download for phones" width="907" height="461" loading="lazy" class="phone"></figure>
 
 Open a photo in Lightroom. Tap **Presets**, then **Yours** on iPhone. Open the options menu, tap **Import Presets** and select the file. If opening the DNG gives you an error, [try importing it anyway](https://helpx.adobe.com/lightroom/mobile/work-with-presets/import-dng-preset.html).
 
