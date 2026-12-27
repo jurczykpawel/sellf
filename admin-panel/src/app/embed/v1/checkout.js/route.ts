@@ -246,7 +246,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     return awaitCaptchaToken(captchaSlot, captcha, productSlug);
   }
 
-  function renderFreeForm(root, productSlug, captcha, language) {
+  function renderFreeForm(root, productSlug, email, captcha, language) {
     var form = document.createElement('form');
     var input = document.createElement('input');
     var honeypot = document.createElement('input');
@@ -260,6 +260,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     input.name = 'email';
     input.required = true;
     input.placeholder = 'Email';
+    input.value = email || '';
     input.style.cssText = 'width:100%;box-sizing:border-box;padding:12px 16px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:16px;font-family:inherit;color:#1f2937;outline:none;';
     honeypot.type = 'text';
     honeypot.name = 'website';
@@ -500,7 +501,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     function requestSession(coupon) {
       return postJson(CHECKOUT_PATH, productSlug, payload(coupon)).then(function (body) {
         if (body.kind === 'free') {
-          renderFreeForm(host, productSlug, body.captcha || null, language);
+          renderFreeForm(host, productSlug, email, body.captcha || null, language);
           return null;
         }
         ensureLayout();

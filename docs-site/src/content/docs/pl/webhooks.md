@@ -358,7 +358,7 @@ ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dost
 Dostęp, który po wygranej otwiera się pierwszy raz, nie jest powrotem: gdy gość potwierdzi konto w trakcie sporu o
 płatność za subskrypcję, `dispute.closed` ma `accessRestored: false` i puste `restoredAccess`, a o dostępie
 informuje `access.granted`.
-Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `invoice.paid` (opłaty subskrypcji nie wysyłają `purchase.completed`); zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
 
 Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
 `customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,

@@ -63,8 +63,8 @@ export default function CheckoutFunnel() {
               {buckets.map(metric => <div key={metric} className={`border-2 border-sf-border-subtle p-4 ${metric === 'opened' ? 'border-dashed' : ''}`}>
                 <dt className="text-sm text-sf-muted">{t(metric)}</dt>
                 <dd className="text-2xl font-bold text-sf-heading tabular-nums">{number(state.data!.totals[metric])}</dd>
-                {metric === 'opened' && <p className="mt-1 text-sm text-sf-muted">{t('openedHint')}</p>}
-                {metric === 'abandoned' && <p className="mt-1 text-sm text-sf-muted">{t('abandonedHint')}</p>}
+                {metric === 'opened' && <dd className="mt-1 text-sm text-sf-muted">{t('openedHint')}</dd>}
+                {metric === 'abandoned' && <dd className="mt-1 text-sm text-sf-muted">{t('abandonedHint')}</dd>}
               </div>)}
             </dl>
             <p className="my-4 text-sm text-sf-body">

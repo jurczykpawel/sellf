@@ -800,6 +800,16 @@
       "currency": "Currency",
       "gus": "GUS"
     },
+    "invalidFields": {
+      "gtm_container_id": "Invalid GTM Container ID. Use the format GTM-XXXXXX.",
+      "gtm_server_container_url": "Invalid GTM Server Container URL. Enter the full address starting with https://.",
+      "ga4_measurement_id": "Invalid GA4 Measurement ID. Use the format G-XXXXXXXXXX.",
+      "umami_website_id": "Invalid Umami Website ID. Copy the UUID from the website settings in Umami.",
+      "umami_script_url": "Invalid Umami Script URL. Enter the full address, e.g. https://cloud.umami.is/script.js.",
+      "facebook_pixel_id": "Invalid Pixel ID. Enter digits only.",
+      "facebook_capi_token": "Invalid CAPI token. Copy the whole token from Events Manager.",
+      "facebook_test_event_code": "The test event code is too long. Use at most 100 characters."
+    },
     "gtm": {
       "title": "Google Tag Manager",
       "containerId": "Container ID",
@@ -809,7 +819,6 @@
       "ga4MeasurementId": "GA4 Measurement ID",
       "ga4MeasurementIdPlaceholder": "G-XXXXXXXXXX",
       "ga4MeasurementIdHelp": "Required for server-to-server events: the server container routes them by this GA4 stream, and its Meta tag only fires for it.",
-      "ga4MeasurementIdInvalid": "Invalid GA4 Measurement ID. Use the format G-XXXXXXXXXX.",
       "ga4MeasurementIdMissing": "Server-to-server forwarding is on, but the GA4 Measurement ID is empty, so no events are sent. Enter the ID of your GA4 stream.",
       "ssEnabledHelp": "Send conversion events (Purchase, Lead) from backend directly to GTM SS container. Supports Facebook CAPI, TikTok Events API, and other tags configured in GTM.",
       "containerIdPlaceholder": "GTM-XXXXXX",

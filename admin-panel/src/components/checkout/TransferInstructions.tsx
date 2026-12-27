@@ -17,7 +17,7 @@ export default function TransferInstructions({ transfer, amount, currency, dueAt
     <dl className="grid gap-3 sm:grid-cols-2">
       {(['holder', 'account', 'bank', 'title'] as const).filter(key => key !== 'bank' || details.bank).map(key => <div key={key}><dt className="text-sm text-sf-muted">{t(`transfer_${key}`)}</dt><dd className="font-medium [overflow-wrap:anywhere]">{key === 'account' ? formatTransferAccount(details[key]) : String(details[key] ?? '')}</dd>
         {/* The title is the seller's saved wording (data for the bank), never translated. */}
-        {key === 'title' && <p className="mt-1 text-xs text-sf-muted">{t('transfer_title_hint')}</p>}</div>)}
+        {key === 'title' && <dd className="mt-1 text-xs text-sf-muted">{t('transfer_title_hint')}</dd>}</div>)}
       <div><dt className="text-sm text-sf-muted">{t('amount')}</dt><dd className="font-medium [overflow-wrap:anywhere]">{formatPrice(fromMinorUnits(amount, currency), currency, locale)}</dd></div>
       <div><dt className="text-sm text-sf-muted">{t('dueAt')}</dt><dd className="font-medium [overflow-wrap:anywhere]">{dueAt ? formatTransferDeadline(dueAt, locale) : '—'}</dd></div>
     </dl>

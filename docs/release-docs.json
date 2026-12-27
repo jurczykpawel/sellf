@@ -2738,5 +2738,8 @@
   "913829bfc05f586a9ed2cafa4955293d45ffad6d": ["license-integration.md"],
   "4c16065bca98baca08b3ec8c2da2c59af044cd4f": ["none — a refused Sellf license key is now explained in the panel language; steps and the API answer are unchanged"],
   "305b8841ade72b2f8b0f13c430811ac945ea4cbf": ["none — text that is not a Sellf license key is now explained in the panel language; steps are unchanged"],
-  "e8cf411a06ff1c5e2b406cd3302f6013580d2321": ["email-setup.md"]
+  "e8cf411a06ff1c5e2b406cd3302f6013580d2321": ["email-setup.md"],
+  "b3a6bf50e7a5faaa7effd9b0e9b6c885547f067e": ["none — screen readers now read the hints as part of the same term; texts and steps are unchanged"],
+  "213e457b401f808c1231637fdada8cd7e69d97da": ["none — a refused tracking ID or address is now explained in the panel language; formats and the API answer are unchanged"],
+  "3ed5327ff8a740d1b09f78239048288c429f9da7": ["none — data-email was already documented for embeds; it now also fills the free product form"]
 }
