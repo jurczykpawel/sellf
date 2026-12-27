@@ -547,6 +547,12 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     discountAmount: fromMinorUnits(order.discount, order.currency),
     totalPayable: fromMinorUnits(order.amount, order.currency),
   } : localPricing;
+  // The notice compares the order with what the page showed before it: a sale that ends by date
+  // while the checkout is open moves the local price, not the order the buyer is looking at.
+  const [amountBefore, setAmountBefore] = useState<number>();
+  const localAmount = toMinorUnits(localPricing.totalPayable, product.currency);
+  if (!order && !Object.is(amountBefore, localAmount)) setAmountBefore(localAmount);
+  const priceMoved = changed && order.amount !== amountBefore;
 
   const eventRegistration = () => {
     if (!eventSessionId || quantityInvalid) return null;
@@ -964,7 +970,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             </div>
           )}
 
-          {changed && !saleSoldOut && <p role="alert" className="mb-4 text-sm font-medium text-sf-warning">{t('orderPriceChanged')}</p>}
+          {priceMoved && !saleSoldOut && <p role="alert" className="mb-4 text-sm font-medium text-sf-warning">{t('orderPriceChanged')}</p>}
           {(saleSoldOut || saleTooMany) && (
             <p role="alert" data-testid="sale-units-notice" className="mb-4 text-sm font-medium text-sf-danger">
               {saleSoldOut ? t('saleSoldOut') : t('saleUnitsLeft', { count: saleLeft ?? 0 })}

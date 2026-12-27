@@ -263,3 +263,20 @@ it('shows the saved amount beside Managed Payments', async () => {
   expect(screen.queryByTestId('sale-quantity-remaining')).toBeNull();
   expect(text()).toContain(newPrice);
 });
+it('keeps the order amount without a notice when the sale ends by date while the checkout is open', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-01T12:00:00Z') });
+  try {
+    const fields = { price: 100, sale_price: 50, sale_price_until: '2030-01-01T12:01:00Z' };
+    session = body => priced(body, 5000);
+    const view = () => React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' },
+      React.createElement(PaidProductForm, { product: { ...product, ...fields }, collectTermsOfService: false, buyerCurrency: false } as unknown as React.ComponentProps<typeof PaidProductForm>));
+    const { rerender } = render(view());
+    await pay('Zapłać 50 PLN');
+    vi.setSystemTime(new Date('2030-01-01T12:02:00Z'));
+    rerender(view());
+    expect(amountText('order-summary-total')).toBe('50,00 zł');
+    expect(amountText('product-price-display')).toBe('50,00 zł');
+    expect(screen.getByRole('button', { name: 'Zapłać 50 PLN' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
