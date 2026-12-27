@@ -189,3 +189,17 @@ it('opens a linked amount equal to the minimum without an error', async () => {
   show({ allow_custom_price: true, custom_price_min: 10, sale_price: null }); await pay('Zapłać 2.3 EUR');
   expect(calls[0]).toMatchObject({ currency: 'EUR', customAmount: 2.3 });
 });
+it('does not call an amount invalid before the buyer types one in the new currency', async () => {
+  offer = async () => Response.json({ ...eur, currency: 'PLN', reason: 'product', country: null });
+  show({ allow_custom_price: true, custom_price_min: 30, sale_price: null }); await pay('Zapłać 119.99 PLN');
+  const before = calls.length;
+  fireEvent.change(screen.getByLabelText('Waluta:'), { target: { value: 'EUR' } });
+  const input = document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  expect(input.value).toBe('');
+  const invalid = () => [pl.checkout.customPrice.invalidAmount, pl.checkout.invalidAmount].filter(message => text().includes(message));
+  expect(invalid()).toEqual([]);
+  for (const button of screen.queryAllByRole('button', { name: /^Zapłać \d/ })) expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(calls).toHaveLength(before);
+  fireEvent.change(input, { target: { value: '8' } }); fireEvent.change(input, { target: { value: '' } });
+  expect(text()).toContain(pl.checkout.customPrice.invalidAmount);
+});

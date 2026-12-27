@@ -333,6 +333,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       ? amount : getInitialAmount().toString();
   });
   const [amountCurrency, setAmountCurrency] = useState(baseProduct.currency);
+  // True while the page itself emptied the field: nothing to call invalid yet.
+  const [awaitingAmount, setAwaitingAmount] = useState(false);
   if (buyer.ready && buyer.currency !== amountCurrency) {
     setAmountCurrency(buyer.currency);
     // The link carries an amount in the product currency. After a switch the buyer types the amount again.
@@ -340,6 +342,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     // Rounding the conversion must not take a linked amount below the minimum it meets in the product currency.
     const floor = linked !== null && linked >= (baseProduct.custom_price_min ?? minimumChargeAmount(baseProduct.currency))
       ? product.custom_price_min ?? minimumChargeAmount(product.currency) : 0;
+    setAwaitingAmount(buyer.changed);
     if (product.allow_custom_price) setCustomAmountInput(buyer.changed ? ''
       : String(linked !== null && quote ? Math.max(buyerPrice(linked, quote), floor) : getInitialAmount()));
   }
@@ -368,6 +371,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   const customAmountError = !product.allow_custom_price ? null : parsedAmount === null
     ? t('customPrice.invalidAmount') : checkCustomAmount(customAmount);
+  // Payment still waits on customAmountError; only the messages hold back.
+  const amountUntouched = awaitingAmount && customAmountInput === '';
 
   // Compute isPwywFree once — shared with PwywSection
   const isPwywFree =
@@ -734,6 +739,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           return;
         }
         if (code === 'INVALID_CUSTOM_AMOUNT') {
+          setAwaitingAmount(true);
           setCustomAmountInput('');
           void refresh();
           return;
@@ -786,13 +792,16 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           user={user}
           customAmount={customAmount}
           customAmountInput={customAmountInput}
-          customAmountError={customAmountError}
+          customAmountError={amountUntouched ? null : customAmountError}
           isFreeAccess={isFreeAccess}
           isFullDiscountCoupon={isFullDiscountCoupon}
           hasAccess={hasAccess}
           error={error}
           pwyw={{ ...pwyw, handlePwywFreeAccess: claimFreeAccess }}
-          onAmountInputChange={setCustomAmountInput}
+          onAmountInputChange={(value) => {
+            setAwaitingAmount(false);
+            setCustomAmountInput(value);
+          }}
           onPresetClick={(preset) => {
             setCustomAmountInput(preset.toLocaleString(locale, { useGrouping: false }));
             setError(null);
@@ -979,7 +988,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           )}
 
           {!buyer.ready && <PaymentFormSkeleton />}
-          {buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && (
+          {buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && !amountUntouched && (
             <OrderSummary
               productName={quantity > 1 ? `${product.name} × ${quantity}` : product.name}
               currency={product.currency}
