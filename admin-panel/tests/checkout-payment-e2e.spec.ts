@@ -498,7 +498,7 @@ for (const locale of ['pl', 'en']) for (const width of [390, 1440]) for (const s
   test(`last sale unit ${scenario} ${locale} ${width}`, async ({ page }, info) => {
     const slug = `last-${crypto.randomUUID()}`;
     const { data: product } = await supabaseAdmin.from('products').insert({
-      slug, name: 'Kurs', price: 100, sale_price: 50, sale_quantity_limit: 1, currency: 'PLN', is_active: true, vat_exempt: true,
+      slug, name: 'Kurs', price: 100, sale_price: 50, sale_quantity_limit: 1, currency: 'PLN', is_active: true, is_listed: true, vat_exempt: true,
     }).select('id').single().throwOnError();
     try {
       await page.setViewportSize({ width, height: 900 });
@@ -509,7 +509,7 @@ for (const locale of ['pl', 'en']) for (const width of [390, 1440]) for (const s
           bindingToken: 'test', currency: 'PLN', amount, discount: 0, items: [{ productId: product.id, listAmount: amount, amount }] } });
       });
       await page.route('**/api/update-payment-metadata', route => route.fulfill({ status: 409, json: { code: 'sale_units_unavailable', left: 0 } }));
-      await page.goto(`/${locale}/${scenario === 'A' ? 'p' : 'checkout'}/${slug}?email=${slug}@example.com`);
+      await page.goto(scenario === 'A' ? `/${locale}/p/${slug}` : `/${locale}/checkout/${slug}?email=${slug}@example.com`);
       await startNativeCheckout(page);
       await waitForNativeCheckoutReady(page);
       const pay = page.locator('[data-checkout-session-id] button[type=submit]');
