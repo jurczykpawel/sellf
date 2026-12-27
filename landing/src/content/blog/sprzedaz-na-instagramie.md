@@ -43,7 +43,7 @@ Jeśli chcesz zobaczyć zakupy z tego linku w raporcie **Źródła sprzedaży**,
 
 Klientka dotyka linku w profilu. W sklepie widzi osobno darmowe i płatne wzory. Taki układ masz w Sellfie od początku, także bez Pro.
 
-<img src="/assets/blog/sprzedaz-na-instagramie/pl/krok-2-sklep.webp" class="phone" width="878" height="1210" alt="Darmowe serduszko i płatne wzory torebki i kocyka w sklepie Zosi" loading="lazy">
+<img src="/assets/blog/sprzedaz-na-instagramie/pl/krok-2-sklep.webp" class="phone" width="936" height="1306" alt="Darmowe serduszko i płatne wzory torebki i kocyka w sklepie Zosi" loading="lazy">
 
 Klientka wybiera torebkę. Podaje e-mail i płaci kartą. Otwiera link z maila, a przy nazwie pliku ma przycisk **Pobierz**. Ty możesz w tym czasie kończyć kocyk.
 

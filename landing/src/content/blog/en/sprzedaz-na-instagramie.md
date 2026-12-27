@@ -42,7 +42,7 @@ To see which sales came through that link, [add a short tag](/en/blog/skad-przyc
 
 A tap on the link opens the shop. The free pattern and the paid patterns appear in separate groups. You get this layout with the default Sellf shop, even without Pro.
 
-<img src="/assets/blog/sprzedaz-na-instagramie/en/krok-2-sklep.webp" class="phone" width="878" height="1210" alt="Sophie’s free heart pattern and paid bag and blanket patterns" loading="lazy">
+<img src="/assets/blog/sprzedaz-na-instagramie/en/krok-2-sklep.webp" class="phone" width="936" height="1306" alt="Sophie’s free heart pattern and paid bag and blanket patterns" loading="lazy">
 
 Your buyer picks the bag, enters her email and pays by card. She opens the sign-in link in her email and taps **Download** next to the file. You can keep working on the blanket.
 
