@@ -53,5 +53,7 @@ it('removes the unfinished copy when an update is interrupted', () => {
       [ "$1" = apply_migration ] && { echo '{"success":true,"skipped":false}'; return; }
       kill -INT $$; sleep 1
     }
-    ( trap 'ls -A "$INSTALL_DIR/.database-backups" | wc -l | tr -d " "' EXIT; database_backup ) || :`)).toBe('0');
+    exec 3>&1
+    trap 'ls -A "$INSTALL_DIR/.database-backups" | wc -l | tr -d " " >&3; rm -rf "$TMP_DIR"; exit 0' EXIT
+    database_backup || :`)).toBe('0');
 });
