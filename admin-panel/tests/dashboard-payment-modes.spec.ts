@@ -14,7 +14,7 @@ test('test toggle preserves the product, separates opens and labels unknown gues
     }).throwOnError();
     await loginAsAdmin(page, admin.email, admin.password);
     await page.goto('/pl/dashboard?productId=' + pid);
-    const opened = page.locator('dl div').filter({ has: page.getByText('Nie kliknęli „Zapłać”', { exact: true }) }).locator('dd');
+    const opened = page.locator('dl div').filter({ has: page.getByText('Nie kliknęli „Zapłać”', { exact: true }) }).locator('dd').first();
     await expect(opened).toHaveText('0');
     await page.getByRole('button', { name: /Uwzględnij płatności testowe/ }).press('Enter');
     await page.getByRole('checkbox', { name: /Uwzględnij płatności testowe/ }).press('Space');
