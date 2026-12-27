@@ -74,6 +74,15 @@ describe('sale units', () => {
     expect(await holds('product_id', course.id)).toHaveLength(1);
   });
 
+  it('asks the buyer to review the regular price before placing a transfer', async () => {
+    visitor.ip = network();
+    const course = await onSale(1, { sale_quantity_sold: 1 }), email = mail('transfer');
+    const order = { productId: course.id, email, ...profile(1, email) };
+    expect(await transfer({ ...order, shownUnitPrice: 60 })).toMatchObject({ status: 409, body: { code: 'price_changed', price: 100 } });
+    expect((await db.from('payment_transactions').select('id').eq('product_id', course.id).throwOnError()).data).toEqual([]);
+    expect(await transfer({ ...order, shownUnitPrice: 100 })).toMatchObject({ status: 200, body: { amount: 10000 } });
+  });
+
   it('counts unpaid transfers and frees their units on cancellation (F-82c5f5b741)', async () => {
     visitor.ip = network();
     const course = await onSale(1);

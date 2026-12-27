@@ -48,6 +48,7 @@ const inputSchema = z.object({
   attribution: z.record(z.string(), z.unknown()).optional(), saleSoldOut: z.boolean().optional(),
   /** Add-ons the page showed at their counted special price. */
   shownBumpOffers: z.array(z.uuid()).max(20).optional(),
+  shownUnitPrice: z.number().nonnegative().optional(),
   deliveryConsent: acceptedConsentSchema.optional(),
 }).strict();
 /** Orders an hour for one e-mail or NIP (each): per network and across networks. */
@@ -107,6 +108,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const units = await holdCheckout(db, { sessionId: null, productId: product.id, couponId: null, quantity: validation.quantity,
         unitPrice: price, currency: product.currency, email, source: null, expiresAt: null });
       if (!units.ok && units.left === 0) price = product.price;
+    }
+    if (!product.event_mode && body.shownUnitPrice != null && body.shownUnitPrice !== price) {
+      return NextResponse.json({ code: 'price_changed', price }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
     }
     const lowPrice = product.event_mode ? null : belowSellerMinimum(price, product);
     if (lowPrice) return fail(lowPrice);

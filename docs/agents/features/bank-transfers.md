@@ -8,7 +8,8 @@ The transfer form shows the email length limit next to the address and clears it
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.
 The captcha-gated `/api/orders/bank-transfer` shares module and price validation with
-online checkout. Managed products cannot use a transfer or quick pay from the signed link.
+online checkout. A non-event order with a different `shownUnitPrice` returns 409 `price_changed` before placement.
+The buyer sees the current price and submits again. Managed products cannot use a transfer or quick pay from the signed link.
 The pay route checks both the saved mode and the product's current mode before a payment attempt
 (see [Tryb płatności](order-placement-and-checkout.md#tryb-płatności)). `bank_transfer_order` serializes unpaid limits per normalized email,
 stores transfer instructions and the due date, consumes coupons, and holds event seats

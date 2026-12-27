@@ -17,7 +17,8 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
+export default function BankTransferForm({ shownUnitPrice, onPriceChange, consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
+  shownUnitPrice: number; onPriceChange(price: number): void;
   onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
   consent?: DeliveryConsentState;
@@ -47,7 +48,7 @@ export default function BankTransferForm({ consent, onSaleUnits, saleSoldOut, co
     try {
       const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        saleSoldOut: saleSoldOut || undefined,
+        shownUnitPrice, saleSoldOut: saleSoldOut || undefined,
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, shownBumpOffers, couponCode,
         customFieldValues: values, termsAccepted: accepted, deliveryConsent: consent?.accepted, captchaToken: captcha.token, locale, attribution,
       }) });
@@ -58,6 +59,7 @@ export default function BankTransferForm({ consent, onSaleUnits, saleSoldOut, co
       // The summary shows the regular price now; the buyer places the order again.
       if (result.code === BUMP_OFFER_ENDED) { onBumpOffersEnded?.(result.endedBumpOffers); setError(ct('bumpOfferEnded')); captcha.reset(); setBusy(false); return; }
       if (result.code === DELIVERY_CONSENT_CODE) { consent?.refuse(result.deliveryConsent); captcha.reset(); setBusy(false); return; }
+      if (result.code === 'price_changed') { onPriceChange(result.price); setError(ct('orderPriceChanged')); captcha.reset(); setBusy(false); return; }
       if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.

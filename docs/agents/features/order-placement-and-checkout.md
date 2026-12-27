@@ -75,6 +75,7 @@ Only the current cart uses the order returned by `create-payment-intent`. In eit
 Payments step, the summary and Pay use the saved amounts. A changed price is announced before payment. The main
 line's list amount divided by quantity replaces an outdated unit price and removes the previous promotion and counter.
 Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
+For transfers the form sends `shownUnitPrice`. A changed non-event price returns 409 and the new price before placement.
 
 ### Buyer currency
 
