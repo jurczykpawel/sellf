@@ -48,7 +48,7 @@ A ile zostaje Kubie? Za standardową kartę z Europejskiego Obszaru Gospodarczeg
 
 Każdy może zapisać obraz ze strony. Zrób małą kopię i dodaj w swoim programie podpis „Kuba Foto” na środku. W sklepie kadr jest kwadratowy, a na stronie zakupu szeroki. Podpis w rogu może zniknąć.
 
-<figure><img src="/assets/blog/sprzedaz-zdjec/pl/krok-1.webp" class="phone" alt="Świt nad jeziorem z podpisem Kuba Foto pośrodku i ceną 60 zł" width="854" height="967" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/pl/krok-1.webp" class="phone" alt="Świt nad jeziorem z podpisem Kuba Foto pośrodku i ceną 60 zł" width="826" height="938" loading="lazy"></figure>
 
 ## Jak wystawić zdjęcie w swoim sklepie?
 

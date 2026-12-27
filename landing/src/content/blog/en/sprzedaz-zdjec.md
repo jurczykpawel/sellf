@@ -47,7 +47,7 @@ What if Kevin sells five photos a month? Take $4.40 in card fees and $6 for host
 
 Anyone can save a picture from a web page. Export a small copy and put “Kevin Photo” across the middle in your photo editor. The shop uses a square crop and checkout uses a wide one. A signature near the edge could disappear.
 
-<figure><img src="/assets/blog/sprzedaz-zdjec/en/krok-1.webp" class="phone" alt="Dawn over the lake with Kevin Photo across the middle and a $20 price" width="854" height="967" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-zdjec/en/krok-1.webp" class="phone" alt="Dawn over the lake with Kevin Photo across the middle and a $20 price" width="826" height="938" loading="lazy"></figure>
 
 ## How do you list a photo in your shop?
 

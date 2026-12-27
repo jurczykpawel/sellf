@@ -59,7 +59,7 @@ In her own shop, Zoe charges $12 per pack. Olive buys [all three as a bundle](/e
 
 She confirms her email and opens **My Products** to find all three packs.
 
-<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-2.webp" class="phone" alt="Forest animals, Leaves and Mushrooms in Olive’s My Products" width="821" height="2911" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/en/krok-2.webp" class="phone" alt="Forest animals, Leaves and Mushrooms in Olive’s My Products" width="821" height="2558" loading="lazy"></figure>
 
 Zoe opens **Payments** and sees Olive’s email next to the $27 payment. She still needs Olive’s permission to [send her a newsletter](/en/blog/po-zakupie-klient-na-liscie-mailowej/).
 

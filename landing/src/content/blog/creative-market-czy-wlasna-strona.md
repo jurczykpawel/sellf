@@ -62,11 +62,11 @@ U siebie Zuza sprzedaje każdą paczkę za 40 zł. Za [wszystkie trzy razem](/bl
 
 Ola potwierdza adres e-mail i otwiera **Moje produkty**. Ma tam wszystkie trzy paczki.
 
-<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/pl/krok-2.webp" class="phone" alt="Leśne zwierzęta, Liście i Grzyby w Moich produktach Oli" width="821" height="2911" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/pl/krok-2.webp" class="phone" alt="Leśne zwierzęta, Liście i Grzyby w Moich produktach Oli" width="821" height="2558" loading="lazy"></figure>
 
 Zuza otwiera **Płatności**. Przy wpłacie 90 zł widzi adres Oli. Jeśli chce [wysyłać jej newsletter](/blog/po-zakupie-klient-na-liscie-mailowej/), potrzebuje jeszcze jej zgody.
 
-<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/pl/krok-3.webp" alt="Wpłata 90 zł i adres ola@example.com w Płatnościach" width="782" height="230" loading="lazy"></figure>
+<figure><img src="/assets/blog/creative-market-czy-wlasna-strona/pl/krok-3.webp" alt="Wpłata 90 zł i adres ola@example.com w Płatnościach" width="780" height="230" loading="lazy"></figure>
 
 ## Co wybrać?
 
