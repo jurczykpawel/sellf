@@ -60,7 +60,7 @@ Gdy ludzie przychodzą konkretnie do Ciebie, bo np. co tydzień pokazujesz im, j
 2. Otwórz **Kupony**, przygotuj [kod rabatowy](/blog/kody-rabatowe-na-premiere/) i wyślij czytelnikom link z kodem.
 3. Po zakupie otwórz **Płatności**. Przy wpłacie zobaczysz adres e-mail Kasi.
 
-<img src="/assets/blog/udemy-czy-wlasna-strona/pl/platnosc.webp" width="1152" height="250" alt="Wiersz płatności za kurs z adresem kasia@example.com">
+<img src="/assets/blog/udemy-czy-wlasna-strona/pl/platnosc.webp" width="1157" height="250" alt="Wiersz płatności za kurs z adresem kasia@example.com">
 
 ## Czego Sellf nie zrobi?
 
