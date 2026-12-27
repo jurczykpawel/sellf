@@ -2731,5 +2731,8 @@
   "ae5608e501f60724f5add9380bd8700c18066d44": ["api.md"],
   "13f3aa17aa9aead69e58f0688947ef43e1941425": ["none — an emptied amount field no longer shows an error before the buyer types; checkout steps are unchanged"],
   "5bf65cfe4c8cc60763abc7dfd3d1cbb36fe103bb": ["ui-upgrades.md"],
-  "7e56f1be2eab9afafc61b65e56f36a2e36f2b8bb": ["ui-upgrades.md"]
+  "7e56f1be2eab9afafc61b65e56f36a2e36f2b8bb": ["ui-upgrades.md"],
+  "b0a01005269aa586489cb444272383b676d31fb3": ["api.md", "custom-checkout.md"],
+  "cd6549909d66d7483c79a1c2e8fd832c65d7410f": ["custom-checkout.md"],
+  "e0ed988f528382a04191130fe1ea7e422cfb5453": ["none — the add-on card no longer scrolls sideways on a phone; checkout steps are unchanged"]
 }
