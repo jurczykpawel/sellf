@@ -75,6 +75,13 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     return section;
   }
 
+  /** The save is asynchronous, so poll the row instead of sleeping for a fixed time. */
+  const expectSaved = (column: string, value: unknown) =>
+    expect.poll(async () => {
+      const { data } = await supabaseAdmin.from('shop_config').select('*').eq('id', shopConfigId).single();
+      return data?.[column];
+    }, { timeout: 15000 }).toBe(value);
+
   test.beforeAll(async () => {
     const randomStr = Math.random().toString(36).substring(7);
     adminEmail = `test-stripe-tax-${Date.now()}-${randomStr}@example.com`;
@@ -178,16 +185,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     // Click "Stripe Tax" button
     const stripeTaxBtn = section.locator('button', { hasText: /Stripe Tax/i }).first();
     await stripeTaxBtn.click();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('tax_mode')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.tax_mode).toBe('stripe_tax');
+    await expectSaved('tax_mode', 'stripe_tax');
   });
 
   test('should switch tax mode to local and persist in DB', async ({ page }) => {
@@ -203,16 +201,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     // Click "Fixed Rate" button
     const localBtn = section.locator('button', { hasText: /Fixed Rate|Stała stawka/i }).first();
     await localBtn.click();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('tax_mode')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.tax_mode).toBe('local');
+    await expectSaved('tax_mode', 'local');
   });
 
   test('should show default VAT rate input in local mode', async ({ page }) => {
@@ -279,9 +268,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     // collection and persist in DB" above.)
     const exemptCheckbox = section.locator('input#shop-vat-exempt');
     await exemptCheckbox.click();
-    await page.waitForTimeout(2000);
-
-    await expect(noteInput).toBeVisible();
+    await expect(noteInput).toBeVisible({ timeout: 15000 });
   });
 
   test('should update default exemption note on blur and persist in DB', async ({ page }) => {
@@ -297,15 +284,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     await expect(noteInput).toBeVisible();
     await noteInput.fill('art. 113 ust. 1');
     await noteInput.blur();
-    await page.waitForTimeout(2000);
-
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('vat_exempt_note')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.vat_exempt_note).toBe('art. 113 ust. 1');
+    await expectSaved('vat_exempt_note', 'art. 113 ust. 1');
   });
 
   test('should update default VAT rate on blur and persist in DB', async ({ page }) => {
@@ -320,16 +299,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     const vatInput = section.locator('input#default-vat-rate');
     await vatInput.fill('8');
     await vatInput.blur();
-    await page.waitForTimeout(2000);
-
-    // DB should store 0.08 (decimal)
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('tax_rate')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(Number(config!.tax_rate)).toBeCloseTo(0.08, 2);
+    await expectSaved('tax_rate', 0.08);
   });
 
   test('should toggle tax ID collection and persist in DB', async ({ page }) => {
@@ -351,16 +321,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
 
     // Click to enable
     await firstToggle.click();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('tax_id_collection_enabled')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.tax_id_collection_enabled).toBe(true);
+    await expectSaved('tax_id_collection_enabled', true);
   });
 
   test('should change billing address to required', async ({ page }) => {
@@ -370,16 +331,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     // Click "Required" button (billing address segment control) within section
     const requiredBtn = section.locator('button', { hasText: /required/i }).first();
     await requiredBtn.click();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('checkout_billing_address')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.checkout_billing_address).toBe('required');
+    await expectSaved('checkout_billing_address', 'required');
   });
 
   test('should update session expires hours on blur', async ({ page }) => {
@@ -391,16 +343,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
 
     // Trigger blur (save happens on blur)
     await hoursInput.blur();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('checkout_expires_hours')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.checkout_expires_hours).toBe(48);
+    await expectSaved('checkout_expires_hours', 48);
   });
 
   test('should clamp expires hours to valid range (1-168)', async ({ page }) => {
@@ -412,16 +355,7 @@ test.describe('Stripe Tax Settings Admin UI', () => {
     // Enter value above max
     await hoursInput.fill('999');
     await hoursInput.blur();
-    await page.waitForTimeout(2000);
-
-    // DB should have clamped value (168)
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('checkout_expires_hours')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.checkout_expires_hours).toBe(168);
+    await expectSaved('checkout_expires_hours', 168);
   });
 
   test('should toggle collect terms of service', async ({ page }) => {
@@ -445,15 +379,6 @@ test.describe('Stripe Tax Settings Admin UI', () => {
 
     // Click to enable
     await secondToggle.click();
-    await page.waitForTimeout(2000);
-
-    // Verify in DB
-    const { data: config } = await supabaseAdmin
-      .from('shop_config')
-      .select('checkout_collect_terms')
-      .eq('id', shopConfigId)
-      .single();
-
-    expect(config!.checkout_collect_terms).toBe(true);
+    await expectSaved('checkout_collect_terms', true);
   });
 });
