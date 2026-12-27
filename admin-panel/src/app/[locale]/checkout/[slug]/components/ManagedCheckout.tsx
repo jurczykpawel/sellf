@@ -12,6 +12,7 @@ import type { Stripe } from '@stripe/stripe-js';
 import type { CheckoutAmounts } from '@/lib/orders/checkout-order';
 import TermsCheckbox from '@/components/TermsCheckbox';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 
 /** One open session per product and browser: local storage is shared by the buyer's tabs. */
 const storageKey = (slug: string) => `sellf:managed-session:${slug}`;
@@ -88,7 +89,9 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
         // A stored session the server no longer accepts must not block the next try.
         if (previous && [403, 404].includes(response.status)) store(slug, null);
         props.onRefused(data);
-        setError(data.code?.startsWith('MANAGED_') && data.error ? data.error
+        // Sold-out sale units are not a failed payment: the page shows the new price and the buyer goes on.
+        setError(data.code === SALE_UNITS_CODE ? null
+          : data.code?.startsWith('MANAGED_') && data.error ? data.error
           : data.details || data.errors ? t('fixFields') : t('failed'));
         return;
       }
