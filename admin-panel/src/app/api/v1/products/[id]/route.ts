@@ -37,7 +37,7 @@ import {
   SALE_PRICE_RULE_FIELDS,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
-import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
+import { assertManagedProductSellable, productConstraintMessage } from '@/lib/api/managed-product-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -357,7 +357,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         }
         if (code === '23514') {
           throw new ApiValidationError('Validation failed', {
-            _errors: [`Database constraint violation: ${updateError.message}`],
+            _errors: [productConstraintMessage(updateError.message)],
           });
         }
         console.error('[products.PATCH]', updateError);

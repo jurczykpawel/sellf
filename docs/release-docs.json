@@ -2744,5 +2744,7 @@
   "3ed5327ff8a740d1b09f78239048288c429f9da7": ["none — data-email was already documented for embeds; it now also fills the free product form"],
   "49f59d8c0f6d5c8cf48ff2ca4c1438eb77a27181": ["none — a guest can register for a free date when buyer details are collected, as the events page already describes"],
   "5591b58b11d19d63be1b7f4178fc4d046d56c26a": ["none — when the sale units run out, only the price message is shown; steps and the price are unchanged"],
-  "8f59b439ceaa1fde718e4b2f8e12d9a5323da469": ["none — the open checkout now matches what it shows after a refresh"]
+  "8f59b439ceaa1fde718e4b2f8e12d9a5323da469": ["none — the open checkout now matches what it shows after a refresh"],
+  "982d6d8936eeef8260564e2518f7f7ae446c47e2": ["none — the sign-in button now reaches the page the buyer came from, as buyer-emails.md already describes"],
+  "c30b63d1aa2c332646ce3423272f0c6970ae2334": ["none — clearer wording of an existing API refusal; status and response shape are unchanged"]
 }

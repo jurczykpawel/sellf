@@ -29,6 +29,22 @@ describe('Product payment mode via v1', () => {
     expect((await post('/api/v1/products', { ...product, stripe_tax_code: 'txcd_123' })).status).toBe(400);
   });
 
+  it('tells an integrator what to do when the database refuses Managed Payments, on create and update', async () => {
+    const refusedByShop = (message: string) => ({ status: 400, data: { error: { code: 'VALIDATION_ERROR', details: { _errors: [message] } } } });
+    const off = refusedByShop(en.paymentMode.blocked.MANAGED_PAYMENTS_DISABLED);
+    const noTaxCode = refusedByShop('Managed Payments needs a Stripe tax code on this product.');
+
+    expect(await post('/api/v1/products', { ...product, ...managed })).toMatchObject(off);
+    const created = await post<{ data: { id: string } }>('/api/v1/products', product);
+    const path = `/api/v1/products/${created.data.data.id}`;
+    expect(await patch(path, managed)).toMatchObject(off);
+
+    await enableManaged();
+    expect(await patch(path, { sales_mode: 'managed' })).toMatchObject(noTaxCode);
+    await db.from('products').delete().eq('slug', slug).throwOnError();
+    expect(await post('/api/v1/products', { ...product, sales_mode: 'managed' })).toMatchObject(noTaxCode);
+  });
+
   it('defaults to direct, reads back the explicit mode and checks partial updates', async () => {
     await enableManaged();
     const created = await post<{ data: { id: string } }>('/api/v1/products', product);

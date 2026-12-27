@@ -70,6 +70,12 @@ function press(fields: Record<string, string>, headers: Record<string, string> =
   }));
 }
 
+/** Where the page answering a successful press goes on to. */
+async function onward(response: Response): Promise<string | undefined> {
+  expect(response.status).toBe(200);
+  return (await response.text()).match(/<meta http-equiv="refresh" content="0;url=([^"]+)"/)?.[1];
+}
+
 /** The hidden fields of the sign-in form, as a browser would send them on a click. */
 function formFields(html: string): Record<string, string> {
   const fields: Record<string, string> = {};
@@ -134,9 +140,20 @@ describe('email link bound to the requesting browser', () => {
 
     const response = await press(fields);
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(await onward(response)).toBe(`${ORIGIN}${RETURN}`);
+    expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
+  });
+
+  it('answers a press with an uncached, unindexed page that links to the escaped destination', async () => {
+    const response = await press({ token_hash: TOKEN, type: 'magiclink', redirect_to: '/loginwall/protect?id=0f8fad5b-d9cb-469f-a165-70867728950e&redirect=x' }, undefined, '/pl/auth/callback');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+    const html = await response.text();
+    const escaped = `${ORIGIN}/loginwall/protect?id=0f8fad5b-d9cb-469f-a165-70867728950e&amp;redirect=x`;
+    expect(html).toContain(`content="0;url=${escaped}"`);
+    expect(html).toContain(`<a href="${escaped}">Przejdź dalej</a>`);
+    expect(html).not.toMatch(/<script|<form|token_hash/);
   });
 
   it.each([
@@ -167,7 +184,7 @@ describe('email link bound to the requesting browser', () => {
   it('accepts a same-origin POST without an Origin header when fetch metadata says so', async () => {
     const response = await press({ token_hash: TOKEN, type: 'magiclink' }, { 'sec-fetch-site': 'same-origin' });
     expect(verifyOtp).toHaveBeenCalled();
-    expect(response.status).toBe(303);
+    expect(response.status).toBe(200);
   });
 
   /** A chunked POST: no Content-Length, the body arrives in pieces. */
@@ -201,7 +218,7 @@ describe('email link bound to the requesting browser', () => {
 
   it('signs in from a streamed form within the limit', async () => {
     const { response } = pressStreamed(`token_hash=${TOKEN}&type=magiclink&pad=${'x'.repeat(4000)}`);
-    expect((await response).status).toBe(303);
+    expect((await response).status).toBe(200);
     expect(verifyOtp).toHaveBeenCalledTimes(1);
   });
 
@@ -266,8 +283,7 @@ describe('email link bound to the requesting browser', () => {
 
     const pressed = await press(formFields(html));
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
-    expect(pressed.status).toBe(303);
-    expect(pressed.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(await onward(pressed)).toBe(`${ORIGIN}${RETURN}`);
     expect(pressed.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
   });
 
@@ -368,7 +384,7 @@ describe('email link bound to the requesting browser', () => {
 
   it('validates the POSTed destination like the link destination', async () => {
     const response = await press({ token_hash: TOKEN, type: 'magiclink', redirect_to: '//evil.test/x' });
-    expect(response.headers.get('location')).toBe(`${ORIGIN}/my-products`);
+    expect(await onward(response)).toBe(`${ORIGIN}/my-products`);
   });
 
   it('sends a used or expired token back to the login page in the link language', async () => {

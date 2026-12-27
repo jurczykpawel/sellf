@@ -15,6 +15,8 @@ button:active{transform:translateY(1px)}
 button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 button:disabled{cursor:progress;opacity:.8}
 .hint{font-size:.875rem;margin:.75rem 0 0}
+a{color:var(--btn);font-weight:600}
+a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .account{font-size:.9375rem;color:var(--fg);overflow-wrap:anywhere}
 </style>`;
 
@@ -55,6 +57,17 @@ ${hidden}
 `, script);
 }
 
+/**
+ * The answer to a successful button press. A redirect would still be the form's navigation, which CSP
+ * `form-action 'self'` stops as soon as it leaves the shop; a refresh starts a new one.
+ */
+export function renderContinuePage(locale: 'en' | 'pl', url: string): Response {
+  const t = createTranslator({ locale, messages: (locale === 'pl' ? pl : en).auth.emailLinkConfirm });
+  return htmlPage(locale, t('signedInTitle'), `<h1>${escapeHtml(t('signedInTitle'))}</h1>
+<p><a href="${escapeHtml(url)}">${escapeHtml(t('continue'))}</a></p>
+`, '', `\n<meta http-equiv="refresh" content="0;url=${escapeHtml(url)}">`);
+}
+
 /** Shown after the first of the two confirmations of an address change. */
 export function renderChangePendingPage(locale: 'en' | 'pl'): Response {
   const t = createTranslator({ locale, messages: (locale === 'pl' ? pl : en).auth.emailLinkConfirm });
@@ -63,13 +76,13 @@ export function renderChangePendingPage(locale: 'en' | 'pl'): Response {
 `);
 }
 
-function htmlPage(locale: 'en' | 'pl', title: string, main: string, script = ''): Response {
+function htmlPage(locale: 'en' | 'pl', title: string, main: string, script = '', head = ''): Response {
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="noindex, nofollow">${head}
 <title>${escapeHtml(title)}</title>
 ${STYLE}
 </head>

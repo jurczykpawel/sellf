@@ -100,6 +100,10 @@ export async function deleteAllMessages(): Promise<void> {
 /** Text a reader sees in a mail's HTML: tags and styles removed, entities the auth mailer escapes (&nbsp;, &#43;) decoded. */
 export const visibleMailText = (html: string): string => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#43;/g, '+').replace(/\s+/g, ' ');
 
+/** Where the page that answers a successful button press goes on to; null for any other page. */
+export const continueUrl = (html: string): string | null =>
+  html.match(/<meta http-equiv="refresh" content="0;url=([^"]+)"/)?.[1].replace(/&amp;/g, '&') ?? null;
+
 const CONFIRM_BUTTON = 'form[method="post"][action$="/auth/callback"] button[type="submit"]';
 
 /**
@@ -120,8 +124,8 @@ const isCallbackHop = (status: number, location: string | null | undefined, from
 /**
  * Follows a mail link without a browser: GET (through next-intl's own redirects to /auth/callback);
  * when the answer is the sign-in page, POST its form from the link's origin, repeating the POST
- * after a 307/308 as a browser does. Returns the redirect that ends the sign-in (session cookies
- * in `set-cookie`).
+ * after a 307/308 as a browser does. Returns the answer that ends the sign-in (session cookies in
+ * `set-cookie`): the continue page (see continueUrl) or a redirect.
  */
 export async function followMagicLink(link: string, init: { cookie?: string } = {}): Promise<Response> {
   const headers = init.cookie ? { cookie: init.cookie } : undefined;
@@ -175,7 +179,10 @@ export async function followMagicLinkWith(
   for (let hop = 0; ; hop++) {
     const posted = await request.post(action.href, { form, headers: { origin }, maxRedirects });
     const next = posted.headers().location;
-    if (hop >= 2 || (posted.status() !== 307 && posted.status() !== 308) || !isCallbackHop(posted.status(), next, action)) return posted;
+    if (hop >= 2 || (posted.status() !== 307 && posted.status() !== 308) || !isCallbackHop(posted.status(), next, action)) {
+      const onward = maxRedirects && posted.status() === 200 ? continueUrl(await posted.text()) : null;
+      return onward ? request.get(onward, { maxRedirects }) : posted;
+    }
     action = new URL(next, action);
   }
 }
