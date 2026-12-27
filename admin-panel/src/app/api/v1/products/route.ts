@@ -35,6 +35,8 @@ import {
   escapeIlikePattern,
   validateProductSortColumn,
   PRODUCT_API_FIELDS,
+  salePriceTooHigh,
+  SALE_PRICE_TOO_HIGH,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
@@ -258,6 +260,9 @@ export async function POST(request: NextRequest) {
       throw new ApiValidationError('Validation failed', {
         _errors: validation.errors,
       });
+    }
+    if (salePriceTooHigh(sanitizedData)) {
+      throw new ApiValidationError('Validation failed', { sale_price: [SALE_PRICE_TOO_HIGH] });
     }
     await assertProductTermsExist(supabase, { categories, tags });
     await assertManagedProductSellable(sanitizedData);

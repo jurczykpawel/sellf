@@ -32,6 +32,9 @@ import {
   validateWholeAmounts,
   WHOLE_AMOUNT_FIELDS,
   PRODUCT_API_FIELDS,
+  salePriceTooHigh,
+  SALE_PRICE_TOO_HIGH,
+  SALE_PRICE_RULE_FIELDS,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
@@ -202,7 +205,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check product exists before update
     const { data: existingCheck, error: existsError } = await supabase
       .from('products')
-      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect, sales_mode, price_includes_vat, vat_rate')
+      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect, sales_mode, price_includes_vat, vat_rate, sale_price')
       .eq('id', id)
       .single();
 
@@ -237,6 +240,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       throw new ApiValidationError('Validation failed', {
         custom_price_presets: ['Each visible preset must meet the product and currency payment minimums'],
       });
+    }
+
+    if (SALE_PRICE_RULE_FIELDS.some(field => sanitizedData[field] !== undefined)
+      && salePriceTooHigh({ ...existingCheck, ...sanitizedData })) {
+      throw new ApiValidationError('Validation failed', { sale_price: [SALE_PRICE_TOO_HIGH] });
     }
 
     const profileErrors = await checkoutProfileErrors({ ...existingCheck, ...sanitizedData });

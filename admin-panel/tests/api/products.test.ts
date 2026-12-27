@@ -1182,4 +1182,37 @@ describe('Products API v1', () => {
       expect(data.error?.code).toBe('VALIDATION_ERROR');
     });
   });
+
+  describe('Sale price below the regular price', () => {
+    const body = (fields: object) => ({ name: 'Sale rule', slug: uniqueSlug(), description: 'd', price: 100, currency: 'PLN', ...fields });
+    const create = async (fields: object) => {
+      const res = await post<{ data?: Product; error?: { code: string; details?: Record<string, unknown> } }>('/api/v1/products', body(fields));
+      if (res.data.data) createdProductIds.push(res.data.data.id);
+      return res;
+    };
+    const refused = { status: 400, data: { error: { code: 'VALIDATION_ERROR', details: { sale_price: expect.any(Array) } } } };
+
+    it('refuses it on create', async () => {
+      for (const sale_price of [100, 120]) expect(await create({ sale_price })).toMatchObject(refused);
+      expect((await create({ sale_price: 99 })).status).toBe(201);
+      expect((await create({ sale_price: 100, allow_custom_price: true, custom_price_min: 5 })).status).toBe(201);
+    });
+
+    it('checks the merged product on PATCH', async () => {
+      const { data } = await create({ sale_price: 50 });
+      const url = `/api/v1/products/${data.data!.id}`;
+      expect(await patch(url, { price: 50 })).toMatchObject(refused);
+      expect(await patch(url, { sale_price: 100 })).toMatchObject(refused);
+      expect((await patch(url, { price: 60 })).status).toBe(200);
+    });
+
+    it('keeps a product saved earlier in a bad state editable', async () => {
+      const { data } = await create({ sale_price: 50 });
+      const id = data.data!.id, url = `/api/v1/products/${id}`;
+      await supabaseAdmin().from('products').update({ price: 40 }).eq('id', id);
+      expect((await patch(url, { name: 'Renamed', is_active: false })).status).toBe(200);
+      expect(await patch(url, { allow_custom_price: false })).toMatchObject(refused);
+      expect((await patch(url, { sale_price: null })).status).toBe(200);
+    });
+  });
 });

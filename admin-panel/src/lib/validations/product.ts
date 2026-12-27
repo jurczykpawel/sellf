@@ -239,6 +239,15 @@ export function licenseDurationError(days: number | null | undefined): 'license_
   return Number.isInteger(days) && days >= 1 && days <= MAX_LICENSE_DURATION_DAYS ? null : 'license_duration';
 }
 
+export const SALE_PRICE_TOO_HIGH = 'Sale price must be lower than the regular price';
+/** Fields that decide `salePriceTooHigh`; a PATCH touching none of them is not checked. */
+export const SALE_PRICE_RULE_FIELDS = ['price', 'sale_price', 'product_type', 'event_mode', 'allow_custom_price'] as const;
+/** A sale price must be below the price. Events, subscriptions and own amounts are not sold at either. */
+export function salePriceTooHigh(row: Partial<Record<typeof SALE_PRICE_RULE_FIELDS[number], unknown>>): boolean {
+  return Number(row.sale_price) > 0 && Number(row.sale_price) >= Number(row.price)
+    && row.product_type !== 'subscription' && !row.event_mode && !row.allow_custom_price;
+}
+
 export const WHOLE_AMOUNT_FIELDS = ['price', 'recurring_price', 'sale_price', 'custom_price_min'] as const;
 export function validateWholeAmounts(input: Record<string, unknown>, currency: unknown): string[] {
   if (typeof currency !== 'string' || currencyExponent(currency) !== 0) return [];
