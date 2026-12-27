@@ -4529,6 +4529,8 @@
       "saveLicense": "Save License",
       "saveSuccess": "License saved successfully",
       "saveError": "Failed to save license",
+      "errorInvalid": "This license key is not valid for this store.",
+      "errorRevoked": "This license has been revoked.",
       "envConfiguredTitle": "License configured via environment variable",
       "envConfiguredDescription": "No license is saved in the database, but SELLF_LICENSE_KEY is set in the server environment.",
       "envValidTitle": "Environment license is active",

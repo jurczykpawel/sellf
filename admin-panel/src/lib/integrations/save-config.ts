@@ -16,7 +16,7 @@ import type { Json } from '@/types/database'
 
 export type SaveIntegrationsResult =
   | { success: true; data: { id: number; updated_at: string; changed_fields: string[]; detected_consent_adapter: AdapterId | null } }
-  | { success: false; code: 'INVALID_INPUT' | 'FORBIDDEN' | 'INTERNAL_ERROR'; error: string; details?: Record<string, string[]> }
+  | { success: false; code: 'INVALID_INPUT' | 'FORBIDDEN' | 'INTERNAL_ERROR'; error: string; details?: Record<string, string[]>; licenseError?: 'invalid' | 'revoked' }
 
 const FAILED = { success: false, code: 'INTERNAL_ERROR', error: 'Failed to update integrations configuration' } as const
 const invalid = (details: Record<string, string[]>) => ({ success: false, code: 'INVALID_INPUT', error: 'Invalid fields', details }) as const
@@ -44,7 +44,11 @@ export async function saveIntegrationsConfig(
       await refreshPlatformRevocation(order, { force: true })
       license = await verify()
     }
-    if (!license?.valid) return invalid({ sellf_license: [license?.reason === 'revoked' ? 'This license has been revoked' : 'License validation failed'] })
+    if (!license?.valid) {
+      const licenseError = license?.reason === 'revoked' ? 'revoked' as const : 'invalid' as const
+      // details is the API v1 answer; the panel translates licenseError.
+      return { ...invalid({ sellf_license: [licenseError === 'revoked' ? 'This license has been revoked' : 'License validation failed'] }), licenseError }
+    }
   }
 
   const { facebook_capi_token: capiToken, ...rest } = values

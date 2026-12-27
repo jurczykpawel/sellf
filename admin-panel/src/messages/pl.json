@@ -4529,6 +4529,8 @@
       "saveLicense": "Zapisz licencję",
       "saveSuccess": "Licencja zapisana pomyślnie",
       "saveError": "Nie udało się zapisać licencji",
+      "errorInvalid": "Ten klucz licencji nie jest prawidłowy dla tego sklepu.",
+      "errorRevoked": "Ta licencja została cofnięta.",
       "envConfiguredTitle": "Licencja skonfigurowana w zmiennej środowiskowej",
       "envConfiguredDescription": "W bazie danych nie ma zapisanej licencji, ale SELLF_LICENSE_KEY jest ustawiony w środowisku serwera.",
       "envValidTitle": "Licencja z env jest aktywna",
