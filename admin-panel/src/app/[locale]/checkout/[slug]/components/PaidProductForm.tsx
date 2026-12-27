@@ -1197,7 +1197,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+          <ProductShowcase saleSoldOut={saleSoldOut} freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
             baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
