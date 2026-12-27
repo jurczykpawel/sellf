@@ -42,6 +42,11 @@ begin
       where relkind='r' and (nspname in ('public','private','supabase_migrations')
         or (nspname='auth' and relname in ('users','identities','mfa_factors')));
       execute 'lock table '||target||' in access share mode';
+      -- A rewrite committed before the locks is empty for this snapshot; the runner retries 55P03.
+      if exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace where relkind='r'
+        and nspname in ('public','private','supabase_migrations','auth') and relfilenode<>pg_relation_filenode(c.oid)) then
+        raise exception 'Table rewritten before the copy' using errcode='55P03';
+      end if;
     end if;
   elsif bytes < 500000000 and bytes + size_bytes > 450000000 then
     raise exception 'Database backup would exceed 450 MB';

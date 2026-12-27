@@ -1,7 +1,7 @@
 /** Export and return point outlast the API role limit. Needs a clean 12.6 `sellf-kb2` stack. */
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -38,8 +38,8 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than
     }
     throw new Error('API did not restart');
   }
-  const shell = async (script: string) => (await promisify(execFile)('bash', ['-c', `set -uo pipefail
-    INSTALL_DIR='${dir}' TMP_DIR='${dir}' LOG_FILE='${dir}/log' DB_SQL='${path.resolve('../supabase/upgrade')}'
+  const shell = async (script: string, sqlDir = path.resolve('../supabase/upgrade')) => (await promisify(execFile)('bash', ['-c', `set -uo pipefail
+    INSTALL_DIR='${dir}' TMP_DIR='${dir}' LOG_FILE='${dir}/log' DB_SQL='${sqlDir}'
     SUPABASE_URL="$SUPABASE_URL" SERVICE_KEY="$SUPABASE_SERVICE_ROLE_KEY" DB_EXPORT_STATE="" MANUAL_RETURN=false
     log() { echo "$*"; }
     ${helpers}
@@ -91,6 +91,22 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than
     const saved = out.split('\n').filter(line => line.includes(key) && line.includes('public__zz_')).map(line => JSON.parse(line));
     expect(saved).toEqual([[`public__${alter}`, { id: 11 }], [`public__${truncate}`, { id: 22 }]]);
   }, 300_000);
+
+  it('starts the copy again when a table was rewritten before the locks', async () => {
+    await limit('60s');
+    // A pause between the snapshot and the locks, long enough to commit a rewrite in it.
+    const sqlDir = path.join(dir, 'paused');
+    cpSync(path.resolve('../supabase/upgrade'), sqlDir, { recursive: true });
+    const copy = readFileSync(path.join(sqlDir, 'copy.sql'), 'utf8');
+    writeFileSync(path.join(sqlDir, 'copy.sql'), copy.replace("execute 'lock table '", "perform pg_sleep(2); execute 'lock table '"));
+    psql(`create table public.${alter} as select 11 as id`);
+    const out = shell('gzip -dc "$DB_FILE"', sqlDir);
+    for (let i = 0; i < 500 && psql(`select count(*) from pg_stat_activity where wait_event='PgSleep' and query like '%sellf_export%'`) === '0'; i++) await sleep(20);
+    psql(`alter table public.${alter} alter column id type bigint`);
+    try {
+      expect(await out).toContain(`["public__${alter}", {"id":11}]`);
+    } finally { psql(`drop table public.${alter}`); }
+  }, 120_000);
 
   // Runs last: it upgrades the stack and returns it. The earlier exports stand for an interrupted update.
   it('creates the return point under the limit, restores 12.6 and leaves apply_migration unchanged', async () => {

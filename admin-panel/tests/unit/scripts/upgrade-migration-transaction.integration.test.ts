@@ -10,9 +10,9 @@
  * @see admin-panel/scripts/upgrade.sh (migration-batch block)
  * @see supabase/migrations/20260303000000_migration_rpc.sql
  */
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -109,10 +109,12 @@ interface ProxyOptions {
   replyAfterCommit?: { status: number; body: string };
   /** Answer registry reads made after apply_migration with this body (HTTP 200). */
   registryAfterCommit?: string;
+  /** Decides before forwarding: never answer, or forward and then drop the answer. */
+  intercept?: (rpc: string, body: Record<string, unknown>) => Promise<'hold' | 'drop' | { reply: string } | void>;
 }
 
 /** Forwards RPC calls to the real API, optionally replacing what the updater receives. */
-async function startProxy({ dropDuringMigration, timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit }: ProxyOptions) {
+async function startProxy({ dropDuringMigration, timeoutPage, returnFault, checkReturn, dropAfterCommit, replyAfterCommit, registryAfterCommit, intercept }: ProxyOptions) {
   let applied = false;
   let committed: Promise<string> | undefined;
   const proxy = createServer(async (request, response) => {
@@ -121,6 +123,12 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
     if (timeoutPage && request.url?.endsWith('/sellf_export') && JSON.parse(body).tbl.startsWith('public__')) {
       response.writeHead(500);
       response.end(JSON.stringify({ code: '57014', details: 'private row contents' }));
+      return;
+    }
+    const action = await intercept?.(request.url!.split('/').pop()!, JSON.parse(body));
+    if (action === 'hold') return;
+    if (typeof action === 'object') {
+      response.end(action.reply);
       return;
     }
     const returning = request.url?.endsWith('/sellf_return');
@@ -140,6 +148,10 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
     }
     const upstream = await pending;
     const text = await upstream.text();
+    if (action === 'drop') {
+      request.socket.destroy();
+      return;
+    }
     if (returning && returnFault === 'after') {
       request.socket.destroy();
       return;
@@ -169,7 +181,7 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
   return {
     committed: () => committed,
     url: `http://127.0.0.1:${address.port}`,
-    close: () => new Promise<void>(resolve => proxy.close(() => resolve())),
+    close: () => new Promise<void>(resolve => { proxy.close(() => resolve()); proxy.closeAllConnections(); }),
   };
 }
 
@@ -504,4 +516,113 @@ esac`);
     expect(await registry()).toEqual(original);
     expect(psql(`select count(*),sum(amount) from public.payment_transactions where customer_email='${email}'`)).toBe('1|100');
   }, 120_000);
+
+  it('sends a migration with a lost answer once and still returns the database', async () => {
+    const version = '20261225090000_release_2026_12_7';
+    let sends = 0;
+    let stale = '';
+    const before = JSON.stringify((await registry()).map(version => ({ version })));
+    const proxy = await startProxy({ async intercept(rpc, body) {
+      if (rpc === 'apply_migration' && String(body.migration_version).startsWith('20261225090000')) {
+        sends++; stale = before; return 'drop';
+      }
+      // The first reading after the lost answer is taken while the migration still runs.
+      if (rpc === 'get_migration_status' && stale) { const reply = stale; stale = ''; return { reply }; }
+    } });
+    try {
+      const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, 'startupFailure');
+      expect(sends).toBe(1);
+      expect(result.log).not.toContain('Retrying migration');
+      expect(result.log).toContain('Database restored.');
+      expect(result.started).toBe('new-codeold-code');
+    } finally { await proxy.close(); }
+  }, 120_000);
+
+  it('brings the shop back when a manual return is interrupted', async () => {
+    const version = '20261225090000_release_2026_12_7';
+    const token = 'cs_' + randomUUID().replaceAll('-', '');
+    let signal: NodeJS.Signals | 'silence' | 'during return' | undefined;
+    let group = 0;
+    let closeTerminal = () => {};
+    const proxy = await startProxy({ async intercept(rpc, body) {
+      if (!signal) return;
+      if (signal !== 'during return' && rpc === 'sellf_export' && String(body.tbl).startsWith('public__')) {
+        if (signal === 'SIGHUP') closeTerminal();
+        if (signal !== 'silence') process.kill(-group, signal);
+        return 'hold';
+      }
+      if (signal === 'during return' && rpc === 'sellf_return' && body.preview === false) {
+        process.kill(-group, 'SIGINT');
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    } });
+    const { dir, code, log } = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, 'manual');
+    const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8').trim() : '';
+    writeFileSync(path.join(dir, 'bin/pm2'), `#!/bin/bash
+case "$1" in
+  stop) [ "\${PM2_CASE:-}" != stopfail ] || exit 1
+    [ "\${PM2_CASE:-}" != stopsignal ] || kill -INT 0
+    echo stopped > "$FIXTURE_DIR/state" ;;
+  restart) [ "\${PM2_CASE:-}" = norestart ] || echo online > "$FIXTURE_DIR/state" ;;
+  start) echo online > "$FIXTURE_DIR/state" ;;
+  jlist) echo '[{"name":"sellf-fixture","pm2_env":{"status":"'$(cat "$FIXTURE_DIR/state")'"}}]' ;;
+esac`);
+    const restore = (env: Record<string, string> = {}) => new Promise<{ code: number | string; stderr: string }>(resolve => {
+      writeFileSync(path.join(dir, 'state'), 'online');
+      mkdirSync(path.join(dir, 'scratch'), { recursive: true });
+      const child = spawn('bash', [path.join(dir, 'harness.sh')], { detached: true,
+        env: { ...process.env, FIXTURE_DIR: dir, MANUAL_RETURN: 'true', PATH: `${dir}/bin:${process.env.PATH}`, ...env } });
+      group = child.pid!;
+      let stderr = '';
+      closeTerminal = () => { child.stderr.destroy(); child.stdout.destroy(); };
+      child.stderr.on('data', chunk => { stderr += chunk; });
+      child.stdout.resume();
+      const stuck = setTimeout(() => process.kill(-group, 'SIGKILL'), 20_000);
+      child.on('exit', (status, killed) => { clearTimeout(stuck); resolve({ code: status ?? killed!, stderr }); });
+      child.stdin.end('RESTORE\n');
+    });
+    const cancelled = async () => {
+      expect(read('state')).toBe('online');
+      expect(existsSync(path.join(dir, 'install/MAINTENANCE'))).toBe(false);
+      expect(psql(`select status from public.payment_transactions where session_id='${token}'`)).toBe('pending');
+      expect(readdirSync(path.join(dir, 'install/.database-backups')).filter(name => !name.endsWith('.jsonl.gz'))).toEqual([]);
+      expect(await registry()).toContain(version);
+    };
+    try {
+      expect(code, log).toBe(0);
+      psql(`insert into public.payment_transactions(customer_email,amount,currency,session_id,status)
+        values ('${token}@kb2.test',100,'PLN','${token}','pending')`);
+      for (const name of ['SIGINT', 'SIGHUP', 'SIGTERM'] as const) {
+        signal = name;
+        const result = await restore();
+        expect(result.code, name).toBe(1);
+        if (name !== 'SIGHUP') expect(result.stderr).toMatch(/Interrupted\..*Restarted sellf-fixture/);
+        expect(JSON.parse(read('progress.json'))).toMatchObject({ step: 'failed', message: expect.stringContaining('Interrupted.') });
+        await cancelled();
+      }
+      signal = 'SIGINT';
+      expect((await restore({ PM2_CASE: 'norestart' })).stderr).toContain('pm2 start sellf-fixture');
+      signal = 'silence';
+      expect(await restore({ RPC_TIMEOUT_SECONDS: '3' })).toMatchObject({ code: 1, stderr: expect.stringContaining('Restarted sellf-fixture') });
+      await cancelled();
+      signal = undefined;
+      const refused = await restore({ PM2_CASE: 'stopfail' });
+      expect(refused.stderr).toContain(JSON.parse(read('progress.json')).message);
+      expect(refused.stderr).toContain('PM2 could not stop sellf-fixture');
+      signal = 'during return';
+      expect(await restore()).toMatchObject({ code: 0 });
+      expect(await registry()).not.toContain(version);
+      expect([read('state'), read('install/version.txt')]).toEqual(['online', '2026.12.6']);
+      // The database is already back: an interrupt must not leave the newer code on it.
+      signal = undefined;
+      writeFileSync(path.join(dir, 'install/version.txt'), '2026.12.7\n');
+      expect(await restore({ PM2_CASE: 'stopsignal' })).toMatchObject({ code: 0 });
+      expect([read('state'), read('install/version.txt')]).toEqual(['online', '2026.12.6']);
+    } finally {
+      await proxy.close();
+      if ((await registry()).includes(version)) {
+        psql("begin; set local request.jwt.claim.role='service_role'; select public.sellf_return(false,public.sellf_return(true)); commit;");
+      }
+    }
+  }, 240_000);
 });

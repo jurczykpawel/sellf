@@ -59,6 +59,12 @@ Otherwise allow 70 s for a request that may still be running (50 s statement,
 10 s pool wait, 10 s margin). Without the export setting, the local authenticator
 limit is 8 s. Longer custom timeouts may outlast the wait. Tests override both
 intervals with `MIGRATION_RECHECK_SECONDS`.
+`migration_rpc` waits at most 70 s for `sellf_export`, 135 s for `sellf_return`,
+and 70 s for `apply_migration` only after this run installed the export (which
+gives the function its 50 s limit); otherwise it waits without a limit.
+`RPC_TIMEOUT_SECONDS` shortens the limits in tests. An empty response is stored
+as `null`: jq 1.6 (Debian 12) exits 0 for empty input, which would pass for a
+SQLSTATE.
 The build archive ships real `public/` and `.next/static` directories inside
 `standalone/`; the runner replaces them with links to the installed ones, so files
 added to `$INSTALL_DIR/public` are served (the next upgrade replaces that folder).
@@ -122,6 +128,8 @@ A manual return keeps that point during its own export.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
 snapshot and takes ACCESS SHARE locks on all source tables before copying
 the first one. Writes can continue while TRUNCATE and table rewrites wait.
+A rewrite committed between the snapshot and the locks leaves a changed
+`relfilenode`; the copy then fails with 55P03 and is retried.
 Other isolation levels and the return point keep SHARE locks.
 While the 12.7 migration is pending, installing the export also gives
 `apply_migration` 50 s. The batch resets that setting
@@ -155,6 +163,11 @@ the exact preview back. `sellf_return` keeps its 120 s limit and the runner
 waits 121 s after a lost response before checking the registry.
 Only that manual call accepts changed shop data. It requires unchanged new
 order and account counts and no additional changed tables outside auth.
+From just before the PM2 stop until `sellf_return` is sent, HUP, INT and TERM
+cancel the return like a failed copy: restart, check PM2, remove the marker and
+the unfinished copy. From then on they are ignored, as they are for the whole
+run when only the code is left to restore; SIGPIPE is ignored throughout. An
+interrupted ordinary update also removes its unfinished copy.
 Changes to the registry, backup or schema still block return. New orders remain only in
 the file. New auth accounts can log in but lose their new public rows.
 Manual return keeps the higher order number sequence state including is_called.

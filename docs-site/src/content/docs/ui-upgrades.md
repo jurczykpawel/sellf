@@ -216,7 +216,7 @@ When upgrading from 2026.12.6, the updater also copies the data inside the migra
 
 **Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes.
 
-The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, the updater cancels the return, tries to restart the installed version and removes its maintenance marker.
+The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to restart the installed version and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If the restart does not work, run `pm2 start <name>`.
 
 New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear.
 

@@ -219,7 +219,7 @@ Przy przejściu z 2026.12.6 aktualizator tworzy dodatkową kopię w transakcji m
 
 **Powrót na żądanie usuwa późniejsze zmiany w sklepie.** W katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont oraz listę zmienionych tabel. Wpisz `RESTORE` tylko wtedy, gdy zgadzasz się na utratę zmian.
 
-Aktualizator włączy przerwę techniczną i zatrzyma aplikację. Następnie zapisze i sprawdzi nową kopię, poda ścieżkę pliku i dopiero wtedy przywróci bazę. Jeśli kopia się nie uda, aktualizator anuluje powrót, spróbuje ponownie uruchomić obecną wersję i usunie utworzony przez siebie plik przerwy.
+Aktualizator włączy przerwę techniczną i zatrzyma aplikację. Następnie zapisze i sprawdzi nową kopię, poda ścieżkę pliku i dopiero wtedy przywróci bazę. Jeśli kopia się nie uda albo przerwiesz polecenie (Ctrl+C, zamknięty terminal), zanim zacznie się powrót bazy, aktualizator anuluje powrót, spróbuje ponownie uruchomić obecną wersję i usunie utworzony przez siebie plik przerwy. Gdy powrót bazy już trwa, przerwanie nie działa i polecenie dochodzi do końca. Jeśli ponowne uruchomienie się nie uda, wykonaj `pm2 start <nazwa>`.
 
 Nowe zamówienia zostaną tylko w tym pliku. Sklep nie użyje ponownie ich numerów. Nowe konta nadal pozwolą się zalogować, ale znikną ich nowe profile, zakupy i dostępy.
 
