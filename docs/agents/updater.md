@@ -115,7 +115,13 @@ the same transaction. The finish RPC drops the schema, trigger and endpoint.
 The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
-A manual return keeps that point during its own export. PostgreSQL
+A manual return keeps that point during its own export.
+`sellf_export` runs for up to 120 s in one repeatable read snapshot, so
+it takes no table locks and the shop keeps writing; any other isolation
+keeps the SHARE locks. While the 12.7 migration is pending, installing the
+export also gives `apply_migration` 120 s. The batch resets that setting
+before the schema guard reads it; an interrupted run leaves it for the next
+batch to reset. PostgreSQL
 counts each table and hashes each 16-block page. The runner checks free space
 against table bytes and rereads the compressed file to verify its SHA-256
 before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update

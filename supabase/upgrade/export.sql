@@ -6,7 +6,8 @@ for each row when (new.version='20991231000000' and new.name='sellf_export')
 execute function sellf_backup.skip_export();
 
 create function public.sellf_export(tbl text,b int) returns jsonb
-language plpgsql security definer set search_path='' as $page$
+language plpgsql security definer set search_path='' set statement_timeout to '120s'
+set default_transaction_isolation to 'repeatable read' as $page$
 declare s text; r record; a jsonb:='[]'; n bigint;
 begin
   if (select auth.role()) is distinct from 'service_role' then raise exception 'Forbidden'; end if;
@@ -40,4 +41,10 @@ end $page$;
 comment on function public.sellf_export(text,int) is 'Sellf export v1';
 revoke all on function public.sellf_export(text,int) from public,anon,authenticated;
 grant execute on function public.sellf_export(text,int) to service_role;
+-- The 12.7 migration with its return point gets the same limit; the batch resets it.
+do $limit$ begin
+  if not exists (select from supabase_migrations.schema_migrations where version='20261225090000') then
+    alter function public.apply_migration(text,text,text) set statement_timeout to '120s';
+  end if;
+end $limit$;
 notify pgrst,'reload schema';

@@ -46,7 +46,8 @@ begin
   loop
     target := source.nspname||'__'||source.relname;
     if octet_length(target)>63 or target !~ '^[a-zA-Z0-9_]+$' then target := 'table_'||md5(target); end if;
-    if source.relkind='r' then
+    -- The export reads one snapshot, so the running shop keeps writing.
+    if source.relkind='r' and not (exporting and current_setting('transaction_isolation')='repeatable read') then
       execute format('lock table %s in share mode',source.relation);
     end if;
     execute format('create table sellf_backup.%I as table %s',target,source.relation);

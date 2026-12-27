@@ -1053,6 +1053,9 @@ prepare_request() {
     '{migration_version: $v, migration_sql: $s, content_checksum: $c}' >"$3"
 }
 
+# Undoes the export's limit on apply_migration; runs before the schema guard reads it.
+RESET_RPC_LIMIT='alter function public.apply_migration(text,text,text) reset statement_timeout;'
+
 with_return_point() {
   local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
   gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
@@ -1060,7 +1063,7 @@ with_return_point() {
   gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
   sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
   cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
-  cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql" >"$combined" || return 1
+  { echo "$RESET_RPC_LIMIT"; cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql"; } >"$combined" || return 1
   sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
   cat "$BATCH_FILE" >>"$combined" || return 1
   sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
@@ -1551,6 +1554,7 @@ build_migration_batch() {
   quote="sellf_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   last="${!#}"
   : > "$output"
+  [[ " $* " != *" 20261225090000_release_2026_12_7 "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
   for version in "$@"; do
     if grep -qF "\$${quote}" "$INSTALL_DIR/supabase/migrations/$version.sql"; then
       log "ERROR: Migration $version contains the batch quote; retry the update"
