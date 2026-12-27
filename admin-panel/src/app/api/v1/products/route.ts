@@ -39,7 +39,7 @@ import {
   SALE_PRICE_TOO_HIGH,
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
-import { assertManagedProductSellable } from '@/lib/api/managed-product-guard';
+import { assertManagedProductSellable, productConstraintMessage } from '@/lib/api/managed-product-guard';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
@@ -324,7 +324,7 @@ export async function POST(request: NextRequest) {
       }
       if (createError.code === '23514') {
         throw new ApiValidationError('Validation failed', {
-          _errors: [`Database constraint violation: ${createError.message}`],
+          _errors: [productConstraintMessage(createError.message)],
         });
       }
       console.error('[products.POST]', createError);
