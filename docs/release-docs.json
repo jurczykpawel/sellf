@@ -2723,5 +2723,6 @@
   "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"],
   "dd704578a4a24932a4265004528275b9cf9fe596": ["none — focus stays in the edited checkout field; the documented fields, steps and messages are unchanged"],
   "889ef1f7cbbf779c2323e72ab67e4068f6fa89f5": ["none — the documented database backup and return now also finish on larger shops; steps and messages are unchanged"],
-  "3288569c596752542bdbb5431067b02aff334a87": ["none — pages load again with HOSTNAME=127.0.0.1, as the deployment pages already describe"]
+  "3288569c596752542bdbb5431067b02aff334a87": ["none — pages load again with HOSTNAME=127.0.0.1, as the deployment pages already describe"],
+  "9ab945ee064047e00f55d115155f21121b3dfcb5": ["ui-upgrades.md"]
 }
