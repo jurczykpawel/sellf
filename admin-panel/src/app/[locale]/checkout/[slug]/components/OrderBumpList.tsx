@@ -43,7 +43,10 @@ export default function OrderBumpList({ bumps, selectedBumpIds, onToggle }: Orde
                 : 'border-sf-border bg-sf-raised hover:border-amber-400/30 hover:bg-sf-hover'}
             `}
           >
-            <div className={`absolute -top-24 -right-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl transition-opacity duration-500 ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-50'}`} />
+            {/* Its own clipping box: an overflow of the card itself scrolls it sideways when the button takes focus. */}
+            <div className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none">
+              <div className={`absolute -top-24 -right-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl transition-opacity duration-500 ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-50'}`} />
+            </div>
 
             <div className="relative p-5">
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">

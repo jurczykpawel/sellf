@@ -40,3 +40,12 @@ it.each([
   fireEvent.click(add);
   expect(onToggle).toHaveBeenCalledWith('a');
 });
+
+// The card scrolled sideways when the add-on button took focus: the glow stuck out of it.
+it('keeps the card glow inside its own clipping box', () => {
+  renderList('en', []);
+  const card = screen.getByRole('button', { name: 'Add to order: Workbook' }).closest('.rounded-2xl')!;
+  const clip = card.querySelector('.blur-3xl')!.parentElement!;
+  expect(clip).not.toBe(card);
+  expect([...clip.classList]).toEqual(expect.arrayContaining(['absolute', 'inset-0', 'overflow-hidden']));
+});
