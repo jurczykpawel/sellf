@@ -523,6 +523,7 @@
     "invalidCoupon": "Invalid coupon code",
     "verifyError": "Failed to verify coupon",
     "saleUnitsLeft": "{count, plural, one {Only # unit left at this price} other {Only # units left at this price}}",
+    "orderPriceChanged": "The price has changed. Check the new total before paying.",
     "saleSoldOut": "The units at the sale price have run out. The price has been updated — check the new total before paying.",
     "linkCouponRejected": "Invalid code for this purchase. Check the price without the discount or enter another code.",
     "couponNoLongerAvailable": "This discount code is no longer available (it has already been used). The price has been updated — check the new total before paying.",

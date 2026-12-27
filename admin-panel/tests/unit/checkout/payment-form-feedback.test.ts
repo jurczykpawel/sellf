@@ -305,3 +305,13 @@ it('submits the account email over a different link email and focuses the accoun
   expect(JSON.parse(String(request.mock.calls[0][1].body)).email).toBe('account@example.com');
   expect(document.activeElement?.id).toBe('buyer.email');
 });
+
+it('stops before confirming a wallet payment when the last unit is gone', async () => {
+  const onSaleUnits = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'sale_units_unavailable', left: 0 }, { status: 409 })));
+  const view = form('pl', { onSaleUnits, expressCheckoutConfig: { enabled: true, applePay: true, googlePay: true, link: false } });
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await waitFor(() => expect(onSaleUnits).toHaveBeenCalledWith(0));
+  expect(stripe.confirm).not.toHaveBeenCalled();
+});

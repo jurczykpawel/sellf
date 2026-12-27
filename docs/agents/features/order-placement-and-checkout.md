@@ -69,6 +69,13 @@ Market rates must be less than 144 hours old and at most five minutes in the fut
 for the same provider and base currency share one fetch (three-second timeout, 60-second
 backoff on failure). Saving the settings invalidates both caches for `shop-config`.
 
+### Prices on an open checkout
+
+Only the current cart uses the order returned by `create-payment-intent`. In either currency, including the Managed
+Payments step, the summary and Pay use the saved amounts. A changed price is announced before payment. The main
+line's list amount divided by quantity replaces an outdated unit price and removes the previous promotion and counter.
+Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
+
 ### Buyer currency
 
 The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurrency` only when the shop converts and

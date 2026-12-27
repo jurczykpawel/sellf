@@ -523,6 +523,7 @@
     "invalidCoupon": "Nieprawidłowy kod kuponu",
     "verifyError": "Nie udało się zweryfikować kuponu",
     "saleUnitsLeft": "{count, plural, one {W tej cenie została # sztuka} few {W tej cenie zostały # sztuki} many {W tej cenie zostało # sztuk} other {W tej cenie zostało # sztuki}}",
+    "orderPriceChanged": "Cena się zmieniła. Sprawdź nową kwotę przed zapłatą.",
     "saleSoldOut": "Sztuki w cenie promocyjnej się skończyły. Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "linkCouponRejected": "Nieprawidłowy kod dla tego zakupu. Sprawdź cenę bez rabatu lub wpisz inny kod.",
     "couponNoLongerAvailable": "Ten kod rabatowy nie jest już dostępny (został już wykorzystany). Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",

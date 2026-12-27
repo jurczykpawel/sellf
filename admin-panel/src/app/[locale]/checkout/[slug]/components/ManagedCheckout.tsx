@@ -5,10 +5,11 @@
  * opens Stripe's embedded page here. Going back closes that session; the fields above stay as typed.
  * @see docs/agents/features/order-placement-and-checkout.md ("Tryb płatności")
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe-js';
 import type { Stripe } from '@stripe/stripe-js';
+import type { CheckoutAmounts } from '@/lib/orders/checkout-order';
 import TermsCheckbox from '@/components/TermsCheckbox';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 
@@ -52,19 +53,18 @@ interface ManagedCheckoutProps {
   buildBody: () => Promise<Record<string, unknown>>;
   onRefused: (refusal: ManagedRefusal) => void;
   onFreeAccess: () => void;
-  onPaymentStep: (paying: boolean) => void;
+  onOrder: (order: CheckoutAmounts | null) => void;
   children?: React.ReactNode;
 }
 
 export default function ManagedCheckout(props: ManagedCheckoutProps) {
-  const { productId, slug, userId, stripe, disabled, onPaymentStep } = props;
+  const { productId, slug, userId, stripe, disabled } = props;
   const t = useTranslations('checkout.managed');
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailInvalid, setEmailInvalid] = useState(false);
   const options = useMemo(() => ({ clientSecret }), [clientSecret]);
-  useEffect(() => { onPaymentStep(clientSecret !== null); }, [clientSecret, onPaymentStep]);
 
   const post = (body: Record<string, unknown>) => fetch('/api/create-payment-intent', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000),
@@ -82,7 +82,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
       const previous = readStored(slug, userId);
       const response = await post({ ...await props.buildBody(),
         clientSecret: previous?.clientSecret, bindingToken: previous?.bindingToken });
-      const data = await response.json().catch(() => ({})) as ManagedRefusal & { clientSecret?: string; bindingToken?: string; freeAccess?: boolean };
+      const data = await response.json().catch(() => ({})) as ManagedRefusal & CheckoutAmounts & { clientSecret?: string; bindingToken?: string; freeAccess?: boolean };
       if (response.ok && data.freeAccess) return props.onFreeAccess();
       if (!response.ok || !data.clientSecret || !data.bindingToken) {
         // A stored session the server no longer accepts must not block the next try.
@@ -93,6 +93,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
         return;
       }
       store(slug, { clientSecret: data.clientSecret, bindingToken: data.bindingToken, userId });
+      props.onOrder(data);
       setClientSecret(data.clientSecret);
     } catch {
       setError(t('failed'));
@@ -109,6 +110,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
       const response = await post({ expireOnly: true, clientSecret: clientSecret, bindingToken: previous?.bindingToken });
       if (!response.ok) throw new Error('Unable to close the payment');
       store(slug, null);
+      props.onOrder(null);
       setClientSecret(null);
     } catch {
       setError(t('backFailed'));
