@@ -2730,5 +2730,6 @@
   "9ab945ee064047e00f55d115155f21121b3dfcb5": ["ui-upgrades.md"],
   "ae5608e501f60724f5add9380bd8700c18066d44": ["api.md"],
   "13f3aa17aa9aead69e58f0688947ef43e1941425": ["none — an emptied amount field no longer shows an error before the buyer types; checkout steps are unchanged"],
-  "5bf65cfe4c8cc60763abc7dfd3d1cbb36fe103bb": ["ui-upgrades.md"]
+  "5bf65cfe4c8cc60763abc7dfd3d1cbb36fe103bb": ["ui-upgrades.md"],
+  "7e56f1be2eab9afafc61b65e56f36a2e36f2b8bb": ["ui-upgrades.md"]
 }
