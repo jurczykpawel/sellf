@@ -56,7 +56,7 @@ Gdy zobaczysz wpłatę w **Płatnościach**, od razu otwórz **Produkty**. Przy 
 
 Samo wyłączenie produktu zamknęłoby Annie dostęp. Po [przeniesieniu do archiwum](/blog/archiwum-zamiast-usuwania/) nadal może wrócić po ścieżki. W sklepie zostały „Mokry asfalt” i „Ostatni autobus”.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/pl/store.webp" alt="Sklep Filipa z dwoma bitami po sprzedaży Nocnej zmiany" width="1008" height="859" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/pl/store.webp" alt="Sklep Filipa z dwoma bitami po sprzedaży Nocnej zmiany" width="1056" height="946" loading="lazy" class="phone"></figure>
 
 ## Ile zostaje z bitu za 800 zł?
 

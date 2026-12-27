@@ -55,7 +55,7 @@ As soon as you see the sale in **Payments**, go to **Products**. Choose **Delete
 
 Disabling the product would lock Anna out. [Archiving it](/en/blog/archiwum-zamiast-usuwania/) lets her come back for the stems. New visitors see just Wet Asphalt and Last Bus.
 
-<figure><img src="/assets/blog/sprzedaz-bitow/en/store.webp" alt="Finn’s store with Wet Asphalt and Last Bus left for sale" width="1008" height="742" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-bitow/en/store.webp" alt="Finn’s store with Wet Asphalt and Last Bus left for sale" width="1056" height="828" loading="lazy" class="phone"></figure>
 
 ## How much do you keep on a $250 beat?
 
