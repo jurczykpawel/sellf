@@ -2741,5 +2741,8 @@
   "e8cf411a06ff1c5e2b406cd3302f6013580d2321": ["email-setup.md"],
   "b3a6bf50e7a5faaa7effd9b0e9b6c885547f067e": ["none — screen readers now read the hints as part of the same term; texts and steps are unchanged"],
   "213e457b401f808c1231637fdada8cd7e69d97da": ["none — a refused tracking ID or address is now explained in the panel language; formats and the API answer are unchanged"],
-  "3ed5327ff8a740d1b09f78239048288c429f9da7": ["none — data-email was already documented for embeds; it now also fills the free product form"]
+  "3ed5327ff8a740d1b09f78239048288c429f9da7": ["none — data-email was already documented for embeds; it now also fills the free product form"],
+  "49f59d8c0f6d5c8cf48ff2ca4c1438eb77a27181": ["none — a guest can register for a free date when buyer details are collected, as the events page already describes"],
+  "5591b58b11d19d63be1b7f4178fc4d046d56c26a": ["none — when the sale units run out, only the price message is shown; steps and the price are unchanged"],
+  "8f59b439ceaa1fde718e4b2f8e12d9a5323da469": ["none — the open checkout now matches what it shows after a refresh"]
 }

@@ -37,9 +37,11 @@ interface ProductShowcaseProps {
   trialDays?: number | null;
   /** A coupon covers the whole cart: the price is struck and zero stands next to it. */
   freeWithCoupon?: boolean;
+  /** The units at the sale price ran out while the page was open. */
+  saleSoldOut?: boolean;
 }
 
-export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, freeWithCoupon }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, freeWithCoupon, saleSoldOut }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
   const tCurrency = useTranslations('buyerCurrency');
@@ -210,7 +212,7 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
           )}
 
           {/* EU Omnibus Directive - Lowest price from last 30 days */}
-          {!isSubscription && (
+          {!isSubscription && !saleSoldOut && (
             <div className="mt-3">
               <OmnibusPrice
                 productId={product.id}

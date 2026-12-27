@@ -28,6 +28,9 @@ interface UseFreeAccessOptions {
   product: Product;
   collectTermsOfService: boolean;
   onAccessGranted: () => void;
+  /** The guest's address: the page's one copy, which the buyer data check reads as well. */
+  email: string;
+  onEmailChange: (email: string) => void;
   onError: (msg: string) => void;
   /** When set, this is a full-discount coupon flow. The code is attached to
    *  the grant-access request and to the magic-link redirect URL. */
@@ -61,6 +64,8 @@ export function useFreeAccess({
   product,
   collectTermsOfService,
   onAccessGranted,
+  email: pwywFreeEmail,
+  onEmailChange: setPwywFreeEmail,
   onError,
   couponCode,
   customFieldValues,
@@ -78,7 +83,6 @@ export function useFreeAccess({
   const captcha = useCaptcha();
   const showTos = shouldShowTosCheckbox(collectTermsOfService, !user);
 
-  const [pwywFreeEmail, setPwywFreeEmail] = useState('');
   const [pwywFreeTermsAccepted, setPwywFreeTermsAccepted] = useState(false);
   const [pwywFreeLoading, setPwywFreeLoading] = useState(false);
   const [pwywFreeMessage, setPwywFreeMessage] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);

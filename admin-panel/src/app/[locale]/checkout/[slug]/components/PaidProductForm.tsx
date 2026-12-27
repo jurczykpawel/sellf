@@ -499,6 +499,9 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const isFreeAccess = isFreeEvent || (!product.event_mode && (isPwywFree || isFullDiscountCoupon));
   const eventEmailReady = !product.event_mode || isValidEmailFormat(email?.trim() ?? '');
   const commitEventEmail = () => { const value = (formEmail ?? email ?? '').trim(); if (isValidEmailFormat(value)) setEmail(value); };
+  // Back to a payment, the address typed in the free section becomes the session's one.
+  const [wasFree, setWasFree] = useState(isFreeAccess);
+  if (wasFree !== isFreeAccess) { setWasFree(isFreeAccess); if (!isFreeAccess) commitEventEmail(); }
   // A guest who corrects the address the session was opened with (link or remembered) gets a session for the new one.
   const commitGuestEmail = (value: string) => { const next = value.trim(); if (!user?.email && email && next !== email && isValidEmailFormat(next)) setEmail(next); };
   const purchaseStarted = !managed && buyer.ready && transferResolved && activeMethod === 'online' && !isFreeAccess
@@ -565,6 +568,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     return { sessionId: eventSessionId, quantity, bumpProductIds: Array.from(selectedBumpIds),
       moduleValues: profile ? profileForm.values : {}, termsAccepted: !user, locale: locale === 'pl' ? 'pl' as const : 'en' as const };
   };
+  // A refused check with no input of its own on a free date (the address has one only in the free section).
+  const unshownError = profileForm.errors.find(e => e.field === 'buyer.email' || !profile?.modules.some(m => m.id === e.field.split('.')[0]));
   const handleEventRefused = (code: 'sold_out' | 'event_price_changed') => {
     setEventNotice({ key: checkoutSessionSignature, message: eventText(code === 'sold_out' ? 'freeSoldOut' : 'freePriceChanged') });
     void refreshEvents();
@@ -579,6 +584,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     product,
     collectTermsOfService,
     onAccessGranted: grantAccess,
+    email: formEmail ?? email ?? '',
+    onEmailChange: setFormEmail,
     onError: setError,
     couponCode: isFullDiscountCoupon ? coupon.appliedCoupon?.code ?? null : null,
     customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
@@ -936,6 +943,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
           {isFreeEvent && !hasAccess && !isFunnelTest && <>
             {profile && <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={false} />}
+            {unshownError && <p role="alert" className="my-3 text-sm text-sf-danger">{t(unshownError.field === 'buyer.email' ? 'invalidEmail' : 'profile.fixFields')}</p>}
             {freeAccessSection}
           </>}
 
@@ -1189,7 +1197,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+          <ProductShowcase saleSoldOut={saleSoldOut} freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
             baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
