@@ -18,7 +18,8 @@ for (const locale of ['en', 'pl'] as const) test(`${locale}: live marketing save
     await setAuthSession(page, 'demo@sellf.app', 'demo123');
     await page.goto(`/${locale}/dashboard/products`);
     const row = page.locator('tr').filter({ hasText: slug });
-    await expect(row).toBeVisible();
+    // First visit in this lane: the dev server compiles the products page and its API before the list arrives.
+    await expect(row).toBeVisible({ timeout: 30_000 });
     await row.locator('button[title*="Edit"], button[title*="Edytuj"]').click();
     const modal = page.getByRole('dialog').filter({ has: page.locator('#wizard-form') });
     await modal.getByRole('button', { name: /^Offer$|^Oferta$/ }).click();
