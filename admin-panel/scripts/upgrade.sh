@@ -1104,7 +1104,7 @@ log "Backing up current installation..."
 BACKUP_DIR="$INSTALL_DIR/.backup"
 CODE_ONLY=false
 if [ "${MANUAL_RETURN:-false}" = true ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7$' "$INSTALL_DIR/version.txt"; then
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7(-rc\.[0-9]+)?$' "$INSTALL_DIR/version.txt"; then
     echo "Missing matching database or 2026.12.6 code backup." >&2
     exit 1
   fi
