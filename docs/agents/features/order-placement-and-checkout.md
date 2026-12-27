@@ -441,7 +441,10 @@ Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-
 the holds of `p_session_id` never count against it, and it stores only with `p_store`. "Pay" (`update-payment-metadata`)
 holds; the embed holds when the session opens and first takes over the buyer's own hold (`takeOverHolds`: same e-mail,
 network, product; the old session is expired first, a paid one keeps its hold); opening the on-site checkout and the transfer
-form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). The hold takes
+form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). After a successful check without a unit hold, `holdCheckout` reads the product again. A sold-out sale has no active
+unit count. For a non-event at the sale price (before coupons, in the product currency), sold plus requested above
+the limit still means 409 with zero left. A coupon alone can set `limited`. A date ending alone keeps the saved price.
+The hold takes
 the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
 session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
 closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own

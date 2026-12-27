@@ -63,9 +63,10 @@ describe('the product-currency price of a converted order', () => {
 
   it('still finds the sale pool used up', async () => {
     const course = await onSale();
-    const { email, session } = await open(course.id, { currency: 'EUR' });
+    const { email, session, opened } = await open(course.id, { currency: 'EUR' });
     expect(await orderOf(session)).toMatchObject({ base_currency: 'PLN', metadata: { base_unit_price: 99 } });
     await soldOut(course.id);
+    expect(await pay(opened, course.id, email)).toMatchObject({ status: 409, body: { code: 'sale_units_unavailable', left: 0 } });
     expect(await complete(session, email, 'EUR')).toMatchObject({ success: false, reconciliation_reason: 'price_changed' });
   });
 });
