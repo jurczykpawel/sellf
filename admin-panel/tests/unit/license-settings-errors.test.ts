@@ -27,3 +27,14 @@ it.each([
   expect(screen.getByText(text)).toBeTruthy();
   expect(m.toast).toHaveBeenLastCalledWith(text);
 });
+
+it('explains text that is not a licence key at all in the panel language', async () => {
+  const copy: Record<string, string> = pl.settings.license;
+  m.translate = key => copy[key] ?? key;
+  m.save.mockResolvedValue({ success: false, error: 'Invalid fields', details: { sellf_license: ['Invalid license token format'] } });
+  render(createElement(LicenseSettings));
+  await act(async () => {});
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: copy.saveLicense })));
+  expect(screen.getByText(copy.errorInvalid)).toBeTruthy();
+  expect(m.toast).toHaveBeenLastCalledWith(copy.errorInvalid);
+});

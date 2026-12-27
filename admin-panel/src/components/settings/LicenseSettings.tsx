@@ -49,9 +49,9 @@ export default function LicenseSettings() {
 
  if (!result.success || result.error) {
  // Extract specific error message for license
- const licenseError = result.licenseError
+ const licenseError = result.details?.sellf_license
   ? t(result.licenseError === 'revoked' ? 'errorRevoked' : 'errorInvalid')
-  : result.details?.sellf_license?.[0];
+  : null;
  if (licenseError) {
  setValidationError(licenseError);
  toast.error(licenseError);
