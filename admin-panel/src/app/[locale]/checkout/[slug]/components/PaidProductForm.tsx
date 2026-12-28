@@ -421,7 +421,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const bumpSelected = selectedBumpIds.size > 0;
 
   // Coupon logic — URL coupon handling is absorbed inside the hook
-  const coupon = useCoupon({
+  const latestCoupon = useCoupon({
     enabled: !isSubscription,
     productId: product.id,
     authLoading,
@@ -430,6 +430,10 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     isOtoMode: searchParams.get('oto') === '1',
     ownSession: () => ownCheckoutSession(product.slug),
   });
+  // A coupon that arrives during a payment waits for its result: the cart being paid must not change.
+  const [heldCoupon, setHeldCoupon] = useState(latestCoupon.appliedCoupon);
+  if (!paymentProcessing && heldCoupon !== latestCoupon.appliedCoupon) setHeldCoupon(latestCoupon.appliedCoupon);
+  const coupon = { ...latestCoupon, appliedCoupon: heldCoupon };
 
   // OTO logic — funnel test OTO slug fetch is absorbed inside the hook
   const oto = useOto({
