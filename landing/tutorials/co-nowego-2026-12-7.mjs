@@ -1,6 +1,7 @@
 /** Film and pictures of the release post: a buyer pays in euros, the seller reads both amounts on the order. */
 import { seedShop, prepareGuest } from './alternatywa-dla-payhip.mjs';
-import { buy, showPayment } from './skad-przychodza-kupujacy.mjs';
+import { showPayment } from './skad-przychodza-kupujacy.mjs';
+import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 const link = (locale, data) => `/${locale}/p/${data.slug}`;
 
@@ -46,7 +47,20 @@ export default {
         en: 'Now she sees twenty six euros and ninety nine cents. She pays by card exactly what she sees. You do not make a separate product in euros.',
       },
       async run(r, { locale, data, m }) {
-        const sent = await buy(r.page, link(locale, data), m, ...data.buyer);
+        const [email, name] = data.buyer;
+        await r.page.goto(link(locale, data), { timeout: 180_000 });
+        const field = r.page.getByPlaceholder('you@example.com').first();
+        await waitForHydration(field);
+        await field.fill(email);
+        await r.page.getByPlaceholder(/Kowalski|Doe|Smith/).fill(name);
+        const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
+        await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
+        await card.locator('input[name="expiry"]').fill('12/34');
+        await card.locator('input[name="cvc"]').fill('123');
+        // In a foreign currency a second button offers "Pay PLN", so the amount has to follow the verb.
+        await r.page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}\\s[\\d€]`) }).click();
+        const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
+        await sent.waitFor({ timeout: 120_000 });
         await r.look(sent.locator('..'));
       },
     },
