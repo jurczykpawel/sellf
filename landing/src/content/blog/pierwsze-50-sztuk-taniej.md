@@ -3,7 +3,7 @@ title: "Promocja limitowana dla pierwszych 50 osób"
 keyword: "promocja limitowana"
 description: "Promocja limitowana w Sellfie: niższa cena dla pierwszych 50 osób bez kodu, z licznikiem na stronie i powrotem do zwykłej ceny po ostatniej sztuce."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Kurs Bartka"
   price: "149 zł"

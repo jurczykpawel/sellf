@@ -3,7 +3,7 @@ title: "Patreon czy Ko-fi: ile zostaje z wpłat fanów"
 keyword: "Patreon czy Ko-fi"
 description: "Patreon czy Ko-fi na stałe wpłaty od fanów: prowizje, opłaty i kwota na rękę przy 100 i 20 osobach po 5 $, podatki i trzecia droga na własnej stronie."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "100 fanów po 5 $"
   price: "500 $ / mies."

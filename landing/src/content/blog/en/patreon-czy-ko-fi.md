@@ -2,7 +2,7 @@
 title: "Patreon vs Ko-fi: fees and what you really keep"
 keyword: "Patreon vs Ko-fi"
 description: "Patreon vs Ko-fi for monthly support from fans: fees and what you keep with 100 or 20 people at $5, taxes, and a third way on your own page."
-topic: products
+topic: comparisons
 cover:
   product: "100 fans at $5"
   price: "$500 / month"

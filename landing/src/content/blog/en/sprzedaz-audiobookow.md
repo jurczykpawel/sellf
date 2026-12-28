@@ -2,7 +2,7 @@
 title: "How to sell audiobooks on your site or Audible"
 keyword: "how to sell audiobooks"
 description: "How to sell audiobooks on your own site, let buyers play a chapter on their phone and download the MP3, and work out what you keep from a $15 sale."
-topic: products
+topic: selling
 cover:
   product: "Balcony Gardening"
   price: "$15"

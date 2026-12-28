@@ -3,7 +3,7 @@ title: "Strona tylko dla kupujących na Twoim blogu"
 keyword: "strona tylko dla kupujących"
 description: "Strona tylko dla kupujących na Twoim blogu: kopiujesz kod z Sellfa, wklejasz go na stronie, a kto kupił, loguje się e-mailem i czyta. Bez przenosin."
 date: 2026-12-24
-topic: products
+topic: integrations
 cover:
   product: "Kurs o roślinach"
   price: "79 zł"

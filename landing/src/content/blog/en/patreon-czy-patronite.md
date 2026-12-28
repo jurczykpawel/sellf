@@ -2,7 +2,7 @@
 title: "Patronite vs Patreon for creators with Polish fans"
 keyword: "Patronite vs Patreon"
 description: "Compare fees on 80 monthly payments of PLN 25, see how Polish fans can pay with BLIK and work out when a membership on your own site costs less."
-topic: products
+topic: comparisons
 cover:
   product: "Cycling club"
   price: "PLN 25/mo"

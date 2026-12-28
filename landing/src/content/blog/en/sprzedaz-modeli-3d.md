@@ -2,7 +2,7 @@
 title: "How to sell 3D models and STL files on your site"
 keyword: "how to sell 3D models"
 description: "Sell the same STL files for $6 or $30 depending on what the buyer can do with the prints. Compare your own shop with Cults and CGTrader at 20 sales."
-topic: products
+topic: selling
 cover:
   product: "Wave planter"
   price: "From $6"

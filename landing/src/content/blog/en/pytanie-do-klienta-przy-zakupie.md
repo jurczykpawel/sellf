@@ -2,7 +2,7 @@
 title: "How to add custom checkout fields in Sellf"
 keyword: "custom checkout fields"
 description: "Use custom checkout fields to ask for a child’s name before you print a poster. See what the buyer sees and where to find the answer in Payments."
-topic: products
+topic: access
 cover:
   product: "Personalized poster"
   price: "$12"

@@ -3,7 +3,7 @@ title: "Jak sprzedać szablon Excel i udostępniać poprawki"
 keyword: "szablon Excel"
 description: "Sprzedajesz szablon Excel za 49 zł i po miesiącu poprawiasz formułę. Zobacz, jak dać klientom nową wersję i ile zostaje Ci po opłacie za kartę."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Wycena zleceń"
   price: "49 zł"

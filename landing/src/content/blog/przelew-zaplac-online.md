@@ -3,7 +3,7 @@ title: "Zapłacić online zamiast przelewu? Jeden klik"
 keyword: "zapłacić online zamiast przelewu"
 description: "Zapłacić online zamiast przelewu w Sellfie: klient otwiera swoje zamówienie i klika Zapłać online. Ta sama kwota, opłacone od razu, bez czekania na bank."
 date: 2026-12-24
-topic: products
+topic: payments
 cover:
   product: "Szkolenie"
   price: "400 zł"

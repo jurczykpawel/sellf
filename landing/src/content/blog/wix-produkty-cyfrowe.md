@@ -3,7 +3,7 @@ title: "Wix i produkty cyfrowe. Ile kosztuje sprzedaż?"
 keyword: "Wix produkty cyfrowe"
 description: "Sprzedajesz na Wix produkty cyfrowe lub dostęp do klubu? Sprawdź, od czego Wix liczy prowizję i ile zostaje z 60 wpłat po 20 $ z osobną kasą i bez niej."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Klub jogi"
   price: "20 $ / mies"

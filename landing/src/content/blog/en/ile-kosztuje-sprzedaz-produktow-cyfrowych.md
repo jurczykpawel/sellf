@@ -2,7 +2,7 @@
 title: "How much does it cost to sell digital products?"
 keyword: "cost to sell digital products"
 description: "Cost to sell digital products: a month at 10, 50 and 200 sales of a $19 file on Gumroad, Payhip, Podia and your own Sellf shop, with card fees."
-topic: products
+topic: payments
 cover:
   product: "A $19 file, sold 50 times"
   price: "$19"

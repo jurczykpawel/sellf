@@ -3,7 +3,7 @@ title: "Jak sprzedawać karty pracy PDF dla klas 1–3?"
 keyword: "karty pracy PDF"
 description: "Podziel karty pracy PDF na klasy i daj rodzicom link do wybranych zestawów. Zobacz, jak zrobić taki link w Sellfie i ile zostaje ze sprzedaży za 19 zł."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Karty dla klasy 1"
   price: "19 zł"

@@ -3,7 +3,7 @@ title: "Jak stworzyć produkt cyfrowy: pierwsze kroki"
 keyword: "jak stworzyć produkt cyfrowy"
 description: "Jak stworzyć produkt cyfrowy w sklepie: trzy rzeczy do przygotowania, wybór „Co sprzedajesz?” w formularzu, publikacja i widok oczami klienta."
 date: 2026-12-24
-topic: products
+topic: selling
 cover:
   product: "E-book z przepisami"
   price: "39 zł"

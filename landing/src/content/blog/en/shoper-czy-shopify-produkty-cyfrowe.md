@@ -2,7 +2,7 @@
 title: "Shoper vs Shopify for courses and ebooks in Poland"
 keyword: "Shoper vs Shopify"
 description: "Shoper vs Shopify for a 99 PLN course in Poland. Compare two years of subscriptions and BLIK fees, file delivery and the cost of running your own store."
-topic: products
+topic: comparisons
 cover:
   product: "Watercolour course"
   price: "99 PLN"

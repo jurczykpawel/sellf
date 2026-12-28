@@ -1,0 +1,55 @@
+---
+/** One category: what it answers, its posts (comparisons under headings), the whole blog and the offer. */
+import Layout from './Layout.astro';
+import Breadcrumbs from './Breadcrumbs.astro';
+import PostGrid from './PostGrid.astro';
+import PostNext from './PostNext.astro';
+import { comparisonGroups, topics } from '../../blog-validation.mjs';
+import { postsFor, blogCopy, blogHome, breadcrumbList, category } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+  topic: keyof typeof topics;
+}
+const { locale, topic } = Astro.props;
+const c = blogCopy[locale];
+const { name, url } = category(locale, topic);
+const page = topics[topic].page[locale];
+const posts = (await postsFor(locale)).filter((post) => post.topic.key === topic);
+const groups = comparisonGroups
+  .map((group) => ({ heading: group[locale], posts: posts.filter((post) => group.slugs.includes(post.slug)) }))
+  .filter((group) => group.posts.length);
+---
+
+<Layout
+  locale={locale}
+  path={url.replace(locale === 'pl' ? '/' : '/en/', '')}
+  title={`${page.title} · Sellf`}
+  description={page.description}
+  noindex={!posts.some((post) => !post.draft)}
+  jsonLd={[breadcrumbList(locale, [{ name, url }])]}
+>
+  <div class="blog">
+    <div class="container">
+      <header class="blog-head">
+        <Breadcrumbs locale={locale} trail={[{ name, url }]} />
+        <h1>{name}</h1>
+        <p>{page.lead}</p>
+      </header>
+      {
+        topic === 'comparisons' ? (
+          groups.map((group) => (
+            <section class="post-group">
+              <h2>{group.heading}</h2>
+              <PostGrid locale={locale} posts={group.posts} heading="h3" />
+            </section>
+          ))
+        ) : (
+          <PostGrid locale={locale} posts={posts} />
+        )
+      }
+      <a class="feed-link" href={blogHome(locale)}>{c.back}</a>
+    </div>
+  </div>
+  <PostNext locale={locale} />
+</Layout>

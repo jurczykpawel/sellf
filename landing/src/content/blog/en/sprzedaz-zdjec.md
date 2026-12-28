@@ -2,7 +2,7 @@
 title: "How to sell photos online on stock sites or direct"
 keyword: "how to sell photos online"
 description: "How to sell photos online for $20 each, what you keep after card fees and how to show a signed preview while delivering a clean file for printing."
-topic: products
+topic: selling
 cover:
   product: "Dawn over the lake"
   price: "$20"

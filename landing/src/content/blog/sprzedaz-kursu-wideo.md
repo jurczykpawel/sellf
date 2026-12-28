@@ -3,7 +3,7 @@ title: "Jak sprzedać kurs online z filmami u siebie"
 keyword: "jak sprzedać kurs online"
 description: "Jak sprzedać kurs online z filmami na własnej stronie: gdzie trzymać nagrania, co widzi kursant po płatności i ile zostaje z kursu za 199 zł."
 date: 2026-12-23
-topic: products
+topic: selling
 cover:
   product: "Kurs gitary: 3 lekcje"
   price: "199 zł"

@@ -2,7 +2,7 @@
 title: "Stripe Payment Links or a shop for selling PDFs?"
 keyword: "stripe payment links"
 description: "Compare Stripe Payment Links with a shop for a $15 PDF. See what you keep after 20 sales, how buyers get their files and who handles sales tax."
-topic: products
+topic: comparisons
 cover:
   product: "Back exercises"
   price: "$15"

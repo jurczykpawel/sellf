@@ -2,7 +2,7 @@
 title: "How to sell sheet music online by the choir copy"
 keyword: "sell sheet music online"
 description: "Set a price per copy and let a choir director pay for 30 singers in one order. See what you keep from four choir sales on ArrangeMe and in your own shop."
-topic: products
+topic: selling
 cover:
   product: "Christmas carol"
   price: "$2.50"

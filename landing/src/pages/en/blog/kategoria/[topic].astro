@@ -1,0 +1,11 @@
+---
+import BlogCategory from '../../../../components/BlogCategory.astro';
+import { categoriesOf, postsFor } from '../../../../blog';
+import { topics } from '../../../../../blog-validation.mjs';
+export async function getStaticPaths() {
+  return categoriesOf('en', await postsFor('en')).map(({ key }) => ({ params: { topic: topics[key].slug }, props: { key } }));
+}
+const { key } = Astro.props as { key: keyof typeof topics };
+---
+
+<BlogCategory locale="en" topic={key} />

@@ -3,7 +3,7 @@ title: "Alternatywa dla naffy: kiedy 6% zaczyna boleć"
 keyword: "alternatywa dla naffy"
 description: "Alternatywa dla naffy przy 30 sprzedażach po 99 zł: prowizja 6%, opłaty Stripe, serwer i próg, od którego własny sklep w Sellfie się opłaca."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "30 planerów po 99 zł"
   price: "2970 zł"

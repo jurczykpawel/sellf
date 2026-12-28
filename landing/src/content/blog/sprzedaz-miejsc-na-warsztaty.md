@@ -3,7 +3,7 @@ title: "Sprzedaż miejsc na warsztaty z progami cen"
 keyword: "sprzedaż miejsc na warsztaty"
 description: "Sprzedaż miejsc na warsztaty z pulą i tańszym startem: ustaw termin, progi cen i licznik wolnych miejsc w Sellfie, żeby nie pilnować zapisów ręcznie."
 date: 2026-12-23
-topic: products
+topic: selling
 cover:
   product: "Warsztaty florystyczne"
   price: "47 zł"

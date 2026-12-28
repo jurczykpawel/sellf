@@ -3,7 +3,7 @@ title: "Etsy czy własny sklep: gdzie sprzedawać pliki?"
 keyword: "Etsy czy własny sklep"
 description: "Etsy czy własny sklep na pliki do druku: ile kosztuje sprzedaż na Etsy przy 50 i 200 sztukach, kto rozlicza VAT i dla kogo lepsza jest każda droga."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Planer ścienny"
   price: "45 zł"

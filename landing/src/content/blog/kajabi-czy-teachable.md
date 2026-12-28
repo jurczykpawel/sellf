@@ -3,7 +3,7 @@ title: "Kajabi czy Teachable, gdy masz jeden kurs?"
 keyword: "Kajabi czy Teachable"
 description: "Kajabi czy Teachable przy jednym kursie: koszt 10, 20 i 50 sprzedaży po 99 $, VAT dla sprzedawcy z Polski i jasne wskazanie, kto co ma wybrać."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Ceramika od zera"
   price: "99 $"

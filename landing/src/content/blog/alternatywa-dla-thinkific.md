@@ -3,7 +3,7 @@ title: "Alternatywa dla Thinkific przy trzech kursach"
 keyword: "alternatywa dla Thinkific"
 description: "Która alternatywa dla Thinkific kosztuje mniej przy 25 zapisach po 59 $? Porównaj osiem rachunków i sprawdź, kiedy wystarczy zapłacić za rok z góry."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Warsztat Marka"
   price: "59 $"

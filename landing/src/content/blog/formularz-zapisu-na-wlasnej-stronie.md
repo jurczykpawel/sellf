@@ -3,7 +3,7 @@ title: "Płatności na stronie internetowej, którą już masz"
 keyword: "płatności na stronie internetowej"
 description: "Płatności na stronie internetowej bez przenosin do sklepu: włącz osadzanie w Sellfie, wklej fragment kodu i sprzedawaj albo zbieraj zapisy e-mail."
 date: 2026-12-24
-topic: products
+topic: integrations
 cover:
   product: "E-book o roślinach"
   price: "39 zł"

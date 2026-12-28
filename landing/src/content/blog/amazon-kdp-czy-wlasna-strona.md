@@ -3,7 +3,7 @@ title: "Amazon KDP czy własna strona do sprzedaży e-booka?"
 keyword: "Amazon KDP"
 description: "Czy wydasz polski e-book w Amazon KDP? Sprawdź, kiedy dostaniesz 35% albo 70% i ile zostanie Ci z 20 zakupów na Amazonie i we własnym sklepie."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Chleb na zakwasie"
   price: "od 29 zł"

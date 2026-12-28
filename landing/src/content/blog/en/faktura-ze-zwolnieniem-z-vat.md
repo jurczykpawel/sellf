@@ -2,7 +2,7 @@
 title: "VAT exempt invoice for an EU small business"
 keyword: "VAT exempt invoice"
 description: "Selling a €15 recipe book without VAT? Set the exemption in Sellf, check older products and see where the wording on your VAT exempt invoice comes from."
-topic: products
+topic: payments
 cover:
   product: "Emma’s recipes"
   price: "€15"

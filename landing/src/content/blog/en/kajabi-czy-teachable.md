@@ -2,7 +2,7 @@
 title: "Kajabi vs Teachable: which for one course?"
 keyword: "kajabi vs teachable"
 description: "Kajabi vs Teachable for a single course: the cost of 10, 20 and 50 sales at $99, who handles sales tax, and a plain answer on which one fits you."
-topic: products
+topic: comparisons
 cover:
   product: "Pottery from scratch"
   price: "$99"

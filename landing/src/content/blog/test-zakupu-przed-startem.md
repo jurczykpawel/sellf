@@ -3,7 +3,7 @@ title: "Karta testowa Stripe: próbny zakup przed startem"
 keyword: "karta testowa Stripe"
 description: "Karta testowa Stripe i próbny zakup przed startem: Testuj lejek, cztery numery kart, mail, dostęp, zwrot i lista rzeczy do sprawdzenia przed sprzedażą."
 date: 2026-12-25
-topic: products
+topic: payments
 cover:
   product: "Tygodniowy planer"
   price: "29 zł"

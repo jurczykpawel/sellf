@@ -3,7 +3,7 @@ title: "Alternatywa dla WooCommerce do sprzedaży plików"
 keyword: "alternatywa dla WooCommerce"
 description: "Czy opłaca się trzymać WordPressa dla kilku plików? Porównaj koszty WooCommerce, Sellfa, Shopify i Payhip przy 40 zamówieniach miesięcznie po 15 dolarów."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Filtry do zdjęć"
   price: "15 $"

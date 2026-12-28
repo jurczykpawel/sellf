@@ -3,7 +3,7 @@ title: "Publigo czy Easytools: cennik i dla kogo co"
 keyword: "publigo cennik"
 description: "Publigo cennik i Easytools cennik na kursie za 299 zł: koszt przy 10 i 50 sprzedażach, próg 17 kursów miesięcznie i dla kogo która platforma."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Kurs za 299 zł"
   price: "87 czy 99 zł"

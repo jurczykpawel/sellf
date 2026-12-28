@@ -3,7 +3,7 @@ title: "Jak sprzedawać planer do druku i na tablet w PDF?"
 keyword: "planer do druku"
 description: "Jak wystawić planer do druku w A4, A5 i na tablet jako jeden produkt? Ustaw 29 zł do 6 stycznia i sprawdź, ile zostanie Ci po sprzedaży 50 sztuk."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Planer 2027"
   price: "29 zł"

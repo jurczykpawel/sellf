@@ -2,7 +2,7 @@
 title: "Access after a cash payment: grant a bundle"
 keyword: "access after a cash payment"
 description: "Access after a cash payment in Sellf: grant a course bundle from the panel, set an end date, undo a mistake and tell the customer to sign in."
-topic: products
+topic: access
 cover:
   product: "Bundle: 3 courses"
   price: "$59"

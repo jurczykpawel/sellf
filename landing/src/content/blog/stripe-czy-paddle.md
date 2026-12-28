@@ -3,7 +3,7 @@ title: "Stripe czy Paddle: kto płaci VAT i ile to kosztuje"
 keyword: "stripe czy paddle"
 description: "Stripe czy Paddle przy sprzedaży programu: opłaty na przykładzie 100 zł, kto rozlicza VAT, co ze Stripe Managed Payments i BLIK-iem, i co wybrać."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Program do faktur"
   price: "100 zł"

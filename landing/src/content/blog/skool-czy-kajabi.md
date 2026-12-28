@@ -3,7 +3,7 @@ title: "Skool czy Kajabi: co wybrać na płatną grupę"
 keyword: "skool czy kajabi"
 description: "Skool czy Kajabi na płatną grupę i kursy: koszty przy 40 i 100 osobach po 29 $, próg między planami Skool, VAT, wypłaty do Polski i trzecia droga."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Grupa biegaczy"
   price: "29 $ / mies."

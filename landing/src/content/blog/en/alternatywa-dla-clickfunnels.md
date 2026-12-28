@@ -2,7 +2,7 @@
 title: "Which ClickFunnels alternative costs less?"
 keyword: "clickfunnels alternative"
 description: "Compare a ClickFunnels alternative like Sellf or systeme.io with Launch over one and three years, using a $29 course, a $9 add-on and a $40 consultation."
-topic: funnels
+topic: comparisons
 cover:
   product: "Soy candle course"
   price: "$29"

@@ -3,7 +3,7 @@ title: "Alternatywa dla Mighty Networks przy 50 osobach"
 keyword: "alternatywa dla Mighty Networks"
 description: "Która alternatywa dla Mighty Networks opłaca się przy 50 osobach po 39 $? Porównaj koszty Skool, Circle i Sellfa oraz sprawdź, jak pobrać listę członków."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Klub fotografii"
   price: "149 zł/mies"

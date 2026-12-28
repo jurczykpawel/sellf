@@ -3,7 +3,7 @@ title: "Guest checkout: must buyers create an account?"
 keyword: "guest checkout"
 description: "Guest checkout in Sellf: the buyer pays without registering, clicks one link in the email and has the product. No password, no sign-up before paying."
 date: 2026-12-24
-topic: products
+topic: access
 cover:
   product: "A weekly planner"
   price: "$9"

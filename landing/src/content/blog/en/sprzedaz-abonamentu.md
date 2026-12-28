@@ -2,7 +2,7 @@
 title: "How to sell memberships online, paid monthly"
 keyword: "how to sell memberships online"
 description: "How to sell memberships online with Sellf: a monthly price, a free trial and members who cancel on their own. See what 30 members at $10 leave you."
-topic: products
+topic: selling
 cover:
   product: "Drawing club"
   price: "$10 / month"

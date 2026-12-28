@@ -3,7 +3,7 @@ title: "Jak sprzedawać presety Lightroom na telefon?"
 keyword: "presety Lightroom"
 description: "Jak sprzedawać presety Lightroom za 49 zł? Zobacz, co dać klientowi na telefon, jak nagrać instrukcję i ile zostanie Ci po opłacie za płatność kartą."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Jesień w górach"
   price: "49 zł"

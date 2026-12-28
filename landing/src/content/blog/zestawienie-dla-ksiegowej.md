@@ -3,7 +3,7 @@ title: "Zestawienie sprzedaży dla księgowej z Sellfa"
 keyword: "zestawienie sprzedaży dla księgowej"
 description: "Jak pobrać zestawienie sprzedaży dla księgowej z Sellfa, wybrać w arkuszu jeden miesiąc, policzyć zwroty i znaleźć opłaty za obsługę kart w Stripe."
 date: 2026-12-26
-topic: products
+topic: payments
 cover:
   product: "Presety do zdjęć"
   price: "49 zł"

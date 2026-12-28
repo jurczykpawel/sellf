@@ -3,7 +3,7 @@ title: "Rabat dla stałego klienta, który sam się nakłada"
 keyword: "rabat dla stałego klienta"
 description: "Jak dać rabat dla stałego klienta, o którym nie musi pamiętać: przypisz kupon do jego e-maila, a po zalogowaniu cena w kasie sama od razu spadnie."
 date: 2026-12-28
-topic: products
+topic: funnels
 cover:
   product: "Wzór swetra w PDF"
   price: "45 zł"

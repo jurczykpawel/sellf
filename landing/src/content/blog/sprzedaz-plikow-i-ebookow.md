@@ -3,7 +3,7 @@ title: "Sprzedaż ebooków na własnej stronie krok po kroku"
 keyword: "sprzedaż ebooków"
 description: "Sprzedaż ebooków na własnej stronie krok po kroku: jak dodać plik, co klient widzi zaraz po płatności i ile zostaje Ci z jednego e-booka za 49 zł."
 date: 2026-12-23
-topic: products
+topic: selling
 cover:
   product: "E-book w PDF"
   price: "49 zł"

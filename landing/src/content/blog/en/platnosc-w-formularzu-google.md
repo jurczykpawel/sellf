@@ -2,7 +2,7 @@
 title: "Google Forms payment options for a workshop"
 keyword: "google forms payment"
 description: "Compare Google Forms payment options for a $30 workshop. See what you keep after 12 bookings and how to handle the last seat when someone forgets to pay."
-topic: products
+topic: integrations
 cover:
   product: "Sourdough bread"
   price: "$30"

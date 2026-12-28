@@ -2,7 +2,7 @@
 title: "Patronite vs buycoffee.to: which one for you"
 keyword: "Patronite vs buycoffee"
 description: "Patronite vs buycoffee.to for Polish audiences: what stays from 40 payments of 20 zł monthly or for a goal, the differences, and your own page instead."
-topic: products
+topic: comparisons
 cover:
   product: "40 people, 20 zł"
   price: "800 zł"

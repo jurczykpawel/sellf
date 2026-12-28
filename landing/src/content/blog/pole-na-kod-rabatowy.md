@@ -3,7 +3,7 @@ title: "Czy pole na kod rabatowy zniechęca do zakupu?"
 keyword: "pole na kod rabatowy"
 description: "Puste pole na kod rabatowy może zniechęcić kupującego bez kodu. Zobacz, co mówią badania i jak dać rabat linkiem, bez pustego pola w koszyku."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Kurs o ogrodzie"
   price: "150 zł"

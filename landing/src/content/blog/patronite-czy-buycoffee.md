@@ -3,7 +3,7 @@ title: "Patronite czy buycoffee.to: co wybrać twórcy"
 keyword: "Patronite czy buycoffee"
 description: "Patronite czy buycoffee.to: ile zostaje z 40 wpłat po 20 zł co miesiąc i na zbiórkę, czym się różnią i kiedy opłaca się własna strona z nagraniami."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "40 osób po 20 zł"
   price: "800 zł"

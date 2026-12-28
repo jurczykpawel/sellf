@@ -2,7 +2,7 @@
 title: "How to sell video courses from your own website"
 keyword: "how to sell video courses"
 description: "How to sell video courses from your own website: where the videos live, what the student sees after paying and what you keep from a $49 course."
-topic: products
+topic: selling
 cover:
   product: "Guitar course: 3 lessons"
   price: "$49"

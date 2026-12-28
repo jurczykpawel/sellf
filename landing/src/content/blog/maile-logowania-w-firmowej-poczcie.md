@@ -3,7 +3,7 @@ title: "Dlaczego link logowania wygasł w firmowej poczcie?"
 keyword: "link logowania wygasł"
 description: "Link logowania wygasł, choć klient dostał go przed chwilą? Sprawdź, dlaczego firmowa poczta otwiera go pierwsza i co klient zobaczy w Sellfie."
 date: 2026-12-24
-topic: funnels
+topic: access
 cover:
   product: "Materiały przed szkoleniem"
   price: "0 zł"

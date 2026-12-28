@@ -2,7 +2,7 @@
 title: "Add checkout to your website without a new store"
 keyword: "add checkout to website"
 description: "Add checkout to your website without moving it to a store: turn on embedding in Sellf, paste a short snippet and sell or collect email signups."
-topic: products
+topic: integrations
 cover:
   product: "Plant care e-book"
   price: "$12"

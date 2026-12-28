@@ -3,7 +3,7 @@ title: "Ile bierze Udemy? Prowizja a własna strona"
 keyword: "Udemy prowizja"
 description: "Ile bierze Udemy z kursu za 15 dolarów? Porównaj 20 zakupów z katalogu, z Twojego linku i na własnej stronie. Kiedy opłaca się sprzedawać u siebie?"
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Excel w pracy"
   price: "49 $"

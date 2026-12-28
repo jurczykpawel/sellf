@@ -3,7 +3,7 @@ title: "Sprzedaż szablonów Canva i Notion w sklepie"
 keyword: "sprzedaż szablonów Canva"
 description: "Jak sprzedać szablon za 39 zł i dać klientce własną kopię? Przygotuj link w Canvie lub Notion, ustaw przycisk w Sellfie i porównaj opłaty z Marketplace."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Posty na Instagram"
   price: "39 zł"

@@ -3,7 +3,7 @@ title: "Formularz zgłoszeniowy na szkolenie dla grupy"
 keyword: "formularz zgłoszeniowy na szkolenie"
 description: "Formularz zgłoszeniowy na szkolenie w Sellfie: firma wybiera pięć miejsc, wpisuje osoby i płaci raz, a Ty widzisz listę uczestników w panelu."
 date: 2026-12-24
-topic: products
+topic: access
 cover:
   product: "Kurs, 5 miejsc"
   price: "3000 zł"

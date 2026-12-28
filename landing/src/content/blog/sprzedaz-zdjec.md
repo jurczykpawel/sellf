@@ -3,7 +3,7 @@ title: "Sprzedaż zdjęć na stocku czy na własnej stronie?"
 keyword: "sprzedaż zdjęć"
 description: "Sprzedaż zdjęć na przykładzie pliku za 60 zł. Ile zostaje po opłacie za kartę, jak podpisać podgląd i gdzie dać kupującemu zdjęcie do druku bez podpisu?"
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Świt nad jeziorem"
   price: "60 zł"

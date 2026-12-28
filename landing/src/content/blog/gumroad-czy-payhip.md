@@ -3,7 +3,7 @@ title: "Gumroad czy Payhip: co wybrać na pliki i e-booki?"
 keyword: "Gumroad czy Payhip"
 description: "Gumroad czy Payhip na pliki i e-booki: koszt 100 sprzedaży po 15 $ miesięcznie z opłatą za kartę, próg dla planów Payhip, VAT i dla kogo która opcja."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "100 paczek presetów po 15 $"
   price: "1500 $"

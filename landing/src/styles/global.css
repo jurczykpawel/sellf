@@ -1109,7 +1109,7 @@ dialog h2 {
   flex-direction: column;
   padding: 28px;
 }
-.post-card h2 {
+.post-card :is(h2, h3) {
   font-size: 1.35rem;
   margin-bottom: 12px;
 }
@@ -1120,10 +1120,10 @@ dialog h2 {
   margin-top: auto;
 }
 /* The whole card opens the post; the title stays the one link. */
-.post-card h2 a {
+.post-card :is(h2, h3) a {
   text-decoration: none;
 }
-.post-card h2 a::after {
+.post-card :is(h2, h3) a::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1237,17 +1237,73 @@ dialog h2 {
 .post h1 {
   font-size: clamp(2.2rem, 3.9vw, 3.3rem);
 }
-.post-back {
-  display: inline-flex;
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  margin-bottom: 20px;
+  column-gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
   font-size: 0.9rem;
+}
+.breadcrumbs li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.breadcrumbs li + li::before {
+  content: '/';
+  content: '/' / '';
   color: var(--muted);
 }
-.post-back::before {
-  content: '←';
-  content: '←' / '';
-  margin-right: 8px;
+.breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.breadcrumbs a[aria-current] {
+  color: var(--text);
+  text-decoration: none;
+}
+.categories ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.categories li {
+  margin: 0;
+}
+.categories a {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+.categories a:hover {
+  border-color: var(--accent);
+}
+/* Above the link that covers the whole card. */
+.topic a {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+}
+.post-group {
+  margin-bottom: 56px;
+}
+.post-group > h2 {
+  font-size: clamp(1.5rem, 2.4vw, 1.9rem);
 }
 .post-body {
   padding-block: 64px 96px;
@@ -1525,7 +1581,7 @@ dialog h2 {
     justify-content: center;
     padding: 40px;
   }
-  .post-card.wide h2 {
+  .post-card.wide :is(h2, h3) {
     font-size: clamp(1.7rem, 2.8vw, 2.4rem);
   }
   .post-card.wide .post-meta {

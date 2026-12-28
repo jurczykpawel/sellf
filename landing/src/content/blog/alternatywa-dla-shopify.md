@@ -3,7 +3,7 @@ title: "Alternatywa dla Shopify na same pliki i kursy"
 keyword: "alternatywa dla Shopify"
 description: "Czy warto przenieść szablony z Shopify? Porównaj koszty 100 sprzedaży po 19 $ w Shopify, Payhip, Sellfy, WooCommerce i Sellfie. Sprawdź, kto rozlicza VAT."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Plan posiłków"
   price: "19 $"

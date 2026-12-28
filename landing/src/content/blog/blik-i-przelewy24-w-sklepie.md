@@ -3,7 +3,7 @@ title: "BLIK i Przelewy24 we własnym sklepie na Stripe"
 keyword: "blik stripe"
 description: "BLIK na Stripe we własnym sklepie: jak go włączyć, ile kosztuje przy 49 i 199 zł, czym różni się od karty i Przelewów24 i co widzi klient w kasie."
 date: 2026-12-25
-topic: products
+topic: payments
 cover:
   product: "Wzór na szydełko"
   price: "49 zł"

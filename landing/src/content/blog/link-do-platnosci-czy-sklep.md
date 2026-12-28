@@ -3,7 +3,7 @@ title: "Link do płatności Stripe czy własny sklep z PDF?"
 keyword: "link do płatności"
 description: "Czy wystarczy link do płatności Stripe, żeby sprzedać PDF za 49 zł? Porównaj koszty przy 20 zakupach, wysyłkę pliku i rozliczanie VAT w obu opcjach."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Ćwiczenia na plecy"
   price: "49 zł"

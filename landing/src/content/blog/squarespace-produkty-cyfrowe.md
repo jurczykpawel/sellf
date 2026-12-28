@@ -3,7 +3,7 @@ title: "Squarespace i produkty cyfrowe. Ile zapłacisz?"
 keyword: "Squarespace produkty cyfrowe"
 description: "Sprzedajesz PDF albo kurs na Squarespace? Porównaj prowizje w czterech planach i sprawdź, ile zostaje z 20 wpłat po 120 $ przy osobnej kasie na stronie."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Kurs robienia świec"
   price: "120 $"

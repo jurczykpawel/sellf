@@ -2,7 +2,7 @@
 title: "How to sell digital products on Instagram for $7"
 keyword: "sell digital products on instagram"
 description: "Sell digital products on Instagram without a website. Follow a $7 crochet pattern from the link in your bio to the PDF and see how much you keep."
-topic: products
+topic: selling
 cover:
   product: "Bag pattern"
   price: "$7"

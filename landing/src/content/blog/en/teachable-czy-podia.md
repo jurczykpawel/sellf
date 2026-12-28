@@ -2,7 +2,7 @@
 title: "Teachable vs Podia for your first online course"
 keyword: "teachable vs podia"
 description: "Teachable vs Podia for a first course: the monthly cost of 20 sales at $49, plan limits, sales tax and the cases where each platform is the better pick."
-topic: products
+topic: comparisons
 cover:
   product: "First course: 20 sales"
   price: "$49"

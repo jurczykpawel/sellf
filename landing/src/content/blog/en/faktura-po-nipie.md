@@ -2,7 +2,7 @@
 title: "Company lookup by VAT number at your checkout"
 keyword: "company lookup by VAT number"
 description: "Company lookup by VAT number for your Polish business buyers: they type the NIP, the company name and address appear. Here is how to turn it on."
-topic: products
+topic: payments
 cover:
   product: "Team training"
   price: "$100"

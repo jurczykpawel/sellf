@@ -3,7 +3,7 @@ title: "Warianty cenowe: trzy opcje pod jednym linkiem"
 keyword: "warianty cenowe"
 description: "Jak pokazać warianty cenowe pod jednym linkiem: trzy produkty w jednej grupie w Sellfie, wyróżniona opcja i zwykła kasa po kliknięciu. Na przykładzie."
 date: 2026-12-25
-topic: products
+topic: funnels
 cover:
   product: "Kurs zdjęć: 3 opcje"
   price: "od 199 zł"

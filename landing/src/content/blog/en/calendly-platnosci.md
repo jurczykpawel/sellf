@@ -2,7 +2,7 @@
 title: "Calendly payments for consultations and worksheets"
 keyword: "calendly payments"
 description: "Compare Calendly payments with Cal.com, Zencal and Sellf for 20 calls a month. See how to give buyers a prep worksheet and a booking link after checkout."
-topic: products
+topic: comparisons
 cover:
   product: "Career consultation"
   price: "$50"

@@ -2,7 +2,7 @@
 title: "How to sell digital planners for print and tablet"
 keyword: "how to sell digital planners"
 description: "Learn how to sell digital planners as one download with three PDFs, set a January deadline for a $9 sale and work out what you keep on 50 orders."
-topic: products
+topic: selling
 cover:
   product: "2027 Planner"
   price: "$9"

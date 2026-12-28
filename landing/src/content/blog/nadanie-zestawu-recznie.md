@@ -3,7 +3,7 @@ title: "Dostęp po płatności gotówką: zestaw z panelu"
 keyword: "dostęp po płatności gotówką"
 description: "Dostęp po płatności gotówką w Sellfie: nadaj klientce zestaw kursów z panelu, ustaw termin, cofnij w razie pomyłki i napisz, że może się zalogować."
 date: 2026-12-24
-topic: products
+topic: access
 cover:
   product: "Zestaw: 3 kursy"
   price: "249 zł"

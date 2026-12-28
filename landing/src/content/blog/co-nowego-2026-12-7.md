@@ -3,7 +3,7 @@ title: "Co nowego w Sellfie 2026.12.7 dla Twojego sklepu"
 keyword: "co nowego w Sellfie"
 description: "Co nowego w Sellfie 2026.12.7: cena w walucie kupującego, zgoda na dostawę, promocja z limitem sztuk, sumy bez testów i bezpieczniejsze aktualizacje."
 date: 2026-12-28
-topic: products
+topic: news
 cover:
   product: "Kurs akwareli"
   price: "22,99 €"

@@ -2,7 +2,7 @@
 title: "How to sell sewing patterns for A4 and A0 paper"
 keyword: "how to sell sewing patterns"
 description: "Learn how to sell sewing patterns as PDFs, check the print scale with one sheet and let buyers order on a phone and print from a computer later."
-topic: products
+topic: selling
 cover:
   product: "Circle skirt"
   price: "$10"

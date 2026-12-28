@@ -2,7 +2,7 @@
 title: "Retire a course without cutting off your students"
 keyword: "retire a course"
 description: "Retire a course in Sellf: the archive removes the old edition from your store while buyers still open the materials and your orders and invoices stay."
-topic: products
+topic: access
 cover:
   product: "Photo course"
   price: "$49"

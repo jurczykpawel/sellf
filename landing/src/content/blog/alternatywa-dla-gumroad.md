@@ -3,7 +3,7 @@ title: "Prowizja Gumroad a Sellf: co wychodzi taniej?"
 keyword: "prowizja Gumroad"
 description: "Prowizja Gumroad i opłata za kartę przy 50 sprzedażach po 79 zł w porównaniu z Sellfem: Stripe, serwer, VAT i próg, od którego Sellf się opłaca."
 date: 2026-12-23
-topic: products
+topic: comparisons
 cover:
   product: "50 e-booków po 79 zł"
   price: "3950 zł"

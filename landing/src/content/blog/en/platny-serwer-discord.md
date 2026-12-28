@@ -2,7 +2,7 @@
 title: "How to run a paid Discord server outside the US"
 keyword: "paid discord server"
 description: "Run a paid Discord server from the UK or anywhere outside the US. See how a $9 book club handles invitations, private channels and cancellations."
-topic: products
+topic: integrations
 cover:
   product: "Book club"
   price: "$9/month"

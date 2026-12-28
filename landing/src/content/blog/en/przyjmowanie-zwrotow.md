@@ -2,7 +2,7 @@
 title: "Refund policy for digital products: how to run it"
 keyword: "refund policy for digital products"
 description: "A refund policy for digital products without ten emails: turn refunds on per product, the buyer asks in My Purchases and you approve it in the panel."
-topic: products
+topic: payments
 cover:
   product: "Watercolor course"
   price: "$49"

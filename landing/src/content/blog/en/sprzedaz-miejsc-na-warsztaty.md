@@ -2,7 +2,7 @@
 title: "How to sell workshop seats with price tiers"
 keyword: "sell workshop seats"
 description: "Sell workshop seats with a fixed pool and an early price: set the date, price tiers and a live seat count in Sellf and stop tracking sign-ups by hand."
-topic: products
+topic: selling
 cover:
   product: "Floral design workshop"
   price: "$15"

@@ -2,7 +2,7 @@
 title: "Which Podia alternative fits a single $29 course?"
 keyword: "podia alternative"
 description: "Compare a Podia alternative for one $29 course with Mover and Shaker. See what you keep after 30 sales on systeme.io, Payhip or your own Sellf store."
-topic: products
+topic: comparisons
 cover:
   product: "Bread baking course"
   price: "$29"

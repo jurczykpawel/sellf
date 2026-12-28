@@ -2,7 +2,7 @@
 title: "Early bird pricing for your first 50 buyers"
 keyword: "early bird pricing"
 description: "Early bird pricing in Sellf: a lower price for the first 50 buyers with no code, a counter on the page and the regular price once they are gone."
-topic: products
+topic: funnels
 cover:
   product: "Barry’s course"
   price: "$39"

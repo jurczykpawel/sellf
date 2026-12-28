@@ -2,7 +2,7 @@
 title: "Which Substack alternative works at $500 a month?"
 keyword: "substack alternative"
 description: "Compare Kit, Ghost, beehiiv and Sellf for 100 readers paying $5 each. Find out when Substack still takes 10% after you move your paid newsletter."
-topic: products
+topic: comparisons
 cover:
   product: "Weekly Garden"
   price: "$5/month"

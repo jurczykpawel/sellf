@@ -2,7 +2,7 @@
 title: "Can you sell digital products on Linktree Free?"
 keyword: "linktree sell digital products"
 description: "Can you sell digital products on Linktree without Pro? Compare three years of fees and see how a free profile link opens a $12 checkout for a $15 book."
-topic: products
+topic: comparisons
 cover:
   product: "Desk stretches"
   price: "$15"

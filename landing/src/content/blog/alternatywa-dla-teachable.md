@@ -3,7 +3,7 @@ title: "Alternatywa dla Teachable do sprzedaży kursu"
 keyword: "alternatywa dla Teachable"
 description: "Która alternatywa dla Teachable pozwoli Ci prowadzić kurs za darmo? Sprawdź koszty przy 15 sprzedażach, quizy i certyfikaty w czterech programach."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Kurs fotografii"
   price: "79 $"

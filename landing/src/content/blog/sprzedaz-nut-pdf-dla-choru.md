@@ -3,7 +3,7 @@ title: "Sprzedaż nut PDF dla chóru. Jak liczyć kopie?"
 keyword: "sprzedaż nut PDF"
 description: "Jak sprzedać 30 kopii nut dla chóru w jednej płatności? Ustaw cenę za egzemplarz, zobacz zakup oczami dyrygentki i porównaj własny sklep z ArrangeMe."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Kolęda na cztery głosy"
   price: "8 zł"

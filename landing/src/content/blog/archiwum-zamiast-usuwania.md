@@ -3,7 +3,7 @@ title: "Wycofanie produktu ze sprzedaży bez utraty dostępu"
 keyword: "wycofanie produktu ze sprzedaży"
 description: "Wycofanie produktu ze sprzedaży w Sellfie: archiwum chowa starą edycję kursu w sklepie, a kupujący dalej otwierają materiały i zachowujesz zamówienia."
 date: 2026-12-24
-topic: products
+topic: access
 cover:
   product: "Kurs fotografii"
   price: "199 zł"

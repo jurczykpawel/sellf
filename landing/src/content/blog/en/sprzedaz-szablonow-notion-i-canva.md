@@ -2,7 +2,7 @@
 title: "How to sell Canva templates and Notion planners"
 keyword: "sell canva templates"
 description: "Sell a $19 pack of Instagram posts with a button that opens a Canva template. Set up a Notion planner the same way and compare fees on 40 sales."
-topic: products
+topic: selling
 cover:
   product: "Instagram posts"
   price: "$19"

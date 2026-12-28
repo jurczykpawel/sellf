@@ -2,7 +2,7 @@
 title: "How to sell presets for Lightroom mobile users"
 keyword: "how to sell presets"
 description: "Learn how to sell presets for Lightroom, give buyers a file they can import on a phone and see how much you keep from a $12 pack after card fees."
-topic: products
+topic: selling
 cover:
   product: "Autumn in the Mountains"
   price: "$12"

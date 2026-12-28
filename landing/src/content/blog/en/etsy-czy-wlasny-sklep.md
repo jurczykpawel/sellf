@@ -2,7 +2,7 @@
 title: "Etsy vs own website: where to sell printables?"
 keyword: "etsy vs own website"
 description: "Etsy vs own website for printables: the cost of Etsy at 50 and 200 sales, who handles VAT, and which option suits you, with the sums written out."
-topic: products
+topic: comparisons
 cover:
   product: "Wall planner"
   price: "€10"

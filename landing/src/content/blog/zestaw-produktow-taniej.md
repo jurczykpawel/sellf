@@ -3,7 +3,7 @@ title: "Sprzedaż pakietowa: trzy e-booki w jednej cenie"
 keyword: "sprzedaż pakietowa"
 description: "Sprzedaż pakietowa w Sellfie: zrób zestaw z gotowych produktów, wpisz jedną cenę i pokaż klientowi, ile oszczędza. Kroki i rachunek na przykładzie."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Zestaw: 3 e-booki"
   price: "129 zł"

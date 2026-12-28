@@ -2,7 +2,7 @@
 title: "Stan Store vs Gumroad: which for a bio link?"
 keyword: "stan store vs gumroad"
 description: "Stan Store vs Gumroad for a link in bio: the cost of 50 sales at $20, the break-even point, discount codes, domain, tax and who each option suits."
-topic: products
+topic: comparisons
 cover:
   product: "A PDF planner"
   price: "$20"

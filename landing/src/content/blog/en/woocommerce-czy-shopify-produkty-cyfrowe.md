@@ -2,7 +2,7 @@
 title: "WooCommerce vs Shopify for digital products"
 keyword: "woocommerce vs shopify"
 description: "WooCommerce vs Shopify for e-books and files: the yearly cost of 1,200 sales at $15, file delivery, gateway fees, tax and who each platform suits."
-topic: products
+topic: comparisons
 cover:
   product: "$15 e-book"
   price: "1,200 sales"

@@ -5,12 +5,91 @@ import { parse } from 'yaml';
 
 export const locales = ['pl', 'en'];
 const [defaultLocale] = locales;
-/** What a post is about: one key in both files, shown on the list and in the post. */
+/**
+ * What a post is about: one key in both files. Each key is a category with its own page,
+ * `blog/kategoria/<slug>/` in both languages; `title` stands before „ · Sellf”, `lead` under the heading.
+ */
+const category = (slug, pl, en, inPolish, inEnglish) => ({
+  slug,
+  pl,
+  en,
+  page: {
+    pl: { title: inPolish[0], lead: inPolish[1], description: inPolish[2] },
+    en: { title: inEnglish[0], lead: inEnglish[1], description: inEnglish[2] },
+  },
+});
 export const topics = {
-  funnels: { pl: 'Lejki', en: 'Funnels' },
-  products: { pl: 'Produkty', en: 'Products' },
-  integrations: { pl: 'Integracje', en: 'Integrations' },
+  selling: category('co-i-jak-sprzedawac', 'Co i jak sprzedawać', 'What and how to sell', [
+    'Co sprzedawać w internecie i jak to ustawić',
+    'Co sprzedać jako plik, kurs, warsztat albo abonament i jak ustawić to w sklepie. Bierzemy po jednym produkcie, na przykład e-book, zdjęcia albo plan treningowy.',
+    'Jak sprzedawać e-booki, kursy, zdjęcia, szablony i warsztaty we własnym sklepie. Poradniki dla twórców i soloprenerów: cena, pliki i dostęp po zakupie.',
+  ], [
+    'What to sell online and how to set it all up',
+    'What you can sell as a file, course, workshop or subscription, and how to set it up in your shop. Each example takes one product, such as an e-book, photos or a training plan.',
+    'How to sell e-books, courses, photos, templates and workshops in your own shop. Guides for creators and solopreneurs: price, files, access after payment.',
+  ]),
+  funnels: category('promocje-i-lejki', 'Promocje i lejki', 'Offers and funnels', [
+    'Promocje, kody rabatowe i lejki w Twoim sklepie',
+    'Jak zrobić kod rabatowy, ofertę po zakupie albo zestaw w niższej cenie. Znajdziesz tu też zbieranie maili przed premierą i program partnerski.',
+    'Kody rabatowe, oferta po zakupie, zestawy, porzucone płatności i program partnerski. Sprawdź, jak ustawić promocje i lejki sprzedażowe w swoim sklepie.',
+  ], [
+    'Discounts, coupon codes and sales funnels in Sellf',
+    'How to set up a coupon code, an offer after checkout or a cheaper bundle. You will also find email collection before a launch and an affiliate programme.',
+    'Coupon codes, offers after checkout, bundles, abandoned payments and an affiliate programme. See how to set up offers and sales funnels in your own shop.',
+  ]),
+  payments: category('platnosci-i-podatki', 'Płatności i podatki', 'Payments and taxes', [
+    'Płatności i podatki przy sprzedaży w sieci',
+    'Jak przyjąć BLIK, przelew i kartę, wystawić fakturę i oddać pieniądze. Gdy trzeba coś ustawić, pokazujemy kroki na działającym sklepie.',
+    'BLIK, przelew, karta, faktura po NIP, zwroty i sprzedaż bez firmy. Sprawdź, jak przyjmować płatności za produkty cyfrowe i rozliczyć je z księgowością.',
+  ], [
+    'Payments and taxes when you sell things online',
+    'How to accept BLIK, bank transfers and cards, issue an invoice and refund money. Where there is something to set up, we show the steps in a working shop.',
+    'BLIK, bank transfers, cards, invoices with a tax ID, refunds and selling without a company. How to take payments for digital products and account for them.',
+  ]),
+  access: category('dostep-i-klienci', 'Dostęp i klienci', 'Access and customers', [
+    'Dostęp klientów do kursów i plików po zakupie',
+    'Co zrobić, gdy klient zapłacił i nie ma dostępu albo nie dostał maila z logowaniem. Jak dać dostęp na czas, chronić pliki i zapisać całą grupę.',
+    'Maile z logowaniem, dostęp na czas, bezpieczne pliki do pobrania i zapis grupy. Sprawdź, jak zadbać o klientów po zakupie kursu, e-booka albo warsztatu.',
+  ], [
+    'Access to courses and files after purchase',
+    'What to do when a customer has paid and has no access, or the login email did not arrive. How to limit access in time, protect files and sign up a whole group.',
+    'Login emails, time-limited access, protected downloads and group sign-ups. See how to look after customers once they buy a course, an e-book or a workshop.',
+  ]),
+  integrations: category('integracje-i-api', 'Integracje i API', 'Integrations and API', [
+    'Integracje i API: połącz sklep z narzędziami',
+    'Jak połączyć sklep z listą mailową, Discordem, formularzem Google albo własną aplikacją. Sprawdzisz też, skąd przychodzą kupujący i jak działa zgoda na ciasteczka.',
+    'Lista mailowa, Discord, formularz Google, licencje do aplikacji, agent AI i pomiar ruchu. Zobacz, jak połączyć sklep Sellf z narzędziami, których używasz.',
+  ], [
+    'Integrations and API: your shop and your tools',
+    'How to connect your shop with a mailing list, Discord, a Google Form or your own app. You will also see where buyers come from and how cookie consent works.',
+    'Mailing lists, Discord, Google Forms, licence keys for apps, an AI agent and traffic measurement. See how to connect your Sellf shop with your tools.',
+  ]),
+  comparisons: category('porownania', 'Porównania', 'Comparisons', [
+    'Porównania platform do sprzedaży produktów',
+    'Ile naprawdę zostaje ze sprzedaży na Gumroadzie, Teachable czy Etsy. Liczymy to na przykładach i mówimy też, kiedy inna platforma będzie lepsza.',
+    'Gumroad, Teachable, Etsy, Patreon, Shopify i inne obok siebie. Sprawdź prowizje, abonamenty i to, ile zostaje Ci ze sprzedaży kursów, plików i wpłat.',
+  ], [
+    'Platforms for selling digital products, compared',
+    'How much you really keep from sales on Gumroad, Teachable or Etsy. We work it out on examples and also say when another platform is the better choice.',
+    'Gumroad, Teachable, Etsy, Patreon, Shopify and others side by side. Check fees, subscriptions and how much you keep from courses, files and fan payments.',
+  ]),
+  news: category('aktualnosci', 'Aktualności', 'News', [
+    'Aktualności: co nowego w Sellfie dla sklepu',
+    'Co zmieniło się w kolejnych wersjach Sellfa i co to daje w Twoim sklepie. Dowiesz się, co zyskujesz Ty, co klient i jak zaktualizować sklep.',
+    'Nowe wersje Sellfa opisane po ludzku: co zyskuje właściciel sklepu, co klient, co zmienia się w codziennej pracy i jak zaktualizować swoją instalację.',
+  ], [
+    'News: what is new in Sellf for your online shop',
+    'What changed in the latest versions of Sellf and what it means for your shop. You will see what you gain, what your customer gains and how to update.',
+    'New Sellf versions in plain words: what the shop owner gains, what the customer gains, what changes in daily work and how to update your own installation.',
+  ]),
 };
+/** Headings of the comparisons page; every post of that topic stands in exactly one group. */
+export const comparisonGroups = [
+  { pl: 'Kursy', en: 'Courses', slugs: ['alternatywa-dla-kajabi', 'alternatywa-dla-podia', 'alternatywa-dla-teachable', 'alternatywa-dla-thinkific', 'kajabi-czy-teachable', 'publigo-czy-easytools', 'teachable-czy-podia', 'teachable-czy-thinkific', 'udemy-czy-wlasna-strona'] },
+  { pl: 'Pliki i e-booki', en: 'Files and e-books', slugs: ['alternatywa-dla-gumroad', 'alternatywa-dla-payhip', 'alternatywa-dla-stan-store', 'amazon-kdp-czy-wlasna-strona', 'bandcamp-czy-wlasna-strona', 'creative-market-czy-wlasna-strona', 'etsy-czy-wlasny-sklep', 'gumroad-czy-payhip', 'linktree-produkty-cyfrowe', 'sellfy-czy-payhip', 'stan-store-czy-gumroad'] },
+  { pl: 'Społeczności i wpłaty', en: 'Communities and fan payments', slugs: ['alternatywa-dla-mighty-networks', 'alternatywa-dla-patreon', 'alternatywa-dla-substack', 'alternatywa-dla-whop', 'ko-fi-czy-buy-me-a-coffee', 'patreon-czy-ko-fi', 'patreon-czy-patronite', 'patronite-czy-buycoffee', 'skool-czy-circle', 'skool-czy-kajabi', 'substack-czy-patreon'] },
+  { pl: 'Sklepy i płatności', en: 'Shops and payments', slugs: ['alternatywa-dla-clickfunnels', 'alternatywa-dla-eventbrite', 'alternatywa-dla-lemon-squeezy', 'alternatywa-dla-naffy', 'alternatywa-dla-shopify', 'alternatywa-dla-thrivecart', 'alternatywa-dla-woocommerce', 'calendly-platnosci', 'link-do-platnosci-czy-sklep', 'shoper-czy-shopify-produkty-cyfrowe', 'squarespace-produkty-cyfrowe', 'stripe-czy-paddle', 'wix-produkty-cyfrowe', 'woocommerce-czy-shopify-produkty-cyfrowe'] },
+];
 /** Texts of the drawn cover (Cover.astro); `field` is optional, not every product asks for something. */
 export const coverTexts = ['product', 'price', 'button', 'result'];
 /** Places on the landing a post can send a buyer to; a test checks that they exist in the built page. */
@@ -218,16 +297,17 @@ export function blogProblems(dir) {
         if (value && seen.has(key)) problems.push(`${label} „${value}” jest już we wpisie ${seen.get(key)}`);
         else seen.set(key, post.file);
       }
+      if (code === defaultLocale && post.data.topic === 'comparisons' && comparisonGroups.filter((g) => g.slugs.includes(slug)).length !== 1)
+        problems.push('porównanie ma być w dokładnie jednej grupie: dopisz nazwę pliku do comparisonGroups w blog-validation.mjs');
       out.push(...problems.map((m) => `${post.file}: ${m}`));
     }
   }
   return out;
 }
 
-/** What a crawler that runs no JavaScript misses on a built post page and in the publishing files. */
-export function pageProblems(post, { html, sitemap, rss, llms }) {
-  const prefix = post.lang === defaultLocale ? '' : `${post.lang}/`;
-  const path = `blog/${post.slug}/`;
+/** What every indexed blog page needs: one h1, canonical, hreflang, robots and its sitemap entry. */
+function addressProblems(path, lang, draft, { html, sitemap }) {
+  const prefix = lang === defaultLocale ? '' : `${lang}/`;
   const url = `https://sellf.app/${prefix}${path}`;
   const page = `${prefix}${path}index.html`;
   const out = [];
@@ -239,6 +319,25 @@ export function pageProblems(post, { html, sitemap, rss, llms }) {
     const href = `https://sellf.app/${locales.includes(code) && code !== defaultLocale ? `${code}/` : ''}${path}`;
     need(new RegExp(`hreflang="${code}"\\s+href="${href}"`).test(html), `brak hreflang ${code} na ${href}`);
   }
+  need(html.includes(`name="robots" content="${draft ? 'noindex' : 'index, follow'}"`), `robots ma być ${draft ? 'noindex (szkic)' : 'index, follow'}`);
+  if (!draft) {
+    const entry = sitemap.split('<url>').find((part) => part.startsWith(`<loc>${url}</loc>`));
+    need(entry?.includes('<lastmod>'), `brak ${url} z lastmod`, 'sitemap.xml');
+  }
+  return { out, need, url, prefix };
+}
+
+/** A category page as a crawler gets it; `posts` are the ones it has to list, `draft` when none of them is out. */
+export function categoryProblems({ topic, lang, posts, draft }, files) {
+  const { out, need, prefix } = addressProblems(`blog/kategoria/${topics[topic].slug}/`, lang, draft, files);
+  need(files.html.includes('BreadcrumbList'), 'brak BreadcrumbList w danych strukturalnych');
+  for (const { slug } of posts) need(files.html.includes(`href="/${prefix}blog/${slug}/"`), `brak linku do wpisu ${slug}`);
+  return out;
+}
+
+/** What a crawler that runs no JavaScript misses on a built post page and in the publishing files. */
+export function pageProblems(post, { html, sitemap, rss, llms }) {
+  const { out, need, url, prefix } = addressProblems(`blog/${post.slug}/`, post.lang, post.draft, { html, sitemap });
   const data = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1]));
   const byType = (type) => data.filter((d) => d['@type'] === type);
   const posting = byType('BlogPosting')[0];
@@ -265,10 +364,7 @@ export function pageProblems(post, { html, sitemap, rss, llms }) {
   for (const video of videos)
     for (const name of ['name', 'description', 'thumbnailUrl', 'uploadDate', 'contentUrl'])
       need(video[name] && (!name.endsWith('Url') || video[name].startsWith('https://sellf.app/')), `VideoObject: brak albo zły ${name}`);
-  need(html.includes(`name="robots" content="${post.draft ? 'noindex' : 'index, follow'}"`), `robots ma być ${post.draft ? 'noindex (szkic)' : 'index, follow'}`);
   if (post.draft) return out;
-  const entry = sitemap.split('<url>').find((part) => part.startsWith(`<loc>${url}</loc>`));
-  need(entry?.includes('<lastmod>'), `brak ${url} z lastmod`, 'sitemap.xml');
   need(rss.includes(`<link>${url}</link>`), `brak ${url}`, `${prefix}blog/rss.xml`);
   need(llms.includes(`](${url})`), `brak ${url}`, 'llms.txt');
   return out;

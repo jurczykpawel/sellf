@@ -2,7 +2,7 @@
 title: "Sellfy vs Payhip: subscription or commission?"
 keyword: "sellfy vs payhip"
 description: "Sellfy vs Payhip: a flat subscription or a cut of each sale. Monthly costs from $150 to $6,000 in sales, the $580 break-even, VAT and who each suits."
-topic: products
+topic: comparisons
 cover:
   product: "40 templates at $15"
   price: "$600"

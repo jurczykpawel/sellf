@@ -3,7 +3,7 @@ title: "Bandcamp czy własna strona do sprzedaży muzyki?"
 keyword: "bandcamp"
 description: "Bandcamp czy własna strona? Policz, ile zostaje Ci z 50 albumów po 40 zł, jak słuchacz zapłaci w złotych i kto rozliczy VAT od sprzedaży plików."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Nocny pociąg"
   price: "od 40 zł"

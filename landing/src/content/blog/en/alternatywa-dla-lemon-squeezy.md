@@ -2,7 +2,7 @@
 title: "Lemon Squeezy alternative: where to move in 2027"
 keyword: "lemon squeezy alternative"
 description: "Lemon Squeezy shuts down on 31 March 2027. Compare Stripe Managed Payments, Paddle and Sellf on fees, tax, files and subscriptions, with a move plan."
-topic: products
+topic: comparisons
 cover:
   product: "A Lemon Squeezy store"
   price: "31 March 2027"

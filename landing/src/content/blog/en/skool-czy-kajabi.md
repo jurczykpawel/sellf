@@ -2,7 +2,7 @@
 title: "Skool vs Kajabi: which for a paid community"
 keyword: "skool vs kajabi"
 description: "Skool vs Kajabi for a paid group and courses: costs with 40 and 100 members at $29, the point where Skool Pro pays off, VAT and a third way."
-topic: products
+topic: comparisons
 cover:
   product: "Running group"
   price: "$29 / month"

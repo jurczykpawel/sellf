@@ -3,7 +3,7 @@ title: "Calendly i płatności za konsultacje w złotówkach"
 keyword: "Calendly płatności"
 description: "Czy Calendly przyjmie 200 zł za konsultację? Porównaj roczny koszt Cal.com, Zencal i Sellfa. Zobacz, jak dać klientce arkusz i link do wyboru terminu."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Konsultacja"
   price: "200 zł"

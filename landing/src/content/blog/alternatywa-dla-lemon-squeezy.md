@@ -3,7 +3,7 @@ title: "Lemon Squeezy vs Stripe: dokąd przenieść sklep"
 keyword: "Lemon Squeezy vs Stripe"
 description: "Lemon Squeezy zamyka się 31.03.2027. Porównanie Stripe Managed Payments, Paddle i Sellfa: opłaty, VAT, pliki i subskrypcje oraz plan przenosin."
 date: 2026-12-23
-topic: products
+topic: comparisons
 cover:
   product: "Sklep na Lemon Squeezy"
   price: "do 31.03.2027"

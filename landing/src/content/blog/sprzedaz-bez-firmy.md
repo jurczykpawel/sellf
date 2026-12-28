@@ -3,7 +3,7 @@ title: "Sprzedaż bez firmy w 2027 roku. Ile e-booków?"
 keyword: "sprzedaż bez firmy"
 description: "Czy możesz sprzedawać e-booki bez firmy? Sprawdź limit na kwartał w 2026 i 2027 roku, co wpisać do ewidencji i kiedy masz 7 dni na wpis do CEIDG."
 date: 2026-12-26
-topic: products
+topic: payments
 cover:
   product: "Ogród na balkonie"
   price: "49 zł"

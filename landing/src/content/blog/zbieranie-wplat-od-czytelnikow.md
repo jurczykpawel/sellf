@@ -3,7 +3,7 @@ title: "Postaw kawę na własnej stronie: jak to dodać"
 keyword: "postaw kawę"
 description: "Postaw kawę na własnej stronie: produkt Wpłata w Sellfie, propozycje kwot, gotowy przycisk do wklejenia i lista ostatnich wspierających bez nazwisk."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Kawa dla autorki"
   price: "od 5 zł"

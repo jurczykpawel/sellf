@@ -2,7 +2,7 @@
 title: "What’s new in Sellf 2026.12.7 for your shop"
 keyword: "what’s new in Sellf"
 description: "What’s new in Sellf 2026.12.7: prices in the buyer’s currency, consent to delivery, limited sales that stop in time, clean totals and safer updates."
-topic: products
+topic: news
 cover:
   product: "Watercolor course"
   price: "€26.99"

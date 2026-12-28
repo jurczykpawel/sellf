@@ -2,7 +2,7 @@
 title: "One time discount code for a single customer"
 keyword: "one time discount code"
 description: "Give one customer 25% off a course. Set a single use limit, send a checkout link and learn when to tie the discount to the buyer’s email address."
-topic: products
+topic: funnels
 cover:
   product: "Candle making course"
   price: "$24"

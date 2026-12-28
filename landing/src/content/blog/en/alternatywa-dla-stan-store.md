@@ -2,7 +2,7 @@
 title: "Stan Store alternative for domains and discounts"
 keyword: "stan store alternative"
 description: "Want discount codes without paying Stan Store $99 a month? Compare Beacons, Gumroad and Sellf on 60 sales of a $15 spreadsheet from your bio link."
-topic: products
+topic: comparisons
 cover:
   product: "Home budget"
   price: "$15"

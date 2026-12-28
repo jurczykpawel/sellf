@@ -2,7 +2,7 @@
 title: "How much does Udemy take vs selling on your site?"
 keyword: "how much does Udemy take"
 description: "How much does Udemy take from a $15 course? Compare 20 sales through search, your referral link and your own shop, and see when charging $49 pays off."
-topic: products
+topic: comparisons
 cover:
   product: "Excel at Work"
   price: "$49"

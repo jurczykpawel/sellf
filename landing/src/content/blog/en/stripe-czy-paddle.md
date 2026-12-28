@@ -2,7 +2,7 @@
 title: "Stripe vs Paddle: fees, VAT and who files it"
 keyword: "stripe vs paddle"
 description: "Stripe vs Paddle for selling software: the fees on a $25 sale, who handles sales tax, how Stripe Managed Payments compares and which one to pick."
-topic: products
+topic: comparisons
 cover:
   product: "Invoicing app"
   price: "$25"

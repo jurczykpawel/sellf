@@ -3,7 +3,7 @@ title: "Dane firmy po NIP: sklep wypełnia je za klienta"
 keyword: "dane firmy po NIP"
 description: "Dane firmy po NIP w sklepie internetowym: klient wpisuje numer, a nazwa i adres polskiej firmy pojawiają się same. Zobacz, jak to włączyć w Sellfie."
 date: 2026-12-24
-topic: products
+topic: payments
 cover:
   product: "Szkolenie dla firmy"
   price: "400 zł"

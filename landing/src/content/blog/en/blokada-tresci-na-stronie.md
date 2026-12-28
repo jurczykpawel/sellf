@@ -2,7 +2,7 @@
 title: "Members only page on your website, no new platform"
 keyword: "members only page"
 description: "Make a members only page on your own website: copy the code from Sellf, paste it on the page, and buyers sign in by email and read. No site move."
-topic: products
+topic: integrations
 cover:
   product: "Plant care course"
   price: "$19"

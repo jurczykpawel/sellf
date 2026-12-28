@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blogProblems, offerAnchors } from '../blog-validation.mjs';
+import { blogProblems, comparisonGroups, offerAnchors, rules, topics } from '../blog-validation.mjs';
 import { newPost } from '../scripts/new-post.mjs';
 import { make, filler, text } from './post-fixture.mjs';
 
@@ -71,7 +71,9 @@ for (const [name, pl, en, expected] of [
   ['a Polish post without a topic', { head: { topic: undefined } }, {}, /blog\/wpis\.md: brak tematu/],
   ['an English post without a topic', {}, { head: { topic: undefined } }, /blog\/en\/wpis\.md: brak tematu/],
   ['a topic outside the list', { head: { topic: 'inne' } }, { head: { topic: 'inne' } }, /brak tematu/],
-  ['two languages with two topics', {}, { head: { topic: 'products' } }, /inny temat niż w oryginale/],
+  ['a topic key of the old list', { head: { topic: 'products' } }, { head: { topic: 'products' } }, /brak tematu/],
+  ['a comparison in no group of its page', { head: { topic: 'comparisons' } }, { head: { topic: 'comparisons' } }, /comparisonGroups/],
+  ['two languages with two topics', {}, { head: { topic: 'selling' } }, /inny temat niż w oryginale/],
   ['a translation without a cover', {}, { head: { cover: undefined } }, /en\/wpis\.md: brak okładki/],
   ['a ready post without a date', { head: { date: undefined } }, {}, /blog\/wpis\.md: brak daty/],
   ['a date that is not a day', { head: { date: '2 stycznia' } }, {}, /brak daty/],
@@ -95,6 +97,24 @@ test('new:post creates a pair of drafts to fill in and refuses to overwrite', ()
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('seven categories, each with an address and texts of the right length in both languages', () => {
+  assert.equal(Object.keys(topics).join(), 'selling,funnels,payments,access,integrations,comparisons,news');
+  assert.equal(new Set(Object.values(topics).map((t) => t.slug)).size, 7);
+  for (const [key, topic] of Object.entries(topics))
+    for (const lang of ['pl', 'en']) {
+      const { title, description, lead } = topic.page[lang];
+      const tag = (title + rules.suffix).length;
+      assert.ok(tag >= rules.tag[0] && tag <= rules.tag[1], `${key} ${lang}: title ${tag}`);
+      assert.ok(description.length >= rules.description[0] && description.length <= rules.description[1], `${key} ${lang}: description ${description.length}`);
+      assert.ok(topic[lang] && lead);
+    }
+});
+test('every comparison of the blog is in exactly one group', () => {
+  const dir = new URL('../src/content/blog/', import.meta.url);
+  const comparisons = fs.readdirSync(dir).filter((f) => f.endsWith('.md') && /^topic: comparisons$/m.test(fs.readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(comparisonGroups.flatMap((g) => g.slugs).sort(), comparisons.map((f) => f.slice(0, -3)).sort());
 });
 
 test('every offer anchor a post may link exists on both landing pages', () => {

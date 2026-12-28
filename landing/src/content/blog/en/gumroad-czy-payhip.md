@@ -2,7 +2,7 @@
 title: "Gumroad vs Payhip: which is cheaper for e-books?"
 keyword: "gumroad vs payhip"
 description: "Gumroad vs Payhip for downloads: the monthly cost of 100 sales at $15 with card fees, when each Payhip plan pays off, VAT and who each one suits."
-topic: products
+topic: comparisons
 cover:
   product: "100 preset packs at $15"
   price: "$1,500"

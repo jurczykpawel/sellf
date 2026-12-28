@@ -2,7 +2,7 @@
 title: "Login emails going to spam after checkout?"
 keyword: "emails going to spam"
 description: "Are login emails going to spam or missing altogether? Connect your own email service to Supabase, test a purchase with Gmail and reply to your buyer."
-topic: funnels
+topic: access
 cover:
   product: "Weekly planner"
   price: "$7"

@@ -2,7 +2,7 @@
 title: "Mighty Networks alternative for a 50-member club"
 keyword: "mighty networks alternative"
 description: "Which Mighty Networks alternative fits a club of 50 paying $39 each? Compare Skool, Circle and Sellf fees and learn how to export your member list."
-topic: products
+topic: comparisons
 cover:
   product: "Photo club"
   price: "$39/month"

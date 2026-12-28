@@ -2,7 +2,7 @@
 title: "A WooCommerce alternative for digital products"
 keyword: "woocommerce alternative for digital products"
 description: "Does it pay to keep WordPress for a few downloads? Compare WooCommerce, Sellf, Shopify and Payhip for a photographer selling 40 filter packs at $15 each."
-topic: products
+topic: comparisons
 cover:
   product: "Photo filters"
   price: "$15"

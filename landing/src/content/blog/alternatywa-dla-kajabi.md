@@ -3,7 +3,7 @@ title: "Alternatywa dla Kajabi, gdy sprzedajesz jeden kurs"
 keyword: "alternatywa dla Kajabi"
 description: "Która alternatywa dla Kajabi opłaca się przy jednym kursie za 59 $? Policz, ile zostaje po 25 sprzedażach w systeme.io, Teachable, Sellfie i Kajabi."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Haft od podstaw"
   price: "59 $"

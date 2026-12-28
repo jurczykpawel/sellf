@@ -25,7 +25,7 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
 2. Fill in the front matter of both files:
    - `title` (with the added ` · Sellf`: 50–58 characters), `description` (140–155), `keyword`;
    - `date` (Polish file, `YYYY-MM-DD`); add `updated` after a later change, so the sitemap and feed say so;
-   - `topic`: `funnels`, `products` or `integrations`, the same in both files (a new topic is one line in `blog-validation.mjs`);
+   - `topic`: one of the categories below, the same in both files (`new:post` writes `funnels`; change it);
    - `cover`: `product`, `price`, `field` (optional), `button`, `result`. The cover and the share image are drawn from these texts, so keep them short. No graphics needed;
    - `filmEnd` (optional), for this post only: `title` and `cta` reword the sign-up form after the film; `url` (with `title`, `cta`) shows a button instead, e.g. `url: https://demo.sellf.app`. The shared texts are `film` and `form` in `src/blog.ts`.
 3. Write the text in Markdown: a first paragraph of 2–3 sentences and at most 60 words, at least 300 words, two `##` headings, the phrase in the first 40 words and in a heading that is the buyer’s question, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
@@ -35,13 +35,20 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
 
 `bun run check:blog` (`build` and `build:drafts` run it first) holds drafts to the same rules as ready posts. It stops on a missing language version, a missing or wrong field, length limits, a title, description or phrase used by another post, a link to a place the site does not have and a published post linking a draft. Each message names the file to open. `bun run dev` does not check, so write there.
 
-After the build `scripts/publishing.mjs` reads every post page without JavaScript and fails on a missing `h1`, canonical, hreflang, `BlogPosting`, `BreadcrumbList`, `VideoObject` (posts with a film), visible author and date or `robots` value, on a published post absent from the sitemap, RSS or `llms.txt`, and on a `robots.txt` that shuts out search and answer bots.
+After the build `scripts/publishing.mjs` reads every post page without JavaScript and fails on a missing `h1`, canonical, hreflang, `BlogPosting`, `BreadcrumbList`, `VideoObject` (posts with a film), visible author and date or `robots` value, on a published post absent from the sitemap, RSS or `llms.txt`, on a category page without its `h1`, canonical, hreflang, breadcrumbs, post links or sitemap entry, and on a `robots.txt` that shuts out search and answer bots.
 
 Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml`, to `llms.txt`, and draws its 1200×630 share image (`dist/og/blog/<slug>-<lang>.png`). Drafts appear in none of these, and their films and pictures stay out of `dist`.
 
 ## Sign-up form after a film
 
 Set both build variables and every film ends with an e-mail form instead of the demo button: `PUBLIC_LEADS_SHOP_URL` (the Sellf shop, HTTPS) and `PUBLIC_LEADS_PRODUCT` (slug of a free product with embed enabled). The build lets the page call only that shop. In the shop, add `https://sellf.app` to the embed origins and give the product the consent version `1` and the two consent texts of `form.consent` in `src/blog.ts`, word for word.
+
+## Categories
+
+`topics` in `blog-validation.mjs` holds the seven categories: `selling`, `funnels`, `payments`, `access`, `integrations`, `comparisons` and `news`. Each has its own page at `/blog/kategoria/<slug>/` and `/en/blog/kategoria/<slug>/` (the same slug in both languages), linked from the blog, from every card and from the breadcrumbs of a post. A category gets its page and its links with its first published post; the sitemap follows.
+
+- A new comparison also goes into one group of `comparisonGroups` in the same file: the groups are the headings of its page, and `check:blog` stops on a comparison outside them.
+- A new category is one `category(…)` entry in `topics`: slug, names, and per language a title (50–58 characters with „ · Sellf”), a lead of 2–3 sentences saying which questions the posts answer, and a description of 140–155 characters. A test holds the lengths; the texts need the owner's approval like a post.
 
 ## From a feature to a post
 

@@ -3,7 +3,7 @@ title: "Płatny serwer Discord. Jak zarabiać w Polsce?"
 keyword: "płatny serwer Discord"
 description: "Jak prowadzić płatny serwer Discord z Polski? Ustaw 39 zł miesięcznie za klub książki, pokaż zaproszenie po zakupie i sprawdź, komu nadać rolę na serwerze."
 date: 2026-12-26
-topic: products
+topic: integrations
 cover:
   product: "Klub książki"
   price: "39 zł / mc"

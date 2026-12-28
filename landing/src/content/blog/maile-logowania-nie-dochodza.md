@@ -3,7 +3,7 @@ title: "Dlaczego maile trafiają do spamu po zakupie?"
 keyword: "maile trafiają do spamu"
 description: "Klientka zapłaciła i czeka na link? Sprawdź, dlaczego maile trafiają do spamu, jak podłączyć własną pocztę w Supabase i co odpisać klientce po zakupie."
 date: 2026-12-26
-topic: funnels
+topic: access
 cover:
   product: "Planer tygodnia"
   price: "29 zł"

@@ -2,7 +2,7 @@
 title: "Squarespace digital products and course fees"
 keyword: "Squarespace digital products"
 description: "Compare download and course fees on four Squarespace plans. See what Nina keeps from 20 sales at $120 and how to link her site to a separate checkout."
-topic: products
+topic: comparisons
 cover:
   product: "Candle making"
   price: "$120"

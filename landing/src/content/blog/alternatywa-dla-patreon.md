@@ -3,7 +3,7 @@ title: "Alternatywa dla Patreona: członkostwo u siebie"
 keyword: "alternatywa dla Patreona"
 description: "Alternatywa dla Patreona na własnej stronie: ile zostaje z 60 wpłat po 30 zł, dla kogo lepszy jest Patreon i jak przenieść fanów w pięciu krokach."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Pracownia Niny"
   price: "30 zł / mies."

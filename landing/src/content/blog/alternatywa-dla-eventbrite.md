@@ -3,7 +3,7 @@ title: "Alternatywa dla Eventbrite na małe warsztaty"
 keyword: "alternatywa dla eventbrite"
 description: "Alternatywa dla Eventbrite przy małych warsztatach: opłaty od biletu w Polsce, koszt własnego sklepu w Sellfie i dla kogo która opcja jest lepsza."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Warsztat ceramiczny"
   price: "120 zł"

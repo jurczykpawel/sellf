@@ -12,12 +12,30 @@ export interface Post {
   description: string;
   date: Date;
   updated: Date;
-  topic: string;
+  topic: ReturnType<typeof category>;
   cover: CollectionEntry<'blog'>['data']['cover'];
   draft: boolean;
 }
 const showDrafts = import.meta.env.DEV || process.env.BLOG_DRAFTS === 'true';
 export const blogHome = (locale: Locale) => (locale === 'pl' ? '/blog/' : '/en/blog/');
+
+export function category(locale: Locale, key: keyof typeof topics) {
+  return { key, name: topics[key][locale], url: `${blogHome(locale)}kategoria/${topics[key].slug}/` };
+}
+/** Categories that have something to show, in the order of the list in blog-validation.mjs. */
+export const categoriesOf = (locale: Locale, posts: Post[]) =>
+  (Object.keys(topics) as (keyof typeof topics)[]).filter((key) => posts.some((post) => post.topic.key === key)).map((key) => category(locale, key));
+/** `BreadcrumbList` of a blog page; `trail` is what stands after Blog. */
+export const breadcrumbList = (locale: Locale, trail: { name: string; url: string }[]) => ({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [{ name: 'Sellf', url: locale === 'pl' ? '/' : '/en/' }, { name: 'Blog', url: blogHome(locale) }, ...trail].map(({ name, url }, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name,
+    item: `https://sellf.app${url}`,
+  })),
+});
 
 export async function postsFor(locale: Locale): Promise<Post[]> {
   const all = await getCollection('blog', ({ data }) => showDrafts || !data.draft);
@@ -38,7 +56,7 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
           description: entry.data.description,
           date,
           updated: entry.data.updated ?? source.data.updated ?? date,
-          topic: topics[entry.data.topic][locale],
+          topic: category(locale, entry.data.topic),
           cover: entry.data.cover,
           draft: !!entry.data.draft,
         },
@@ -60,6 +78,8 @@ export const blogCopy = {
     emptyText: 'Zanim się pojawią, zobacz, co Sellf potrafi już dziś.',
     emptyCta: 'Zobacz funkcje Sellfa',
     back: 'Wszystkie wpisy',
+    categories: 'Kategorie',
+    crumbs: 'Ścieżka',
     feed: 'Kanał RSS',
     draft: 'Szkic, niewidoczny na stronie',
     updated: 'Aktualizacja:',
@@ -88,6 +108,8 @@ export const blogCopy = {
     emptyText: 'Until then, see what Sellf can do today.',
     emptyCta: 'See Sellf features',
     back: 'All posts',
+    categories: 'Categories',
+    crumbs: 'Breadcrumbs',
     feed: 'RSS feed',
     draft: 'Draft, not on the live site',
     updated: 'Updated:',

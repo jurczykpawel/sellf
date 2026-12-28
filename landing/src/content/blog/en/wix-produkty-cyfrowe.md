@@ -2,7 +2,7 @@
 title: "Wix digital products and memberships. What fees?"
 keyword: "wix digital products"
 description: "Compare Wix digital products and paid plans. See what you keep from 60 monthly payments of $20 and how to link your Wix site to a separate checkout."
-topic: products
+topic: comparisons
 cover:
   product: "Yoga club"
   price: "$20/month"

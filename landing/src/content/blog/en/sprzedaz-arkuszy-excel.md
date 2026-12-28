@@ -2,7 +2,7 @@
 title: "How to sell spreadsheets and update past purchases"
 keyword: "how to sell spreadsheets"
 description: "Learn how to sell spreadsheets for $15, replace a faulty formula and give past buyers the corrected Excel file on the same page at no extra charge."
-topic: products
+topic: selling
 cover:
   product: "Job quote calculator"
   price: "$15"

@@ -2,7 +2,7 @@
 title: "Teachable vs Thinkific: quizzes and certificates"
 keyword: "teachable vs thinkific"
 description: "Teachable vs Thinkific for a course with lessons, quizzes and certificates: subscription, fees and card costs at 20 sales a month, and who fits each."
-topic: products
+topic: comparisons
 cover:
   product: "A course: 20 sales"
   price: "$149"

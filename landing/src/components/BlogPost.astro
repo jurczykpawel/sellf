@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import { render } from 'astro:content';
 import Layout from './Layout.astro';
 import Cover from './Cover.astro';
+import Breadcrumbs from './Breadcrumbs.astro';
+import PostNext from './PostNext.astro';
 import PostMeta from './PostMeta.astro';
-import { blogCopy, blogHome, filmShop, type Post } from '../blog';
+import { blogCopy, breadcrumbList, filmShop, type Post } from '../blog';
 import { links, type Locale } from '../content';
 interface Props {
   locale: Locale;
@@ -71,6 +73,7 @@ const videos = (post.entry.body?.match(/<player-stack\b[^>]*>/g) ?? []).map((tag
     duration: duration(src),
   };
 });
+const trail = [post.topic, { name: post.title, url: post.url }];
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -86,15 +89,7 @@ const jsonLd = [
     author: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
     publisher: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
   },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { name: 'Sellf', item: `https://sellf.app${home}` },
-      { name: 'Blog', item: `https://sellf.app${blogHome(locale)}` },
-      { name: post.title, item: url },
-    ].map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
-  },
+  breadcrumbList(locale, trail),
   ...videos,
 ];
 ---
@@ -112,8 +107,7 @@ const jsonLd = [
   <article class="blog post">
     <header class="container post-head">
       <div>
-        <a class="post-back" href={blogHome(locale)}>{c.back}</a>
-        <p class="topic">{post.topic}</p>
+        <Breadcrumbs locale={locale} trail={trail} />
         <h1>{post.title}</h1>
         <p class="post-lead">{post.description}</p>
         <PostMeta locale={locale} post={post} full />
@@ -123,15 +117,7 @@ const jsonLd = [
     <div class="post-body" data-film={player ? JSON.stringify(film) : undefined}>
       <div class="container prose"><Content /></div>
     </div>
-    <aside class="tinted post-next">
-      <div class="container">
-        <div>
-          <h2>{c.next}</h2>
-          <p>{c.nextText}</p>
-        </div>
-        <a class="button primary" href={`${home}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
-      </div>
-    </aside>
+    <PostNext locale={locale} />
   </article>
   {
     player && (

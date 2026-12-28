@@ -2,7 +2,7 @@
 title: "Pay what you want pricing for a first product"
 keyword: "pay what you want pricing"
 description: "Pay what you want pricing: set a lowest amount and three suggestions in Sellf, let buyers choose or type their own, and see what people actually pay."
-topic: products
+topic: funnels
 cover:
   product: "A recipe collection PDF"
   price: "from $5"

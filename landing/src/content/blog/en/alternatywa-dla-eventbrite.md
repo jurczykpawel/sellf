@@ -2,7 +2,7 @@
 title: "Eventbrite alternative for small workshops"
 keyword: "eventbrite alternative"
 description: "An Eventbrite alternative for small workshops: US ticket fees, the cost of your own store with Sellf, and who is better off with each of the two."
-topic: products
+topic: comparisons
 cover:
   product: "Pottery workshop"
   price: "$30"

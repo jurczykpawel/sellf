@@ -3,7 +3,7 @@ title: "Stan Store czy Gumroad: co wybrać na link w bio?"
 keyword: "Stan Store czy Gumroad"
 description: "Stan Store czy Gumroad na link w bio: koszt 50 sprzedaży po 20 $, próg opłacalności, kody rabatowe, domena, podatki i dla kogo jest która opcja."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "Planer w PDF"
   price: "20 $"

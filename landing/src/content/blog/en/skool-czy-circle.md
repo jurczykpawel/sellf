@@ -2,7 +2,7 @@
 title: "Skool vs Circle: which to pick for a paid group"
 keyword: "skool vs circle"
 description: "Skool vs Circle pricing with 50 and 150 members at $39, who handles EU VAT, your own brand and features, and a third way if you already have a group."
-topic: products
+topic: comparisons
 cover:
   product: "Garden club"
   price: "$39 / month"

@@ -2,7 +2,7 @@
 title: "Ko-fi vs Buy Me a Coffee: fees on tips compared"
 keyword: "Ko-fi vs Buy Me a Coffee"
 description: "Ko-fi vs Buy Me a Coffee for reader support: fees, the Ko-fi switch to check, 40 tips of $5 worked out, and a third way: a support page of your own."
-topic: products
+topic: comparisons
 cover:
   product: "40 tips of $5"
   price: "$200"

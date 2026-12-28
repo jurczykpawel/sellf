@@ -2,7 +2,7 @@
 title: "Substack vs Patreon: fees and what differs"
 keyword: "substack vs patreon"
 description: "Substack vs Patreon for a paid newsletter: both take 10%, so readers, tiers, taxes and payouts decide. The math for 60 readers at $8, plus a third way."
-topic: products
+topic: comparisons
 cover:
   product: "60 readers at $8"
   price: "$480"

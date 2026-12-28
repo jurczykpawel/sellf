@@ -3,7 +3,7 @@ title: "Teachable czy Podia na pierwszy kurs online?"
 keyword: "Teachable czy Podia"
 description: "Teachable czy Podia dla pierwszego kursu: koszt 20 sprzedaży po 49 $ miesięcznie, limity planów, podatki i sytuacje, w których wygrywa jedna z nich."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "Pierwszy kurs: 20 sprzedaży"
   price: "49 $"

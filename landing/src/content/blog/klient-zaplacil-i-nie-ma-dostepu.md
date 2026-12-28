@@ -3,7 +3,7 @@ title: "Klient zapłacił i nie ma dostępu: co zrobić?"
 keyword: "klient zapłacił i nie ma dostępu"
 description: "Klient zapłacił i nie ma dostępu? Sprawdź zakup w Płatnościach, wyślij gotową wiadomość i poproś o zalogowanie tym adresem, którym była płatność."
 date: 2026-12-25
-topic: products
+topic: access
 cover:
   product: "E-book"
   price: "49 zł"

@@ -3,7 +3,7 @@ title: "Płatny newsletter: Substack czy Patreon? Rachunek"
 keyword: "płatny newsletter"
 description: "Płatny newsletter: Substack czy Patreon? Ta sama prowizja 10%, a różnica w czytelnikach, progach, VAT i wypłacie. Rachunek dla 60 osób po 8 $ i Sellf."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "60 czytelników po 8 $"
   price: "480 $"

@@ -2,7 +2,7 @@
 title: "How to set up your first digital product in a shop"
 keyword: "first digital product"
 description: "Set up your first digital product in a shop: three things to prepare, one choice under “What are you selling?”, publishing and the buyer’s view."
-topic: products
+topic: selling
 cover:
   product: "Recipe e-book"
   price: "$12"

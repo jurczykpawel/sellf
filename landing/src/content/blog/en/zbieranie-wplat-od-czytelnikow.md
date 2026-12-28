@@ -2,7 +2,7 @@
 title: "Tip jar for website: add your own coffee button"
 keyword: "tip jar for website"
 description: "Tip jar for website: create a Donation product in Sellf, set suggested amounts, paste a ready button on your page and show recent supporters."
-topic: products
+topic: funnels
 cover:
   product: "Coffee for the author"
   price: "from $2"

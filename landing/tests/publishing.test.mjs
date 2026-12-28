@@ -50,6 +50,7 @@ function build(posts, env = {}) {
 
 const locs = (site) => [...site.read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const landing = ['', 'en/', 'privacy/', 'en/privacy/'].map((p) => `https://sellf.app/${p}`);
+const category = 'kategoria/promocje-i-lejki';
 const feeds = { pl: 'blog/rss.xml', en: 'en/blog/rss.xml' };
 
 function assertNothingPublished(site) {
@@ -79,12 +80,12 @@ test('the drafts preview shows the post and keeps it out of everything search en
 
 test('a published post is found by search engines, feed readers and social cards', async () => {
   const site = build({ gotowy: { updated: undefined }, szkic: { draft: true } });
-  const blog = ['blog/', 'en/blog/', 'blog/gotowy/', 'en/blog/gotowy/'].map((p) => `https://sellf.app/${p}`);
+  const blog = ['blog/', 'en/blog/', 'blog/gotowy/', 'en/blog/gotowy/', `blog/${category}/`, `en/blog/${category}/`].map((p) => `https://sellf.app/${p}`);
   assert.deepEqual(locs(site).sort(), [...landing, ...blog].sort());
   const sitemap = site.read('sitemap.xml');
   for (const url of blog) {
     const entry = sitemap.split('<url>').find((part) => part.startsWith(`<loc>${url}</loc>`));
-    const tail = url.includes('gotowy') ? 'blog/gotowy/' : 'blog/';
+    const tail = url.split(/sellf\.app\/(?:en\/)?/)[1];
     assert.match(entry, /<lastmod>2026-01-02<\/lastmod>/, url);
     for (const [lang, href] of [['pl', tail], ['en', `en/${tail}`], ['x-default', tail]])
       assert.ok(entry.includes(`hreflang="${lang}" href="https://sellf.app/${href}"`), `${url} ${lang}`);
@@ -120,7 +121,10 @@ test('a published post is found by search engines, feed readers and social cards
       [data.headline, data.inLanguage, data.datePublished, data.dateModified, data.image, data.url],
       [titles[lang], lang, '2026-01-02', '2026-01-02', image, url],
     );
-    assert.match(html, /"@type":"BreadcrumbList".*"position":3,"name":"[^"]+","item":"[^"]+\/blog\/gotowy\/"/);
+    const home = `https://sellf.app/${prefix}`;
+    const name = lang === 'pl' ? 'Promocje i lejki' : 'Offers and funnels';
+    assert.deepEqual(crumbs(html), [home, `${home}blog/`, `${home}blog/${category}/`, url]);
+    assert.ok(html.includes(`href="/${prefix}blog/${category}/">${name}</a>`), 'visible crumb of the category');
     assert.match(html, /class="byline"[^>]*>Sellf</);
     assert.ok(html.includes(`"@type":"VideoObject","name":"Film"`) && html.includes('"contentUrl":"https://sellf.app/assets/blog/gotowy/film.mp4"'));
     assert.ok(html.includes('"duration":"PT12S"') && html.includes('"thumbnailUrl":"https://sellf.app/assets/blog/gotowy/film.webp"'));
@@ -138,10 +142,43 @@ test('a published post is found by search engines, feed readers and social cards
   assert.ok(!site.has('assets/blog/szkic/film.mp4'));
 });
 
+const crumbs = (html) =>
+  JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1])
+    .find((d) => d['@type'] === 'BreadcrumbList')
+    .itemListElement.map((c) => c.item);
+
+test('a category has a page from its first published post, an empty one has no page and no link', () => {
+  const site = build({ gotowy: {}, szkic: { draft: true, topic: 'payments' } });
+  for (const [prefix, h1] of [['', 'Promocje i lejki'], ['en/', 'Offers and funnels']]) {
+    const page = `${prefix}blog/${category}/`;
+    const html = site.read(`${page}index.html`);
+    assert.match(html, new RegExp(`<h1[^>]*>${h1}</h1>`));
+    assert.ok(html.includes(`href="/${prefix}blog/gotowy/"`), 'its post');
+    assert.ok(!html.includes('szkic'));
+    assert.ok(html.includes(`rel="canonical" href="https://sellf.app/${page}"`));
+    assert.ok(html.includes(`hreflang="en" href="https://sellf.app/en/blog/${category}/"`));
+    assert.match(html, /name="robots" content="index, follow"/);
+    assert.ok(html.includes(`href="/${prefix}blog/"`) && html.includes(`href="/${prefix}#pricing"`), 'the whole blog and the offer');
+    assert.deepEqual(crumbs(html), [`https://sellf.app/${prefix}`, `https://sellf.app/${prefix}blog/`, `https://sellf.app/${page}`]);
+    const list = site.read(`${prefix}blog/index.html`);
+    assert.ok(list.includes(`href="/${page}"`), 'linked from the blog');
+    assert.ok(!list.includes('platnosci-i-podatki') && !list.includes('porownania'), 'no link to an empty category');
+    assert.ok(!site.has(`${prefix}blog/kategoria/platnosci-i-podatki/index.html`));
+  }
+});
+
+test('comparisons stand under the heading of their group', () => {
+  const slug = 'alternatywa-dla-gumroad';
+  const site = build({ [slug]: { topic: 'comparisons' } });
+  const html = site.read('blog/kategoria/porownania/index.html');
+  assert.match(html, new RegExp(`<h2[^>]*>Pliki i e-booki</h2>[\\s\\S]*<h3[^>]*>\\s*<a href="/blog/${slug}/"`));
+  assert.doesNotMatch(html, />Kursy</, 'no heading over an empty group');
+});
+
 test('a post sets its own change date and film ending', () => {
   const filmEnd = { title: 'Lista', cta: 'Pobierz', url: 'https://sellf.app/lista' };
   const site = build({ gotowy: { updated: '2026-03-05', filmEnd } });
-  assert.equal(site.read('sitemap.xml').match(/<lastmod>2026-03-05<\/lastmod>/g).length, 4);
+  assert.equal(site.read('sitemap.xml').match(/<lastmod>2026-03-05<\/lastmod>/g).length, 6);
   assert.match(site.read('blog/rss.xml'), /<lastBuildDate>Thu, 05 Mar 2026 /);
   assert.match(site.read('blog/gotowy/index.html'), /"dateModified":"2026-03-05"/);
   const film = /data-film="([^"]*)"/.exec(site.read('blog/gotowy/index.html'))[1].replaceAll('&quot;', '"').replaceAll('&#34;', '"');
@@ -221,6 +258,9 @@ test('a built page or publishing file with a gap is reported', () => {
   }
   const shown = { ...good, html: files('szkic').html.replace('content="noindex"', 'content="index, follow"') };
   assert.match(pageProblems(draft, shown).join(), /noindex/);
+  fs.writeFileSync(site.file(`blog/${category}/index.html`), site.read(`blog/${category}/index.html`).replace('rel="canonical"', 'rel="x"'));
+  const gap = spawnSync(process.execPath, ['scripts/publishing.mjs'], { cwd: site.dir, env: { ...process.env, BLOG_DRAFTS: 'true' }, encoding: 'utf8' });
+  assert.match(gap.stderr, /blog\/kategoria\/promocje-i-lejki\/index\.html: brak canonical/);
   assert.deepEqual(robotsProblems(site.read('robots.txt')), []);
   assert.match(robotsProblems('User-agent: *\nAllow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n').join(), /PerplexityBot/);
 

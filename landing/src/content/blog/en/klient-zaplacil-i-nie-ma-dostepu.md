@@ -2,7 +2,7 @@
 title: "Customer paid but has no access? What to do"
 keyword: "customer paid but no access"
 description: "Customer paid but no access? Find the purchase in Payments, send a ready-made reply and ask them to sign in with the email they used to pay."
-topic: products
+topic: access
 cover:
   product: "E-book"
   price: "$12"

@@ -3,7 +3,7 @@ title: "Faktura dla gminy: szkolenie opłacone przelewem"
 keyword: "faktura dla gminy"
 description: "Faktura dla gminy i przelew za szkolenie w Sellfie: dane nabywcy i odbiorcy w koszyku, numer konta na potwierdzeniu i oznaczenie wpłaty w panelu."
 date: 2026-12-24
-topic: products
+topic: payments
 cover:
   product: "Szkolenie, 5 miejsc"
   price: "2000 zł"

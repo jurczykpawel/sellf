@@ -3,7 +3,7 @@ title: "Sellfy czy Payhip: abonament czy prowizja?"
 keyword: "Sellfy czy Payhip"
 description: "Sellfy czy Payhip: stały abonament czy prowizja od sprzedaży. Tabela kosztów od 150 do 6000 $ miesięcznie, próg 580 $, VAT i dla kogo która opcja."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "40 szablonów po 15 $"
   price: "600 $"

@@ -3,7 +3,7 @@ title: "Alternatywa dla Whop. Ile zostaje z 60 wpłat?"
 keyword: "alternatywa dla Whop"
 description: "Czy alternatywa dla Whop się opłaca? Porównaj koszty Whop, Skool, Patreona i Sellfa przy 60 osobach po 15 $ miesięcznie i sprawdź, kto rozlicza VAT."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Fotografia uliczna"
   price: "15 $ / mc"

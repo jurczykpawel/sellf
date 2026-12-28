@@ -2,7 +2,7 @@
 title: "Sell digital products in multiple currencies"
 keyword: "sell digital products in multiple currencies"
 description: "One course at $32, and a buyer in Germany sees and pays €31. See how to turn on euro prices, who pays for conversion and when to set a fixed price."
-topic: products
+topic: payments
 cover:
   product: "Watercolor course"
   price: "$32, €31"

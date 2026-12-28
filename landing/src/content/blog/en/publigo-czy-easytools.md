@@ -2,7 +2,7 @@
 title: "Publigo pricing vs Easytools for one course"
 keyword: "publigo pricing"
 description: "Publigo pricing against Easytools for a course sold at 299 zł: monthly cost at 10 and 50 sales, the 17-sale threshold and who each platform suits."
-topic: products
+topic: comparisons
 cover:
   product: "A 299 zł course"
   price: "87 or 99 zł"

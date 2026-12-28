@@ -2,7 +2,7 @@
 title: "How to sell ebooks on your own website, simply"
 keyword: "sell ebooks on your own website"
 description: "How to sell an ebook from your own site step by step: how to add the file, what the buyer sees right after paying and how much of the price you keep."
-topic: products
+topic: selling
 cover:
   product: "PDF e-book"
   price: "$19"

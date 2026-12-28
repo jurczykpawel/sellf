@@ -3,7 +3,7 @@ title: "Jak sprzedawać wykrój PDF do druku w domu i w A0?"
 keyword: "wykrój PDF"
 description: "Sprzedajesz wykrój PDF za 39 zł? Zobacz, jakie trzy pliki dać klientce, jak sprawdzić skalę wydruku i gdzie znajdzie zakup po zmianie telefonu na komputer."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Spódnica z koła"
   price: "39 zł"

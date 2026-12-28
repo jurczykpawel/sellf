@@ -3,7 +3,7 @@ title: "Alternatywa dla Linktree Pro do sprzedaży plików"
 keyword: "alternatywa dla Linktree"
 description: "Czy musisz płacić za Linktree, żeby sprzedawać e-booki? Porównaj koszt Pro z własnym sklepem i zobacz, jak dać obserwującym link z rabatem 20%."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Rozciąganie"
   price: "15 $"

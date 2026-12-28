@@ -2,7 +2,7 @@
 title: "How to export sales for your accountant in Sellf"
 keyword: "export sales for your accountant"
 description: "Export sales for your accountant from Sellf, filter a month in a spreadsheet, check refunds against the original orders and find card fees in Stripe."
-topic: products
+topic: payments
 cover:
   product: "Photo presets"
   price: "$15"

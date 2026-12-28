@@ -2,7 +2,7 @@
 title: "Gumroad alternative: Sellf fees at 50 sales"
 keyword: "gumroad alternative"
 description: "A Gumroad alternative compared at 50 sales of $20: platform and card fees, server cost, sales tax and the number of sales where Sellf starts to pay off."
-topic: products
+topic: comparisons
 cover:
   product: "50 e-books at $20"
   price: "$1,000"

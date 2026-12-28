@@ -2,7 +2,7 @@
 title: "Thinkific alternative for three courses at $59"
 keyword: "thinkific alternative"
 description: "Compare a Thinkific alternative with annual billing for 25 sales at $59. See how enrollment fees change the math and when to keep your current school."
-topic: products
+topic: comparisons
 cover:
   product: "Mark’s workshop"
   price: "$59"

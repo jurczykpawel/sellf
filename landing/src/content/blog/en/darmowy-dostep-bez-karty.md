@@ -2,7 +2,7 @@
 title: "Free access without a card: email and one click"
 keyword: "free access without a card"
 description: "Free access without a card in Sellf: at a price of zero checkout shows no payment. The buyer types an email, clicks the link and opens the course."
-topic: products
+topic: funnels
 cover:
   product: "A $50 course"
   price: "$0"

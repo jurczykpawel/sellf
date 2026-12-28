@@ -2,7 +2,7 @@
 title: "How to sell software licenses without manual keys"
 keyword: "how to sell software licenses"
 description: "How to sell software licenses in Sellf: turn on a key for the product, the buyer sees it after paying, and your program checks whether it is valid."
-topic: products
+topic: integrations
 cover:
   product: "PRO plugin"
   price: "$49"

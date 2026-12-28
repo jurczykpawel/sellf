@@ -2,7 +2,7 @@
 title: "Automatic discount for returning customers"
 keyword: "automatic discount for returning customers"
 description: "How to give an automatic discount for returning customers: tie a coupon to their email, and the price drops at checkout once they are signed in."
-topic: products
+topic: funnels
 cover:
   product: "Sweater pattern PDF"
   price: "$12"

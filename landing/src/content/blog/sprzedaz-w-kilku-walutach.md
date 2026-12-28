@@ -3,7 +3,7 @@ title: "Sprzedaż w kilku walutach w złotówkach i w euro"
 keyword: "sprzedaż w kilku walutach"
 description: "Jeden kurs za 120 zł, a klientka z Niemiec widzi i płaci 28 €. Zobacz, jak włączyć ceny w euro, kto płaci za przewalutowanie i co z BLIK-iem."
 date: 2026-12-26
-topic: products
+topic: payments
 cover:
   product: "Kurs akwareli"
   price: "120 zł, 28 €"

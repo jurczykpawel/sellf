@@ -2,7 +2,7 @@
 title: "How to sell lesson plans and worksheets by grade"
 keyword: "how to sell lesson plans"
 description: "Give parents a link to worksheets for their child’s grade. See how to sell lesson plans in your own shop and compare your share of a $5 sale with TPT."
-topic: products
+topic: selling
 cover:
   product: "Grade 1 worksheets"
   price: "$5"

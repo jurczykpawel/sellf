@@ -2,7 +2,7 @@
 title: "Whop alternative costs for 60 paying members"
 keyword: "whop alternative"
 description: "Would a Whop alternative save you money? Compare Whop, Skool, Patreon and Sellf for 60 members paying $15 a month and see who handles EU VAT."
-topic: products
+topic: comparisons
 cover:
   product: "Street photography"
   price: "$15/month"

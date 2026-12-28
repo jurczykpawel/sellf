@@ -2,7 +2,7 @@
 title: "Magic link expired in a company inbox? Here is why"
 keyword: "magic link expired"
 description: "Magic link expired although your customer just got it? See why a company mail scanner opens it first and what the customer sees instead in Sellf."
-topic: funnels
+topic: access
 cover:
   product: "Pre-training materials"
   price: "$0"

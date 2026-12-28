@@ -2,7 +2,7 @@
 title: "How much does Amazon KDP take per ebook sale?"
 keyword: "how much does Amazon KDP take"
 description: "Compare Amazon KDP royalties with selling ebooks on your own site. See what you keep at $9.99 and $19, and when you can sell the same book in both places."
-topic: products
+topic: comparisons
 cover:
   product: "Sourdough bread"
   price: "From $9"

@@ -2,7 +2,7 @@
 title: "Creative Market fees vs selling on your own site"
 keyword: "creative market fees"
 description: "How much do Creative Market fees cost you on ten $27 illustration bundles? See why six sales on your own website can leave you with more money."
-topic: products
+topic: comparisons
 cover:
   product: "Autumn forest"
   price: "$27"

@@ -3,7 +3,7 @@ title: "Patreon czy Patronite przy 80 widzach z Polski?"
 keyword: "Patreon czy Patronite"
 description: "Ile zostaje Ci z 80 wpłat po 25 zł miesięcznie? Porównaj prowizje Patreona i Patronite, płatności BLIK-iem i koszt członkostwa na własnej stronie."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Klub rowerowy"
   price: "25 zł/mies."

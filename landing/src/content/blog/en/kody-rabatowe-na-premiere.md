@@ -2,7 +2,7 @@
 title: "Launch discount code with a limit and end date"
 keyword: "launch discount code"
 description: "A launch discount code in Sellf: set the percentage, a use limit and an end date, send a link with the discount applied and watch the counter."
-topic: products
+topic: funnels
 cover:
   product: "A baking course"
   price: "-20%"

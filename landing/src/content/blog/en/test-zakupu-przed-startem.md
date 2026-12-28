@@ -2,7 +2,7 @@
 title: "Stripe test cards: a dry run before you launch"
 keyword: "stripe test cards"
 description: "Stripe test cards for a dry run before launch: Test Funnel, four card numbers, the email, access, the refund, and what to check before you start selling."
-topic: products
+topic: payments
 cover:
   product: "Weekly planner"
   price: "$9"

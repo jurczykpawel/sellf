@@ -3,7 +3,7 @@ title: "Zapłać ile chcesz: cena pierwszego produktu"
 keyword: "zapłać ile chcesz"
 description: "Zapłać ile chcesz: ustaw w Sellfie najniższą kwotę i propozycje, klient wybiera lub wpisuje swoją, a Ty widzisz, ile ludzie płacą za Twój produkt."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Zbiór przepisów w PDF"
   price: "od 10 zł"

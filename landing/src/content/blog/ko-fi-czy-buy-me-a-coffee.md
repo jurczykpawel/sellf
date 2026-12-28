@@ -3,7 +3,7 @@ title: "Ko-fi czy Buy Me a Coffee: co wybrać na wpłaty"
 keyword: "Ko-fi czy Buy Me a Coffee"
 description: "Ko-fi czy Buy Me a Coffee na wpłaty od czytelników: prowizje, przełącznik w Ko-fi, rachunek dla 40 wpłat po 5 $ i trzecia droga na własnej stronie."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "40 wpłat po 5 $"
   price: "200 $"

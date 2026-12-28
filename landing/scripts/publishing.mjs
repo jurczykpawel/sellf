@@ -4,7 +4,7 @@ import { readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { leadsShop } from '../leads.mjs';
-import { allPosts, pageProblems, publishedPosts, robotsProblems, topics } from '../blog-validation.mjs';
+import { allPosts, categoryProblems, pageProblems, publishedPosts, robotsProblems, topics } from '../blog-validation.mjs';
 const dist = new URL(process.env.PUBLISH_DIR || '../dist/', import.meta.url);
 const enabled = process.env.PUBLIC_ANALYTICS_ENABLED === 'true';
 const gtm = process.env.PUBLIC_GTM_ID || '';
@@ -112,7 +112,12 @@ const xml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&
 
 // Each path exists in both languages; a blog without published posts is not listed at all.
 const pages = [{ path: '' }, { path: 'privacy/' }];
-if (posts.length) pages.push({ path: 'blog/', updated: posts.map((p) => p.updated).sort().at(-1) });
+const latest = (list) => list.map((p) => p.updated).sort().at(-1);
+if (posts.length) pages.push({ path: 'blog/', updated: latest(posts) });
+for (const [key, { slug }] of Object.entries(topics)) {
+  const own = posts.filter((p) => p.topic === key);
+  if (own.length) pages.push({ path: `blog/kategoria/${slug}/`, updated: latest(own) });
+}
 const entries = [
   ...pages,
   ...posts.map((post) => ({ path: `blog/${post.slug}/`, updated: post.updated, lang: post.lang })),
@@ -209,6 +214,15 @@ for (const post of allPosts(content)) {
   }
   gaps.push(...pageProblems(post, { html, sitemap: await built('sitemap.xml'), rss: await built(`${prefix}blog/rss.xml`), llms: await built('llms.txt') }));
 }
+for (const lang of ['pl', 'en'])
+  for (const [topic, { slug }] of Object.entries(topics)) {
+    const own = allPosts(content).filter((p) => p.lang === lang && p.topic === topic);
+    const out = own.filter((p) => !p.draft);
+    const name = `${home(lang)}blog/kategoria/${slug}/index.html`;
+    const html = await built(name);
+    if (html) gaps.push(...categoryProblems({ topic, lang, posts: out.length ? out : own, draft: !out.length }, { html, sitemap: await built('sitemap.xml') }));
+    else if (out.length) gaps.push(`${name}: brak pliku strony`);
+  }
 if (gaps.length) {
   console.error(`Zbudowany blog ma braki (${gaps.length}):\n- ${gaps.join('\n- ')}`);
   process.exit(1);

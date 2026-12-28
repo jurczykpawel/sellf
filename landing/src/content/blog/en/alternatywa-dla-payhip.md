@@ -2,7 +2,7 @@
 title: "Payhip alternative or a cheaper Payhip plan?"
 keyword: "payhip alternative"
 description: "Compare all three Payhip plans with Gumroad, Ko-fi Gold and Sellf on 150 sales of a $12 PDF. See who handles EU VAT and how to move your customers."
-topic: products
+topic: comparisons
 cover:
   product: "150 lesson plans"
   price: "$1,800"

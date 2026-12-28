@@ -3,7 +3,7 @@ title: "Jak zabezpieczyć PDF przed kopiowaniem po zakupie?"
 keyword: "jak zabezpieczyć PDF przed kopiowaniem"
 description: "Jak zabezpieczyć PDF przed kopiowaniem? Zobacz, gdzie wkleić link w Sellfie, jak wyłączyć druk na Dysku Google i co zrobić, gdy ktoś rozesłał adres."
 date: 2026-12-26
-topic: products
+topic: access
 cover:
   product: "Wzór swetra"
   price: "39 zł"

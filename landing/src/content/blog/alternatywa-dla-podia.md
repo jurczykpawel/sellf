@@ -3,7 +3,7 @@ title: "Alternatywa dla Podia przy jednym kursie za 29 $"
 keyword: "alternatywa dla Podia"
 description: "Jaka alternatywa dla Podia opłaca się przy 30 sprzedażach kursu za 29 $? Porównaj koszty systeme.io, Payhip i Sellfa z planami Mover i Shaker."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Kurs pieczenia chleba"
   price: "29 $"

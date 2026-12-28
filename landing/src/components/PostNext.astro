@@ -1,0 +1,20 @@
+---
+/** One step from the blog to the offer. */
+import { blogCopy } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const c = blogCopy[locale];
+---
+
+<aside class="tinted post-next">
+  <div class="container">
+    <div>
+      <h2>{c.next}</h2>
+      <p>{c.nextText}</p>
+    </div>
+    <a class="button primary" href={`${locale === 'pl' ? '/' : '/en/'}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
+  </div>
+</aside>

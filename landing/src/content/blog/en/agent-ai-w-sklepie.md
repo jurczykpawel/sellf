@@ -2,7 +2,7 @@
 title: "AI agent for online store tasks and sales reports"
 keyword: "AI agent for online store"
 description: "Use an AI agent for online store tasks in Sellf. Copy three prompts to draft a product, check weekly sales and see which links brought in your buyers."
-topic: products
+topic: integrations
 cover:
   product: "Winter Soups"
   price: "$9"

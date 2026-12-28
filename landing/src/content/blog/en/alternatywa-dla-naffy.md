@@ -2,7 +2,7 @@
 title: "Naffy alternative: fees at 30 sales of 99 zł"
 keyword: "naffy alternative"
 description: "A naffy alternative compared at 30 sales of 99 zł: the 6% commission, Stripe fees, server cost and the number of sales where Sellf starts to pay off."
-topic: products
+topic: comparisons
 cover:
   product: "30 planners at 99 zł"
   price: "2,970 zł"

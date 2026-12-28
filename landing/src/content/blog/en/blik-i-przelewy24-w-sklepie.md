@@ -2,7 +2,7 @@
 title: "Does Stripe accept BLIK? Add it to your own store"
 keyword: "does stripe accept blik"
 description: "Does Stripe accept BLIK in your own store? Yes: turn it on once, price in złoty, and see what it costs next to cards and Przelewy24 at 49 and 199 zł."
-topic: products
+topic: payments
 cover:
   product: "Crochet pattern"
   price: "49 zł"

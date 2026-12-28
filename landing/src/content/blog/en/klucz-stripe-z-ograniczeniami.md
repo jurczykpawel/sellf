@@ -2,7 +2,7 @@
 title: "Stripe restricted key: what to give your store"
 keyword: "stripe restricted key"
 description: "Stripe restricted key or secret key for your store: what each one can do, how to create the restricted one, paste it into Sellf and replace it later."
-topic: products
+topic: payments
 cover:
   product: "A key for the store"
   price: "13 rows"

@@ -3,7 +3,7 @@ title: "Sprzedaż subskrypcji: członkostwo co miesiąc"
 keyword: "sprzedaż subskrypcji"
 description: "Sprzedaż subskrypcji w Sellfie: cena miesięczna, okres próbny i samodzielna rezygnacja członka. Policz, ile zostaje przy 30 osobach po 39 zł."
 date: 2026-12-24
-topic: products
+topic: selling
 cover:
   product: "Klub rysunku"
   price: "39 zł / mies."

@@ -2,7 +2,7 @@
 title: "Shopify alternative for digital products only"
 keyword: "shopify alternative for digital products"
 description: "Should you move your downloads off Shopify? Compare 100 sales at $19 on Shopify, Payhip, Sellfy, WooCommerce and Sellf, including fees and EU VAT."
-topic: products
+topic: comparisons
 cover:
   product: "Meal planner"
   price: "$19"

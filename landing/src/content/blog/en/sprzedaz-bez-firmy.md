@@ -2,7 +2,7 @@
 title: "Do you need an LLC to sell digital products?"
 keyword: "do you need an LLC to sell digital products"
 description: "Selling your first e-book? Check US permit rules, the UK trading allowance and how to track sales of a $15 download before you talk to an accountant."
-topic: products
+topic: payments
 cover:
   product: "Balcony garden"
   price: "$15"

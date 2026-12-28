@@ -3,7 +3,7 @@ title: "Sprzedaż bitów na własnej stronie i wyłączność"
 keyword: "sprzedaż bitów"
 description: "Sprzedaż bitów na własnej stronie. Jak dać wokalistce pliki i umowę, zdjąć bit po sprzedaży wyłączności i ile zostaje z 800 zł po opłacie za kartę?"
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Nocna zmiana"
   price: "800 zł"

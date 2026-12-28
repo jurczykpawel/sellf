@@ -3,7 +3,7 @@ title: "Alternatywa dla Substacka przy 100 wpłatach"
 keyword: "alternatywa dla Substacka"
 description: "Jaka alternatywa dla Substacka opłaca się przy 100 wpłatach po 5 $? Porównaj Kit, Ghost, beehiiv i Sellfa. Sprawdź, co z abonamentami po przenosinach."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Ogród co tydzień"
   price: "20 zł/mies."

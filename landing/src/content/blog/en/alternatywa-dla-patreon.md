@@ -2,7 +2,7 @@
 title: "Patreon alternative: membership on your own page"
 keyword: "patreon alternative"
 description: "A Patreon alternative on your own page: what stays from 60 payments of $10, who Patreon still suits better and how to move your fans in five steps."
-topic: products
+topic: comparisons
 cover:
   product: "Nina’s studio"
   price: "$10 / month"

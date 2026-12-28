@@ -2,7 +2,7 @@
 title: "Which Teachable alternative fits your course?"
 keyword: "teachable alternative"
 description: "Find a free Teachable alternative for your course. Compare quizzes, certificates and hosting, then see how much you keep from 15 sales at $79 each."
-topic: products
+topic: comparisons
 cover:
   product: "Photography course"
   price: "$79"

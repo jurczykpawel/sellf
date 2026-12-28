@@ -2,7 +2,7 @@
 title: "Sell training courses to companies by invoice"
 keyword: "sell training courses to companies"
 description: "Sell training courses to companies from Poland: buyer and recipient details at checkout, a Polish bank account and one click to mark the payment."
-topic: products
+topic: payments
 cover:
   product: "Training, 5 seats"
   price: "2,000 zł"

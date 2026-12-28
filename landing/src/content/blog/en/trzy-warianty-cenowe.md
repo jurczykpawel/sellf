@@ -2,7 +2,7 @@
 title: "Good better best pricing: three options, one link"
 keyword: "good better best pricing"
 description: "Set up good better best pricing with one link: three products in one Sellf variant group, a highlighted option and a normal checkout after the click."
-topic: products
+topic: funnels
 cover:
   product: "Photo course: 3 ways"
   price: "from $49"

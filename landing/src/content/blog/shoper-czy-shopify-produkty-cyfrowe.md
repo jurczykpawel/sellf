@@ -3,7 +3,7 @@ title: "Shoper czy Shopify do sprzedaży kursów i e-booków?"
 keyword: "Shoper czy Shopify"
 description: "Shoper czy Shopify, gdy sprzedajesz kurs za 99 zł? Policz abonament i BLIK przez dwa lata. Sprawdź, jak klient dostaje plik i ile kosztuje własny sklep."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Kurs akwareli"
   price: "99 zł"

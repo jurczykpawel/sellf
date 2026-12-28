@@ -3,7 +3,7 @@ title: "Teachable czy Thinkific: lekcje i certyfikaty"
 keyword: "Teachable czy Thinkific"
 description: "Teachable czy Thinkific dla kursu z lekcjami, quizami i certyfikatami: abonament, prowizja i karta przy 20 sprzedażach miesięcznie, dla kogo która."
 date: 2026-12-24
-topic: products
+topic: comparisons
 cover:
   product: "Kurs: 20 sprzedaży"
   price: "149 $"

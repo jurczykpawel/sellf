@@ -3,7 +3,7 @@ title: "Faktura, zwolnienie z VAT i kasa w sklepie online"
 keyword: "faktura zwolnienie z VAT"
 description: "Jak wystawić fakturę ze zwolnieniem z VAT za e-book za 49 zł? Sprawdź, gdzie wpisać podstawę w Sellfie, co widzi klient i kiedy korzystasz z KSeF."
 date: 2026-12-26
-topic: products
+topic: payments
 cover:
   product: "Przepisy Oli"
   price: "49 zł"

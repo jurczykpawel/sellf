@@ -2,7 +2,7 @@
 title: "Collect attendee names after the company pays"
 keyword: "collect attendee names"
 description: "A company pays for training but has no names yet? In Sellf the buyer pays for the seats now, and you collect attendee names later, one list per order."
-topic: products
+topic: access
 cover:
   product: "Sheets, 8 seats"
   price: "$960"

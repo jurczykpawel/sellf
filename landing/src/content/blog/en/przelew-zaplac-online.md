@@ -2,7 +2,7 @@
 title: "Pay online instead of a bank transfer, at once"
 keyword: "pay online instead of bank transfer"
 description: "Pay online instead of bank transfer in Sellf: the buyer opens their order and clicks Pay online. The same amount, paid right away, nothing to check."
-topic: products
+topic: payments
 cover:
   product: "Training"
   price: "400 zł"

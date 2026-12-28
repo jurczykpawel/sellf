@@ -3,7 +3,7 @@ title: "Sprzedaż modeli 3D i plików STL na własnej stronie"
 keyword: "sprzedaż modeli 3D"
 description: "Jak sprzedawać pliki STL i 3MF u siebie? Dwie licencje na tę samą doniczkę, ceny 25 i 120 zł oraz rachunek dla własnego sklepu, Cults i CGTrader."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Doniczka Fala"
   price: "od 25 zł"

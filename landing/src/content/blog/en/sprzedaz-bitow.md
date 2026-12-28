@@ -2,7 +2,7 @@
 title: "How to sell beats online and offer exclusives"
 keyword: "how to sell beats online"
 description: "How to sell beats online from your own site, deliver stems and a license, and take down an exclusive. Compare BeatStars Pro Page with a store you run."
-topic: products
+topic: selling
 cover:
   product: "Night Shift"
   price: "$250"

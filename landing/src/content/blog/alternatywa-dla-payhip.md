@@ -3,7 +3,7 @@ title: "Alternatywa dla Payhip czy tańszy plan w Payhip?"
 keyword: "alternatywa dla Payhip"
 description: "Ile zostaje ze 150 sprzedaży PDF po 12 $? Porównaj trzy plany Payhip, Gumroad, Ko-fi Gold i Sellf. Sprawdź, kto rozliczy VAT i jak przenieść klientów."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "150 scenariuszy lekcji"
   price: "1800 $"

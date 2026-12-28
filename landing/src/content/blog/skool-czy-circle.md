@@ -3,7 +3,7 @@ title: "Skool czy Circle: gdzie prowadzić płatną grupę"
 keyword: "skool czy circle"
 description: "Skool czy Circle na płatną grupę: koszty przy 50 i 150 osobach po 39 $, VAT, własna marka, funkcje obu narzędzi i trzecia droga, gdy grupę już masz."
 date: 2026-12-25
-topic: products
+topic: comparisons
 cover:
   product: "Klub ogrodniczy"
   price: "39 $ / mc"

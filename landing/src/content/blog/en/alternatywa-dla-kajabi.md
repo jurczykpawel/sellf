@@ -2,7 +2,7 @@
 title: "Which Kajabi alternative fits a single course?"
 keyword: "kajabi alternative"
 description: "Compare a free Kajabi alternative with Teachable Builder and self-hosted Sellf. See how much you keep from 25 sales of a $59 course and what you give up."
-topic: products
+topic: comparisons
 cover:
   product: "Embroidery basics"
   price: "$59"

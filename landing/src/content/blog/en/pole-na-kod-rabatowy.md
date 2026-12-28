@@ -3,7 +3,7 @@ title: "Can a promo code field put buyers off at checkout?"
 keyword: "promo code field"
 description: "An empty promo code field can put off buyers who have no code. See what research says and how to give a discount by link, with no empty box."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "A gardening course"
   price: "$40"

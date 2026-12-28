@@ -2,7 +2,7 @@
 title: "A Bandcamp alternative for selling your own music"
 keyword: "bandcamp alternative"
 description: "Looking for a Bandcamp alternative? Compare fees on 50 album downloads at $10 each, see who handles VAT and let fans pay extra on your own website."
-topic: products
+topic: comparisons
 cover:
   product: "Night Train"
   price: "From $10"

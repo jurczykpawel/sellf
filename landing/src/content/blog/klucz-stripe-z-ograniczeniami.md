@@ -3,7 +3,7 @@ title: "Restricted key Stripe: który klucz dać sklepowi"
 keyword: "restricted key Stripe"
 description: "Restricted key Stripe czy secret key dla sklepu: co może każdy z nich, jak utworzyć klucz z ograniczeniami i wkleić go w Sellfie oraz jak go wymienić."
 date: 2026-12-25
-topic: products
+topic: payments
 cover:
   product: "Klucz dla sklepu"
   price: "13 pozycji"

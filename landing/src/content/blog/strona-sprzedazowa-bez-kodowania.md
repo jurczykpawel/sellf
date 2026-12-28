@@ -3,7 +3,7 @@ title: "Jak zrobić stronę sprzedażową bez kodowania"
 keyword: "jak zrobić stronę sprzedażową"
 description: "Masz e-book i zastanawiasz się, co napisać na stronie? Zobacz gotowy tekst do przerobienia i sprawdź, jak w Sellfie dodać pytania, cenę i przycisk zakupu."
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Ogródek na balkonie"
   price: "49 zł"

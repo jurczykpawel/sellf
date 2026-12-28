@@ -3,7 +3,7 @@ title: "Kod rabatowy na premierę z limitem i terminem"
 keyword: "kod rabatowy na premierę"
 description: "Kod rabatowy na premierę w Sellfie: ustaw procent, limit użyć i datę końca, wyślij link z rabatem i sprawdzaj, ile osób już go wykorzystało."
 date: 2026-12-24
-topic: products
+topic: funnels
 cover:
   product: "Kurs o wypiekach"
   price: "-20%"

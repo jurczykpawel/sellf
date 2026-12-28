@@ -3,7 +3,7 @@ title: "Płatność w formularzu Google za udział w zajęciach"
 keyword: "płatność w formularzu Google"
 description: "Czy działa płatność w formularzu Google? Porównaj przelew, dodatek i stronę z płatnością na przykładzie warsztatu dla 12 osób po 120 zł za miejsce."
 date: 2026-12-26
-topic: products
+topic: integrations
 cover:
   product: "Chleb na zakwasie"
   price: "120 zł"

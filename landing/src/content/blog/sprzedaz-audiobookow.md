@@ -3,7 +3,7 @@ title: "Sprzedaż audiobooków na własnej stronie i Audible"
 keyword: "sprzedaż audiobooków"
 description: "Sprzedaż audiobooków na własnej stronie krok po kroku. Jak dać klientowi rozdział do słuchania i plik MP3, ile zostaje z 39 zł i kiedy wybrać Audible?"
 date: 2026-12-26
-topic: products
+topic: selling
 cover:
   product: "Ogród na balkonie"
   price: "39 zł"

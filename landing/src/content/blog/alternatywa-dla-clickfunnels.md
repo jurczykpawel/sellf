@@ -3,7 +3,7 @@ title: "Alternatywa dla ClickFunnels. Ile kosztuje lejek?"
 keyword: "alternatywa dla ClickFunnels"
 description: "Która alternatywa dla ClickFunnels się opłaca? Porównaj koszty Sellfa, systeme.io i ClickFunnels przez rok i trzy lata na przykładzie kursu za 29 $."
 date: 2026-12-26
-topic: funnels
+topic: comparisons
 cover:
   product: "Kurs świec sojowych"
   price: "29 $"

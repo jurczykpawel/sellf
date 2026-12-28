@@ -2,7 +2,7 @@
 title: "Which ThriveCart alternative fits a single course?"
 keyword: "thrivecart alternative"
 description: "Compare one and three years of ThriveCart, SamCart, systeme.io and Sellf for a $49 course. See when lifetime pricing pays off and how checkout works."
-topic: funnels
+topic: comparisons
 cover:
   product: "Watercolor course"
   price: "$49"

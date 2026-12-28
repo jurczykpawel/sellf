@@ -2,7 +2,7 @@
 title: "How to sell workout plans online and edit them"
 keyword: "how to sell workout plans online"
 description: "How to sell workout plans online for $19, give buyers a table they can open on their phones and change the reps for everyone who already bought a plan."
-topic: products
+topic: selling
 cover:
   product: "Home workout"
   price: "$19"

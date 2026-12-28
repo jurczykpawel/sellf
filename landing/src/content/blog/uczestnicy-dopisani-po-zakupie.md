@@ -3,7 +3,7 @@ title: "Lista uczestników szkolenia, gdy nazwisk brak"
 keyword: "lista uczestników szkolenia"
 description: "Firma płaci za szkolenie, a listy jeszcze nie ma? W Sellfie kadrowa kupuje miejsca od razu, a lista uczestników szkolenia trafia do Ciebie później."
 date: 2026-12-24
-topic: products
+topic: access
 cover:
   product: "Arkusze, 8 miejsc"
   price: "3200 zł"

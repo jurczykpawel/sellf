@@ -3,7 +3,7 @@ title: "Agent AI w sklepie. Jak zlecić mu szkic i raport?"
 keyword: "agent AI w sklepie"
 description: "Agent AI w sklepie może dodać produkt i policzyć sprzedaż. Skopiuj trzy polecenia, podłącz Claude lub Codex i sprawdź, na co pozwala klucz w Sellfie."
 date: 2026-12-26
-topic: products
+topic: integrations
 cover:
   product: "Zupy na zimę"
   price: "35 zł"

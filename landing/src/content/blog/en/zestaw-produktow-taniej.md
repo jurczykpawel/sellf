@@ -2,7 +2,7 @@
 title: "Bundle pricing: sell three e-books as one deal"
 keyword: "bundle pricing"
 description: "Bundle pricing in Sellf: put products you already have into one bundle, set a single price and show buyers what they save. Steps and a worked example."
-topic: products
+topic: funnels
 cover:
   product: "Bundle: 3 e-books"
   price: "$33"

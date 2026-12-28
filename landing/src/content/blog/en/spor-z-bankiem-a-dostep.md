@@ -2,7 +2,7 @@
 title: "Stripe chargeback: what happens to course access"
 keyword: "stripe chargeback"
 description: "A Stripe chargeback step by step: Sellf pauses access on its own, you answer in Stripe before the deadline, and after a win money and access return."
-topic: products
+topic: payments
 cover:
   product: "Embroidery course"
   price: "$49"

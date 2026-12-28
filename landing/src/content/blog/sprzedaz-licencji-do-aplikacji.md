@@ -3,7 +3,7 @@ title: "Sprzedaż licencji na oprogramowanie bez arkusza"
 keyword: "sprzedaż licencji na oprogramowanie"
 description: "Sprzedaż licencji na oprogramowanie w Sellfie: włączasz klucz w produkcie, klient widzi go po zakupie, a Twój program sam sprawdza, czy jest ważny."
 date: 2026-12-25
-topic: products
+topic: integrations
 cover:
   product: "Wtyczka PRO"
   price: "199 zł"

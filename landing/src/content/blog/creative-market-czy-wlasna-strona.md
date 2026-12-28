@@ -3,7 +3,7 @@ title: "Creative Market czy własna strona? Ile prowizji?"
 keyword: "Creative Market prowizja"
 description: "Ile wynosi prowizja Creative Market i ile zostaje z 10 zestawów grafik po 27 $? Policz, kiedy wystarczy Ci sześć zamówień we własnym sklepie."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Jesienny las"
   price: "90 zł"

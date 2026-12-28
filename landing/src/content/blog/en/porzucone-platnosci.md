@@ -2,7 +2,7 @@
 title: "Abandoned cart recovery: who left and what to do"
 keyword: "abandoned cart recovery"
 description: "Abandoned cart recovery starts with numbers: see how many attempts were paid and which product people leave at, then send a short email yourself."
-topic: products
+topic: funnels
 cover:
   product: "Sewing course"
   price: "$39"

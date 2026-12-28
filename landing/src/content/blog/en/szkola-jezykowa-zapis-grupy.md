@@ -2,7 +2,7 @@
 title: "Group class registration with a single payment"
 keyword: "group class registration"
 description: "Group class registration in Sellf: a company picks five seats, types the people in and pays once, and you get the participant list in your panel."
-topic: products
+topic: access
 cover:
   product: "Course, 5 seats"
   price: "$750"

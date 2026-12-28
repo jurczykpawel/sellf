@@ -2,7 +2,7 @@
 title: "How to sell a 30 day challenge with timed access"
 keyword: "30 day challenge"
 description: "Sell a 30 day challenge in Sellf: type 30 days in the product, every buyer gets their own end date, access closes by itself and can be bought again."
-topic: products
+topic: access
 cover:
   product: "30 meat-free days"
   price: "$20"

@@ -3,7 +3,7 @@ title: "Jednorazowy kod rabatowy tylko dla jednej osoby"
 keyword: "jednorazowy kod rabatowy"
 description: "Jak dać jednej klientce 25% zniżki na kurs? Ustaw limit jednego zakupu, wyślij link i sprawdź, kiedy warto przypisać kod do adresu e-mail klientki."
 date: 2026-12-26
-topic: products
+topic: funnels
 cover:
   product: "Kurs robienia świec"
   price: "90 zł"

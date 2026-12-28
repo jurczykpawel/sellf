@@ -2,7 +2,7 @@
 title: "How to create a sales page without writing code"
 keyword: "how to create a sales page"
 description: "Borrow a complete ebook sales page example, from headline to buyer questions. See how to publish it in Sellf with a price and a button that opens checkout."
-topic: products
+topic: selling
 cover:
   product: "Balcony herbs"
   price: "$12"

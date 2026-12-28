@@ -2,7 +2,7 @@
 title: "How to protect digital downloads after a sale"
 keyword: "how to protect digital downloads"
 description: "Learn how to protect digital downloads, limit printing in Google Drive and replace a shared PDF link without making customers buy the pattern again."
-topic: products
+topic: access
 cover:
   product: "Sweater pattern"
   price: "$12"

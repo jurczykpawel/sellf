@@ -3,7 +3,7 @@ title: "Alternatywa dla Stan Store z domeną i kodami"
 keyword: "alternatywa dla Stan Store"
 description: "Chcesz dać kod rabatowy bez planu Stan Store za 99 $? Porównaj Beacons, Gumroad i Sellfa. Sprawdź, ile zostaje ze sprzedaży 60 arkuszy po 15 $."
 date: 2026-12-26
-topic: products
+topic: comparisons
 cover:
   product: "Budżet domowy"
   price: "15 $"

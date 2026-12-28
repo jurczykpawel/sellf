@@ -2,7 +2,7 @@
 title: "Custom offer for one client: a price by link"
 keyword: "custom offer"
 description: "A custom offer with the price you agreed: a separate product in Sellf, hidden from your shop, and a payment link. Steps, the math, and when a code wins."
-topic: products
+topic: funnels
 cover:
   product: "Team workshop"
   price: "$600"
