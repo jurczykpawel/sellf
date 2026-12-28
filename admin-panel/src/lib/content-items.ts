@@ -59,3 +59,10 @@ export function isHttpsUrl(url: string): boolean {
     return false;
   }
 }
+
+/** Address rule of course materials, images and links: explicit HTTPS, no sign-in data, spaces or control characters. */
+export function isCourseUrl(url: string): boolean {
+  if (/[\s\x00-\x1f\x7f]/.test(url) || !isHttpsUrl(url)) return false;
+  const { username, password } = new URL(url);
+  return !username && !password;
+}

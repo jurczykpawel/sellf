@@ -13643,6 +13643,7 @@ DECLARE
   sessions jsonb := product_data->'sessions';
   session_json jsonb; tier_json jsonb; sid uuid; tid uuid;
   kept_sessions uuid[] := '{}'; kept_tiers uuid[]; before_sessions jsonb;
+  expected_version text := product_data->>'expected_updated_at';
 
 BEGIN
   -- Only the server supplies the actor, after session or API-key authentication.
@@ -13654,7 +13655,8 @@ BEGIN
      OR product_data IS NULL OR jsonb_typeof(product_data) <> 'object' THEN
     RAISE EXCEPTION 'Invalid product mutation' USING ERRCODE = '22023';
   END IF;
-  product_data := product_data - 'sessions';
+  -- expected_updated_at is a write condition, not a column.
+  product_data := product_data - 'sessions' - 'expected_updated_at';
   IF EXISTS (
     SELECT 1 FROM jsonb_object_keys(product_data) AS k(name)
     WHERE name IN ('id', 'created_at', 'updated_at') OR NOT EXISTS (
@@ -13670,6 +13672,16 @@ BEGIN
     SELECT * INTO before_row FROM public.products WHERE id = product_id FOR NO KEY UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+    END IF;
+    -- Compared under the row lock, before any write. Content of a course (sections) changes only with a version.
+    IF expected_version IS NOT NULL THEN
+      IF before_row.updated_at IS DISTINCT FROM expected_version::timestamptz THEN
+        RAISE EXCEPTION 'Product changed' USING ERRCODE = '55000', DETAIL = 'stale_product';
+      END IF;
+    ELSIF product_data ? 'content_config'
+        AND coalesce(before_row.content_config->'sections', '[]') NOT IN ('[]', 'null')
+        AND product_data->'content_config' IS DISTINCT FROM before_row.content_config THEN
+      RAISE EXCEPTION 'Product version required' USING ERRCODE = '55000', DETAIL = 'version_required';
     END IF;
   END IF;
 
@@ -17159,6 +17171,32 @@ END $$;
 
 
 ALTER FUNCTION public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) OWNER TO postgres;
+
+--
+-- Name: set_product_updated_at(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_product_updated_at() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  purchase_columns constant text[] := ARRAY['sale_quantity_sold', 'stripe_price_id', 'stripe_product_id'];
+  -- Set by triggers, not by the writer.
+  derived constant text[] := ARRAY['updated_at', 'webhook_revision'];
+BEGIN
+  IF (NEW.sale_quantity_sold, NEW.stripe_price_id, NEW.stripe_product_id)
+       IS DISTINCT FROM (OLD.sale_quantity_sold, OLD.stripe_price_id, OLD.stripe_product_id)
+     AND to_jsonb(NEW) - purchase_columns - derived = to_jsonb(OLD) - purchase_columns - derived THEN
+    NEW.updated_at := OLD.updated_at;
+  ELSE
+    NEW.updated_at := greatest(clock_timestamp(), OLD.updated_at + interval '1 microsecond');
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.set_product_updated_at() OWNER TO postgres;
 
 --
 -- Name: set_product_webhook_revision(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -25299,7 +25337,7 @@ CREATE TRIGGER update_categories_updated_at BEFORE UPDATE ON public.categories F
 -- Name: products update_products_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.set_product_updated_at();
 
 
 --
@@ -29976,6 +30014,9 @@ function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_pa
 function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_payment_intent_id text, p_only_if_missing boolean) | service_role | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | service_role | EXECUTE | postgres | -
+function | public.set_product_updated_at() | authenticated | EXECUTE | postgres | -
+function | public.set_product_updated_at() | postgres | EXECUTE | postgres | -
+function | public.set_product_updated_at() | service_role | EXECUTE | postgres | -
 function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | postgres | EXECUTE | postgres | -

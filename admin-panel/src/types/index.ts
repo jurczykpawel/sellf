@@ -123,6 +123,21 @@ export interface ProductContentConfig {
   redirect_url?: string
   // For content type
   content_items?: ContentItem[]
+  /** Course layout over `content_items`; absent or empty for a plain list. */
+  sections?: CourseSection[]
+}
+
+export interface CourseSection {
+  id: string
+  lang: 'pl' | 'en'
+  title: string
+  lessons: CourseLesson[]
+}
+
+export interface CourseLesson {
+  id: string
+  title: string
+  item_ids: string[]
 }
 
 export interface ContentItem {

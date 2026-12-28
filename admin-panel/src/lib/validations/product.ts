@@ -13,6 +13,7 @@ import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { currencyExponent, minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTrustedDownloadProviders } from '@/lib/trustedDownloadProviders';
 import { BUTTON_LABEL_MAX_LENGTH, FOREIGN_CONFIG_KEY_ERROR, MARKDOWN_MAX_LENGTH, foreignConfigKeys, isHttpsUrl } from '@/lib/content-items';
+import { hasCourseLayout, validateCourse } from '@/lib/course/schema';
 import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
@@ -555,7 +556,19 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
     });
   }
 
+  if (hasCourseLayout(config)) {
+    for (const [path, codes] of Object.entries(validateCourse(config))) {
+      errors.push(`content_config${path && `.${path}`}: ${codes.join(', ')}`);
+    }
+  }
+
   return { isValid: errors.length === 0, errors };
+}
+
+/** A course is delivered only as content; checked when one request names both. */
+function courseDeliveryErrors(input: Record<string, unknown>): string[] {
+  return input.content_delivery_type && input.content_delivery_type !== 'content' && hasCourseLayout(input.content_config)
+    ? ['content_config.sections: require content delivery'] : [];
 }
 
 /** Optional tier is a token identifier, never silently truncate seller input. */
@@ -635,7 +648,7 @@ export function validateCreateProduct(data: unknown): ValidationResult {
   // Validate content config
   if (input.content_config) {
     const contentConfigResult = validateContentConfig(input.content_config);
-    errors.push(...contentConfigResult.errors);
+    errors.push(...contentConfigResult.errors, ...courseDeliveryErrors(input));
   }
 
   // Validate preview_video_url platform and HTTPS
@@ -817,7 +830,7 @@ export function validateUpdateProduct(data: unknown): ValidationResult {
   // Validate content config
   if (input.content_config !== undefined) {
     const contentConfigResult = validateContentConfig(input.content_config);
-    errors.push(...contentConfigResult.errors);
+    errors.push(...contentConfigResult.errors, ...courseDeliveryErrors(input));
   }
 
   // Validate preview_video_url platform and HTTPS
