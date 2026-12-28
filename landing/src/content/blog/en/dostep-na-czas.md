@@ -9,7 +9,6 @@ cover:
   field: "30 days access"
   button: "Join"
   result: "30 days"
-draft: true
 ---
 
 To sell a 30 day challenge, you type 30 days of access into the product. Every buyer gets their own end date, counted from the purchase. When it passes, the materials close by themselves and the buyer can buy again.

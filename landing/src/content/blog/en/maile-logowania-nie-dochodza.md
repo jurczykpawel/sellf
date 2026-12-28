@@ -8,7 +8,6 @@ cover:
   price: "$7"
   button: "Resend login link"
   result: "Anna opens her planner"
-draft: true
 ---
 
 Login emails going to spam? Verify your domain with your email provider. If buyers get nothing at all, check whether you still use the Supabase test service, connect your own email provider and send a test link to Gmail.

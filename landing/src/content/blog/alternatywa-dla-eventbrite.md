@@ -2,14 +2,13 @@
 title: "Alternatywa dla Eventbrite na małe warsztaty"
 keyword: "alternatywa dla eventbrite"
 description: "Alternatywa dla Eventbrite przy małych warsztatach: opłaty od biletu w Polsce, koszt własnego sklepu w Sellfie i dla kogo która opcja jest lepsza."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Warsztat ceramiczny"
   price: "120 zł"
   button: "Policz opłaty"
   result: "Eventbrite czy sklep"
-draft: true
 ---
 
 Alternatywa dla Eventbrite to własny sklep, gdy zapisują się Twoi odbiorcy. Przy 30 biletach po 120 zł Eventbrite w pakiecie Essentials kosztuje 125,70 zł, a Sellf ze Stripe i serwerem 108,93 zł. Gdy szukasz nowych ludzi, lepszy bywa Eventbrite.

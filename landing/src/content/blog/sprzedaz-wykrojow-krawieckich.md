@@ -2,14 +2,13 @@
 title: "Jak sprzedawać wykrój PDF do druku w domu i w A0?"
 keyword: "wykrój PDF"
 description: "Sprzedajesz wykrój PDF za 39 zł? Zobacz, jakie trzy pliki dać klientce, jak sprawdzić skalę wydruku i gdzie znajdzie zakup po zmianie telefonu na komputer."
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Spódnica z koła"
   price: "39 zł"
   button: "Pobierz"
   result: "A4 i A0"
-draft: true
 ---
 
 Sprzedajesz wykrój PDF? W jednym produkcie daj klientce wersję A4 do domowej drukarki, arkusz A0 do punktu ksero i instrukcję szycia. Na pierwszej stronie A4 narysuj kwadrat kontrolny, żeby mogła sprawdzić skalę, zanim wydrukuje całą spódnicę.

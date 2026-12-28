@@ -2,14 +2,13 @@
 title: "Zapłać ile chcesz: cena pierwszego produktu"
 keyword: "zapłać ile chcesz"
 description: "Zapłać ile chcesz: ustaw w Sellfie najniższą kwotę i propozycje, klient wybiera lub wpisuje swoją, a Ty widzisz, ile ludzie płacą za Twój produkt."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Zbiór przepisów w PDF"
   price: "od 10 zł"
   button: "Wybierz kwotę"
   result: "Zapłać ile chcesz"
-draft: true
 ---
 
 Zapłać ile chcesz to sposób na pierwszą cenę, gdy jej nie znasz. Ustawiasz najniższą kwotę i dwie, trzy propozycje, klient wybiera jedną albo wpisuje własną. Po kilkunastu zakupach widzisz, ile ludzie płacą.

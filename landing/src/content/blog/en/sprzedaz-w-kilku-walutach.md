@@ -8,7 +8,6 @@ cover:
   price: "$32, €31"
   button: "Pay in euros"
   result: "One link for everyone"
-draft: true
 ---
 
 You can sell digital products in multiple currencies without creating a separate product for each one. In Sellf, set one price, say $32, and turn on foreign sales. A buyer in Germany opens the same link, sees €31 and pays exactly that.

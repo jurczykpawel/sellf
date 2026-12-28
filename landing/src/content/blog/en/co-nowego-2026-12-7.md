@@ -8,7 +8,6 @@ cover:
   price: "€26.99"
   button: "Pay"
   result: "You see both amounts"
-draft: true
 ---
 
 Here is what’s new in Sellf 2026.12.7: buyers abroad pay in their own currency, you can ask for consent to immediate delivery, and the dashboard skips test payments. You explain less to customers and see your real sales.

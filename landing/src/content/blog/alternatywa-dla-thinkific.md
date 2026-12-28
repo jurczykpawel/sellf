@@ -2,14 +2,13 @@
 title: "Alternatywa dla Thinkific przy trzech kursach"
 keyword: "alternatywa dla Thinkific"
 description: "Która alternatywa dla Thinkific kosztuje mniej przy 25 zapisach po 59 $? Porównaj osiem rachunków i sprawdź, kiedy wystarczy zapłacić za rok z góry."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Warsztat Marka"
   price: "59 $"
   button: "Kupuję"
   result: "Film i plan PDF"
-draft: true
 ---
 
 Najtańsza alternatywa dla Thinkific zależy od tego, co obiecujesz kursantom. Jeśli potrzebujesz quizów i certyfikatów, zostań w Thinkific Start i płać za rok po 82 $ zamiast 109 $ miesięcznie. Do lekcji z quizami bez certyfikatu wybierz Teachable Builder, do pięciu kursów z mailingiem systeme.io Startup, a do nagrań i plików na własnym serwerze Sellf.

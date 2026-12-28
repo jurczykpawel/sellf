@@ -2,14 +2,13 @@
 title: "Klient zapłacił i nie ma dostępu: co zrobić?"
 keyword: "klient zapłacił i nie ma dostępu"
 description: "Klient zapłacił i nie ma dostępu? Sprawdź zakup w Płatnościach, wyślij gotową wiadomość i poproś o zalogowanie tym adresem, którym była płatność."
-date: 2026-12-25
+date: 2026-12-29
 topic: access
 cover:
   product: "E-book"
   price: "49 zł"
   button: "Zaloguj się"
   result: "Jest dostęp"
-draft: true
 ---
 
 Gdy klient zapłacił i nie ma dostępu, otwórz **Płatności** i sprawdź, czy zakup jest opłacony i na jaki adres e-mail. Odpisz, żeby zalogował się tym adresem. Kupiony produkt czeka w **Moich produktach**.

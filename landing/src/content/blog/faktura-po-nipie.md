@@ -2,7 +2,7 @@
 title: "Dane firmy po NIP: sklep wypełnia je za klienta"
 keyword: "dane firmy po NIP"
 description: "Dane firmy po NIP w sklepie internetowym: klient wpisuje numer, a nazwa i adres polskiej firmy pojawiają się same. Zobacz, jak to włączyć w Sellfie."
-date: 2026-12-24
+date: 2026-12-29
 topic: payments
 cover:
   product: "Szkolenie dla firmy"
@@ -10,7 +10,6 @@ cover:
   field: "NIP 1234563218"
   button: "Kupuję"
   result: "Dane same z NIP"
-draft: true
 ---
 
 Nie, klient nie musi przepisywać danych firmy do faktury. W Sellfie wpisuje NIP, a dane firmy po NIP, czyli nazwa i adres polskiej firmy, pojawiają się same. Może je jeszcze poprawić przed zakupem.

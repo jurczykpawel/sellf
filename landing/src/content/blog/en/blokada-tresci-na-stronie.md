@@ -9,7 +9,6 @@ cover:
   field: "your@email.com"
   button: "Buy"
   result: "Lesson for buyers"
-draft: true
 ---
 
 A members only page can be the page you already have, with a short snippet from Sellf. You copy the code and paste it on your page. Buyers sign in by email and read, while everyone else lands on the product page.

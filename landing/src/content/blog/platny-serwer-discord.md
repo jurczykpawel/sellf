@@ -2,14 +2,13 @@
 title: "Płatny serwer Discord. Jak zarabiać w Polsce?"
 keyword: "płatny serwer Discord"
 description: "Jak prowadzić płatny serwer Discord z Polski? Ustaw 39 zł miesięcznie za klub książki, pokaż zaproszenie po zakupie i sprawdź, komu nadać rolę na serwerze."
-date: 2026-12-26
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Klub książki"
   price: "39 zł / mc"
   button: "Dołączam"
   result: "Zaproszenie"
-draft: true
 ---
 
 Płatny serwer Discord możesz prowadzić z Polski, jeśli sprzedajesz dostęp na własnej stronie i pokazujesz zaproszenie po zapłacie. Wbudowane subskrypcje Discorda są dostępne tylko dla właścicieli serwerów z USA.

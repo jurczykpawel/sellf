@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Compare costs"
   result: "Four ways to sell"
-draft: true
 ---
 
 The cost to sell digital products runs from about $15 to $650 a month, depending on how much you sell and how. At 50 sales of a $19 file, your own Sellf shop is the cheapest: about $49 with card fees and the server.

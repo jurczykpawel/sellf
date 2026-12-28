@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Buy presets"
   result: "Files and video guide"
-draft: true
 ---
 
 Wondering how to sell presets for Lightroom to someone who edits on a phone? Put a mobile file, a desktop file and a short video showing how to import them in one Sellf product. Buyers get all three on the same page after payment.

@@ -2,14 +2,13 @@
 title: "Alternatywa dla Linktree Pro do sprzedaży plików"
 keyword: "alternatywa dla Linktree"
 description: "Czy musisz płacić za Linktree, żeby sprzedawać e-booki? Porównaj koszt Pro z własnym sklepem i zobacz, jak dać obserwującym link z rabatem 20%."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Rozciąganie"
   price: "15 $"
   button: "Kup z kodem"
   result: "12 $"
-draft: true
 ---
 
 W Linktree sprzedasz plik w planie Pro lub Premium. Pro kosztuje 14 $ miesięcznie przy płatności za rok, a nowi klienci płacą 0% prowizji Linktree i nie potrzebują serwera. Jeśli masz sklep albo chcesz sprzedawać pod własną domeną, alternatywa dla Linktree Pro to zwykły link do sklepu w darmowym Linktree.

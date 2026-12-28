@@ -8,7 +8,6 @@ cover:
   price: "$480"
   button: "Compare"
   result: "Which one?"
-draft: true
 ---
 
 Substack vs Patreon: both take the same platform fee, 10%. Choose Substack if you want new readers to find you, and Patreon if you already have fans and want membership tiers.

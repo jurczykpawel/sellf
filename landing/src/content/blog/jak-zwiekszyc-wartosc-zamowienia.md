@@ -2,14 +2,13 @@
 title: "Jak zwiększyć wartość zamówienia w Sellfie"
 keyword: "zwiększyć wartość zamówienia"
 description: "Dodatek w koszyku pomaga zwiększyć wartość zamówienia bez nowego ruchu. Przykład z kwotami i ustawienie order bumpa w Sellfie krok po kroku."
-date: 2026-12-23
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs zdjęć produktowych"
   price: "99 zł"
   button: "Dodaj szablony za 49 zł"
   result: "Większe zamówienie, ten sam ruch"
-draft: true
 ---
 
 Żeby zwiększyć wartość zamówienia bez nowego ruchu, pokaż kupującemu drugi produkt w momencie, w którym już płaci. W Sellfie robisz to dodatkiem w koszyku: klient dolicza go jednym kliknięciem i płaci za wszystko razem.

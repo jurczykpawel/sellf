@@ -2,14 +2,13 @@
 title: "Postaw kawę na własnej stronie: jak to dodać"
 keyword: "postaw kawę"
 description: "Postaw kawę na własnej stronie: produkt Wpłata w Sellfie, propozycje kwot, gotowy przycisk do wklejenia i lista ostatnich wspierających bez nazwisk."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kawa dla autorki"
   price: "od 5 zł"
   button: "Postaw kawę"
   result: "Lista mecenasów"
-draft: true
 ---
 
 Żeby czytelnicy mogli postawić Ci kawę, utwórz w Sellfie produkt **Wpłata**, ustaw propozycje 10, 20 i 50 zł i wklej przycisk „postaw kawę” na swoją stronę. Czytelnik wybiera kwotę i płaci kartą albo BLIK-iem. Obok widać, kto ostatnio wsparł, samym imieniem.

@@ -2,14 +2,13 @@
 title: "Patreon czy Ko-fi: ile zostaje z wpłat fanów"
 keyword: "Patreon czy Ko-fi"
 description: "Patreon czy Ko-fi na stałe wpłaty od fanów: prowizje, opłaty i kwota na rękę przy 100 i 20 osobach po 5 $, podatki i trzecia droga na własnej stronie."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "100 fanów po 5 $"
   price: "500 $ / mies."
   button: "Porównaj"
   result: "Którą wybrać?"
-draft: true
 ---
 
 Patreon czy Ko-fi? Na napiwki i niższy koszt Ko-fi, a na społeczność i podatki załatwione za Ciebie Patreon. Przy 100 osobach płacących po 5 $ miesięcznie Ko-fi zostawia o ok. 25 $ więcej.

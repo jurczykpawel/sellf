@@ -2,14 +2,13 @@
 title: "Sprzedaż planów treningowych we własnym sklepie"
 keyword: "sprzedaż planów treningowych"
 description: "Sprzedaż planów treningowych za 59 zł. Jak wkleić tabelę ćwiczeń do sklepu i poprawić liczbę powtórzeń u wszystkich, którzy kupili już Twój plan?"
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Trening w domu"
   price: "59 zł"
   button: "Kupuję plan"
   result: "Tabela w telefonie"
-draft: true
 ---
 
 Sprzedaż planów treningowych w Sellfie pozwala Ci raz rozpisać ćwiczenia i sprzedać ten sam plan wielu osobom. Wklejasz tabelę do produktu, a klient otwiera ją w telefonie. Gdy poprawisz liczbę powtórzeń, każdy kupujący zobaczy zmianę po odświeżeniu strony.

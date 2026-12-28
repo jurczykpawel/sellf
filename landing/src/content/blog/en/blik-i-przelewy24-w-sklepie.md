@@ -9,7 +9,6 @@ cover:
   field: "BLIK code"
   button: "Pay with BLIK"
   result: "Paid"
-draft: true
 ---
 
 Does Stripe accept BLIK in your own store? Yes, you turn BLIK on once in your Stripe account, and in Sellf you only check that buyers see it at checkout. The money goes straight to you.

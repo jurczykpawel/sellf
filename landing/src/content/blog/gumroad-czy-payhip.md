@@ -2,14 +2,13 @@
 title: "Gumroad czy Payhip: co wybrać na pliki i e-booki?"
 keyword: "Gumroad czy Payhip"
 description: "Gumroad czy Payhip na pliki i e-booki: koszt 100 sprzedaży po 15 $ miesięcznie z opłatą za kartę, próg dla planów Payhip, VAT i dla kogo która opcja."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "100 paczek presetów po 15 $"
   price: "1500 $"
   button: "Porównaj opłaty"
   result: "Gumroad czy Payhip"
-draft: true
 ---
 
 Gumroad czy Payhip na pliki i e-booki? Przy 100 sprzedażach po 15 $ Payhip w planie Plus kosztuje 132,50 $ miesięcznie, a Gumroad 273,50 $, w obu przypadkach z opłatą za kartę. Gumroad wybierz, gdy chcesz mieć jedną firmę od podatków z całego świata albo liczysz na jego katalog.

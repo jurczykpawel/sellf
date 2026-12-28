@@ -8,7 +8,6 @@ cover:
   price: "From $6"
   button: "Select"
   result: "ZIP and license"
-draft: true
 ---
 
 Here’s how to sell 3D models on your own site. Let buyers choose between printing for themselves and selling the prints, then give them the STL and 3MF files after payment. If you need help finding buyers, look at Cults and CGTrader too.

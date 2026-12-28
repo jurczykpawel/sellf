@@ -2,14 +2,13 @@
 title: "Kajabi czy Teachable, gdy masz jeden kurs?"
 keyword: "Kajabi czy Teachable"
 description: "Kajabi czy Teachable przy jednym kursie: koszt 10, 20 i 50 sprzedaży po 99 $, VAT dla sprzedawcy z Polski i jasne wskazanie, kto co ma wybrać."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Ceramika od zera"
   price: "99 $"
   button: "Porównaj"
   result: "Który wybrać?"
-draft: true
 ---
 
 Kajabi czy Teachable przy jednym kursie? Teachable, bo plan Builder kosztuje o 90 $ miesięcznie mniej niż Kajabi Basic. Kajabi opłaca się dopiero, gdy zastąpi Ci inne abonamenty, warte razem więcej niż te 90 $.

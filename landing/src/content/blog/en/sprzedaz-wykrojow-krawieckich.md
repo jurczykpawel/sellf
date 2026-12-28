@@ -8,7 +8,6 @@ cover:
   price: "$10"
   button: "Download"
   result: "A4 and A0"
-draft: true
 ---
 
 Here’s how to sell sewing patterns that print at the right size. Bundle a home PDF for A4 or US Letter paper, an A0 copy shop file and sewing instructions in one product. Put a test square on page one of the home file so buyers can check the scale before printing the rest.

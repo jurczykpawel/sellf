@@ -8,7 +8,6 @@ cover:
   price: "1,200 sales"
   button: "Compare costs"
   result: "WooCommerce or Shopify"
-draft: true
 ---
 
 WooCommerce vs Shopify when you sell only files? With a $15 e-book and 100 sales a month, WooCommerce costs about $1,086 a year and Shopify $1,230, card fees included. Both send the file to the buyer on their own.

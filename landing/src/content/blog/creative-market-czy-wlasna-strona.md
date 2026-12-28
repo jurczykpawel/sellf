@@ -2,14 +2,13 @@
 title: "Creative Market czy własna strona? Ile prowizji?"
 keyword: "Creative Market prowizja"
 description: "Ile wynosi prowizja Creative Market i ile zostaje z 10 zestawów grafik po 27 $? Policz, kiedy wystarczy Ci sześć zamówień we własnym sklepie."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Jesienny las"
   price: "90 zł"
   button: "Kup zestaw"
   result: "Trzy paczki grafik"
-draft: true
 ---
 
 Na Creative Market prowizja domyślnie wynosi 50%, a serwis przyciąga kupujących i rozlicza VAT. U siebie płacisz za kartę i serwer, znasz adres e-mail klienta, ale sam musisz do niego dotrzeć. Przy cenie 27 $ sześć własnych sprzedaży daje Ci więcej niż dziesięć na Creative Market.

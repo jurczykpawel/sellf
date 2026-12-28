@@ -8,7 +8,6 @@ cover:
   price: "$29"
   button: "Review session 25% off"
   result: "A second sale right after payment"
-draft: true
 ---
 
 A post purchase upsell is another offer the buyer sees right after paying for the first product. In Sellf you set it on the product itself, together with a discount and a countdown that shows how much time is left.

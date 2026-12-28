@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Use code"
   result: "$12"
-draft: true
 ---
 
 You can sell digital products directly on Linktree with Pro or Premium. Pro costs $14 a month billed annually, with no Linktree commission for new customers and no server to manage. If you already have a store or want checkout on your own domain, put a regular store link on your free Linktree page.

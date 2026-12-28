@@ -8,7 +8,6 @@ cover:
   price: "$79"
   button: "Compare costs"
   result: "15 sales"
-draft: true
 ---
 
 For a free Teachable alternative with quizzes and certificates, install Tutor LMS on WordPress or use Moodle with a certificate plugin. Choose Thinkific Start if you want someone else to run the server. Sellf works for recordings and downloads but has no quizzes or certificates.

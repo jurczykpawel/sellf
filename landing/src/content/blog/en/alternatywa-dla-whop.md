@@ -8,7 +8,6 @@ cover:
   price: "$15/month"
   button: "Join"
   result: "Next payment"
-draft: true
 ---
 
 If you sell Discord access, Whop’s low fees usually make it worth staying. The best Whop alternative depends on what you need. Pick Skool for courses and discussion in one place, Patreon for regular releases to fans, or Sellf for your own site and Stripe account if you’ll handle hosting and taxes.

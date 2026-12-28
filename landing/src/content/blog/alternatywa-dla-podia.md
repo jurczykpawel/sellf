@@ -2,14 +2,13 @@
 title: "Alternatywa dla Podia przy jednym kursie za 29 $"
 keyword: "alternatywa dla Podia"
 description: "Jaka alternatywa dla Podia opłaca się przy 30 sprzedażach kursu za 29 $? Porównaj koszty systeme.io, Payhip i Sellfa z planami Mover i Shaker."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs pieczenia chleba"
   price: "29 $"
   button: "Porównaj koszty"
   result: "30 osób w miesiącu"
-draft: true
 ---
 
 Jeśli używasz strony, bloga, społeczności i maili Podii, zostań. Darmowa alternatywa dla Podia na jeden kurs to systeme.io, a na pliki z obsługą unijnego VAT-u sprawdzi się Payhip. Przy własnej stronie lub liście rozważ Sellfa bez prowizji (wymaga serwera i aktualizacji, nie ma społeczności, bloga ani newslettera).

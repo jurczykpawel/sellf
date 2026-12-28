@@ -2,7 +2,7 @@
 title: "Strona tylko dla kupujących na Twoim blogu"
 keyword: "strona tylko dla kupujących"
 description: "Strona tylko dla kupujących na Twoim blogu: kopiujesz kod z Sellfa, wklejasz go na stronie, a kto kupił, loguje się e-mailem i czyta. Bez przenosin."
-date: 2026-12-24
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Kurs o roślinach"
@@ -10,7 +10,6 @@ cover:
   field: "twoj@email.com"
   button: "Kupuję"
   result: "Lekcja dla kupujących"
-draft: true
 ---
 
 Strona tylko dla kupujących to Twoja dotychczasowa strona z kodem z Sellfa. Kopiujesz gotowy kod i wklejasz go na stronie. Kto kupił, loguje się e-mailem i czyta, a pozostali trafiają na stronę produktu.

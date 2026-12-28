@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Compare costs"
   result: "40 orders"
-draft: true
 ---
 
 Keep WooCommerce if someone already maintains your WordPress site or you ship physical goods. Consider a WooCommerce alternative for digital products if a handful of files are your only reason to keep WordPress. Payhip handles EU digital VAT, Shopify supports shipping, and Sellf gives you your own download store if you manage the server and updates.

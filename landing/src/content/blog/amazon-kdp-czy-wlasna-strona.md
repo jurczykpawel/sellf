@@ -2,14 +2,13 @@
 title: "Amazon KDP czy własna strona do sprzedaży e-booka?"
 keyword: "Amazon KDP"
 description: "Czy wydasz polski e-book w Amazon KDP? Sprawdź, kiedy dostaniesz 35% albo 70% i ile zostanie Ci z 20 zakupów na Amazonie i we własnym sklepie."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Chleb na zakwasie"
   price: "od 29 zł"
   button: "Wybierz kwotę"
   result: "Wpłata 39 zł"
-draft: true
 ---
 
 E-booka po polsku nie wystawisz w Amazon KDP. Polski jest tam dostępny tylko dla książek drukowanych, więc e-book sprzedaj u siebie albo w polskiej księgarni internetowej. Jeśli piszesz po angielsku lub chcesz wydać książkę na papierze, weź pod uwagę Amazon.

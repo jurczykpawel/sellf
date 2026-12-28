@@ -8,7 +8,6 @@ cover:
   price: "2,970 zł"
   button: "Compare the fees"
   result: "Naffy or your own store"
-draft: true
 ---
 
 A naffy alternative pays off when 6% commission costs more than your own server. At 30 sales of 99 zł, naffy with card fees costs 252.75 zł a month, and Sellf with Stripe and a server 99.48 zł.

@@ -2,14 +2,13 @@
 title: "WooCommerce czy Shopify do sprzedaży plików?"
 keyword: "WooCommerce czy Shopify"
 description: "WooCommerce czy Shopify na e-booki i pliki: roczny koszt przy 1200 sprzedażach po 49 zł, wysyłka plików, BLIK, VAT i dla kogo która platforma."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "E-book za 49 zł"
   price: "1200 sztuk"
   button: "Porównaj koszty"
   result: "WooCommerce czy Shopify"
-draft: true
 ---
 
 WooCommerce czy Shopify, gdy sprzedajesz same pliki? Przy e-booku za 49 zł i 100 sprzedażach miesięcznie WooCommerce kosztuje około 2327 zł rocznie, a Shopify około 3535 zł, z opłatami za karty. Obie platformy same wyślą plik po zakupie.

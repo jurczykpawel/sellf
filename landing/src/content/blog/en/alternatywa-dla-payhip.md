@@ -8,7 +8,6 @@ cover:
   price: "$1,800"
   button: "Compare fees"
   result: "$59 difference"
-draft: true
 ---
 
 Which Payhip alternative fits your shop? Stay with Payhip for occasional sales or if you want it to handle EU VAT on digital downloads. Consider Gumroad for worldwide sales tax handling at a higher price, Ko-fi Gold for a community that tips, or Sellf for steady sales if you manage hosting and taxes yourself.

@@ -8,7 +8,6 @@ cover:
   price: "$10 / month"
   button: "Move your fans"
   result: "Your own page"
-draft: true
 ---
 
 Yes, a Patreon alternative is a paid membership on your own page. A fan pays by card every month and gets the content after signing in. It pays off when you already have an audience and give them files, recordings or lessons.

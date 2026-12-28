@@ -2,14 +2,13 @@
 title: "Alternatywa dla ClickFunnels. Ile kosztuje lejek?"
 keyword: "alternatywa dla ClickFunnels"
 description: "Która alternatywa dla ClickFunnels się opłaca? Porównaj koszty Sellfa, systeme.io i ClickFunnels przez rok i trzy lata na przykładzie kursu za 29 $."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs świec sojowych"
   price: "29 $"
   button: "Dodaj listę"
   result: "Razem 38 $"
-draft: true
 ---
 
 Która alternatywa dla ClickFunnels wystarczy Ci na start? Darmowy lejek z mailami zrobisz w systeme.io, a przy wielu lejkach, testach A/B, mailach i zakupach jednym kliknięciem zostań w ClickFunnels. Do strony oferty, dodatku w kasie i zniżki po zakupie wystarczy Sellf bez prowizji, ale potrzebujesz serwera i aktualizacji, a kampanie mailowe i testy A/B robisz osobno.

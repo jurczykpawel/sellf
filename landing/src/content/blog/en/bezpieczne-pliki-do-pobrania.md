@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Download"
   result: "Second edition"
-draft: true
 ---
 
 Wondering how to protect digital downloads once someone buys your PDF? You can’t prevent every copy, but you can show the link only to buyers and turn off downloading and printing in Google Drive. If someone shares the address, replace it in the product and stop sharing the original file.

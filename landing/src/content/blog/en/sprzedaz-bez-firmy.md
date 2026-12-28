@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Check sales"
   result: "250 copies"
-draft: true
 ---
 
 Do you need an LLC to sell digital products in the US? **No**, you can sell as a sole proprietor if you work alone and haven’t formed another business entity. In the UK, you can sell as a sole trader and usually don’t need to report annual gross trading income of £1,000 or less for 2026/27.

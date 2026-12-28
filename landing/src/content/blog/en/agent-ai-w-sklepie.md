@@ -8,7 +8,6 @@ cover:
   price: "$9"
   button: "Create draft"
   result: "Ready to review"
-draft: true
 ---
 
 You can use an AI agent for online store tasks like drafting a product and checking sales. Give Claude or Codex a key to your Sellf store, ask for a draft and publish it yourself after a quick read.

@@ -8,7 +8,6 @@ cover:
   price: "87 or 99 zł"
   button: "Compare costs"
   result: "Publigo or Easytools"
-draft: true
 ---
 
 Publigo pricing is a flat monthly fee with no commission, while Easytools starts at a similar fee and also takes a percentage of sales. For a simple course Publigo costs less. If you need certificates and add-ons from day one at low volume, Easytools wins.

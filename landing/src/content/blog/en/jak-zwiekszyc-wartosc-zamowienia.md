@@ -8,7 +8,6 @@ cover:
   price: "$29"
   button: "Add presets for $15"
   result: "Bigger orders, same traffic"
-draft: true
 ---
 
 To increase average order value without new traffic, offer a second product at the moment the buyer is already paying. In Sellf you do it with an order bump: the buyer adds it with one click and pays for everything at once.

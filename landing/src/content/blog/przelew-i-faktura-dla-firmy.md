@@ -2,14 +2,13 @@
 title: "Faktura dla gminy: szkolenie opłacone przelewem"
 keyword: "faktura dla gminy"
 description: "Faktura dla gminy i przelew za szkolenie w Sellfie: dane nabywcy i odbiorcy w koszyku, numer konta na potwierdzeniu i oznaczenie wpłaty w panelu."
-date: 2026-12-24
+date: 2026-12-29
 topic: payments
 cover:
   product: "Szkolenie, 5 miejsc"
   price: "2000 zł"
   button: "Zamawiam"
   result: "Przelew i faktura"
-draft: true
 ---
 
 Faktura dla gminy i przelew to w Sellfie zwykłe zamówienie: urzędnik wpisuje w koszyku dane gminy i szkoły, wybiera przelew i dostaje numer Twojego konta. Ty sprawdzasz wyciąg i oznaczasz wpłatę jednym przyciskiem. Fakturę wystawia Twoje konto w Fakturowni.

@@ -2,14 +2,13 @@
 title: "Prowizja Gumroad a Sellf: co wychodzi taniej?"
 keyword: "prowizja Gumroad"
 description: "Prowizja Gumroad i opłata za kartę przy 50 sprzedażach po 79 zł w porównaniu z Sellfem: Stripe, serwer, VAT i próg, od którego Sellf się opłaca."
-date: 2026-12-23
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "50 e-booków po 79 zł"
   price: "3950 zł"
   button: "Policz prowizje"
   result: "Gumroad czy własny sklep"
-draft: true
 ---
 
 Prowizja Gumroad przy sprzedaży z Twojego linku to 10% i 0,50 $, a osobno płacisz za obsługę karty. Przy 50 sprzedażach po 79 zł to około 676 zł miesięcznie. Sellf ze Stripe i serwerem kosztuje w tym samym przykładzie około 134 zł.

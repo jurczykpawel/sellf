@@ -9,7 +9,6 @@ cover:
   field: "your@email.com"
   button: "Send magic link"
   result: "A new address on your list"
-draft: true
 ---
 
 You collect emails before your course launch by giving something worth an address: a free chapter. In Sellf it is an ordinary product priced at 0. People type their email, click the link in the message and get access, and you know whom to write to when sales open.

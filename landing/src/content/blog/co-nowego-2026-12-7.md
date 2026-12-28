@@ -2,14 +2,13 @@
 title: "Co nowego w Sellfie 2026.12.7 dla Twojego sklepu"
 keyword: "co nowego w Sellfie"
 description: "Co nowego w Sellfie 2026.12.7: cena w walucie kupującego, zgoda na dostawę, promocja z limitem sztuk, sumy bez testów i bezpieczniejsze aktualizacje."
-date: 2026-12-28
+date: 2026-12-29
 topic: news
 cover:
   product: "Kurs akwareli"
   price: "22,99 €"
   button: "Zapłać"
   result: "Widzisz obie kwoty"
-draft: true
 ---
 
 Oto co nowego w Sellfie 2026.12.7: kupujący za granicą płacą w swojej walucie, możesz prosić o zgodę na natychmiastową dostawę, a pulpit pomija płatności testowe. Dzięki temu mniej tłumaczysz klientom i widzisz prawdziwą sprzedaż.

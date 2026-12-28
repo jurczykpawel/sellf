@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Add to Canva"
   result: "Your own copy"
-draft: true
 ---
 
 To sell Canva templates or Notion planners, give buyers a link they can use to make their own copy. In Sellf, add an **External link** to the product and label the button “Add to Canva”. Buyers see it after payment.

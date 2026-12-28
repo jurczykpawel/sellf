@@ -2,14 +2,13 @@
 title: "Ko-fi czy Buy Me a Coffee: co wybrać na wpłaty"
 keyword: "Ko-fi czy Buy Me a Coffee"
 description: "Ko-fi czy Buy Me a Coffee na wpłaty od czytelników: prowizje, przełącznik w Ko-fi, rachunek dla 40 wpłat po 5 $ i trzecia droga na własnej stronie."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "40 wpłat po 5 $"
   price: "200 $"
   button: "Porównaj"
   result: "Kto bierze mniej?"
-draft: true
 ---
 
 Ko-fi czy Buy Me a Coffee? Na jednorazowe napiwki taniej wychodzi Ko-fi z wyłączonym jednym przełącznikiem: 0% prowizji. Buy Me a Coffee bierze 5% od każdej wpłaty, za to ma jedną prostą stawkę i wszystkie funkcje bez abonamentu.

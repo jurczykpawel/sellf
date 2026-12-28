@@ -8,7 +8,6 @@ cover:
   price: "$39"
   button: "Buy early"
   result: "First 50 buyers"
-draft: true
 ---
 
 Early bird pricing in Sellf takes two fields on the product: **Sale Price** and **Quantity Limit**. The page shows how many lower-priced units are left. After the fiftieth sale the price goes back to normal, with no code and nothing for you to do.

@@ -2,14 +2,13 @@
 title: "Squarespace i produkty cyfrowe. Ile zapłacisz?"
 keyword: "Squarespace produkty cyfrowe"
 description: "Sprzedajesz PDF albo kurs na Squarespace? Porównaj prowizje w czterech planach i sprawdź, ile zostaje z 20 wpłat po 120 $ przy osobnej kasie na stronie."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs robienia świec"
   price: "120 $"
   button: "Kup kurs"
   result: "Pierwsza lekcja"
-draft: true
 ---
 
 Na Squarespace produkty cyfrowe do pobrania (PDF, MP3) mają 0% prowizji w Core, więc możesz przy nim zostać. Za kurs lub płatny dostęp oddajesz 7% w Basic, 5% w Core, 1% w Plus i 0% w Advanced. Przy większej sprzedaży rozważ osobną kasę albo Plus, jeśli nie chcesz utrzymywać i aktualizować serwera Sellfa.

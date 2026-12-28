@@ -2,14 +2,13 @@
 title: "Jednorazowy kod rabatowy tylko dla jednej osoby"
 keyword: "jednorazowy kod rabatowy"
 description: "Jak dać jednej klientce 25% zniżki na kurs? Ustaw limit jednego zakupu, wyślij link i sprawdź, kiedy warto przypisać kod do adresu e-mail klientki."
-date: 2026-12-26
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs robienia świec"
   price: "90 zł"
   button: "Kup z kodem"
   result: "Jeden zakup"
-draft: true
 ---
 
 Jednorazowy kod rabatowy zrobisz w Sellfie, gdy ustawisz **Globalny limit użycia** na **1**. Wyślij klientce link z kodem, a po jej zakupie każdy kolejny kupujący zobaczy zwykłą cenę. Jeśli chcesz mieć pewność, że nikt jej nie uprzedzi, przypisz kod do jej adresu e-mail.

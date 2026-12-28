@@ -2,14 +2,13 @@
 title: "Alternatywa dla Substacka przy 100 wpłatach"
 keyword: "alternatywa dla Substacka"
 description: "Jaka alternatywa dla Substacka opłaca się przy 100 wpłatach po 5 $? Porównaj Kit, Ghost, beehiiv i Sellfa. Sprawdź, co z abonamentami po przenosinach."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Ogród co tydzień"
   price: "20 zł/mies."
   button: "Czytaj"
   result: "Nowy artykuł"
-draft: true
 ---
 
 Najprostsza alternatywa dla Substacka bez stałych opłat to Kit w darmowym planie. Jeśli chcesz mieć własną stronę z newsletterem, sprawdź Ghost, a jeśli rozwijasz dużą listę dzięki poleceniom i reklamom, sprawdź beehiiv. Gdy masz już listę i sprzedajesz też kursy lub pliki, możesz przyjmować wpłaty w Sellfie, ale newsletter wysyłasz z osobnego programu.

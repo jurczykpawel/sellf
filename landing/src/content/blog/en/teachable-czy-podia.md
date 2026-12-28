@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Compare plans"
   result: "Teachable or Podia"
-draft: true
 ---
 
 Teachable vs Podia at 20 sales a month of a $49 course? Teachable on the Builder plan costs $15 less than Podia on Shaker and comes with student apps. Choose Podia if you also want a website with a blog and live events in the same place.

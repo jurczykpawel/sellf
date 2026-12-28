@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Buy the course"
   result: "Videos open after payment"
-draft: true
 ---
 
 Wondering how to sell video courses without giving a platform a cut of every sale? Upload your videos to YouTube, Vimeo or Bunny, create a product in Sellf and paste their addresses. The student pays, signs in and watches, and Sellf takes no commission, so you only pay Stripe for the payment.

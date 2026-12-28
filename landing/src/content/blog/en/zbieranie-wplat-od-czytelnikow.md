@@ -8,7 +8,6 @@ cover:
   price: "from $2"
   button: "Buy a coffee"
   result: "Supporter list"
-draft: true
 ---
 
 A tip jar for your website takes a few minutes: create a **Donation** product in Sellf, suggest $3, $5 and $10, and paste the ready button on your page. Readers pick an amount and pay by card. Next to the payment they see recent supporters, first names only.

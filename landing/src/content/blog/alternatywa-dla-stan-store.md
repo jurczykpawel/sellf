@@ -2,14 +2,13 @@
 title: "Alternatywa dla Stan Store z domeną i kodami"
 keyword: "alternatywa dla Stan Store"
 description: "Chcesz dać kod rabatowy bez planu Stan Store za 99 $? Porównaj Beacons, Gumroad i Sellfa. Sprawdź, ile zostaje ze sprzedaży 60 arkuszy po 15 $."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Budżet domowy"
   price: "15 $"
   button: "Dodaj kod"
   result: "20% taniej"
-draft: true
 ---
 
 Alternatywa dla Stan Store z własną domeną i bez prowizji od sprzedaży to Beacons Creator Plus za 30 $ miesięcznie albo Sellf, jeśli masz serwer. Przy kilku sprzedażach zacznij od Beacons Free albo Gumroad. Jeśli sprzedajesz głównie rozmowy i kursy przez Instagram i pasuje Ci adres stan.store, zostań przy nim.

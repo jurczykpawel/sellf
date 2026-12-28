@@ -8,7 +8,6 @@ cover:
   price: "$149"
   button: "Compare plans"
   result: "Which one?"
-draft: true
 ---
 
 Teachable vs Thinkific for a course with lessons, quizzes and certificates? If you need certificates, Thinkific on Start costs less. If lessons and quizzes are enough and you want a student app, Teachable on Builder is cheaper.

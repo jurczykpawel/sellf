@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Buy the audiobook"
   result: "Listen or download the MP3"
-draft: true
 ---
 
 Here’s how to sell audiobooks on your own site. Give buyers a chapter they can play on their phone as soon as they pay and confirm their email, plus the full book as an MP3. Audible can help new listeners find you, but an exclusive deal rules out selling that recording yourself.

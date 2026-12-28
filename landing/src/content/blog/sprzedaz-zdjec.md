@@ -2,14 +2,13 @@
 title: "Sprzedaż zdjęć na stocku czy na własnej stronie?"
 keyword: "sprzedaż zdjęć"
 description: "Sprzedaż zdjęć na przykładzie pliku za 60 zł. Ile zostaje po opłacie za kartę, jak podpisać podgląd i gdzie dać kupującemu zdjęcie do druku bez podpisu?"
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Świt nad jeziorem"
   price: "60 zł"
   button: "Kup zdjęcie"
   result: "Plik do druku"
-draft: true
 ---
 
 Sprzedaż zdjęć możesz zacząć na stocku, gdzie klienci już szukają zdjęć, ale dostajesz tylko część ceny za każde pobranie. Na własnej stronie sam ustalasz cenę i zostaje Ci prawie cała kwota. Tylko skąd weźmiesz klientów?

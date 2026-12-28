@@ -8,7 +8,6 @@ cover:
   price: "$39/month"
   button: "Compare"
   result: "50 members"
-draft: true
 ---
 
 Skool is the cheapest Mighty Networks alternative here if you want discussions, courses and a mobile app together. For your own domain and control over the look of your club, try Circle or stick with Mighty for a little less. If everyone already chats on WhatsApp, Sellf can handle payments and materials on your site.

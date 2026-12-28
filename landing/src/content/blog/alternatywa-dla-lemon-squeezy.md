@@ -2,14 +2,13 @@
 title: "Lemon Squeezy vs Stripe: dokąd przenieść sklep"
 keyword: "Lemon Squeezy vs Stripe"
 description: "Lemon Squeezy zamyka się 31.03.2027. Porównanie Stripe Managed Payments, Paddle i Sellfa: opłaty, VAT, pliki i subskrypcje oraz plan przenosin."
-date: 2026-12-23
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Sklep na Lemon Squeezy"
   price: "do 31.03.2027"
   button: "Przenieś sprzedaż"
   result: "Plan przenosin krok po kroku"
-draft: true
 ---
 
 Lemon Squeezy vs Stripe to dziś pytanie o przenosiny, bo Lemon Squeezy zamyka się 31.03.2027. Jeśli VAT ma dalej rozliczać ktoś inny, sprawdź Stripe Managed Payments albo Paddle. Jeśli wolisz własny sklep, możesz przejść na Sellfa: podatki rozliczasz sam albo włączasz w nim Managed Payments.

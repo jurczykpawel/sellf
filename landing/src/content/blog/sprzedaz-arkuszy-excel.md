@@ -2,14 +2,13 @@
 title: "Jak sprzedać szablon Excel i udostępniać poprawki"
 keyword: "szablon Excel"
 description: "Sprzedajesz szablon Excel za 49 zł i po miesiącu poprawiasz formułę. Zobacz, jak dać klientom nową wersję i ile zostaje Ci po opłacie za kartę."
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Wycena zleceń"
   price: "49 zł"
   button: "Pobierz"
   result: "Wersja 1.1"
-draft: true
 ---
 
 Szablon Excel sprzedajesz jak każdy inny plik. W Sellfie dodajesz do produktu link do pobrania, a po każdej poprawce zmieniasz go w tym samym produkcie. Każdy, kto już kupił arkusz i nadal ma dostęp, pobierze nową wersję ze strony swojego zakupu bez dopłaty.

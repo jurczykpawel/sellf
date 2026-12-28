@@ -2,7 +2,7 @@
 title: "BLIK i Przelewy24 we własnym sklepie na Stripe"
 keyword: "blik stripe"
 description: "BLIK na Stripe we własnym sklepie: jak go włączyć, ile kosztuje przy 49 i 199 zł, czym różni się od karty i Przelewów24 i co widzi klient w kasie."
-date: 2026-12-25
+date: 2026-12-29
 topic: payments
 cover:
   product: "Wzór na szydełko"
@@ -10,7 +10,6 @@ cover:
   field: "Kod BLIK"
   button: "Płacę BLIK-iem"
   result: "Zapłacone"
-draft: true
 ---
 
 Tak, klient zapłaci u Ciebie BLIK-iem w sklepie na Stripe. BLIK włączasz raz na swoim koncie Stripe, a w Sellfie sprawdzasz tylko, czy jest widoczny w kasie. Pieniądze idą prosto do Ciebie.

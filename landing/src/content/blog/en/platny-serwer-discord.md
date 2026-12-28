@@ -8,7 +8,6 @@ cover:
   price: "$9/month"
   button: "Join"
   result: "Invitation"
-draft: true
 ---
 
 You can run a paid Discord server from the UK or elsewhere outside the US by selling memberships on your own site. Show the invite after payment and give paying readers a role that opens the private channels.

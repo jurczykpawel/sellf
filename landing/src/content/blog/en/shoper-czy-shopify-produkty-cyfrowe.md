@@ -8,7 +8,6 @@ cover:
   price: "99 PLN"
   button: "Compare two years"
   result: "30 sales a month"
-draft: true
 ---
 
 Shoper vs Shopify for a 99 PLN course in Poland? At 30 BLIK sales a month, Shoper, a Polish platform for selling in Poland, costs less in year one at 1,051.51 PLN ($253). From year two Shopify costs 1,843.32 PLN ($444) a year against Shoper’s 3,952.51 PLN ($951).

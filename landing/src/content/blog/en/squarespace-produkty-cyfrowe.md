@@ -8,7 +8,6 @@ cover:
   price: "$120"
   button: "Buy the course"
   result: "First lesson"
-draft: true
 ---
 
 Squarespace digital products have two fee schedules. For PDF or MP3 downloads, stick with Core at 0% commission. Courses and paid access cost 7% on Basic, 5% on Core, 1% on Plus and 0% on Advanced, so as sales grow consider separate checkout or choose Plus if you’d prefer to skip Sellf server maintenance and updates.

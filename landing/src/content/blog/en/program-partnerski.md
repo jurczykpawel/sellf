@@ -8,7 +8,6 @@ cover:
   price: "$50"
   button: "Buy with code KATE10"
   result: "$9 commission for Kate"
-draft: true
 ---
 
 To start an affiliate program for your course in Sellf, give each person who recommends you a link with their own code. The buyer pays through that link and the shop records the commission. You see who earned what, then send the money yourself.

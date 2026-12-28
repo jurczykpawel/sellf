@@ -2,7 +2,7 @@
 title: "Wyzwanie 30 dni: jak sprzedać dostęp na miesiąc"
 keyword: "wyzwanie 30 dni"
 description: "Wyzwanie 30 dni w Sellfie: wpisujesz 30 dni w produkcie, każdy kupujący dostaje własny termin, a po nim dostęp zamyka się sam i można kupić ponownie."
-date: 2026-12-24
+date: 2026-12-29
 topic: access
 cover:
   product: "30 dni bez mięsa"
@@ -10,7 +10,6 @@ cover:
   field: "dostęp na 30 dni"
   button: "Dołącz"
   result: "30 dni"
-draft: true
 ---
 
 Wyzwanie 30 dni sprzedasz tak: w produkcie wpisujesz 30 dni dostępu. Każdy kupujący dostaje własny termin, liczony od zakupu. Po nim materiały zamykają się same, a kupujący może kupić je ponownie.

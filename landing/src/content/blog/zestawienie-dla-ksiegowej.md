@@ -2,14 +2,13 @@
 title: "Zestawienie sprzedaży dla księgowej z Sellfa"
 keyword: "zestawienie sprzedaży dla księgowej"
 description: "Jak pobrać zestawienie sprzedaży dla księgowej z Sellfa, wybrać w arkuszu jeden miesiąc, policzyć zwroty i znaleźć opłaty za obsługę kart w Stripe."
-date: 2026-12-26
+date: 2026-12-29
 topic: payments
 cover:
   product: "Presety do zdjęć"
   price: "49 zł"
   button: "Eksportuj CSV"
   result: "Grudzień w arkuszu"
-draft: true
 ---
 
 Żeby pobrać zestawienie sprzedaży dla księgowej, otwórz w Sellfie **Płatności**, wybierz zakres dat i kliknij **Eksportuj CSV**. W arkuszu zostaw zamówienia z danego miesiąca z nazwą produktu, kwotą, walutą i zwrotami. Do pobrania pliku potrzebujesz darmowej licencji Registered.

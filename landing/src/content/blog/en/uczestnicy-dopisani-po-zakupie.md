@@ -8,7 +8,6 @@ cover:
   price: "$960"
   button: "Pay"
   result: "Names later"
-draft: true
 ---
 
 You can collect attendee names after the company has paid. In Sellf the buyer pays for the seats right away and ticks that the participants will follow. You see which orders are still waiting for names.

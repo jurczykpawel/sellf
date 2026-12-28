@@ -8,7 +8,6 @@ cover:
   price: "400 zł"
   button: "Pay online"
   result: "Paid right away"
-draft: true
 ---
 
 Can a buyer pay online instead of bank transfer after choosing the transfer? Yes: they open their order page and click **Pay online**. It is the same order and amount, paid right away, and you check no bank statement.

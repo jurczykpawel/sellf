@@ -8,7 +8,6 @@ cover:
   price: "from $5"
   button: "Choose amount"
   result: "Pay what you want"
-draft: true
 ---
 
 Pay what you want pricing is a way to set your first price when you do not know it. You set a lowest amount and two or three suggestions, the buyer picks one or types their own. After a dozen sales you see what people pay.

@@ -2,14 +2,13 @@
 title: "Wix i produkty cyfrowe. Ile kosztuje sprzedaż?"
 keyword: "Wix produkty cyfrowe"
 description: "Sprzedajesz na Wix produkty cyfrowe lub dostęp do klubu? Sprawdź, od czego Wix liczy prowizję i ile zostaje z 60 wpłat po 20 $ z osobną kasą i bez niej."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Klub jogi"
   price: "20 $ / mies"
   button: "Dołącz do klubu"
   result: "Nagranie zajęć"
-draft: true
 ---
 
 Jeśli sprzedajesz na Wix produkty cyfrowe do pobrania albo pojedynczy kurs, wystarczy Ci Core. Przy członkostwie Wix od lutego 2026 pobiera dodatkową opłatę od wpłat za plan, więc przy większym klubie policz koszt osobnej kasy. Jeśli nie chcesz zajmować się serwerem i aktualizacjami Sellfa, przy dużym klubie zostań na Business.

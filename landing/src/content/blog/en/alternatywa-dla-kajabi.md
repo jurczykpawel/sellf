@@ -8,7 +8,6 @@ cover:
   price: "$59"
   button: "Compare"
   result: "25 sales"
-draft: true
 ---
 
 The free Kajabi alternative for starting out with one course and a newsletter is systeme.io. Choose Teachable Builder for quizzes, a mobile app and VAT handling, or Sellf with a separate email service to sell on your own server. Stay with Kajabi if you use its pages, funnels, email and community together.

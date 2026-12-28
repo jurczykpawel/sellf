@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Dispute in Stripe"
   result: "Access returns after a win"
-draft: true
 ---
 
 When you sell a course with Sellf, a Stripe chargeback, or bank dispute, pauses the buyer’s access on its own. You answer in Stripe before the deadline. If the bank sides with you, the money and the access come back.

@@ -2,14 +2,13 @@
 title: "Dlaczego maile trafiają do spamu po zakupie?"
 keyword: "maile trafiają do spamu"
 description: "Klientka zapłaciła i czeka na link? Sprawdź, dlaczego maile trafiają do spamu, jak podłączyć własną pocztę w Supabase i co odpisać klientce po zakupie."
-date: 2026-12-26
+date: 2026-12-29
 topic: access
 cover:
   product: "Planer tygodnia"
   price: "29 zł"
   button: "Wyślij link ponownie"
   result: "Anna otwiera planer"
-draft: true
 ---
 
 Jeśli maile trafiają do spamu, potwierdź u dostawcy poczty, że wysyłasz je ze swojej domeny. Jeśli do klientów w ogóle nie dochodzą, sprawdź, czy Twój sklep nadal korzysta z testowej poczty Supabase. Podłącz własną pocztę i wyślij próbny link na Gmaila.

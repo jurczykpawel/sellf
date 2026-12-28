@@ -2,14 +2,13 @@
 title: "Ile bierze Udemy? Prowizja a własna strona"
 keyword: "Udemy prowizja"
 description: "Ile bierze Udemy z kursu za 15 dolarów? Porównaj 20 zakupów z katalogu, z Twojego linku i na własnej stronie. Kiedy opłaca się sprzedawać u siebie?"
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Excel w pracy"
   price: "49 $"
   button: "Kupuję kurs"
   result: "Pierwsza lekcja po zakupie"
-draft: true
 ---
 
 Jeśli nie masz jeszcze odbiorców, zacznij od Udemy, gdzie ludzie sami szukają kursów. Na Udemy prowizja zależy od tego, kto przyprowadził kursanta. Tobie zostaje 37% kwoty po odliczeniach przy zakupie z katalogu albo 97% z Twojego linku, więc własną stronę rozważ zwłaszcza wtedy, gdy masz komu sprzedać kurs drożej.

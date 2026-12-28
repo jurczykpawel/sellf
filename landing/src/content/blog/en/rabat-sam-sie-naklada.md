@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Buy"
   result: "No code to type"
-draft: true
 ---
 
 You can set up an automatic discount for returning customers in Sellf: tie a coupon to their email address. When a signed-in customer opens checkout, the price drops a moment later and a message says the coupon was applied. They type nothing.

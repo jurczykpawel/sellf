@@ -8,7 +8,6 @@ cover:
   price: "800 zł"
   button: "Compare"
   result: "Who takes less?"
-draft: true
 ---
 
 Patronite vs buycoffee.to: both are Polish services for creators with an audience in Poland. For monthly support buycoffee.to is cheaper, and for a one-off goal Patronite is cheaper because it takes no platform fee. Note that buycoffee.to is a different service from Buy Me a Coffee.

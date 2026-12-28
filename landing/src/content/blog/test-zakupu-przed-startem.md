@@ -2,14 +2,13 @@
 title: "Karta testowa Stripe: próbny zakup przed startem"
 keyword: "karta testowa Stripe"
 description: "Karta testowa Stripe i próbny zakup przed startem: Testuj lejek, cztery numery kart, mail, dostęp, zwrot i lista rzeczy do sprawdzenia przed sprzedażą."
-date: 2026-12-25
+date: 2026-12-29
 topic: payments
 cover:
   product: "Tygodniowy planer"
   price: "29 zł"
   button: "Zapłać"
   result: "To próba"
-draft: true
 ---
 
 Karta testowa Stripe 4242 4242 4242 4242 pozwala zrobić próbny zakup, przy którym żadna złotówka nie rusza z miejsca. Podłącz klucz testowy Stripe, zapłać tą kartą i zobacz to, co zobaczy klient: mail i dostęp. To próba generalna przed premierą.

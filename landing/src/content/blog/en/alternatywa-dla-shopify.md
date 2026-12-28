@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Get templates"
   result: "100 orders"
-draft: true
 ---
 
 A Shopify alternative for digital products might save you just $23 a month. Stay with Shopify if you ship goods too or want someone else to run the store infrastructure. Try Payhip for no monthly bill or EU VAT handling, WooCommerce for WordPress, or Sellf for downloads and courses on your own server.

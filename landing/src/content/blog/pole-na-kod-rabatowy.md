@@ -2,14 +2,13 @@
 title: "Czy pole na kod rabatowy zniechęca do zakupu?"
 keyword: "pole na kod rabatowy"
 description: "Puste pole na kod rabatowy może zniechęcić kupującego bez kodu. Zobacz, co mówią badania i jak dać rabat linkiem, bez pustego pola w koszyku."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs o ogrodzie"
   price: "150 zł"
   button: "Kupuję"
   result: "Nikt nie szuka"
-draft: true
 ---
 
 Tak, puste pole na kod rabatowy potrafi zniechęcić. W badaniu z 2003 roku osoby bez kodu gorzej oceniały cenę i rzadziej kończyły zakup. Rozwiązanie to link, w którym rabat jest już wpisany, a pozostali widzą zwykłą kasę.

@@ -2,14 +2,13 @@
 title: "Skool czy Circle: gdzie prowadzić płatną grupę"
 keyword: "skool czy circle"
 description: "Skool czy Circle na płatną grupę: koszty przy 50 i 150 osobach po 39 $, VAT, własna marka, funkcje obu narzędzi i trzecia droga, gdy grupę już masz."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Klub ogrodniczy"
   price: "39 $ / mc"
   button: "Porównaj"
   result: "Którą wybrać?"
-draft: true
 ---
 
 Skool czy Circle? Gdy zaczynasz płatną grupę i chcesz mało ustawiać, wybierz Skool: VAT kupujących z Unii rozlicza on sam. Gdy grupa ma wyglądać jak Twoja marka, z własną domeną i stroną, wybierz Circle.

@@ -2,14 +2,13 @@
 title: "Sprzedaż szablonów Canva i Notion w sklepie"
 keyword: "sprzedaż szablonów Canva"
 description: "Jak sprzedać szablon za 39 zł i dać klientce własną kopię? Przygotuj link w Canvie lub Notion, ustaw przycisk w Sellfie i porównaj opłaty z Marketplace."
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Posty na Instagram"
   price: "39 zł"
   button: "Dodaj do Canvy"
   result: "Własna kopia"
-draft: true
 ---
 
 Jak działa sprzedaż szablonów Canva i Notion we własnym sklepie? W Sellfie wklejasz do produktu **Link zewnętrzny** do szablonu i nazywasz przycisk „Dodaj do Canvy”. Klientka widzi go dopiero po zakupie i z linku tworzy własną kopię.

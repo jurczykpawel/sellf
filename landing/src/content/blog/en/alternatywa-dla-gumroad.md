@@ -8,7 +8,6 @@ cover:
   price: "$1,000"
   button: "Compare the fees"
   result: "Gumroad or your own store"
-draft: true
 ---
 
 A Gumroad alternative pays off when you bring your own buyers: Gumroad takes 10% + 50¢ per direct sale, and card processing comes on top. At 50 sales of $20 that is $169 a month. Sellf with Stripe and a server costs $50 in the same example.

@@ -2,14 +2,13 @@
 title: "Sprzedaż w kilku walutach w złotówkach i w euro"
 keyword: "sprzedaż w kilku walutach"
 description: "Jeden kurs za 120 zł, a klientka z Niemiec widzi i płaci 28 €. Zobacz, jak włączyć ceny w euro, kto płaci za przewalutowanie i co z BLIK-iem."
-date: 2026-12-26
+date: 2026-12-29
 topic: payments
 cover:
   product: "Kurs akwareli"
   price: "120 zł, 28 €"
   button: "Zapłać w euro"
   result: "Jeden link dla wszystkich"
-draft: true
 ---
 
 Sprzedaż w kilku walutach w jednym sklepie nie wymaga osobnych produktów. W Sellfie wpisujesz jedną cenę, na przykład 120 zł, i włączasz sprzedaż za granicę. Klientka z Niemiec otwiera ten sam link, widzi 28 € i dokładnie tyle płaci.

@@ -2,14 +2,13 @@
 title: "Zwrot kursu online: jak przyjąć go w sklepie"
 keyword: "zwrot kursu online"
 description: "Zwrot kursu online bez dziesięciu maili: włącz zwroty przy produkcie, klientka prosi o zwrot w Moich zakupach, a Ty zatwierdzasz go w panelu."
-date: 2026-12-25
+date: 2026-12-29
 topic: payments
 cover:
   product: "Kurs akwareli"
   price: "99 zł"
   button: "Poproś o zwrot"
   result: "Zwrócono"
-draft: true
 ---
 
 Zwrot kursu online przyjmiesz bez dziesięciu maili: włącz przy produkcie zwroty i wpisz 14 dni. Klientka klika **Poproś o zwrot** w **Moich zakupach**, a Ty zatwierdzasz prośbę w panelu. Pieniądze wracają na jej kartę, a dostęp do kursu się kończy.

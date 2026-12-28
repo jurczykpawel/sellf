@@ -8,7 +8,6 @@ cover:
   price: "$750"
   button: "Order"
   result: "List of 5 people"
-draft: true
 ---
 
 Group class registration in Sellf is one setting on the product: you turn on quantity and participants. The company picks five seats, types the people in and pays once. You see a ready list of five names and email addresses in your panel.

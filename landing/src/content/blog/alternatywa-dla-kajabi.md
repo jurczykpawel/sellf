@@ -2,14 +2,13 @@
 title: "Alternatywa dla Kajabi, gdy sprzedajesz jeden kurs"
 keyword: "alternatywa dla Kajabi"
 description: "Która alternatywa dla Kajabi opłaca się przy jednym kursie za 59 $? Policz, ile zostaje po 25 sprzedażach w systeme.io, Teachable, Sellfie i Kajabi."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Haft od podstaw"
   price: "59 $"
   button: "Porównaj"
   result: "25 sprzedaży"
-draft: true
 ---
 
 Darmowa alternatywa dla Kajabi na początek, przy jednym kursie i newsletterze, to systeme.io. Jeśli chcesz quizy, aplikację i platformę, która policzy VAT, sprawdź Teachable Builder. Jeśli masz już stronę i chcesz sprzedawać na własnym serwerze, wybierz Sellfa i osobny program do maili, a jeśli korzystasz razem ze stron, lejków, maili i społeczności, zostań w Kajabi.

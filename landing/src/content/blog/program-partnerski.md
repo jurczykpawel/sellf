@@ -2,14 +2,13 @@
 title: "Program partnerski dla kursu: jak go ustawić?"
 keyword: "program partnerski dla kursu"
 description: "Program partnerski dla kursu w Sellfie: ustawiasz prowizję, przyjmujesz partnera i dajesz mu kod. Przykład kursu za 200 zł z pełnym rachunkiem."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs fotografii"
   price: "200 zł"
   button: "Kupuję z kodem KASIA10"
   result: "36 zł prowizji dla Kasi"
-draft: true
 ---
 
 Program partnerski dla kursu działa w Sellfie tak: dajesz każdej osobie, która Cię poleca, link z jej własnym kodem. Kupujący płaci z tego linku, a sklep sam zapisuje prowizję. Ty widzisz, komu i ile się należy, a potem robisz przelew.

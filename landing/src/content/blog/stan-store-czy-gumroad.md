@@ -2,14 +2,13 @@
 title: "Stan Store czy Gumroad: co wybrać na link w bio?"
 keyword: "Stan Store czy Gumroad"
 description: "Stan Store czy Gumroad na link w bio: koszt 50 sprzedaży po 20 $, próg opłacalności, kody rabatowe, domena, podatki i dla kogo jest która opcja."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Planer w PDF"
   price: "20 $"
   button: "Policz koszt"
   result: "Stan Store czy Gumroad"
-draft: true
 ---
 
 Stan Store czy Gumroad? Przy kilku sprzedażach miesięcznie wybierz Gumroad, bo bez sprzedaży nic nie płacisz. Od 12 sprzedaży po 20 $ taniej wychodzi Stan Store za 29 $, a podatki od sprzedaży na świecie rozlicza za Ciebie Gumroad.

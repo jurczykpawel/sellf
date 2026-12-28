@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Add product"
   result: "Ready to sell in your shop"
-draft: true
 ---
 
 Your first digital product needs three things: a name, a price and a file or a link. In the Sellf form you click what you are selling, Sellf sets the matching fields and a line at the bottom shows what the buyer gets.

@@ -8,7 +8,6 @@ cover:
   price: "$600"
   button: "Compare costs"
   result: "Sellfy or Payhip"
-draft: true
 ---
 
 Sellfy vs Payhip? The cost is close: Sellfy charges a flat subscription with no commission, while Payhip takes a cut and starts with no subscription. Below $580 a month Payhip is cheaper, and VAT often decides it: Payhip remits it for you, and on Sellfy you do it yourself.

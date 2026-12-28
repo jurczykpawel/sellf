@@ -2,14 +2,13 @@
 title: "Sprzedaż modeli 3D i plików STL na własnej stronie"
 keyword: "sprzedaż modeli 3D"
 description: "Jak sprzedawać pliki STL i 3MF u siebie? Dwie licencje na tę samą doniczkę, ceny 25 i 120 zł oraz rachunek dla własnego sklepu, Cults i CGTrader."
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Doniczka Fala"
   price: "od 25 zł"
   button: "Wybierz"
   result: "ZIP i licencja"
-draft: true
 ---
 
 Sprzedaż modeli 3D możesz zacząć na własnej stronie. Klient wybiera, czy chce drukować dla siebie, czy sprzedawać wydruki, płaci i pobiera pliki STL i 3MF. Jeśli dopiero szukasz klientów, sprawdź też Cults i CGTrader.

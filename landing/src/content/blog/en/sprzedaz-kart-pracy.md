@@ -8,7 +8,6 @@ cover:
   price: "$5"
   button: "View worksheets"
   result: "Grade 1 only"
-draft: true
 ---
 
 Wondering how to sell lesson plans and worksheets without making parents search your whole shop? Group your PDFs by grade or topic and share a link to that group. A first grader’s parent will see just the Grade 1 worksheets.

@@ -2,14 +2,13 @@
 title: "Teachable czy Podia na pierwszy kurs online?"
 keyword: "Teachable czy Podia"
 description: "Teachable czy Podia dla pierwszego kursu: koszt 20 sprzedaży po 49 $ miesięcznie, limity planów, podatki i sytuacje, w których wygrywa jedna z nich."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Pierwszy kurs: 20 sprzedaży"
   price: "49 $"
   button: "Porównaj plany"
   result: "Teachable czy Podia"
-draft: true
 ---
 
 Teachable czy Podia przy 20 sprzedażach kursu za 49 $ miesięcznie? Teachable w planie Builder kosztuje o 15 $ mniej niż Podia w planie Shaker i daje aplikacje dla kursantów. Podię wybierz, gdy w tym samym miejscu chcesz mieć stronę z blogiem i wydarzenia na żywo.

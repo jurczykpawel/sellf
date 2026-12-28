@@ -2,14 +2,13 @@
 title: "Etsy czy własny sklep: gdzie sprzedawać pliki?"
 keyword: "Etsy czy własny sklep"
 description: "Etsy czy własny sklep na pliki do druku: ile kosztuje sprzedaż na Etsy przy 50 i 200 sztukach, kto rozlicza VAT i dla kogo lepsza jest każda droga."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Planer ścienny"
   price: "45 zł"
   button: "Policz koszt"
   result: "Etsy czy sklep"
-draft: true
 ---
 
 Etsy czy własny sklep? Etsy wybierz, gdy nikt Cię jeszcze nie zna, bo ma własnych kupujących. Własny sklep wybierz, gdy klienci przychodzą z Twojego Instagrama, bloga albo newslettera, bo zostaje Ci więcej z każdej sprzedaży.

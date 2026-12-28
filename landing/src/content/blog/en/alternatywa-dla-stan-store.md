@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Apply code"
   result: "20% off"
-draft: true
 ---
 
 For a Stan Store alternative with a custom domain and no sales commission, pick Beacons Creator Plus at $30 a month or Sellf if you run a server. For occasional sales, try Beacons Free or Gumroad. Stay with Stan if you mainly sell calls and courses through Instagram and like your stan.store address.

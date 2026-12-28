@@ -8,7 +8,6 @@ cover:
   price: "$0"
   button: "Sign in"
   result: "The customer gets access"
-draft: true
 ---
 
 Magic link expired although your customer got it a minute ago? A company mail system can open the link first to check it, and such a link works only once. In Sellf that check does not use it up: the customer clicks one button and is in.

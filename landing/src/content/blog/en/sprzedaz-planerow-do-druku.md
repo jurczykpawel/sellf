@@ -8,7 +8,6 @@ cover:
   price: "$9"
   button: "Buy planner"
   result: "3 PDFs"
-draft: true
 ---
 
 Here’s how to sell digital planners for both paper and tablet users. List the A4, A5 and tablet PDFs as one product and set an end date for your introductory price. Buyers pay once and can download whichever versions they need.

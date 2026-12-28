@@ -8,7 +8,6 @@ cover:
   price: "$20/month"
   button: "Join the club"
   result: "Class recording"
-draft: true
 ---
 
 For Wix digital products sold as downloads or a single course sold directly, Core is enough. Since February 2026, Wix has charged an extra fee on paid plans, so a separate checkout can save a larger membership club money. Stick with Business for a larger club if you’d prefer to skip server maintenance and Sellf updates.

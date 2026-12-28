@@ -2,14 +2,13 @@
 title: "Alternatywa dla naffy: kiedy 6% zaczyna boleć"
 keyword: "alternatywa dla naffy"
 description: "Alternatywa dla naffy przy 30 sprzedażach po 99 zł: prowizja 6%, opłaty Stripe, serwer i próg, od którego własny sklep w Sellfie się opłaca."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "30 planerów po 99 zł"
   price: "2970 zł"
   button: "Policz prowizje"
   result: "naffy czy własny sklep"
-draft: true
 ---
 
 Alternatywa dla naffy opłaca się, gdy 6% prowizji to więcej niż koszt własnego serwera. Przy 30 sprzedażach po 99 zł naffy z kartą kosztuje 252,75 zł miesięcznie, a Sellf ze Stripe i serwerem 99,48 zł.

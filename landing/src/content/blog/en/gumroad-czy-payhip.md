@@ -8,7 +8,6 @@ cover:
   price: "$1,500"
   button: "Compare fees"
   result: "Gumroad or Payhip"
-draft: true
 ---
 
 Gumroad vs Payhip for files and e-books? At 100 sales of a $15 file, Payhip Plus costs $132.50 a month and Gumroad $273.50, card fees included on both sides. Choose Gumroad if you want one company handling sales tax worldwide or you count on its marketplace.

@@ -8,7 +8,6 @@ cover:
   price: "$25"
   button: "Compare fees"
   result: "Stripe or Paddle"
-draft: true
 ---
 
 Stripe vs Paddle? If you handle your own sales tax and want the lower fee, pick your own Stripe account. If you sell software to many countries and want someone else to be the seller on the receipt and file the tax, pick Paddle or Stripe Managed Payments.

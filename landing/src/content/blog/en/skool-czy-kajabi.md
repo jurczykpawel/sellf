@@ -8,7 +8,6 @@ cover:
   price: "$29 / month"
   button: "Compare"
   result: "Which one?"
-draft: true
 ---
 
 Skool vs Kajabi? If the heart of your offer is a group where people talk, choose Skool. If you sell several courses and want your site, emails and funnel in one place, choose Kajabi.

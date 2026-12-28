@@ -2,7 +2,7 @@
 title: "Darmowy dostęp bez karty: e-mail i klik w link"
 keyword: "darmowy dostęp bez karty"
 description: "Darmowy dostęp bez karty w Sellfie: przy cenie 0 zł kasa nie pokazuje płatności. Klient wpisuje e-mail, klika link z wiadomości i ogląda kurs."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs za 200 zł"
@@ -10,7 +10,6 @@ cover:
   field: "e-mail"
   button: "Wyślij link"
   result: "Kurs otwarty"
-draft: true
 ---
 
 Czy darmowy dostęp bez karty jest możliwy? Tak: przy cenie 0 zł kasa nie pokazuje płatności. Klient wpisuje e-mail, klika link z wiadomości i ma dostęp.

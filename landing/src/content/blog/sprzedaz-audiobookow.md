@@ -2,14 +2,13 @@
 title: "Sprzedaż audiobooków na własnej stronie i Audible"
 keyword: "sprzedaż audiobooków"
 description: "Sprzedaż audiobooków na własnej stronie krok po kroku. Jak dać klientowi rozdział do słuchania i plik MP3, ile zostaje z 39 zł i kiedy wybrać Audible?"
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Ogród na balkonie"
   price: "39 zł"
   button: "Kupuję audiobook"
   result: "Słuchaj lub pobierz MP3"
-draft: true
 ---
 
 Sprzedaż audiobooków na własnej stronie jest prosta. Klient płaci, potwierdza adres e-mail i od razu słucha pierwszego rozdziału w telefonie, a cały audiobook może pobrać w MP3. Jeśli szukasz nowych słuchaczy, rozważ Audible, ale przy umowie na wyłączność tego samego nagrania nie sprzedasz u siebie.

@@ -8,7 +8,6 @@ cover:
   price: "PLN 25/mo"
   button: "Join"
   result: "80 members"
-draft: true
 ---
 
 Patronite vs Patreon for a Polish audience? Patronite is a Polish platform for creators with fans in Poland, and you keep PLN 1,824.10 from PLN 2,000 (about $481) paid via BLIK, compared with PLN 1,592 on Patreon. For an international audience, choose Patreon so fans can see prices in their own currencies.

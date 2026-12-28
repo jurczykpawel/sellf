@@ -9,7 +9,6 @@ cover:
   field: "Name on poster"
   button: "Place order"
   result: "Sophie"
-draft: true
 ---
 
 Add custom checkout fields under **Checkout details** when you edit a product in Sellf. Buyers answer your questions before they pay. Open the order in **Payments** to read their answers.

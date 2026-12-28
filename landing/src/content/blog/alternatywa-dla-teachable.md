@@ -2,14 +2,13 @@
 title: "Alternatywa dla Teachable do sprzedaży kursu"
 keyword: "alternatywa dla Teachable"
 description: "Która alternatywa dla Teachable pozwoli Ci prowadzić kurs za darmo? Sprawdź koszty przy 15 sprzedażach, quizy i certyfikaty w czterech programach."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs fotografii"
   price: "79 $"
   button: "Porównaj koszty"
   result: "15 sprzedaży"
-draft: true
 ---
 
 Darmowa alternatywa dla Teachable do kursu z quizami i certyfikatem to Tutor LMS na WordPressie albo Moodle z dodatkiem do certyfikatów. Oba instalujesz u siebie, a jeśli wolisz zostawić serwer komuś innemu, wybierz Thinkific Start. Do samych nagrań i plików wystarczy Sellf, który nie ma quizów ani certyfikatów.

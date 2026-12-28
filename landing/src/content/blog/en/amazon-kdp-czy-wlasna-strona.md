@@ -8,7 +8,6 @@ cover:
   price: "From $9"
   button: "Choose"
   result: "Paid $14"
-draft: true
 ---
 
 How much does Amazon KDP take? Amazon keeps 30% on eligible ebook sales at $2.99 to $12.99 on Amazon.com, with delivery costs deducted first, or 65% at the lower royalty rate. Choose KDP to reach Amazon readers and consider your own site if you bring the readers or charge more than $12.99.

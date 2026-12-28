@@ -2,14 +2,13 @@
 title: "Can a promo code field put buyers off at checkout?"
 keyword: "promo code field"
 description: "An empty promo code field can put off buyers who have no code. See what research says and how to give a discount by link, with no empty box."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "A gardening course"
   price: "$40"
   button: "Buy"
   result: "Nobody goes hunting"
-draft: true
 ---
 
 Yes, an empty promo code field can put buyers off. In a 2003 study, people without a code judged the price as less fair and finished fewer purchases. The fix is a link that already carries the discount, while everyone else sees a plain checkout.

@@ -8,7 +8,6 @@ cover:
   price: "$200"
   button: "Compare"
   result: "Who takes less?"
-draft: true
 ---
 
 Ko-fi vs Buy Me a Coffee? For one-off tips, Ko-fi is cheaper once you turn off one switch: 0% platform fee. Buy Me a Coffee takes 5% of every payment, but gives you one simple rate and every feature with no subscription.

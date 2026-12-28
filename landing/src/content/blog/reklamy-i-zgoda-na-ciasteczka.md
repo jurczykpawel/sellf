@@ -2,14 +2,13 @@
 title: "Conversions API, co to daje przy reklamach Meta?"
 keyword: "Conversions API co to"
 description: "Jak liczyć zakupy z reklam na Facebooku i Instagramie? Ustaw Pixel i Conversions API w Sellfie i sprawdź, co sklep wysyła do Meta po odmowie zgody."
-date: 2026-12-26
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Kurs gry na ukulele"
   price: "89 zł"
   button: "Kupuję"
   result: "Zakup z reklamy?"
-draft: true
 ---
 
 Conversions API, co to takiego? To sposób, w jaki Twój sklep wysyła do Meta informację o zakupie z własnego serwera, a Pixel wysyła ją z przeglądarki kupującego. W Sellfie wklejasz dwie rzeczy z Menedżera zdarzeń Meta i włączasz baner, żeby sklep zapytał o zgodę, zanim cokolwiek wyśle do Meta.

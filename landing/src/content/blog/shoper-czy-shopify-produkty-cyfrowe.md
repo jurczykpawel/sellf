@@ -2,14 +2,13 @@
 title: "Shoper czy Shopify do sprzedaży kursów i e-booków?"
 keyword: "Shoper czy Shopify"
 description: "Shoper czy Shopify, gdy sprzedajesz kurs za 99 zł? Policz abonament i BLIK przez dwa lata. Sprawdź, jak klient dostaje plik i ile kosztuje własny sklep."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs akwareli"
   price: "99 zł"
   button: "Policz dwa lata"
   result: "30 zakupów miesięcznie"
-draft: true
 ---
 
 Shoper czy Shopify do sprzedaży kursu za 99 zł? Przy 30 zakupach miesięcznie przez BLIK w pierwszym roku taniej wychodzi Shoper (1051,51 zł), w kolejnych Shopify (1843,32 zł rocznie). Po odnowieniu Shoper kosztuje już 3952,51 zł rocznie razem z płatnościami.

@@ -8,7 +8,6 @@ cover:
   price: "$59"
   button: "Grant Access"
   result: "All three courses"
-draft: true
 ---
 
 Access after a cash payment takes one short visit to the Sellf panel: pick the person, pick the bundle and click **Grant Access**. The customer has every course in the bundle under **My Products** at once. First, they sign in to your shop once with their email.

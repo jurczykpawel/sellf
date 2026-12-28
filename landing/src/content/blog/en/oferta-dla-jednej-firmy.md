@@ -8,7 +8,6 @@ cover:
   price: "$600"
   button: "Order"
   result: "By link only"
-draft: true
 ---
 
 A custom offer in Sellf is a separate product with the price you agreed. Untick **Listed on store page**, copy the link and send it to that client. They pay straight away, and your other customers do not see this offer in your shop.

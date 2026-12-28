@@ -8,7 +8,6 @@ cover:
   price: "$33"
   button: "Buy the bundle"
   result: "One payment"
-draft: true
 ---
 
 Bundle pricing in Sellf means one product made of products you already have, with one price. Sellf works out the difference from buying them separately and shows it on the bundle page. The buyer pays once and gets everything inside.

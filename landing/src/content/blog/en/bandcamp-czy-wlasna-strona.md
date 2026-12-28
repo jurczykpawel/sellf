@@ -8,7 +8,6 @@ cover:
   price: "From $10"
   button: "Choose amount"
   result: "MP3 and FLAC"
-draft: true
 ---
 
 Your own store is a Bandcamp alternative if you already have fans and want to keep more from regular sales. Your website won’t bring you listeners on its own. Keep Bandcamp for discovery, its player and EU digital VAT handling at a typical 15% digital share, and send regulars to your site.

@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Sign in"
   result: "Access is there"
-draft: true
 ---
 
 When a customer paid but no access shows up on their side, open **Payments** and check that the purchase is paid and which email it carries. Ask them to sign in with that address. The product is waiting in **My Products**.

@@ -2,14 +2,13 @@
 title: "Zapłacić online zamiast przelewu? Jeden klik"
 keyword: "zapłacić online zamiast przelewu"
 description: "Zapłacić online zamiast przelewu w Sellfie: klient otwiera swoje zamówienie i klika Zapłać online. Ta sama kwota, opłacone od razu, bez czekania na bank."
-date: 2026-12-24
+date: 2026-12-29
 topic: payments
 cover:
   product: "Szkolenie"
   price: "400 zł"
   button: "Zapłać online"
   result: "Opłacone od razu"
-draft: true
 ---
 
 Czy klient może zapłacić online zamiast przelewu, który już wybrał? Tak: otwiera stronę swojego zamówienia i klika **Zapłać online**. To to samo zamówienie i ta sama kwota, opłacone od razu, a Ty nie sprawdzasz wyciągu.

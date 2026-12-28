@@ -8,7 +8,6 @@ cover:
   price: "$9"
   button: "Pay"
   result: "Just a test"
-draft: true
 ---
 
 Stripe test cards let you buy from your own shop without a single cent moving. Connect a Stripe test key, pay with 4242 4242 4242 4242 and see what your customer will see: the email and the access. Think of it as a dress rehearsal before the premiere.

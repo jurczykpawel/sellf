@@ -2,14 +2,13 @@
 title: "Jak stworzyć produkt cyfrowy: pierwsze kroki"
 keyword: "jak stworzyć produkt cyfrowy"
 description: "Jak stworzyć produkt cyfrowy w sklepie: trzy rzeczy do przygotowania, wybór „Co sprzedajesz?” w formularzu, publikacja i widok oczami klienta."
-date: 2026-12-24
+date: 2026-12-29
 topic: selling
 cover:
   product: "E-book z przepisami"
   price: "39 zł"
   button: "Dodaj produkt"
   result: "Produkt gotowy w sklepie"
-draft: true
 ---
 
 Jak stworzyć produkt cyfrowy w sklepie? Przygotuj nazwę, cenę i plik albo link, a w formularzu Sellfa kliknij, co sprzedajesz. Sellf ustawi resztę pól i pokaże na dole, co dostanie kupujący.

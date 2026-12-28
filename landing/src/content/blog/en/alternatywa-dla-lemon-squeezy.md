@@ -8,7 +8,6 @@ cover:
   price: "31 March 2027"
   button: "Move your sales"
   result: "A step-by-step move plan"
-draft: true
 ---
 
 Which Lemon Squeezy alternative fits depends on who should handle sales tax after the shutdown on 31 March 2027. Stripe Managed Payments and Paddle handle it for you. Sellf is your own store, where you handle tax yourself or turn on Managed Payments.

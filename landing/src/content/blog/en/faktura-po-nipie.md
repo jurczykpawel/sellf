@@ -9,7 +9,6 @@ cover:
   field: "NIP 1234563218"
   button: "Buy"
   result: "Details from the NIP"
-draft: true
 ---
 
 With company lookup by VAT number, your Polish business buyers do not retype their details. They enter the NIP, the Polish tax number, and Sellf fills in the company name and address. They can still edit them before paying.

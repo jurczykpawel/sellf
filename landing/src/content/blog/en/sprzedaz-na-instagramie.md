@@ -8,7 +8,6 @@ cover:
   price: "$7"
   button: "Buy pattern"
   result: "Download PDF"
-draft: true
 ---
 
 You can sell digital products on Instagram without a website of your own. Put one link to your shop in your bio. Show people what they can make on Instagram, then let them choose a pattern, pay and download the PDF in your shop.

@@ -8,7 +8,6 @@ cover:
   price: "$29"
   button: "Compare costs"
   result: "30 sales a month"
-draft: true
 ---
 
 Looking for a Podia alternative? Keep Podia if you use its site, blog, community and email together. Try systeme.io for one free course slot, Payhip for downloads with EU VAT handled, or commission-free Sellf if you have a site or mailing list and can handle hosting and updates without a built-in community, blog or newsletter.

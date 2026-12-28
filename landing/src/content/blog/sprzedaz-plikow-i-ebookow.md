@@ -2,14 +2,13 @@
 title: "Sprzedaż ebooków na własnej stronie krok po kroku"
 keyword: "sprzedaż ebooków"
 description: "Sprzedaż ebooków na własnej stronie krok po kroku: jak dodać plik, co klient widzi zaraz po płatności i ile zostaje Ci z jednego e-booka za 49 zł."
-date: 2026-12-23
+date: 2026-12-29
 topic: selling
 cover:
   product: "E-book w PDF"
   price: "49 zł"
   button: "Kupuję i pobieram"
   result: "Dostęp do pliku po płatności"
-draft: true
 ---
 
 Sprzedaż ebooków na własnej stronie działa tak: klient klika przycisk zakupu, płaci i od razu dostaje swój e-book. W Sellfie ustawiasz to raz: dodajesz produkt, wpisujesz cenę i wklejasz link do pliku. Pieniądze trafiają na Twoje konto Stripe.

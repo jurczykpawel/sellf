@@ -9,7 +9,6 @@ cover:
   field: "2025 edition"
   button: "Archive"
   result: "access stays"
-draft: true
 ---
 
 To retire a course that people have already bought, move it to the archive: it leaves your store and buyers still open their materials. Just switching the product off closes the page for buyers too.

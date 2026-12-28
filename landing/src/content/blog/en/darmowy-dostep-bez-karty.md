@@ -9,7 +9,6 @@ cover:
   field: "email"
   button: "Send link"
   result: "Course open"
-draft: true
 ---
 
 Can you give free access without a card? Yes: at a price of zero, checkout shows no payment. The buyer types an email address, clicks the link in the message and is in.

@@ -2,14 +2,13 @@
 title: "Porzucony koszyk: kto nie zapłacił i co zrobić"
 keyword: "porzucony koszyk"
 description: "Porzucony koszyk w Sellfie: lejek na pulpicie pokazuje, ile prób skończyło się zapłatą i przy którym produkcie klienci rezygnują. Mail wysyłasz sam."
-date: 2026-12-25
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs szycia"
   price: "149 zł"
   button: "Zapłać"
   result: "Kto nie dokończył?"
-draft: true
 ---
 
 Porzucony koszyk widzisz w Sellfie na pulpicie: ile prób skończyło się zapłatą i przy którym produkcie klienci rezygnują. W **Płatnościach** widzisz adresy klientów, którzy byli zalogowani. Maila do nich wysyłasz sam.

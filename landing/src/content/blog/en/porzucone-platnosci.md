@@ -8,7 +8,6 @@ cover:
   price: "$39"
   button: "Pay"
   result: "Who left?"
-draft: true
 ---
 
 Abandoned cart recovery starts on your Sellf dashboard: you see how many attempts ended in payment and which product people leave at. **Payments** shows the addresses of buyers who were signed in. You send them the email yourself.

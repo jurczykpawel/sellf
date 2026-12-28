@@ -8,7 +8,6 @@ cover:
   price: "$24"
   button: "Buy now"
   result: "Sale from an ad?"
-draft: true
 ---
 
 Facebook Conversions API vs Pixel comes down to who reports the sale. The Pixel sends the purchase from your buyer’s browser, while Conversions API sends it from your store’s server. In Sellf, paste two values from Meta Events Manager and enable the cookie banner to ask permission before sending anything to Meta.

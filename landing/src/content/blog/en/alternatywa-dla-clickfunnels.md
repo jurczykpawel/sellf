@@ -8,7 +8,6 @@ cover:
   price: "$29"
   button: "Add supplier list"
   result: "Total $38"
-draft: true
 ---
 
 Need a free ClickFunnels alternative with email? Start with systeme.io, or keep ClickFunnels for multiple funnels, A/B tests, email and one-click upsells. For a sales page, checkout add-on and discounted follow-up offer, commission-free Sellf works if you handle hosting and updates and run campaigns and A/B tests elsewhere.

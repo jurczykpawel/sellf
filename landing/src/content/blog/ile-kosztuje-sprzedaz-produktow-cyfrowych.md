@@ -2,14 +2,13 @@
 title: "Ile kosztuje sprzedaż produktów cyfrowych?"
 keyword: "sprzedaż produktów cyfrowych"
 description: "Sprzedaż produktów cyfrowych: koszt miesiąca przy 10, 50 i 200 sztukach po 49 zł w naffy, Payhip, Podii i we własnym sklepie w Sellfie. Tabela."
-date: 2026-12-24
+date: 2026-12-29
 topic: payments
 cover:
   product: "Plik za 49 zł, 50 razy"
   price: "49 zł"
   button: "Porównaj koszty"
   result: "Cztery sposoby"
-draft: true
 ---
 
 Sprzedaż produktów cyfrowych kosztuje od kilkudziesięciu do ponad 900 zł miesięcznie, zależnie od liczby sztuk i sposobu. Przy 50 plikach po 49 zł najtaniej wychodzi własny sklep w Sellfie: około 112 zł z opłatą za kartę i serwerem.

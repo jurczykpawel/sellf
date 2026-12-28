@@ -2,14 +2,13 @@
 title: "Publigo czy Easytools: cennik i dla kogo co"
 keyword: "publigo cennik"
 description: "Publigo cennik i Easytools cennik na kursie za 299 zł: koszt przy 10 i 50 sprzedażach, próg 17 kursów miesięcznie i dla kogo która platforma."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs za 299 zł"
   price: "87 czy 99 zł"
   button: "Porównaj koszty"
   result: "Publigo czy Easytools"
-draft: true
 ---
 
 Cennik Publigo to stały abonament bez prowizji. W Easytools płacisz abonament i procent od sprzedaży. Na prosty kurs taniej wyjdzie Publigo, a przy małej sprzedaży z certyfikatami i dodatkami w koszyku lepszy jest Easytools.

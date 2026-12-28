@@ -8,7 +8,6 @@ cover:
   price: "€10"
   button: "Compare costs"
   result: "Etsy or own shop"
-draft: true
 ---
 
 Etsy vs own website? Choose Etsy when nobody knows you yet, because it has its own buyers. Choose your own shop when buyers come from your Instagram, blog or newsletter, because you keep more of every sale.

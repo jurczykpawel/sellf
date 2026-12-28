@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Buy the course"
   result: "Checkout in a window"
-draft: true
 ---
 
 For a free ThriveCart alternative while you’re starting out, look at systeme.io or try SamCart for a similar cart on a monthly plan. Stick with ThriveCart if follow-up offers and A/B tests drive sales. For checkout on your site, Sellf takes no commission, but you handle hosting and updates and there’s no A/B testing.

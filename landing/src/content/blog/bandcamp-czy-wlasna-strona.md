@@ -2,14 +2,13 @@
 title: "Bandcamp czy własna strona do sprzedaży muzyki?"
 keyword: "bandcamp"
 description: "Bandcamp czy własna strona? Policz, ile zostaje Ci z 50 albumów po 40 zł, jak słuchacz zapłaci w złotych i kto rozliczy VAT od sprzedaży plików."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Nocny pociąg"
   price: "od 40 zł"
   button: "Wybierz kwotę"
   result: "MP3 i FLAC"
-draft: true
 ---
 
 Bandcamp pomaga Ci dotrzeć do nowych słuchaczy, daje odtwarzacz i rozlicza VAT od plików w Unii, a za sprzedaż albumu cyfrowego bierze zwykle 15%. Własna strona sama nie przyprowadzi słuchaczy, ale przy regularnej sprzedaży zostanie Ci więcej. Możesz więc zostawić album na Bandcampie, a stałych fanów kierować do siebie.

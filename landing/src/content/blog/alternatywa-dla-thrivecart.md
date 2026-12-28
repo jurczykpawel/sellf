@@ -2,14 +2,13 @@
 title: "Alternatywa dla ThriveCart na własnej stronie"
 keyword: "alternatywa dla ThriveCart"
 description: "Ile kosztuje kasa do kursu za 49 $ przez rok i trzy lata? Porównaj ThriveCart, SamCart, systeme.io i Sellfa. Sprawdź, kiedy opłaca się licencja na zawsze."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs akwareli"
   price: "49 $"
   button: "Kupuję kurs"
   result: "Kasa w okienku"
-draft: true
 ---
 
 Darmowa alternatywa dla ThriveCart na początek, przy jednym kursie, to systeme.io, a jeśli chcesz podobny koszyk w abonamencie, sprawdź SamCart. Gdy zarabiasz na kolejnych ofertach i testach A/B, zostań w ThriveCart. Do samej kasy na stronie wystarczy Sellf bez prowizji, ale potrzebujesz serwera, dbasz o aktualizacje i nie masz testów A/B.

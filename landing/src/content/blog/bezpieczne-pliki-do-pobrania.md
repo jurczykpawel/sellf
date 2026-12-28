@@ -2,14 +2,13 @@
 title: "Jak zabezpieczyć PDF przed kopiowaniem po zakupie?"
 keyword: "jak zabezpieczyć PDF przed kopiowaniem"
 description: "Jak zabezpieczyć PDF przed kopiowaniem? Zobacz, gdzie wkleić link w Sellfie, jak wyłączyć druk na Dysku Google i co zrobić, gdy ktoś rozesłał adres."
-date: 2026-12-26
+date: 2026-12-29
 topic: access
 cover:
   product: "Wzór swetra"
   price: "39 zł"
   button: "Pobierz"
   result: "Drugie wydanie"
-draft: true
 ---
 
 Jak zabezpieczyć PDF przed kopiowaniem, gdy sprzedajesz go w sieci? Całkiem tego nie zablokujesz, ale możesz pokazać link tylko kupującym i wyłączyć pobieranie oraz drukowanie na Dysku Google. Jeśli ktoś rozesłał adres, podmień link w produkcie i wyłącz udostępnianie starego pliku.

@@ -8,7 +8,6 @@ cover:
   price: "13 rows"
   button: "Save the key"
   result: "No payouts"
-draft: true
 ---
 
 You do not have to give your store the key to your whole account. In Stripe you create a restricted key, a key with only what the store needs. It can take a payment and issue a refund, but it cannot pay money out of your account.

@@ -9,7 +9,6 @@ cover:
   field: "key after purchase"
   button: "Buy license"
   result: "Key at once"
-draft: true
 ---
 
 How to sell software licenses without copying keys from a spreadsheet: turn on a key for the product, and the buyer sees it after paying. Your program checks whether the key is valid. This post covers issuing keys, not tax.

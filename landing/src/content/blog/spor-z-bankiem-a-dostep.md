@@ -2,14 +2,13 @@
 title: "Chargeback Stripe: co z dostępem klienta do kursu"
 keyword: "chargeback stripe"
 description: "Chargeback Stripe krok po kroku: Sellf sam wstrzymuje dostęp, Ty odpowiadasz w Stripe w terminie, a po wygranej wracają i pieniądze, i dostęp."
-date: 2026-12-25
+date: 2026-12-29
 topic: payments
 cover:
   product: "Kurs haftu"
   price: "199 zł"
   button: "Spór w Stripe"
   result: "Dostęp wraca po wygranej"
-draft: true
 ---
 
 Gdy sprzedajesz kurs w Sellfie, chargeback Stripe, czyli spór z bankiem, sam wstrzymuje dostęp klienta. Ty odpowiadasz w Stripe do podanego terminu. Gdy bank przyzna Ci rację, pieniądze i dostęp wracają.

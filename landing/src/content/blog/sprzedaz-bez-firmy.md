@@ -2,14 +2,13 @@
 title: "Sprzedaż bez firmy w 2027 roku. Ile e-booków?"
 keyword: "sprzedaż bez firmy"
 description: "Czy możesz sprzedawać e-booki bez firmy? Sprawdź limit na kwartał w 2026 i 2027 roku, co wpisać do ewidencji i kiedy masz 7 dni na wpis do CEIDG."
-date: 2026-12-26
+date: 2026-12-29
 topic: payments
 cover:
   product: "Ogród na balkonie"
   price: "49 zł"
   button: "Sprawdź sprzedaż"
   result: "170 e-booków"
-draft: true
 ---
 
 Tak, sprzedaż bez firmy w Polsce jest możliwa także wtedy, gdy sprzedajesz e-booka albo kurs. Limit na kwartał wynosi **10 813,50 zł w 2026 roku** i **11 137,50 zł od 1 stycznia 2027 roku**. Gdy go przekroczysz, masz 7 dni na zgłoszenie firmy do CEIDG.

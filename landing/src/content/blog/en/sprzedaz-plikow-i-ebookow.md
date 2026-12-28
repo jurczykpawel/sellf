@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Buy and download"
   result: "File access after payment"
-draft: true
 ---
 
 To sell ebooks on your own website you give readers a buy button; they pay and get the e-book right away. In Sellf you set this up once: add a product, type the price and paste a link to the file. The money goes to your own Stripe account.

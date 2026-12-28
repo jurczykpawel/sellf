@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Buy"
   result: "Where from?"
-draft: true
 ---
 
 How to track sales from Instagram: give every place its own link with a short tag at the end that says where the visitor came from. Sellf saves the tag with the order. The **Sales sources** report shows the orders and money each link brought.

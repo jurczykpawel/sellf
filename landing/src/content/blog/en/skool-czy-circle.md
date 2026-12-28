@@ -8,7 +8,6 @@ cover:
   price: "$39 / month"
   button: "Compare"
   result: "Which one?"
-draft: true
 ---
 
 Skool vs Circle? If you are starting a paid group and want little to set up, choose Skool: it handles EU VAT for your members. If the group should look like your own brand, with your domain and website, choose Circle.

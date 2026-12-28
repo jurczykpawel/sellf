@@ -8,7 +8,6 @@ cover:
   price: "$27"
   button: "Buy bundle"
   result: "Three art packs"
-draft: true
 ---
 
 Creative Market fees usually take half the sale price, and the marketplace brings shoppers and handles VAT. On your own site you pay for cards and hosting and get the buyer’s email address, but you need to find your own customers. At $27 a bundle, six direct sales beat ten marketplace sales.

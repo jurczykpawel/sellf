@@ -2,14 +2,13 @@
 title: "Stripe czy Paddle: kto płaci VAT i ile to kosztuje"
 keyword: "stripe czy paddle"
 description: "Stripe czy Paddle przy sprzedaży programu: opłaty na przykładzie 100 zł, kto rozlicza VAT, co ze Stripe Managed Payments i BLIK-iem, i co wybrać."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Program do faktur"
   price: "100 zł"
   button: "Porównaj opłaty"
   result: "Stripe czy Paddle"
-draft: true
 ---
 
 Stripe czy Paddle? Jeśli sprzedajesz głównie w Polsce i masz księgową, wybierz własny Stripe: płacisz mniej, a VAT rozliczasz jak resztę firmy. Jeśli sprzedajesz program do wielu krajów i nie chcesz zajmować się VAT, wybierz Paddle albo Stripe Managed Payments: wtedy to oni są sprzedawcą na dokumencie.

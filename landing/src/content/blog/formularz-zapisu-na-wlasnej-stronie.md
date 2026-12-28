@@ -2,7 +2,7 @@
 title: "Płatności na stronie internetowej, którą już masz"
 keyword: "płatności na stronie internetowej"
 description: "Płatności na stronie internetowej bez przenosin do sklepu: włącz osadzanie w Sellfie, wklej fragment kodu i sprzedawaj albo zbieraj zapisy e-mail."
-date: 2026-12-24
+date: 2026-12-29
 topic: integrations
 cover:
   product: "E-book o roślinach"
@@ -10,7 +10,6 @@ cover:
   field: "twoj@email.com"
   button: "Kupuję"
   result: "Kasa na Twoim blogu"
-draft: true
 ---
 
 Płatności na stronie internetowej, którą już masz, dodasz bez przenosin do nowego sklepu. W Sellfie włączasz osadzanie produktu, kopiujesz dwie linijki kodu i wklejasz je na stronie. Klient płaci kartą w tym miejscu, a przy darmowym materiale zostawia e-mail.

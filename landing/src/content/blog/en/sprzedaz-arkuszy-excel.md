@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Download"
   result: "Version 1.1"
-draft: true
 ---
 
 If you’re wondering how to sell spreadsheets and keep them up to date, give each template one product page in Sellf. Add a download link and replace it whenever you fix a formula. Previous buyers with active access can download the latest file from their original purchase at no extra charge.

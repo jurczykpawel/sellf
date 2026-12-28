@@ -8,7 +8,6 @@ cover:
   price: "$59"
   button: "Buy now"
   result: "Video and PDF"
-draft: true
 ---
 
 The cheapest Thinkific alternative depends on what your students need. For quizzes and certificates, try paying annually for Thinkific Start at $82 instead of $109 a month. For lessons and quizzes without certificates try Teachable Builder, for up to five courses with email try systeme.io Startup, and for self-hosted recordings and files try Sellf.

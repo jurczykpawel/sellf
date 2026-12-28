@@ -2,7 +2,7 @@
 title: "Wycofanie produktu ze sprzedaży bez utraty dostępu"
 keyword: "wycofanie produktu ze sprzedaży"
 description: "Wycofanie produktu ze sprzedaży w Sellfie: archiwum chowa starą edycję kursu w sklepie, a kupujący dalej otwierają materiały i zachowujesz zamówienia."
-date: 2026-12-24
+date: 2026-12-29
 topic: access
 cover:
   product: "Kurs fotografii"
@@ -10,7 +10,6 @@ cover:
   field: "edycja 2025"
   button: "Archiwum"
   result: "dostęp jest"
-draft: true
 ---
 
 Najbezpieczniejsze wycofanie produktu ze sprzedaży to archiwum: produkt, który ktoś już kupił, znika ze sklepu, a kupujący dalej otwierają swoje materiały. Samo wyłączenie produktu zamyka stronę także kupującym.

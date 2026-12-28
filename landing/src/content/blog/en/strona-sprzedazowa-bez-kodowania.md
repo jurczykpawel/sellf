@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Buy now"
   result: "Page published"
-draft: true
 ---
 
 Wondering how to create a sales page without a developer? Write a headline about what your reader will be able to do, a short description, three steps, answers to common questions and a final invitation. Fill in three sections in Sellf and publish the page with the price and buy button supplied by the product.

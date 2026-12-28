@@ -2,14 +2,13 @@
 title: "Calendly i płatności za konsultacje w złotówkach"
 keyword: "Calendly płatności"
 description: "Czy Calendly przyjmie 200 zł za konsultację? Porównaj roczny koszt Cal.com, Zencal i Sellfa. Zobacz, jak dać klientce arkusz i link do wyboru terminu."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Konsultacja"
   price: "200 zł"
   button: "Wybierz termin"
   result: "Arkusz i link do kalendarza"
-draft: true
 ---
 
 Calendly to kalendarz, w którym klient wybiera termin, a Ty możesz przyjmować płatności od planu Standard (10 dolarów miesięcznie przy opłacie za rok), ale bez złotówek. Do samych spotkań w złotych wystarczy darmowy Cal.com ze Stripe, a Zencal obsługuje Przelewy24. Jeśli sprzedajesz też materiały, możesz po zakupie w sklepie dać klientowi plik i link do kalendarza.

@@ -8,7 +8,6 @@ cover:
   price: "$10 / month"
   button: "Join"
   result: "Access every month"
-draft: true
 ---
 
 How to sell memberships online with Sellf: you create a product with a monthly price, and the member’s card is charged every month. Members cancel on their own under **My Purchases** and keep access until the end of the paid period.

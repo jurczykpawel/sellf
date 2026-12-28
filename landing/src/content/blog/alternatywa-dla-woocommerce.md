@@ -2,14 +2,13 @@
 title: "Alternatywa dla WooCommerce do sprzedaży plików"
 keyword: "alternatywa dla WooCommerce"
 description: "Czy opłaca się trzymać WordPressa dla kilku plików? Porównaj koszty WooCommerce, Sellfa, Shopify i Payhip przy 40 zamówieniach miesięcznie po 15 dolarów."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Filtry do zdjęć"
   price: "15 $"
   button: "Porównaj koszty"
   result: "40 zamówień"
-draft: true
 ---
 
 Jeśli ktoś już dba o Twoją stronę na WordPressie albo wysyłasz paczki, zostań przy WooCommerce. Alternatywa dla WooCommerce przyda Ci się, gdy trzymasz WordPressa tylko dla kilku plików. Payhip rozliczy VAT od plików w Unii, Shopify obsłuży też wysyłkę, a w Sellfie postawisz własny sklep cyfrowy, ale serwer i aktualizacje zostają po Twojej stronie.

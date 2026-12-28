@@ -2,14 +2,13 @@
 title: "Link do płatności Stripe czy własny sklep z PDF?"
 keyword: "link do płatności"
 description: "Czy wystarczy link do płatności Stripe, żeby sprzedać PDF za 49 zł? Porównaj koszty przy 20 zakupach, wysyłkę pliku i rozliczanie VAT w obu opcjach."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Ćwiczenia na plecy"
   price: "49 zł"
   button: "Kopiuj link"
   result: "Pobierz PDF"
-draft: true
 ---
 
 Link do płatności Stripe wystarczy, jeśli sprzedajesz jedną rzecz i możesz sam wysłać ją po zapłacie. Sam link Stripe jest tańszy, bo prowizja za kartę jest taka sama jak w Sellfie, a odpada serwer. Sklep przyda Ci się, gdy klient ma od razu dostać plik i móc po niego wrócić za miesiąc.

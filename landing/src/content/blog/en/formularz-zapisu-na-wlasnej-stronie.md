@@ -9,7 +9,6 @@ cover:
   field: "your@email.com"
   button: "Buy"
   result: "Checkout on your blog"
-draft: true
 ---
 
 You can add checkout to your website without moving it to a new store. In Sellf you turn on embedding for a product, copy two lines of code and paste them on your page. A buyer pays by card right there, and for free material they leave an email address.

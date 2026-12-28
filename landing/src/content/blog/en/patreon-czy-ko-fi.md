@@ -8,7 +8,6 @@ cover:
   price: "$500 / month"
   button: "Compare"
   result: "Which one?"
-draft: true
 ---
 
 Patreon vs Ko-fi? For tips and a lower cost choose Ko-fi; for community and taxes handled for you choose Patreon. With 100 people paying $5 a month, Ko-fi leaves about $25 more.

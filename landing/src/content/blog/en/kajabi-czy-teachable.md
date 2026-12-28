@@ -8,7 +8,6 @@ cover:
   price: "$99"
   button: "Compare"
   result: "Which one?"
-draft: true
 ---
 
 Kajabi vs Teachable for one course? Teachable, because the Builder plan costs $90 a month less than Kajabi Basic. Kajabi pays off only when it replaces other subscriptions that add up to more than that $90.

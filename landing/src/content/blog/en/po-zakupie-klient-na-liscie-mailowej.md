@@ -8,7 +8,6 @@ cover:
   price: "$12"
   button: "Buy the e-book"
   result: "Buyers join your list on their own"
-draft: true
 ---
 
 To add buyers to your email list without retyping, connect Sellf to n8n or Make. After every sale Sellf sends the buyer’s address there, and they add it to your newsletter tool. Sellf itself does not send email campaigns.

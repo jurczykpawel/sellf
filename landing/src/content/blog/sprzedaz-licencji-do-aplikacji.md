@@ -2,7 +2,7 @@
 title: "Sprzedaż licencji na oprogramowanie bez arkusza"
 keyword: "sprzedaż licencji na oprogramowanie"
 description: "Sprzedaż licencji na oprogramowanie w Sellfie: włączasz klucz w produkcie, klient widzi go po zakupie, a Twój program sam sprawdza, czy jest ważny."
-date: 2026-12-25
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Wtyczka PRO"
@@ -10,7 +10,6 @@ cover:
   field: "klucz po zakupie"
   button: "Kup licencję"
   result: "Klucz od razu"
-draft: true
 ---
 
 Sprzedaż licencji na oprogramowanie nie wymaga wysyłania kluczy z arkusza: włączasz klucz w produkcie, a klient widzi go po zakupie. Twój program sam sprawdza, czy klucz jest ważny. To wpis o wydawaniu kluczy, podatki to osobny temat.

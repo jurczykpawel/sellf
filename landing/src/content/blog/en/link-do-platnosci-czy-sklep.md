@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Copy link"
   result: "Download PDF"
-draft: true
 ---
 
 Stripe Payment Links are enough if you sell one item and can send it yourself after payment. A plain Stripe link costs less because you pay the same card fee as in Sellf and skip hosting. A shop helps when buyers want the file immediately and need to find it again a month later.

@@ -2,14 +2,13 @@
 title: "Klient na liście mailingowej zaraz po zakupie"
 keyword: "klient na liście mailingowej"
 description: "Po zakupie klient na liście mailingowej pojawia się sam: Sellf przekazuje jego adres do n8n albo Make, a one dopisują go do listy. Zobacz, jak."
-date: 2026-12-23
+date: 2026-12-29
 topic: integrations
 cover:
   product: "E-book o budżecie domowym"
   price: "39 zł"
   button: "Kup e-book"
   result: "Kupujący sam trafia na listę"
-draft: true
 ---
 
 Żeby po zakupie klient na liście mailingowej pojawił się bez przepisywania, połącz Sellfa z n8n albo Make. Po każdej sprzedaży Sellf wyśle tam adres kupującego, a one dopiszą go do Twojego programu do newslettera. Sam Sellf nie wysyła kampanii mailowych.

@@ -8,7 +8,6 @@ cover:
   price: "$30"
   button: "Book a seat"
   result: "No seats available"
-draft: true
 ---
 
 Google Forms payment collection takes an add-on. Google Forms itself collects responses, so you can also share bank transfer instructions or send people to a page that takes registration and payment together. For a small class among friends, a form and a bank transfer may be enough.

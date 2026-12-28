@@ -2,14 +2,13 @@
 title: "Płatność w formularzu Google za udział w zajęciach"
 keyword: "płatność w formularzu Google"
 description: "Czy działa płatność w formularzu Google? Porównaj przelew, dodatek i stronę z płatnością na przykładzie warsztatu dla 12 osób po 120 zł za miejsce."
-date: 2026-12-26
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Chleb na zakwasie"
   price: "120 zł"
   button: "Opłać miejsce"
   result: "Brak wolnych miejsc"
-draft: true
 ---
 
 Płatność w formularzu Google wymaga dodatku. Sam formularz zbiera odpowiedzi, więc możesz też podać numer konta albo wysłać ludzi na stronę, gdzie zapiszą się i zapłacą za jednym razem. Na jeden mały warsztat wśród znajomych wystarczy formularz z przelewem.

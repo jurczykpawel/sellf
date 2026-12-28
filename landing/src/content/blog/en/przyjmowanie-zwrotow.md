@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Request Refund"
   result: "Refunded"
-draft: true
 ---
 
 A refund policy for digital products needs no ten emails: turn on refunds for the product and enter 14 days. The buyer clicks **Request Refund** in **My Purchases**, and you approve it in the panel. The money goes back to their card and access to the course ends.

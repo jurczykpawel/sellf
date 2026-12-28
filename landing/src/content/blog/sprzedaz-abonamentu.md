@@ -2,14 +2,13 @@
 title: "Sprzedaż subskrypcji: członkostwo co miesiąc"
 keyword: "sprzedaż subskrypcji"
 description: "Sprzedaż subskrypcji w Sellfie: cena miesięczna, okres próbny i samodzielna rezygnacja członka. Policz, ile zostaje przy 30 osobach po 39 zł."
-date: 2026-12-24
+date: 2026-12-29
 topic: selling
 cover:
   product: "Klub rysunku"
   price: "39 zł / mies."
   button: "Dołączam"
   result: "Dostęp co miesiąc"
-draft: true
 ---
 
 Sprzedaż subskrypcji w Sellfie to produkt z ceną miesięczną: członek płaci kartą, a opłata pobiera się sama co miesiąc. Rezygnuje sam w **Moich zakupach** i ma dostęp do końca opłaconego okresu.

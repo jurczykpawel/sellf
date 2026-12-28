@@ -8,7 +8,6 @@ cover:
   price: "$20"
   button: "Buy photo"
   result: "Print file"
-draft: true
 ---
 
 If you’re deciding how to sell photos online, start with a stock site if you need help finding buyers. You earn a fraction of each sale there. On your own site you set the price and keep most of it, but you have to bring the buyers.

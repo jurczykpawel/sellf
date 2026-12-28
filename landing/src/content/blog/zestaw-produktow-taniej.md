@@ -2,14 +2,13 @@
 title: "Sprzedaż pakietowa: trzy e-booki w jednej cenie"
 keyword: "sprzedaż pakietowa"
 description: "Sprzedaż pakietowa w Sellfie: zrób zestaw z gotowych produktów, wpisz jedną cenę i pokaż klientowi, ile oszczędza. Kroki i rachunek na przykładzie."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Zestaw: 3 e-booki"
   price: "129 zł"
   button: "Kup zestaw"
   result: "Płatność raz"
-draft: true
 ---
 
 Sprzedaż pakietowa w Sellfie to zestaw z gotowych produktów z jedną ceną. Różnicę wobec zakupu osobno Sellf liczy sam i pokazuje ją na stronie zestawu. Klient płaci raz i dostaje wszystko, co jest w środku.

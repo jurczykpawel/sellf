@@ -8,7 +8,6 @@ cover:
   price: "2,000 zł"
   button: "Order"
   result: "Transfer and invoice"
-draft: true
 ---
 
 You can sell training courses to companies with Sellf when your business and bank account are in Poland. The buyer picks a bank transfer, gets your account number, and you mark the payment with one click. Your own Fakturownia account issues the invoice.

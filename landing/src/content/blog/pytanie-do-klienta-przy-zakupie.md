@@ -2,7 +2,7 @@
 title: "Jak ustawić dodatkowe pytanie przy zakupie?"
 keyword: "dodatkowe pytanie przy zakupie"
 description: "Dodaj dodatkowe pytanie przy zakupie plakatu. Zobacz, jak poprosić o imię dziecka przed zapłatą i gdzie znaleźć odpowiedź klienta w Płatnościach."
-date: 2026-12-26
+date: 2026-12-29
 topic: access
 cover:
   product: "Plakat z imieniem"
@@ -10,7 +10,6 @@ cover:
   field: "Imię na plakacie"
   button: "Zamawiam"
   result: "Zosia"
-draft: true
 ---
 
 W Sellfie dodatkowe pytanie przy zakupie wpisujesz w edycji produktu w sekcji **Dane w koszyku**. Klient odpowiada przed zapłatą. Odpowiedź znajdziesz w **Płatnościach**, w szczegółach zamówienia.

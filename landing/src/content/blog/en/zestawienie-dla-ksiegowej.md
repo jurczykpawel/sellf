@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Export CSV"
   result: "December orders"
-draft: true
 ---
 
 To export sales for your accountant, open **Payments** in Sellf, choose a date range and click **Export CSV**. Keep the month you need in a spreadsheet and send your accountant a copy with product names, amounts, currencies and refunds. The export requires a free Registered license.

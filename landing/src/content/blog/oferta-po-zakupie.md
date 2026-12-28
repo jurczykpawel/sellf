@@ -2,14 +2,13 @@
 title: "Co to jest upsell? Oferta po zakupie w Sellfie"
 keyword: "co to jest upsell"
 description: "Co to jest upsell po zakupie i co zaproponować klientowi zaraz po płatności. Przykład z kwotami oraz ustawienie zniżki z licznikiem w Sellfie."
-date: 2026-12-23
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs zdjęć produktowych"
   price: "99 zł"
   button: "Konsultacja 25% taniej"
   result: "Druga sprzedaż zaraz po płatności"
-draft: true
 ---
 
 Co to jest upsell po zakupie? To kolejna oferta, którą klient widzi zaraz po zapłaceniu za pierwszy produkt. W Sellfie ustawisz ją przy produkcie, razem ze zniżką i licznikiem, który pokazuje, ile czasu zostało.

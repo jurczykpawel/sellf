@@ -9,7 +9,6 @@ cover:
   field: "your@email.com"
   button: "Notify Me"
   result: "You're on the list"
-draft: true
 ---
 
 A waitlist page shows who is curious, and a payment shows who will buy. Put up your course page with the price, collect sign-ups, then sell the first seats before you record. Only then do you know whether weeks of work are worth it.

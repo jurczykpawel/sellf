@@ -8,7 +8,6 @@ cover:
   price: "€15"
   button: "Buy now"
   result: "€15 total"
-draft: true
 ---
 
 A VAT exempt invoice shows what the customer owes without adding VAT. In Sellf, select the exemption once for new products and enter the reason you want buyers to see. Enter the invoice wording separately under **Invoicing**.

@@ -2,7 +2,7 @@
 title: "Lista oczekujących na kurs: czy ktoś go kupi"
 keyword: "lista oczekujących na kurs"
 description: "Lista oczekujących na kurs pokaże ciekawość, a przedsprzedaż prawdziwą decyzję. Zobacz, jak sprawdzić popyt w Sellfie, zanim nagrasz pierwszą lekcję."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs ceramiki"
@@ -10,7 +10,6 @@ cover:
   field: "twoj@email.com"
   button: "Powiadom mnie"
   result: "Jesteś na liście"
-draft: true
 ---
 
 Lista oczekujących na kurs pokazuje, kto jest ciekawy, a zapłata pokazuje, kto kupi. Wystaw stronę kursu z ceną, zbierz zapisy, a potem sprzedaj pierwsze miejsca przed nagraniem. Dopiero wtedy wiesz, czy warto poświęcić na niego tygodnie.

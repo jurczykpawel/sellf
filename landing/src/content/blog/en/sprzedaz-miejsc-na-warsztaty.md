@@ -8,7 +8,6 @@ cover:
   price: "$15"
   button: "Book a seat"
   result: "Next seats at $20"
-draft: true
 ---
 
 You sell workshop seats in Sellf as a product with a date, a seat pool and price tiers. The first people pay less, and when the cheaper seats are gone, Sellf starts selling at the higher price. You do not count sign-ups by hand or change prices late at night.

@@ -2,7 +2,7 @@
 title: "Kod rabatowy na premierę z limitem i terminem"
 keyword: "kod rabatowy na premierę"
 description: "Kod rabatowy na premierę w Sellfie: ustaw procent, limit użyć i datę końca, wyślij link z rabatem i sprawdzaj, ile osób już go wykorzystało."
-date: 2026-12-24
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Kurs o wypiekach"
@@ -10,7 +10,6 @@ cover:
   field: "link z kodem"
   button: "Kup taniej"
   result: "30 miejsc"
-draft: true
 ---
 
 Kod rabatowy na premierę robisz w trzech ruchach: tworzysz kod, wpisujesz limit użyć i datę końca, a potem wysyłasz link, w którym rabat jest już wpisany. Czytelnik nie musi niczego przepisywać, a Ty widzisz, ile osób skorzystało.

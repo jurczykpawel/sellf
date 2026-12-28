@@ -2,14 +2,13 @@
 title: "Sprzedaż miejsc na warsztaty z progami cen"
 keyword: "sprzedaż miejsc na warsztaty"
 description: "Sprzedaż miejsc na warsztaty z pulą i tańszym startem: ustaw termin, progi cen i licznik wolnych miejsc w Sellfie, żeby nie pilnować zapisów ręcznie."
-date: 2026-12-23
+date: 2026-12-29
 topic: selling
 cover:
   product: "Warsztaty florystyczne"
   price: "47 zł"
   button: "Kup miejsce"
   result: "Kolejne miejsca po 67 zł"
-draft: true
 ---
 
 Sprzedaż miejsc na warsztaty ustawisz w Sellfie jako produkt z terminem, pulą miejsc i progami cen. Pierwsze osoby płacą mniej, a gdy tańsze miejsca się skończą, Sellf sam zaczyna sprzedawać po wyższej cenie. Nie liczysz zapisów ręcznie i nie zmieniasz ceny w nocy.

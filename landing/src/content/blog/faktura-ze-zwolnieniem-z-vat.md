@@ -2,14 +2,13 @@
 title: "Faktura, zwolnienie z VAT i kasa w sklepie online"
 keyword: "faktura zwolnienie z VAT"
 description: "Jak wystawić fakturę ze zwolnieniem z VAT za e-book za 49 zł? Sprawdź, gdzie wpisać podstawę w Sellfie, co widzi klient i kiedy korzystasz z KSeF."
-date: 2026-12-26
+date: 2026-12-29
 topic: payments
 cover:
   product: "Przepisy Oli"
   price: "49 zł"
   button: "Kupuję"
   result: "49 zł bez VAT"
-draft: true
 ---
 
 Jak mają wyglądać kasa i faktura? Zwolnienie z VAT oznaczasz w Sellfie skrótem „zw” i podajesz podstawę, zwykle artykuł 113 ustęp 1 albo 9 ustawy o VAT. Włączasz zwolnienie raz dla nowych produktów i kasa nie dolicza podatku.

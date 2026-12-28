@@ -8,7 +8,6 @@ cover:
   price: "$20"
   button: "Compare costs"
   result: "Stan Store or Gumroad"
-draft: true
 ---
 
 Stan Store vs Gumroad? With a few sales a month choose Gumroad, because you pay nothing without a sale. From 12 sales of $20 Stan Store at $29 is cheaper, and Gumroad handles sales tax worldwide for you.

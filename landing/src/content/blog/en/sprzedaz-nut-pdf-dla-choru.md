@@ -8,7 +8,6 @@ cover:
   price: "$2.50"
   button: "Buy 30 copies"
   result: "$75 for the choir"
-draft: true
 ---
 
 To sell sheet music online to a choir, price the PDF per singer and turn on **Quantity** in Sellf. The director enters 30 and pays $75 in one payment at $2.50 a copy. She downloads one score to print for the whole choir.

@@ -2,14 +2,13 @@
 title: "Alternatywa dla Patreona: członkostwo u siebie"
 keyword: "alternatywa dla Patreona"
 description: "Alternatywa dla Patreona na własnej stronie: ile zostaje z 60 wpłat po 30 zł, dla kogo lepszy jest Patreon i jak przenieść fanów w pięciu krokach."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Pracownia Niny"
   price: "30 zł / mies."
   button: "Przenieś fanów"
   result: "Własna strona"
-draft: true
 ---
 
 Tak, alternatywa dla Patreona to płatne członkostwo na Twojej stronie. Fan płaci co miesiąc kartą i dostaje materiały po zalogowaniu. To się opłaca, gdy masz już swoich odbiorców i dajesz im pliki, nagrania albo lekcje.

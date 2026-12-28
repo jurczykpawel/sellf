@@ -2,14 +2,13 @@
 title: "Dostęp po płatności gotówką: zestaw z panelu"
 keyword: "dostęp po płatności gotówką"
 description: "Dostęp po płatności gotówką w Sellfie: nadaj klientce zestaw kursów z panelu, ustaw termin, cofnij w razie pomyłki i napisz, że może się zalogować."
-date: 2026-12-24
+date: 2026-12-29
 topic: access
 cover:
   product: "Zestaw: 3 kursy"
   price: "249 zł"
   button: "Przyznaj dostęp"
   result: "Wszystkie trzy kursy"
-draft: true
 ---
 
 Dostęp po płatności gotówką dajesz w Sellfie z panelu: wybierasz osobę, wybierasz zestaw i klikasz **Przyznaj dostęp**. Klientka od razu ma wszystkie kursy z zestawu w **Moich produktach**. Najpierw tylko raz loguje się w Twoim sklepie swoim adresem e-mail.

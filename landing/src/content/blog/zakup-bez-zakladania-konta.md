@@ -2,14 +2,13 @@
 title: "Zakup bez rejestracji: czy trzeba zakładać konto?"
 keyword: "zakup bez rejestracji"
 description: "Zakup bez rejestracji w Sellfie: klient płaci jako gość, klika jeden link z maila i ma swój produkt. Bez hasła i bez rejestracji przed płatnością."
-date: 2026-12-24
+date: 2026-12-29
 topic: access
 cover:
   product: "Planer tygodnia"
   price: "29 zł"
   button: "Kupuję jako gość"
   result: "Bez hasła"
-draft: true
 ---
 
 Zakup bez rejestracji w Sellfie wygląda tak: klient płaci jako gość, a potem jednym linkiem z maila wchodzi do kupionego produktu. Konto powstaje przy okazji, bez wymyślania hasła. Przed płatnością nikt nie musi się nigdzie zapisywać.

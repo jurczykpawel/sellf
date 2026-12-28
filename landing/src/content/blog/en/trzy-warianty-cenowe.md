@@ -8,7 +8,6 @@ cover:
   price: "from $49"
   button: "Select"
   result: "One link"
-draft: true
 ---
 
 Good better best pricing in Sellf works like this: add three products and put them into one variant group. You get one link. The buyer sees three options side by side with prices and clicks one.

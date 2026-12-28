@@ -8,7 +8,6 @@ cover:
   price: "$5/month"
   button: "Read"
   result: "New article"
-draft: true
 ---
 
 The simplest Substack alternative with no monthly fee is Kit’s free plan. Choose Ghost for a newsletter with your own website or beehiiv for a growing list with ads and recommendations. If you already have a list and sell courses or files too, Sellf can handle payments, but you’ll need a separate service to send newsletters.

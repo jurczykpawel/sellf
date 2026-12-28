@@ -2,14 +2,13 @@
 title: "Patronite czy buycoffee.to: co wybrać twórcy"
 keyword: "Patronite czy buycoffee"
 description: "Patronite czy buycoffee.to: ile zostaje z 40 wpłat po 20 zł co miesiąc i na zbiórkę, czym się różnią i kiedy opłaca się własna strona z nagraniami."
-date: 2026-12-25
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "40 osób po 20 zł"
   price: "800 zł"
   button: "Porównaj"
   result: "Kto bierze mniej?"
-draft: true
 ---
 
 Patronite czy buycoffee? Przy stałych wpłatach co miesiąc taniej wychodzi buycoffee.to. Przy zbiórce na konkretny cel taniej wychodzi Patronite, bo nie bierze wtedy prowizji.

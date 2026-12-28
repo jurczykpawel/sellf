@@ -8,7 +8,6 @@ cover:
   price: "$24"
   button: "Buy with code"
   result: "One purchase"
-draft: true
 ---
 
 To make a one time discount code in Sellf, set **Global Usage Limit** to **1** and send your customer a link with the code. Once she buys, the next person pays full price. To keep someone else from using it first, tie the code to her email address too.

@@ -2,14 +2,13 @@
 title: "Jak sprzedawać na Instagramie pliki cyfrowe?"
 keyword: "jak sprzedawać na Instagramie"
 description: "Jak sprzedawać na Instagramie wzory w PDF bez własnej strony? Zobacz, co wpisać w bio, jak klientka pobiera plik i ile zostaje Ci ze sprzedaży za 29 zł."
-date: 2026-12-26
+date: 2026-12-29
 topic: selling
 cover:
   product: "Wzór torebki"
   price: "29 zł"
   button: "Kup wzór"
   result: "Torebka w PDF"
-draft: true
 ---
 
 Jak sprzedawać na Instagramie pliki i inne produkty cyfrowe bez własnej strony? W bio, czyli w opisie profilu, daj jeden link do sklepu. Na Instagramie pokazujesz, co można zrobić z Twojego wzoru, a w sklepie klientka wybiera wzór, płaci i od razu może pobrać PDF.

@@ -2,14 +2,13 @@
 title: "Jak sprzedać kurs online z filmami u siebie"
 keyword: "jak sprzedać kurs online"
 description: "Jak sprzedać kurs online z filmami na własnej stronie: gdzie trzymać nagrania, co widzi kursant po płatności i ile zostaje z kursu za 199 zł."
-date: 2026-12-23
+date: 2026-12-29
 topic: selling
 cover:
   product: "Kurs gitary: 3 lekcje"
   price: "199 zł"
   button: "Kupuję kurs"
   result: "Filmy dostępne po płatności"
-draft: true
 ---
 
 Jak sprzedać kurs online z filmami bez oddawania części każdej sprzedaży? Wrzuć nagrania na YouTube, Vimeo albo Bunny, a w Sellfie utwórz produkt i wklej ich adresy. Kursant płaci, loguje się i ogląda, a Sellf nie bierze prowizji, płacisz tylko opłatę Stripe za płatność.

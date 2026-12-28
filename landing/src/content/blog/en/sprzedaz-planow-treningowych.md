@@ -8,7 +8,6 @@ cover:
   price: "$19"
   button: "Buy the plan"
   result: "A table on your phone"
-draft: true
 ---
 
 Wondering how to sell workout plans online to a whole class? Put one exercise table in a Sellf product and sell access to as many people as you like. Buyers open it on their phones and see your corrections when they refresh the page.

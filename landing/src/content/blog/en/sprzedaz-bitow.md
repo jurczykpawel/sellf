@@ -8,7 +8,6 @@ cover:
   price: "$250"
   button: "Buy exclusive"
   result: "Files and license"
-draft: true
 ---
 
 How to sell beats online depends on what you promise the artist. You can sell a nonexclusive license many times or sell an exclusive once. In Sellf, attach the files and agreement to the beat, then archive it after the exclusive sells so the buyer keeps access.

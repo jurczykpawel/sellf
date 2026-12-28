@@ -2,14 +2,13 @@
 title: "Teachable czy Thinkific: lekcje i certyfikaty"
 keyword: "Teachable czy Thinkific"
 description: "Teachable czy Thinkific dla kursu z lekcjami, quizami i certyfikatami: abonament, prowizja i karta przy 20 sprzedażach miesięcznie, dla kogo która."
-date: 2026-12-24
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Kurs: 20 sprzedaży"
   price: "149 $"
   button: "Porównaj plany"
   result: "Którą wybrać?"
-draft: true
 ---
 
 Teachable czy Thinkific dla kursu z lekcjami, quizami i certyfikatami? Gdy potrzebujesz certyfikatów, taniej wychodzi Thinkific w planie Start. Gdy wystarczą lekcje i quizy, a chcesz aplikację dla kursantów, tańszy jest Teachable w planie Builder.

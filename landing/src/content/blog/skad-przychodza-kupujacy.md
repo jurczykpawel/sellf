@@ -2,14 +2,13 @@
 title: "Linki UTM: która kampania naprawdę sprzedaje?"
 keyword: "linki UTM"
 description: "Linki UTM w sklepie: dwa gotowe linki na Instagram i do newslettera, a potem raport, który pokazuje, ile zamówień i pieniędzy przyniósł każdy."
-date: 2026-12-25
+date: 2026-12-29
 topic: integrations
 cover:
   product: "Planer do druku"
   price: "49 zł"
   button: "Kupuję"
   result: "Skąd ten klient?"
-draft: true
 ---
 
 Linki UTM to adresy z krótkim dopiskiem na końcu, który mówi, skąd ktoś przyszedł. Daj osobny link do każdego miejsca, a Sellf zapisze dopisek przy zamówieniu. W raporcie **Źródła sprzedaży** zobaczysz, ile zamówień i pieniędzy przyniósł każdy.

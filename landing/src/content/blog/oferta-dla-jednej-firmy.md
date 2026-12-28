@@ -2,14 +2,13 @@
 title: "Oferta dla firmy: uzgodniona cena pod linkiem"
 keyword: "oferta dla firmy"
 description: "Oferta dla firmy z ceną ustaloną w rozmowie: osobny produkt w Sellfie, ukryty w sklepie, i link do zapłaty. Kroki, rachunek i kiedy lepszy jest kod."
-date: 2026-12-25
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Warsztat dla zespołu"
   price: "2400 zł"
   button: "Zamawiam"
   result: "Tylko z linku"
-draft: true
 ---
 
 Oferta dla firmy to w Sellfie osobny produkt z uzgodnioną ceną. Odznacz **Widoczny na stronie sklepu**, skopiuj link i wyślij go tej firmie. Firma płaci od razu albo przelewem, a inni klienci nie widzą tej oferty w sklepie.

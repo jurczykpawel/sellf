@@ -2,7 +2,7 @@
 title: "Jak zebrać maile przed premierą kursu w Sellfie"
 keyword: "maile przed premierą"
 description: "Darmowy rozdział kursu zbiera maile przed premierą, zanim otworzysz sprzedaż. Zobacz, jak ustawić w Sellfie produkt za 0 zł i co dzieje się dalej."
-date: 2026-12-22
+date: 2026-12-29
 topic: funnels
 cover:
   product: "Rozdział 1: światło z okna"
@@ -10,7 +10,6 @@ cover:
   field: "twoj@email.com"
   button: "Wyślij magiczny link"
   result: "Nowy adres na Twojej liście"
-draft: true
 ---
 
 Maile przed premierą zbierzesz, gdy dasz coś wartego adresu: darmowy rozdział kursu. W Sellfie to zwykły produkt z ceną 0 zł. Kto go chce, podaje adres, klika link w wiadomości i od razu ma dostęp, a Ty wiesz, do kogo napisać w dniu otwarcia sprzedaży.

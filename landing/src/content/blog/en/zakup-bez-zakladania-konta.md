@@ -2,14 +2,13 @@
 title: "Guest checkout: must buyers create an account?"
 keyword: "guest checkout"
 description: "Guest checkout in Sellf: the buyer pays without registering, clicks one link in the email and has the product. No password, no sign-up before paying."
-date: 2026-12-24
+date: 2026-12-29
 topic: access
 cover:
   product: "A weekly planner"
   price: "$9"
   button: "Pay as a guest"
   result: "No password"
-draft: true
 ---
 
 Guest checkout in Sellf works like this: the buyer pays as a guest, then one link in an email takes them into what they bought. The account is created along the way, with no password to invent. Nobody has to sign up before paying.

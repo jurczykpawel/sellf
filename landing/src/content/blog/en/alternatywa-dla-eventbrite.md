@@ -8,7 +8,6 @@ cover:
   price: "$30"
   button: "Compare the fees"
   result: "Eventbrite or your store"
-draft: true
 ---
 
 An Eventbrite alternative is your own store when your own audience signs up. At 30 tickets for $30, Eventbrite costs $113.10 in the US, while Sellf with Stripe and a server costs $41.10. If you need to find new people, Eventbrite can be better.

@@ -9,7 +9,6 @@ cover:
   field: "link with code"
   button: "Buy for less"
   result: "30 spots"
-draft: true
 ---
 
 A launch discount code takes three moves: you create the code, set a use limit and an end date, then send a link that already carries the discount. The reader types nothing, and you see how many people used it.

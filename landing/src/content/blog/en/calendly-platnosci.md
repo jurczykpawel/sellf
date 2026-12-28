@@ -8,7 +8,6 @@ cover:
   price: "$50"
   button: "Choose a time"
   result: "Worksheet and booking link"
-draft: true
 ---
 
 Calendly payments start on Standard at $10 per seat per month billed annually, through Stripe or PayPal and in five currencies. For appointments alone, Cal.com Free also takes Stripe payments and costs nothing. If you also sell worksheets or a course, a store can deliver the materials and booking link together after payment.

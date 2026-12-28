@@ -2,14 +2,13 @@
 title: "Alternatywa dla Shopify na same pliki i kursy"
 keyword: "alternatywa dla Shopify"
 description: "Czy warto przenieść szablony z Shopify? Porównaj koszty 100 sprzedaży po 19 $ w Shopify, Payhip, Sellfy, WooCommerce i Sellfie. Sprawdź, kto rozlicza VAT."
-date: 2026-12-26
+date: 2026-12-29
 topic: comparisons
 cover:
   product: "Plan posiłków"
   price: "19 $"
   button: "Pobierz szablony"
   result: "100 zamówień"
-draft: true
 ---
 
 Przy samych plikach alternatywa dla Shopify może dać Ci tylko 23 $ oszczędności miesięcznie. Jeśli wysyłasz też paczki albo chcesz gotowy sklep, zostań w Shopify. Na start bez abonamentu lub do rozliczania VAT w UE wybierz Payhip, na WordPressie sprawdź WooCommerce, a jeśli masz komu powierzyć serwer, rozważ Sellfa.

@@ -8,7 +8,6 @@ cover:
   price: "$49"
   button: "Buy the course"
   result: "Start lesson one"
-draft: true
 ---
 
 If you have no audience yet, try Udemy, where students already look for courses. How much does Udemy take? You keep 37% after deductions on marketplace sales or 97% through your referral link, so consider your own site if you already have readers willing to pay a higher price.
