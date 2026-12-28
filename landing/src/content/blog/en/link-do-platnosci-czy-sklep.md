@@ -46,12 +46,13 @@ Twenty buyers pay $15 each. These estimates exclude tax and apply the percentage
 | Stripe link | $300 | $14.70 | $0 | $285.30 |
 | Link with Managed Payments | $300 | $14.70 | $10.50 | $274.80 |
 | Sellf | $300 | $14.70 | about $6 hosting | about $279.30 |
+| Sellf with Managed Payments | $300 | $14.70 | $10.50 and about $6 hosting | about $268.80 |
 
 If you email every PDF yourself today, the extra $6 saves you 20 separate emails. For a different price, [work out your selling costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
 ## Who handles VAT and sales tax?
 
-With a standard Stripe link or a Sellf shop, you’re responsible for applicable taxes. Stripe links have an advantage here. With [Managed Payments](https://stripe.com/managed-payments), Stripe becomes the merchant of record and handles indirect taxes, including VAT, in over 80 countries.
+With a standard Stripe link or a regular sale in Sellf, you’re responsible for applicable taxes. Both also let you hand them to Stripe. With [Managed Payments](https://stripe.com/managed-payments), Stripe becomes the merchant of record and handles indirect taxes, including VAT, in over 80 countries.
 
 Check [which products qualify](https://docs.stripe.com/payments/managed-payments/eligibility). Ebooks are one example. The additional 3.5% applies to the total including tax, so adding tax at checkout increases the fee above the estimate. See also [how Stripe and Paddle handle tax](/en/blog/stripe-czy-paddle/).
 

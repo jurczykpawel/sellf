@@ -64,7 +64,7 @@ Często rozsądna odpowiedź to oba naraz: Etsy na nowych klientów, własny skl
 
 ## Własny sklep w Sellfie
 
-Sellf to Twój sklep bez prowizji od sprzedaży, a kod jest za darmo. Nie przyprowadza klientów i nie ma katalogu ofert, serwer i VAT są po Twojej stronie. Do pliku dodajesz link do pobrania, a klientka po zapłacie dostaje dostęp, jak w [sprzedaży ebooków i plików](/blog/sprzedaz-plikow-i-ebookow/). Zobacz też [porównanie Stan Store i Gumroad](/blog/stan-store-czy-gumroad/), [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) i [co Sellf daje za darmo i w Pro](/#pricing).
+Sellf to Twój sklep bez prowizji od sprzedaży, a kod jest za darmo. Nie przyprowadza klientów i nie ma katalogu ofert, serwer jest po Twojej stronie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Do pliku dodajesz link do pobrania, a klientka po zapłacie dostaje dostęp, jak w [sprzedaży ebooków i plików](/blog/sprzedaz-plikow-i-ebookow/). Zobacz też [porównanie Stan Store i Gumroad](/blog/stan-store-czy-gumroad/), [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) i [co Sellf daje za darmo i w Pro](/#pricing).
 
 <figure><img src="/assets/blog/etsy-czy-wlasny-sklep/pl/krok-1-strona.webp" alt="Strona planera ściennego z opisem i sumą do zapłaty na telefonie" width="785" height="934" loading="lazy" class="phone"></figure>
 

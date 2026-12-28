@@ -63,7 +63,7 @@ For comparison we use the same [US card rate](https://stripe.com/pricing) throug
 
 <figure><img src="/assets/blog/alternatywa-dla-kajabi/en/materials.webp" alt="First stitch video and pattern sheet on the student’s page" width="917" height="900" class="phone" loading="lazy"></figure>
 
-Sellf takes no commission. You handle tax yourself. There are no quizzes, mobile app or saved lesson progress. Your community lives elsewhere.
+Sellf takes no commission. You handle tax yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). There are no quizzes, mobile app or saved lesson progress. Your community lives elsewhere.
 
 Create your products in Sellf first. Then you can [import customers, orders and access](https://docs.sellf.app/import-history/) through the API. You can’t transfer active Kajabi subscriptions this way.
 

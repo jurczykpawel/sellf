@@ -47,14 +47,15 @@ Dwadzieścia osób płaci po 49 zł. Liczymy prowizję od sumy, bez VAT. Przy ka
 | Link Stripe | 980 zł | 34,70 zł | 0 zł | 945,30 zł |
 | Link z Managed Payments | 980 zł | 34,70 zł | 34,30 zł | 911 zł |
 | Sellf | 980 zł | 34,70 zł | serwer ok. 25 zł | ok. 920,30 zł |
+| Sellf z Managed Payments | 980 zł | 34,70 zł | 34,30 zł i serwer ok. 25 zł | ok. 886 zł |
 
 Jeśli dziś wysyłasz każdy PDF ręcznie, za około 25 zł miesięcznie oszczędzasz sobie 20 wysyłek. Przy innej cenie produktu przelicz [koszty sprzedaży](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
 
 ## Kto rozlicza VAT?
 
-Przy zwykłym linku Stripe i w Sellfie to Ty odpowiadasz za rozliczenie VAT. Link Stripe ma tu dodatkową opcję. W [Managed Payments](https://stripe.com/managed-payments) Stripe zostaje sprzedawcą i zajmuje się podatkami od sprzedaży, w tym VAT, w ponad 80 krajach.
+Przy zwykłym linku Stripe i zwykłej sprzedaży w Sellfie to Ty odpowiadasz za rozliczenie VAT. W obu możesz też oddać go Stripe. W [Managed Payments](https://stripe.com/managed-payments) Stripe zostaje sprzedawcą i zajmuje się podatkami od sprzedaży, w tym VAT, w ponad 80 krajach.
 
-[Polskie firmy mogą skorzystać z tej opcji](https://docs.stripe.com/payments/managed-payments/eligibility) przy sprzedaży kwalifikujących się produktów cyfrowych, na przykład e-booków. Dopłacasz 3,5% od kwoty z podatkiem. Jeśli doliczysz VAT do ceny, opłata będzie wyższa niż w tabeli. Zobacz też [kto rozlicza VAT w Stripe i Paddle](/blog/stripe-czy-paddle/).
+[Polskie firmy mogą skorzystać z tej opcji](https://docs.stripe.com/payments/managed-payments/eligibility) przy sprzedaży kwalifikujących się produktów cyfrowych, na przykład e-booków. Dopłacasz 3,5% od kwoty z podatkiem. Jeśli doliczysz VAT do ceny, opłata będzie wyższa niż w tabeli. Klient płaci wtedy kartą, bez BLIK-a. Zobacz też [kto rozlicza VAT w Stripe i Paddle](/blog/stripe-czy-paddle/).
 
 ## Kiedy wystarczy link?
 

@@ -76,4 +76,4 @@ W [Wix Stores](https://support.wix.com/en/article/wix-stores-adding-a-digital-pr
 
 ## Czego Sellf nie ma?
 
-Na stronie klubu możesz zebrać nagrania i pliki. Sellf nie prowadzi testów, nie mierzy postępu i nie wystawia certyfikatów. VAT rozliczasz Ty. [Porównaj pozostałe koszty sprzedaży](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
+Na stronie klubu możesz zebrać nagrania i pliki. Sellf nie prowadzi testów, nie mierzy postępu i nie wystawia certyfikatów. VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). [Porównaj pozostałe koszty sprzedaży](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).

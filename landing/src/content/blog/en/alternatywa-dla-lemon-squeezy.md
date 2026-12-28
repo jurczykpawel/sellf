@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-Which Lemon Squeezy alternative fits depends on who should handle sales tax after the shutdown on 31 March 2027. Stripe Managed Payments and Paddle handle it for you. Sellf is your own store, where you handle tax yourself.
+Which Lemon Squeezy alternative fits depends on who should handle sales tax after the shutdown on 31 March 2027. Stripe Managed Payments and Paddle handle it for you. Sellf is your own store, where you handle tax yourself or turn on Managed Payments.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-lemon-squeezy/film-en.mp4" poster="/assets/blog/alternatywa-dla-lemon-squeezy/film-en.webp" title="Sales history after moving to Sellf"></player-stack>
@@ -26,7 +26,7 @@ Prices and rules checked on 23 December 2026 on the providers’ own pages: [the
 | | Stripe Managed Payments | Paddle | Sellf |
 |---|---|---|---|
 | Fee per sale | 3.5% on top of Stripe fees | 5% + 50¢ | nothing to Sellf, you pay Stripe |
-| Sales tax and VAT | Stripe handles it | Paddle handles it | you handle it |
+| Sales tax and VAT | Stripe handles it | Paddle handles it | you, or Stripe (Managed Payments) |
 | Files and keys | not delivered | check before moving | a link to your file, keys in Pro |
 | Server | not needed for payment links | not needed for checkout | needed |
 
@@ -36,11 +36,11 @@ Lemon Squeezy charges 5% + 50¢ today, plus some extra fees. Sellers who move to
 
 **Paddle** also handles tax for you. It aims mainly at apps and software, and asks you to contact them for prices under $10. Ask whether it accepts your product.
 
-**Sellf** is a store you host yourself. It is the wrong choice if you want someone else to handle tax, do not want to keep a server running or have to carry subscriptions over: the history import does not include them. It does not move license keys either.
+**Sellf** is a store you host yourself. For one-time sales of e-books or courses you can [hand the tax to Stripe](https://docs.sellf.app/payment-mode/) for 3.5%. It is the wrong choice if you do not want to keep a server running or have to carry subscriptions over: the history import does not include them. It does not move license keys either.
 
 ## What 100 sales of $29 cost
 
-Revenue is $2,900, paid with US cards on a US Stripe account at 2.9% + 30¢ ([Stripe pricing](https://stripe.com/pricing)). Sellf with Stripe: about $114 in fees. Managed Payments adds 3.5%, so about $216, or $158 at the 1.5% migration price. Paddle and Lemon Squeezy’s base rate: $195. With Sellf, add hosting, which can start free, and your time for tax.
+Revenue is $2,900, paid with US cards on a US Stripe account at 2.9% + 30¢ ([Stripe pricing](https://stripe.com/pricing)). Sellf with Stripe: about $114 in fees. Managed Payments adds 3.5%, so about $216, or $158 at the 1.5% migration price. Paddle and Lemon Squeezy’s base rate: $195. With Sellf, add hosting, which can start free, and your time for tax or 3.5% for Managed Payments.
 
 ## How to move, step by step
 

@@ -53,7 +53,7 @@ By default Payhip [collects and remits VAT on digital products](https://help.pay
 
 ## A third way: Sellf
 
-Sellf is your own shop with no subscription and no commission. Jake adds a file, sets a price and sends the link. At $600 a month he pays Stripe for cards and about $6 for a [small server](https://www.digitalocean.com/pricing/droplets). The server and VAT are his job, and Sellf has no print-on-demand and no email campaigns. It suits someone who wants the shop on their own ground.
+Sellf is your own shop with no subscription and no commission. Jake adds a file, sets a price and sends the link. At $600 a month he pays Stripe for cards and about $6 for a [small server](https://www.digitalocean.com/pricing/droplets). The server is his job, and he files VAT himself or hands it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). Sellf has no print-on-demand and no email campaigns. It suits someone who wants the shop on their own ground.
 
 <figure><img src="/assets/blog/sellfy-czy-payhip/en/krok-1-strona.webp" alt="Product page with templates for $15" width="1056" height="1342" loading="lazy" class="phone"></figure>
 

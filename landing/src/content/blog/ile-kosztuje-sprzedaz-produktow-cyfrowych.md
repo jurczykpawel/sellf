@@ -49,7 +49,7 @@ Porównanie dotyczy plików. Abonament Podii czy Payhip płacisz także w miesi�
 
 ## Co kosztuje poza tabelą?
 
-- **VAT.** Payhip [pobiera i odprowadza VAT od plików w Unii i Wielkiej Brytanii](https://help.payhip.com/article/127-digital-eu-vat). W naffy i w Sellfie sprzedawcą jesteś Ty, więc VAT rozliczasz po swojej stronie, czasem z księgową.
+- **VAT.** Payhip [pobiera i odprowadza VAT od plików w Unii i Wielkiej Brytanii](https://help.payhip.com/article/127-digital-eu-vat). W naffy i w Sellfie sprzedawcą jesteś Ty, więc VAT rozliczasz po swojej stronie, czasem z księgową. W Sellfie możesz go też oddać Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 - **Domena.** Własny sklep potrzebuje adresu, który opłacasz co rok.
 - **Czas.** Sellfa instalujesz i aktualizujesz u siebie albo płacisz komuś, kto to zrobi.
 - **Większa baza.** W tabeli jest darmowy plan bazy, a płatny [zaczyna się od 25 $ miesięcznie](https://supabase.com/pricing).

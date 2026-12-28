@@ -43,7 +43,7 @@ No. Shopify’s free [Digital Products app](https://help.shopify.com/en/manual/p
 
 - **Payhip** suits a first launch with uncertain sales. It also [handles EU VAT on downloads](https://help.payhip.com/article/127-digital-eu-vat) by default.
 - **WooCommerce** makes sense if you already use WordPress and want an open source plugin. Check whether your current hosting plan can support a shop.
-- **Sellf** suits sellers who want downloads or access to recorded courses on their own site. Sellf takes no commission. You handle the server and taxes. The source code is available under the Elastic License 2.0.
+- **Sellf** suits sellers who want downloads or access to recorded courses on their own site. Sellf takes no commission. You handle the server, and you file VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). The source code is available under the Elastic License 2.0.
 
 ## When should you stay with Shopify?
 

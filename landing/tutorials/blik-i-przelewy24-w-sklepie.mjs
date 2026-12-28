@@ -109,7 +109,7 @@ async function setAutomatic(db) {
 }
 
 /** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
-async function maskStripeAccount(page, shop) {
+export async function maskStripeAccount(page, shop) {
   await page.addInitScript((name) => {
     const clean = () => {
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

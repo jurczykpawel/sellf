@@ -68,7 +68,7 @@ Obie platformy mają quizy i certyfikaty. Teachable wymienia certyfikaty przy pl
 
 ## Trzecia droga: Sellf
 
-Jeśli masz jeden kurs z nagraniami i własną stronę, możesz nie płacić abonamentu. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i sprzedajesz bez prowizji. Na tym samym przykładzie płacisz Stripe 34,42 $ i około 6 $ za mały serwer ([cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets), [cennik Stripe](https://stripe.com/pricing)). Sellfa instalujesz i aktualizujesz u siebie, a VAT i faktury są po Twojej stronie.
+Jeśli masz jeden kurs z nagraniami i własną stronę, możesz nie płacić abonamentu. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i sprzedajesz bez prowizji. Na tym samym przykładzie płacisz Stripe 34,42 $ i około 6 $ za mały serwer ([cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets), [cennik Stripe](https://stripe.com/pricing)). Sellfa instalujesz i aktualizujesz u siebie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 
 <figure><img src="/assets/blog/teachable-czy-podia/pl/krok-1-moje-produkty.webp" alt="Kupiony kurs na liście Moje produkty" width="782" height="994" loading="lazy" class="phone"></figure>
 

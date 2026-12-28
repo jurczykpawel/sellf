@@ -42,7 +42,7 @@ Po opłacie za kartę z 27 $ zostaje około 25,92 $. Przy pięciu zakupach po od
 
 ## Co Creative Market robi za Ciebie?
 
-Ola robi zaproszenia i szuka rysunku lisa. Może trafić na grafiki Zuzy, choć nigdy o niej nie słyszała. Serwis obsłuży kartę i [rozliczy VAT](https://support.creativemarket.com/hc/en-us/articles/218194138). We własnym sklepie VAT jest po Twojej stronie.
+Ola robi zaproszenia i szuka rysunku lisa. Może trafić na grafiki Zuzy, choć nigdy o niej nie słyszała. Serwis obsłuży kartę i [rozliczy VAT](https://support.creativemarket.com/hc/en-us/articles/218194138). We własnym sklepie VAT jest po Twojej stronie, a w Sellfie możesz go oddać Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 
 Żeby otworzyć sklep na Creative Market, [wyślij zgłoszenie z linkiem do portfolio](https://support.creativemarket.com/hc/en-us/articles/201251700). Ocenia je człowiek.
 

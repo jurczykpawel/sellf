@@ -77,4 +77,4 @@ Od 23 lipca 2026 r. [Squarespace nie sprzedaje już tego dodatku](https://suppor
 
 ## Czego Sellf nie ma?
 
-W Squarespace lekcje i konto klientki zostają na stronie pracowni. W [Sellfie](/#pricing) klientka ma filmy i pliki na jednej stronie w sklepie. Nie ma quizów, śledzenia postępów ani certyfikatów. Ty dbasz o serwer, aktualizacje i rozliczenie VAT. Przed decyzją policz [koszty sprzedaży](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) dla swoich cen.
+W Squarespace lekcje i konto klientki zostają na stronie pracowni. W [Sellfie](/#pricing) klientka ma filmy i pliki na jednej stronie w sklepie. Nie ma quizów, śledzenia postępów ani certyfikatów. Ty dbasz o serwer i aktualizacje, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Przed decyzją policz [koszty sprzedaży](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) dla swoich cen.

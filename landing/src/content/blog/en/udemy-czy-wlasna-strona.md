@@ -63,4 +63,4 @@ Perhaps people already come to you every Friday to learn how to finish their wee
 
 ## What won’t Sellf do?
 
-[Sellf](/en/#pricing) has no marketplace to bring you students. You install the shop yourself and handle applicable sales taxes. Kate can watch lessons and download files. For progress tracking, quizzes or completion certificates, [compare Teachable and Thinkific](/en/blog/teachable-czy-thinkific/) instead.
+[Sellf](/en/#pricing) has no marketplace to bring you students. You install the shop yourself, and you file sales tax yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). Kate can watch lessons and download files. For progress tracking, quizzes or completion certificates, [compare Teachable and Thinkific](/en/blog/teachable-czy-thinkific/) instead.

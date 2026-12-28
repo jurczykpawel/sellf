@@ -64,4 +64,4 @@ Gdy ludzie przychodzą konkretnie do Ciebie, bo np. co tydzień pokazujesz im, j
 
 ## Czego Sellf nie zrobi?
 
-[Sellf](/#pricing) nie ma katalogu, w którym obcy kursanci znajdą Twój kurs. Sklep instalujesz u siebie i sam zajmujesz się rozliczeniem VAT. Kasia może oglądać lekcje i pobierać pliki, ale Sellf nie sprawdzi jej postępów, nie zrobi testu ani nie wystawi certyfikatu. Jeśli tego potrzebujesz, [porównaj Teachable i Thinkific](/blog/teachable-czy-thinkific/).
+[Sellf](/#pricing) nie ma katalogu, w którym obcy kursanci znajdą Twój kurs. Sklep instalujesz u siebie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Kasia może oglądać lekcje i pobierać pliki, ale Sellf nie sprawdzi jej postępów, nie zrobi testu ani nie wystawi certyfikatu. Jeśli tego potrzebujesz, [porównaj Teachable i Thinkific](/blog/teachable-czy-thinkific/).

@@ -1,70 +1,65 @@
 ---
 title: "Sprzedaż w kilku walutach w złotówkach i w euro"
 keyword: "sprzedaż w kilku walutach"
-description: "Jak sprzedawać ten sam kurs za 120 zł i 29 €? Ustaw dwie ceny w jednym sklepie, sprawdź, kiedy klient zapłaci BLIK-iem i kto płaci za przewalutowanie."
+description: "Jeden kurs za 120 zł, a klientka z Niemiec widzi i płaci 28 €. Zobacz, jak włączyć ceny w euro, kto płaci za przewalutowanie i co z BLIK-iem."
 date: 2026-12-26
 topic: products
 cover:
   product: "Kurs akwareli"
-  price: "120 zł, 29€"
-  button: "Wybierz cenę"
-  result: "Dwa linki do kursu"
+  price: "120 zł, 28 €"
+  button: "Zapłać w euro"
+  result: "Jeden link dla wszystkich"
 draft: true
 ---
 
-Sprzedaż w kilku walutach w jednym sklepie jest możliwa. W Sellfie dodajesz dwa produkty z tym samym plikiem, jeden za 120 zł, drugi za 29 €. Każdej grupie wysyłasz jej link, a obie ceny ustalasz Ty.
+Sprzedaż w kilku walutach w jednym sklepie nie wymaga osobnych produktów. W Sellfie wpisujesz jedną cenę, na przykład 120 zł, i włączasz sprzedaż za granicę. Klientka z Niemiec otwiera ten sam link, widzi 28 € i dokładnie tyle płaci.
 
 <figure class="film">
-<player-stack src="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.mp4" poster="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.webp" title="Kurs akwareli za 120 zł i 29 €"></player-stack>
+<player-stack src="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.mp4" poster="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.webp" title="Kurs akwareli w złotówkach i w euro"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.webp" src="/assets/blog/sprzedaz-w-kilku-walutach/film-pl.mp4"></video></noscript>
-<figcaption>Dwie ceny kursu i przychód w obu walutach na przykładowych danych.</figcaption>
+<figcaption>Włączenie euro i strona kursu na telefonie klientki z Niemiec, na przykładowych danych.</figcaption>
 </figure>
 
 ## Jak działa sprzedaż w kilku walutach?
 
-Załóżmy, że tak jak Lena uczysz malowania akwarelą. W niedzielę wysyłasz czytelnikom szkic do wydruku. Pod szkicem dajesz link do płatnego kursu w PDF. Czytelnicy z Polski znają już cenę, bo tydzień temu w mailu padła kwota 120 zł.
+Załóżmy, że tak jak Lena uczysz malowania akwarelą. W niedzielę wysyłasz czytelnikom szkic do wydruku i link do płatnego kursu w PDF. Czytelnicy z Polski widzą 120 zł. Czytelniczka z Niemiec widzi 28 €, więc nie musi niczego przeliczać.
 
-A co wpisać w mailu do osób, które płacą w euro? Możesz spokojnie wpisać 29 €. Nawet jeśli ktoś otworzy wiadomość dopiero za miesiąc, zobaczy tę cenę, o ile sam jej nie zmienisz. Raz na kwartał sprawdź, czy obie kwoty nadal Ci odpowiadają.
+Obok ceny ma listę **Waluta**. Jeśli woli zapłacić w złotówkach, zmienia ją jednym ruchem.
 
-## Jak ustawić cenę w dwóch walutach?
+Kraj klienta sklep rozpoznaje sam, gdy Twoja strona działa za Cloudflare albo na Vercelu. W innym przypadku klient zaczyna od ceny w złotówkach i sam wybiera euro z listy.
 
-1. Dodaj kurs za 120 zł. Przy cenie wybierz **PLN**. W sekcji **Co dostaje klient** wklej [link do pobrania pliku](/blog/sprzedaz-plikow-i-ebookow/) i zapisz produkt.
-2. Przy kursie wybierz **Duplikuj**. Nadaj kopii własny adres. Wpisz 29 i wybierz **EUR**. Sprawdź, czy link do pliku jest taki sam, i zapisz kopię.
-3. Na polskiej stronie pod przyciskiem zakupu wstaw adres pierwszego produktu. Na stronie dla osób płacących w euro wstaw drugi. Tak samo rozdziel linki w mailach.
+## Jak włączyć ceny w euro?
 
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-1-cena.webp" alt="Cena 29 i wybrana waluta EUR w formularzu kursu" width="926" height="146" loading="lazy" class="phone"></figure>
+1. Otwórz **Ustawienia**, potem **Płatności** i znajdź **Sprzedaż za granicę**.
+2. Wybierz **Nasze przeliczanie**. Euro, dolar i funt są już zaznaczone. Możesz dodać inne waluty albo którąś wyłączyć.
+3. Kliknij **Zapisz**. Potem otwórz stronę produktu i wybierz euro z listy przy cenie.
 
-Otwórz oba linki na telefonie. Sprawdź cenę tuż przed zapłatą. Jeśli proponujesz w koszyku dodatkowy zestaw szkiców, ustaw go w tej samej walucie co kurs.
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-1-ustawienia.webp" alt="Sprzedaż za granicę z wybranym przeliczaniem i zaznaczonym euro" width="926" height="1447" loading="lazy" class="phone"></figure>
 
-Na premierę chcesz dać wszystkim 10% rabatu? Wybierz oba produkty przy jednym [kodzie rabatowym](/blog/kody-rabatowe-na-premiere/). Klient zapłaci 108 zł albo 26,10 €. Rabat kwotowy ma własną walutę, więc kod na 10 zł nie zadziała przy cenie w euro.
+## Skąd bierze się 28 €?
 
-## Czy potrzebujesz konta w euro?
+Sellf bierze aktualny kurs i dolicza 2% na koszt przewalutowania. Przy kursie 1 zł = 0,2253 € ze 120 zł wychodzi 27,57 €. Pełna kwota w złotówkach zostaje pełną kwotą w euro, więc cena rośnie do 28 €. Cena 99,99 zł zmieni się tak samo w cenę z końcówką ,99.
 
-Nie. Jeśli rozliczasz się w złotówkach, [Stripe domyślnie przelicza wpływy](https://docs.stripe.com/payouts/multicurrency-settlement) z euro na złotówki. Jeśli chcesz też wydawać euro, sprawdź, czy możesz włączyć osobne saldo i wypłacać euro na konto w tej walucie. Sprawdź też koszt takiej wypłaty.
+Marżę zmienisz od 0 do 10%, a zaokrąglanie możesz wyłączyć. Kurs zmienia się z czasem, więc za miesiąc klientka może zobaczyć 29 €. Kwota w otwartym już zamówieniu się nie zmieni.
+
+<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-2-waluta.webp" alt="Strona kursu na telefonie z ceną 28 € i listą Waluta" width="893" height="859" loading="lazy" class="phone"></figure>
+
+## A jeśli chcesz stałą cenę 29 €?
+
+Zrób drugi produkt. Przy kursie wybierz **Duplikuj**, wpisz 29 i wybierz **EUR**. Obie kopie mają ten sam [link do pliku](/blog/sprzedaz-plikow-i-ebookow/), a Ty wysyłasz każdej grupie jej adres. Ta droga sprawdza się też przy abonamentach i wydarzeniach, bo ich cena zostaje w walucie produktu.
 
 ## Kto płaci za przewalutowanie?
 
-Gdy Stripe przelicza wpływy na Twoją walutę, koszt ponosisz Ty. Sprawdź stawkę w [cenniku Stripe](https://stripe.com/en-pl/pricing). A jeśli klient wybierze 29 € i zapłaci kartą do konta w złotówkach? Wtedy jego bank też może pobrać opłatę. Dlatego obok przycisku napisz, w jakiej walucie klient zapłaci.
+Jeśli rozliczasz się w złotówkach, [Stripe domyślnie przelicza wpływy](https://docs.stripe.com/payouts/multicurrency-settlement) z euro na złotówki i pobiera za to opłatę. Dlatego Sellf dolicza do ceny 2%. Sprawdź swoją stawkę w [cenniku Stripe](https://stripe.com/en-pl/pricing). Konta w euro nie potrzebujesz.
 
-Przed sprzedażą za granicę ustal z księgową, jak rozliczysz VAT.
+Przed sprzedażą za granicę ustal z księgową, jak rozliczysz VAT. Możesz go też [oddać Stripe](/blog/stripe-czy-paddle/). Wtedy to Stripe dobiera walutę klienta.
 
 ## Czy klient zapłaci BLIK-iem?
 
-Tak, jeśli udostępnisz BLIK przy kursie za 120 zł. [Stripe przyjmuje BLIK tylko w złotówkach](https://docs.stripe.com/payments/blik). Jeśli ktoś pyta, gdzie wpisać kod, sprawdź najpierw, który link dostał. Zobacz, [jak włączyć BLIK i Przelewy24](/blog/blik-i-przelewy24-w-sklepie/).
+Tak, w złotówkach. [Stripe przyjmuje BLIK tylko w tej walucie](https://docs.stripe.com/payments/blik), więc przy cenie w euro klient płaci kartą. Zobacz, [jak włączyć BLIK i Przelewy24](/blog/blik-i-przelewy24-w-sklepie/).
 
 ## Jak zobaczyć sprzedaż w obu walutach?
 
-Kiedy masz już opłacone zamówienia w obu walutach, otwórz pulpit i wybierz **Pogrupowane według waluty**. Załóżmy, że Lena sprzedaje na razie tylko ten kurs. Po pierwszym miesiącu widzi dwie kwoty.
-
-- 30 osób po 120 zł daje 3600 zł.
-- 20 osób po 29 € daje 580 €.
-
-<figure><img src="/assets/blog/sprzedaz-w-kilku-walutach/pl/krok-2-pulpit.webp" alt="Przychód na pulpicie w złotówkach i euro" width="898" height="631" loading="lazy" class="phone"></figure>
-
-Pulpit odejmuje zwroty. Jeśli chcesz poznać łączny przychód w złotówkach, wybierz **Przelicz na** i **PLN**. To szacunek. Stripe mógł przeliczyć każdą wpłatę po innym kursie.
-
-## Kiedy to nie wystarczy?
-
-Jeśli chcesz drukować na ulotkach jeden adres, pod którym cena sama zmienia walutę zależnie od kraju, poszukaj sklepu z taką funkcją. W Sellfie możesz na swojej stronie umieścić obok siebie dwa przyciski i zostawić wybór klientowi.
+W szczegółach zamówienia widzisz obie kwoty: ile klientka zapłaciła w euro i ile to złotych po kursie z tego zamówienia. Przychód na pulpicie liczy się w złotówkach, więc nie musisz niczego dodawać na kalkulatorze.
 
 [Sprawdź, co zawiera darmowa wersja Sellfa](/#pricing).

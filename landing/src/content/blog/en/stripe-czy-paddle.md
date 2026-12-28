@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-Stripe vs Paddle? If you handle your own sales tax and want the lower fee, pick your own Stripe account. If you sell software to many countries and want someone else to be the seller on the receipt and file the tax, pick Paddle.
+Stripe vs Paddle? If you handle your own sales tax and want the lower fee, pick your own Stripe account. If you sell software to many countries and want someone else to be the seller on the receipt and file the tax, pick Paddle or Stripe Managed Payments.
 
 <figure class="film">
 <player-stack src="/assets/blog/stripe-czy-paddle/film-en.mp4" poster="/assets/blog/stripe-czy-paddle/film-en.webp" title="Selling an app in Sellf on your own Stripe"></player-stack>
@@ -58,7 +58,7 @@ You can stay with Stripe and still hand off the tax. With Managed Payments, Stri
 
 Sellf is a shop on your own Stripe account. You get a product page, file delivery after payment, a buyer account, discount codes and a report, and no commission on sales. License keys for software are in the paid Pro version.
 
-To be fair: the server and the sales tax are on your side, and Sellf supports neither Paddle nor Managed Payments. If you want to hand off the tax, our advice is to take Paddle. This is Mark’s sale in the Sellf panel:
+You file the sales tax yourself or hand it to Stripe. In Sellf you choose per product: **Regular sale** or **Managed Payments**. The second one works for one-time sales of digital products, paid by card ([how to turn it on](https://docs.sellf.app/payment-mode/)). Selling software by subscription and want to hand off the tax? Take Paddle. You provide the server for Sellf. This is Mark’s sale in the Sellf panel:
 
 <figure><img src="/assets/blog/stripe-czy-paddle/en/krok-1-platnosci.webp" alt="Payments in the panel with one purchase and the full $25" width="907" height="787" loading="lazy" class="phone"></figure>
 
