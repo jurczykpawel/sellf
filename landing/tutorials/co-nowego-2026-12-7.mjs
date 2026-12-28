@@ -42,8 +42,8 @@ export default {
     },
     {
       say: {
-        pl: 'Teraz widzi dwadzieścia dwa euro i dziewięćdziesiąt dziewięć centów. Płaci kartą i dokładnie tyle schodzi z jej karty. Ty nie robisz osobnego produktu w euro.',
-        en: 'Now she sees twenty six euros and ninety nine cents. She pays by card, and exactly that amount is charged. You do not make a separate product in euros.',
+        pl: 'Teraz widzi dwadzieścia dwa euro i dziewięćdziesiąt dziewięć centów. Płaci kartą dokładnie tyle, ile widzi. Ty nie robisz osobnego produktu w euro.',
+        en: 'Now she sees twenty six euros and ninety nine cents. She pays by card exactly what she sees. You do not make a separate product in euros.',
       },
       async run(r, { locale, data, m }) {
         const sent = await buy(r.page, link(locale, data), m, ...data.buyer);

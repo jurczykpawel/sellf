@@ -28,7 +28,7 @@ Sześć zmian, każda na jednej sytuacji. Pełna lista jest w [notatkach wydania
 
 Klientka z Niemiec otwiera kurs, który kosztuje 99,99 zł. Wybiera euro i przy przykładowym kursie z marżą widzi 22,99 €. Tyle samo płaci.
 
-**Ty** nie robisz osobnego produktu w euro, a w zamówieniu widzisz obie kwoty. **Klientka** wie, ile zapłaci, zanim wyjmie kartę. Włączasz to w **Ustawienia → Płatności → Sprzedaż za granicę**. Dotyczy zakupów jednorazowych; subskrypcje zostają w walucie produktu.
+**Ty** nie robisz osobnego produktu w euro, a w zamówieniu widzisz obie kwoty. **Klientka** wie, ile zapłaci, zanim wyjmie kartę. Włączasz to w **Ustawienia → Płatności → Sprzedaż za granicę**. Dotyczy zakupów jednorazowych; subskrypcje zostają w walucie produktu. Osobne ceny w kilku walutach opisuje [sprzedaż w kilku walutach](/blog/sprzedaz-w-kilku-walutach/).
 
 <figure><img src="/assets/blog/co-nowego-2026-12-7/pl/cena-w-euro.webp" alt="Strona kursu na telefonie z ceną 22,99 € po wyborze euro" width="1056" height="1500" loading="lazy" class="phone"></figure>
 
@@ -38,7 +38,7 @@ Klientka z Niemiec otwiera kurs, który kosztuje 99,99 zł. Wybiera euro i przy 
 
 Sprzedajesz kurs do wielu krajów i nie chcesz liczyć podatku w każdym z nich. W trybie Managed Payments sprzedawcą jest Stripe pod marką Link: on wystawia dokument i rozlicza podatek w obsługiwanych krajach. Kosztuje to 3,5% od kwoty, obok opłaty za kartę.
 
-**Ty** dalej dostarczasz materiały. **Klient** dostaje dokument od Link i dostęp od Twojego sklepu. Działa dla produktów cyfrowych, a kupujący płaci kartą. Szczegóły są w [opisie trybu płatności](https://docs.sellf.app/pl/payment-mode/).
+**Ty** dalej dostarczasz materiały. **Klient** dostaje dokument od Link i dostęp od Twojego sklepu. Działa dla produktów cyfrowych, a kupujący płaci kartą. Szczegóły są w [opisie trybu płatności](https://docs.sellf.app/pl/payment-mode/). Jak różnią się sprzedawca i pośrednik, pokazuje wpis [Stripe czy Paddle](/blog/stripe-czy-paddle/).
 
 ### Zgoda na natychmiastową dostawę
 
@@ -56,7 +56,7 @@ Ola i Kuba otworzyli kasę na tę samą ostatnią sztukę w promocji. Kuba kupi�
 
 Przed otwarciem sklepu robisz próbne zakupy kartą testową. Teraz przychód, wykresy i cele liczą tylko prawdziwą sprzedaż.
 
-**Ty** widzisz, ile naprawdę zarabiasz. Żeby zobaczyć też testy, otwórz **⋯** obok filtra produktu i wybierz **Uwzględnij płatności testowe**. **Klient** na tym nie zmienia nic.
+**Ty** widzisz, ile naprawdę zarabiasz. Żeby zobaczyć też testy, otwórz **⋯** obok filtra produktu i wybierz **Uwzględnij płatności testowe**. Dla klienta nic się nie zmienia.
 
 ### Aktualizacja z zabezpieczeniem
 

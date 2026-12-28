@@ -28,7 +28,7 @@ Six changes, each shown with one situation. The full list is in the [release not
 
 A buyer in Germany opens your course, which costs $29.99. She picks euros and, with our example rate and margin, sees €26.99. She pays exactly that.
 
-**You** do not create a separate product in euros, and the order shows both amounts. **She** knows the total before she takes out her card. Turn it on in **Settings → Payments → Foreign sales**. It covers one-time purchases; subscriptions stay in the product currency.
+**You** do not create a separate product in euros, and the order shows both amounts. **She** knows the total before she takes out her card. Turn it on in **Settings → Payments → Foreign sales**. It covers one-time purchases; subscriptions stay in the product currency. For separate prices in several currencies, see [selling in several currencies](/en/blog/sprzedaz-w-kilku-walutach/).
 
 <figure><img src="/assets/blog/co-nowego-2026-12-7/en/cena-w-euro.webp" alt="Course page on a phone with a price of €26.99 after choosing euros" width="1056" height="1500" loading="lazy" class="phone"></figure>
 
@@ -38,7 +38,7 @@ A buyer in Germany opens your course, which costs $29.99. She picks euros and, w
 
 You sell a course to many countries and do not want to work out tax in each one. With Managed Payments, Stripe sells under the Link brand: it issues the document and handles tax in the supported countries. It costs 3.5% of the amount, on top of the card fee.
 
-**You** still deliver the content. **The buyer** gets the document from Link and access from your shop. It works for digital products, and buyers pay by card. See the [payment mode guide](https://docs.sellf.app/payment-mode/).
+**You** still deliver the content. **The buyer** gets the document from Link and access from your shop. It works for digital products, and buyers pay by card. See the [payment mode guide](https://docs.sellf.app/payment-mode/). The difference between selling yourself and having a seller of record is covered in [Stripe or Paddle](/en/blog/stripe-czy-paddle/).
 
 ### Consent to immediate delivery
 
@@ -56,7 +56,7 @@ Olivia and Jake open checkout for the same last sale unit. Jake buys first. When
 
 Before opening your shop you bought something with a test card. Now revenue, charts and goals count real sales only.
 
-**You** see what you really earn. To see tests too, open **⋯** next to the product filter and select **Include test payments**. **Buyers** notice nothing.
+**You** see what you really earn. To see tests too, open **⋯** next to the product filter and select **Include test payments**. Nothing changes for buyers.
 
 ### Updates with a safety net
 
