@@ -56,6 +56,8 @@ export default {
         await total.getByText(data.total).first().waitFor({ timeout: 60_000 });
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [toast, title, total], 40, 440);
+        // The new price redraws the order summary once.
+        await r.page.waitForTimeout(2500);
         await r.look(total);
       },
     },
