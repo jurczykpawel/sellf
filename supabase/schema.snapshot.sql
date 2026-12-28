@@ -30014,7 +30014,6 @@ function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_pa
 function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_payment_intent_id text, p_only_if_missing boolean) | service_role | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | service_role | EXECUTE | postgres | -
-function | public.set_product_updated_at() | authenticated | EXECUTE | postgres | -
 function | public.set_product_updated_at() | postgres | EXECUTE | postgres | -
 function | public.set_product_updated_at() | service_role | EXECUTE | postgres | -
 function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres | -

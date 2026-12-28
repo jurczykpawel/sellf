@@ -21,7 +21,7 @@ BEGIN
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.set_product_updated_at() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.set_product_updated_at() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_product_updated_at() TO service_role;
 
 DROP TRIGGER update_products_updated_at ON public.products;
 CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products
