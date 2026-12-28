@@ -115,6 +115,19 @@ for (const locale of ['pl', 'en'] as const) {
     expect((await db.from('products').select('is_active').eq('id', id).single()).data?.is_active).toBe(false);
   });
 
+  test(`${locale}: a save over a product changed meanwhile is refused and keeps what was typed`, async ({ page }) => {
+    const id = await product({ is_active: false, description: 'as loaded' });
+    await tutorialAdmin(page, 'editor-feedback', false);
+    await page.goto(`/${locale}/dashboard/products?open=${id}`);
+    const save = await readySave(page, p.form.updateProduct);
+    await page.locator('#name').fill(`Typed ${id}`);
+    expect((await db.from('products').update({ description: 'changed by someone else' }).eq('id', id)).error).toBeNull();
+    await save.click();
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: p.staleProductError })).toBeVisible();
+    await expect(page.locator('#name')).toHaveValue(`Typed ${id}`);
+    expect((await db.from('products').select('description').eq('id', id).single()).data?.description).toBe('changed by someone else');
+  });
+
   test(`${locale}: webhook row actions name their webhook`, async ({ page }) => {
     const description = `Feedback hook ${randomUUID()}`;
     const { data, error } = await db.from('webhook_endpoints').insert({ url: 'https://example.com/editor-feedback', description, events: ['purchase.completed'], secret: randomUUID(), is_active: false }).select('id').single();

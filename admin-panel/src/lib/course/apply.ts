@@ -186,6 +186,13 @@ function flattenItems(draft: Draft): ContentItem[] {
   return [...ordered, ...rest.values()].map((item, index) => ({ ...item, order: index + 1 }));
 }
 
+/** Flattens a validated course saved whole; a config without sections stays as it is. */
+export function flattenCourse(config: unknown): unknown {
+  if (!hasCourseLayout(config)) return config;
+  const draft = config as Draft;
+  return { ...draft, content_items: flattenItems(draft) };
+}
+
 export type CourseResult = { success: true; config: ProductContentConfig } | { success: false; errors: CourseErrors };
 
 export function applyCourseOps(contentConfig: unknown, ops: unknown): CourseResult {

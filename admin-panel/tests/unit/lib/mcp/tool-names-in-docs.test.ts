@@ -47,7 +47,8 @@ const NOT_TOOLS = new Set(['compare_at_price', /* refund error code */ 'refund_o
   /* Invoice audit actions */ 'issue_requested', 'issue_failed',
   /* GET /refund-requests item field */ 'refund_method', /* GA4 / Meta tracking event names */ 'add_payment_info', 'add_to_cart',
   /* GET /imports/{id} response field */ 'revert_blockers',
-  /* PATCH /users/{id}/access body field */ 'extend_days']);
+  /* PATCH /users/{id}/access body field */ 'extend_days',
+  /* course operations: `op` of PATCH /products/{id}/course */ 'add_section', 'add_lesson', 'add_item']);
 
 function files(rel: string, ext = /\.(md|mdx|txt)$/): string[] {
   const full = path.join(REPO, rel);

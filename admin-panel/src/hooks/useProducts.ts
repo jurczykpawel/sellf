@@ -92,7 +92,8 @@ function otoPayload(fields: OtoFields) {
   };
 }
 
-type ProductUpdateData = Partial<ProductCreateData>;
+/** `expected_updated_at`: the version the editor loaded; the API refuses the save when the product changed since. */
+type ProductUpdateData = Partial<ProductCreateData> & { expected_updated_at?: string };
 
 /**
  * Hook for products CRUD operations using v1 API

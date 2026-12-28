@@ -51,6 +51,7 @@ const refusalMessageKey = (err: unknown): string | undefined => {
   // A material stored with another type's settings: the generic "check the fields" points at nothing visible.
   if (err.details?._errors?.some(message => message.includes(FOREIGN_CONFIG_KEY_ERROR))) return 'contentKeysError';
   if (err.details?._errors?.some(message => message.includes('bump_sales_mode_mismatch'))) return 'salesModeMismatch';
+  if (err.details?.reason?.includes('stale_product')) return 'staleProductError';
   return REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''];
 };
 // Query parameters that only drive the product editor; a closed editor leaves none behind.
@@ -244,7 +245,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     setSubmitting(true);
     try {
       // Use the v1 API hook to update the product (OTO is handled inside the hook)
-      const saved = await updateProduct(editingProduct.id, formData);
+      const saved = await updateProduct(editingProduct.id, { ...formData, expected_updated_at: editingProduct.updated_at });
 
       closeEditor();
       void fetchProducts();

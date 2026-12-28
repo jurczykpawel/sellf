@@ -225,6 +225,24 @@ Po publikacji udostępnij `/pl/checkout/SLUG?coupon=WIR30`. Kupon daje 30 zł za
 zarówno w progu 47, jak i 67 zł; bumpy zachowują cenę. Progi i terminy wydarzenia
 agent dodaje przez pola `sessions` i `tiers` produktu. Usuń nieużywany kupon i szkic po próbie.
 
+## Przepis 5: Dodaj lekcję do kursu
+
+Użyj klucza z `products:read`, `products:write`. Produkt ma już [kurs](/pl/api/#kurs-i-wersja-produktu) z sekcją.
+
+```text
+Użyj MCP Sellf. Odczytaj kurs produktu UUID_PRODUKTU i dodaj na końcu sekcji
+„Podstawy” jedną lekcję „Paleta kolorów” z filmem
+https://youtu.be/AbC123xYz_0. Nie wysyłaj pozostałych lekcji. Gdy zapis
+zwróci 409, odczytaj kurs ponownie i przed ponowieniem powiedz, co się zmieniło.
+```
+
+```json
+{"name":"get_product_course","arguments":{"id":"UUID_PRODUKTU"}}
+{"name":"update_product_course","arguments":{"id":"UUID_PRODUKTU","body":{"expected_updated_at":"2026-05-04T10:00:00.123456+00:00","ops":[{"op":"add_lesson","section_id":"ID_SEKCJI","before_id":null,"lesson":{"id":"paleta","title":"Paleta kolorów","item_ids":["film-10"]},"items":[{"id":"film-10","type":"video_embed","title":"Dobór kolorów","is_active":true,"config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}}}
+```
+
+Jako `expected_updated_at` wyślij dokładnie to, co zwrócił odczyt. Odpowiedź zawiera nowe `updated_at` do następnej zmiany. 409 `stale_product` oznacza, że ktoś zapisał produkt po Twoim odczycie: odczytaj go ponownie, zakończ, jeśli lekcja już tam jest, a w przeciwnym razie ponów operację z nową wersją tylko wtedy, gdy nie nadpisze tej pracy.
+
 ## Weryfikacja i sprzątanie
 
 Endpoint sprawdza `admin-panel/tests/api/mcp.test.ts`: oficjalny klient SDK MCP łączy się z działającym lokalnym Sellf kluczem ograniczonym do `products:read` (inicjalizacja, lista narzędzi ograniczona do tego zakresu, prawdziwe wywołanie `get_product`, zapis spoza zakresu odrzucony bez zmiany produktu, wyszukiwanie i wywołanie w trybie skróconym) oraz sprawdza, że brak klucza i sama sesja panelu dostają 401. Argumenty w przepisach odpowiadają generowanym schematom narzędzi; samych przepisów nie uruchamiamy automatycznie end-to-end i nic tu nie uruchamia modelu AI ani płatności Stripe.

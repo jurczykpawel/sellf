@@ -2098,6 +2098,7 @@
       "updateSuccess": "Product \"{name}\" was successfully updated",
       "savedWithWarnings": "Saved “{name}”, but its categories, tags or OTO offer were not saved. Open the product and save it again.",
       "updateError": "Failed to update product",
+      "staleProductError": "Someone else changed this product in the meantime. Your changes are still in the form. To save them, open the product again in a new tab and copy them over.",
       "loadError": "Could not load the product. Try again.",
       "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
