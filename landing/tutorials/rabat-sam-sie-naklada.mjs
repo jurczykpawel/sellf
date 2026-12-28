@@ -31,7 +31,7 @@ export default {
         // The toast sits in the column of the page, and the answer waits for the sentence that announces it.
         await r.page.addInitScript(() => {
           const sheet = new CSSStyleSheet();
-          sheet.replaceSync('html body [data-sonner-toaster] { display:block !important; left:50% !important; right:auto !important; transform:translateX(-50%) }');
+          sheet.replaceSync('html body [data-sonner-toaster] { display:block !important } @media (min-width:600px) { html body [data-sonner-toaster] { left:50% !important; right:auto !important; transform:translateX(-50%) } }');
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
         const gate = new Promise((done) => { release = done; });
@@ -55,7 +55,7 @@ export default {
         await toast.waitFor({ timeout: 60_000 });
         await total.getByText(data.total).first().waitFor({ timeout: 60_000 });
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [toast, title, total], 40, 440);
+        await r.shot(this.shot.name, [title, toast, total], 40, 440);
         // The new price redraws the order summary once.
         await r.page.waitForTimeout(2500);
         await r.look(total);
