@@ -30,9 +30,9 @@ Klientka z Niemiec otwiera kurs, który kosztuje 99,99 zł. Wybiera euro i przy 
 
 **Ty** nie robisz osobnego produktu w euro, a w zamówieniu widzisz obie kwoty. **Klientka** wie, ile zapłaci, zanim wyjmie kartę. Włączasz to w **Ustawienia → Płatności → Sprzedaż za granicę**. Dotyczy zakupów jednorazowych; subskrypcje zostają w walucie produktu. Skąd bierze się kurs i jak ustawić stałą cenę w euro, pokazuje [sprzedaż w kilku walutach](/blog/sprzedaz-w-kilku-walutach/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-7/pl/cena-w-euro.webp" alt="Strona kursu na telefonie z ceną 22,99 € po wyborze euro" width="1056" height="1500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-7/pl/cena-w-euro.webp" alt="Strona kursu na telefonie z ceną 22,99 € po wyborze euro" width="1056" height="605" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/co-nowego-2026-12-7/pl/obie-kwoty.webp" alt="Sekcja Przeliczenie w szczegółach zamówienia z walutą zapłaty, kursem i marżą" width="1056" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-7/pl/obie-kwoty.webp" alt="Sekcja Przeliczenie w szczegółach zamówienia z walutą zapłaty, kursem i marżą" width="898" height="533" loading="lazy" class="phone"></figure>
 
 ### Możesz oddać sprzedaż Stripe
 

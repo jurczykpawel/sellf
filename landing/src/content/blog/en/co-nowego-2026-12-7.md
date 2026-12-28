@@ -30,9 +30,9 @@ A buyer in Germany opens your course, which costs $29.99. She picks euros and, w
 
 **You** do not create a separate product in euros, and the order shows both amounts. **She** knows the total before she takes out her card. Turn it on in **Settings → Payments → Foreign sales**. It covers one-time purchases; subscriptions stay in the product currency. See where the rate comes from and how to set a fixed euro price in [selling in several currencies](/en/blog/sprzedaz-w-kilku-walutach/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-7/en/cena-w-euro.webp" alt="Course page on a phone with a price of €26.99 after choosing euros" width="1056" height="1500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-7/en/cena-w-euro.webp" alt="Course page on a phone with a price of €26.99 after choosing euros" width="1056" height="605" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/co-nowego-2026-12-7/en/obie-kwoty.webp" alt="Conversion section in the order details with the paid currency, rate and margin" width="1056" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-7/en/obie-kwoty.webp" alt="Conversion section in the order details with the paid currency, rate and margin" width="898" height="533" loading="lazy" class="phone"></figure>
 
 ### You can hand the sale to Stripe
 
