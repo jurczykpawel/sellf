@@ -861,8 +861,19 @@ describe('cart change on an open checkout session (W219)', () => {
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 
+  it('finishes voiding the first invoice of a subscription ended by an earlier check', async () => {
+    unpaidSubscription('canceled');
+    mocks.voidInvoice.mockRejectedValueOnce(new Error('offline'));
+    expect((await change({ expireOnly: true })).status).toBe(503);
+    expect(mocks.writes).not.toHaveBeenCalled();
+    expect((await change({ expireOnly: true })).status).toBe(200);
+    expect(mocks.voidInvoice).toHaveBeenCalledTimes(2);
+    expect(mocks.subscriptionCancel).not.toHaveBeenCalled();
+  });
+
   it.each(['canceled', 'incomplete_expired'])('retires an already ended %s subscription immediately', async status => {
     unpaidSubscription(status);
+    mocks.invoiceRetrieve.mockResolvedValue({ ...invoice, status: 'void' });
     expect((await change({ expireOnly: true })).status).toBe(200);
     expect(mocks.invoicePayments).not.toHaveBeenCalled();
     expect(mocks.subscriptionCancel).not.toHaveBeenCalled();

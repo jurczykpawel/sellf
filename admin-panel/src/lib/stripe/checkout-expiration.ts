@@ -48,11 +48,22 @@ async function invoicePaymentStatus(stripe: Stripe, invoice: string) {
   if (payments.data.length && payments.data.every(item => item.status === 'canceled')) return 'canceled';
 }
 
+/** Stripe can void the first invoice itself. Otherwise cancellation stops only automatic collection. */
+async function closeFirstInvoice(stripe: Stripe, id: string) {
+  const invoice = await stripe.invoices.retrieve(id);
+  if (invoice.billing_reason !== 'subscription_create') return 'canceled';
+  if (invoice.status === 'paid') return 'succeeded';
+  if (invoice.status === 'open') await stripe.invoices.voidInvoice(id);
+  return 'canceled';
+}
+
 async function subscriptionPaymentStatus(stripe: Stripe, session: Stripe.Checkout.Session) {
   const sub = typeof session.subscription === 'string' ? await stripe.subscriptions.retrieve(session.subscription) : session.subscription;
-  if (sub?.status === 'canceled' || sub?.status === 'incomplete_expired') return 'canceled';
-  if (!sub?.latest_invoice) return;
+  if (sub?.status === 'incomplete_expired') return 'canceled';
+  if (!sub?.latest_invoice) return sub?.status === 'canceled' ? 'canceled' : undefined;
   const id = typeof sub.latest_invoice === 'string' ? sub.latest_invoice : sub.latest_invoice.id;
+  // An earlier check may have ended the subscription without voiding its invoice.
+  if (sub.status === 'canceled') return closeFirstInvoice(stripe, id);
   const status = await invoicePaymentStatus(stripe, id);
   if (status !== 'requires_payment_method' && status !== 'canceled') return status;
 
@@ -65,11 +76,7 @@ async function subscriptionPaymentStatus(stripe: Stripe, session: Stripe.Checkou
   const current = await invoicePaymentStatus(stripe, id);
   if (current !== 'requires_payment_method' && current !== 'canceled') return current;
   await endInStripe(stripe, sub.id);
-  // Stripe can void the first invoice itself. Otherwise cancellation stops only automatic collection.
-  const finalInvoice = await stripe.invoices.retrieve(id);
-  if (finalInvoice.status === 'paid') return 'succeeded';
-  if (finalInvoice.status === 'open') await stripe.invoices.voidInvoice(id);
-  return 'canceled';
+  return closeFirstInvoice(stripe, id);
 }
 
 async function paymentOutcome(stripe: Stripe, session: Stripe.Checkout.Session, cancelAction: boolean): Promise<ExpirationResult | null> {
