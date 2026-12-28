@@ -30,6 +30,7 @@ import {
 } from '@/lib/api';
 import { parseCsvFilter, parseSearchParam, resolveFilterIds, intersectProductIdsByMembership, quoteForPostgrestOr } from '@/lib/api/filters';
 import { z } from 'zod';
+import { flattenCourse } from '@/lib/course/apply';
 import {
   validateCreateProduct,
   escapeIlikePattern,
@@ -277,6 +278,8 @@ export async function POST(request: NextRequest) {
         });
       }
     }
+
+    if (sanitizedData.content_config) sanitizedData.content_config = flattenCourse(sanitizedData.content_config);
 
     // Check slug uniqueness
     const { data: existingProduct, error: slugCheckError } = await supabase

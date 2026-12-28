@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BUTTON_LABEL_MAX_LENGTH, CONFIG_KEYS, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH } from '@/lib/content-items';
+import { productVersion } from '@/lib/course/api';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { deliveryConsentFieldsSchema } from '@/lib/orders/delivery-consent';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
@@ -28,6 +29,7 @@ const featureSection = z.object({
 });
 
 const baseShape = {
+  expected_updated_at: productVersion.nullable().optional(),
   sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement, a Stripe tax code and a one-time, tax-inclusive price (net only at 0% VAT), without events, custom pricing or bank transfer.'),
   stripe_tax_code: stripeTaxCode.optional(),
   event_mode: z.boolean().optional(),

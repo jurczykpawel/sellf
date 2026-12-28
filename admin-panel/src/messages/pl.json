@@ -2099,6 +2099,7 @@
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
       "savedWithWarnings": "Zapisano produkt „{name}”, ale jego kategorie, tagi lub oferta OTO nie zostały zapisane. Otwórz produkt i zapisz go ponownie.",
       "updateError": "Nie udało się zaktualizować produktu",
+      "staleProductError": "Ktoś zmienił ten produkt w międzyczasie. Twoje zmiany są nadal w formularzu. Aby zapisać, otwórz produkt ponownie w nowej karcie i przenieś je tam.",
       "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
       "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",

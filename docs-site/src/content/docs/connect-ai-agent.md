@@ -225,6 +225,24 @@ After publication, share `/checkout/SLUG?coupon=WIR30`. Each unit costs 30 PLN a
 either the 47 or 67 PLN event tier; bumps keep their price. The agent can add event
 sessions and tiers using the product's `sessions` and `tiers` fields. Delete the unused coupon and draft after a trial.
 
+## Recipe 5: Add a lesson to a course
+
+Use a key with `products:read`, `products:write`. The product already has a [course](/api/#course-and-product-version) with a section.
+
+```text
+Use Sellf MCP. Read the course of product PRODUCT_UUID and add one lesson
+"Colour palette" with the video https://youtu.be/AbC123xYz_0 at the end of
+the section "Basics". Do not send other lessons. If the save is refused with
+409, read the course again and tell me what changed before you retry.
+```
+
+```json
+{"name":"get_product_course","arguments":{"id":"PRODUCT_UUID"}}
+{"name":"update_product_course","arguments":{"id":"PRODUCT_UUID","body":{"expected_updated_at":"2026-05-04T10:00:00.123456+00:00","ops":[{"op":"add_lesson","section_id":"SECTION_ID","before_id":null,"lesson":{"id":"palette","title":"Colour palette","item_ids":["video-10"]},"items":[{"id":"video-10","type":"video_embed","title":"Choosing colours","is_active":true,"config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}}}
+```
+
+Send `expected_updated_at` exactly as the read returned it. The answer carries the new `updated_at` for the next change. A 409 `stale_product` means someone saved the product after your read: read it again, stop if the lesson is already there, and otherwise repeat the operation with the new version only if it does not overwrite that work.
+
 ## Verification and cleanup
 
 The endpoint is covered by `admin-panel/tests/api/mcp.test.ts`: the official MCP SDK client talks to a running local Sellf with a key limited to `products:read` (initialize, tool list limited to that scope, a real `get_product` call, an out-of-scope write refused without touching the product, compact search and call) and checks that a missing key and a panel session alone get 401. The recipe arguments above follow the generated tool schemas; the recipes themselves are not run end to end, and nothing here runs an AI model or a Stripe charge.
