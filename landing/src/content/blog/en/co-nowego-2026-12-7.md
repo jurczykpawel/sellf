@@ -28,7 +28,7 @@ Six changes, each shown with one situation. The full list is in the [release not
 
 A buyer in Germany opens your course, which costs $29.99. She picks euros and, with our example rate and margin, sees €26.99. She pays exactly that.
 
-**You** do not create a separate product in euros, and the order shows both amounts. **She** knows the total before she takes out her card. Turn it on in **Settings → Payments → Foreign sales**. It covers one-time purchases; subscriptions stay in the product currency. For separate prices in several currencies, see [selling in several currencies](/en/blog/sprzedaz-w-kilku-walutach/).
+**You** do not create a separate product in euros, and the order shows both amounts. **She** knows the total before she takes out her card. Turn it on in **Settings → Payments → Foreign sales**. It covers one-time purchases; subscriptions stay in the product currency. See where the rate comes from and how to set a fixed euro price in [selling in several currencies](/en/blog/sprzedaz-w-kilku-walutach/).
 
 <figure><img src="/assets/blog/co-nowego-2026-12-7/en/cena-w-euro.webp" alt="Course page on a phone with a price of €26.99 after choosing euros" width="1056" height="1500" loading="lazy" class="phone"></figure>
 
@@ -85,4 +85,4 @@ The buyer can read your reply to a new refund request, so write it to them.
 2. Upload the new email templates in Supabase, so emails show your logo and the consent. See [email setup](https://docs.sellf.app/email-setup/).
 3. In **Settings → Payments**, switch on what you want to use.
 
-To see what Sellf does, look at [what Sellf does](/en/#features).
+See [what Sellf does](/en/#features).

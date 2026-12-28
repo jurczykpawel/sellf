@@ -28,7 +28,7 @@ Sześć zmian, każda na jednej sytuacji. Pełna lista jest w [notatkach wydania
 
 Klientka z Niemiec otwiera kurs, który kosztuje 99,99 zł. Wybiera euro i przy przykładowym kursie z marżą widzi 22,99 €. Tyle samo płaci.
 
-**Ty** nie robisz osobnego produktu w euro, a w zamówieniu widzisz obie kwoty. **Klientka** wie, ile zapłaci, zanim wyjmie kartę. Włączasz to w **Ustawienia → Płatności → Sprzedaż za granicę**. Dotyczy zakupów jednorazowych; subskrypcje zostają w walucie produktu. Osobne ceny w kilku walutach opisuje [sprzedaż w kilku walutach](/blog/sprzedaz-w-kilku-walutach/).
+**Ty** nie robisz osobnego produktu w euro, a w zamówieniu widzisz obie kwoty. **Klientka** wie, ile zapłaci, zanim wyjmie kartę. Włączasz to w **Ustawienia → Płatności → Sprzedaż za granicę**. Dotyczy zakupów jednorazowych; subskrypcje zostają w walucie produktu. Skąd bierze się kurs i jak ustawić stałą cenę w euro, pokazuje [sprzedaż w kilku walutach](/blog/sprzedaz-w-kilku-walutach/).
 
 <figure><img src="/assets/blog/co-nowego-2026-12-7/pl/cena-w-euro.webp" alt="Strona kursu na telefonie z ceną 22,99 € po wyborze euro" width="1056" height="1500" loading="lazy" class="phone"></figure>
 
