@@ -2,6 +2,8 @@
  * Coalesce cart changes while retaining every returned session for replacement.
  * @see src/app/[locale]/checkout/[slug]/components/PaidProductForm.tsx
  */
+type CloseReason = 'leave' | 'cart';
+
 export interface CheckoutSessionIdentity {
   clientSecret?: string;
   bindingToken?: string | null;
@@ -16,16 +18,16 @@ export interface CheckoutSessionTask<T extends CheckoutSessionIdentity> {
 }
 
 export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
-  expire: (identity: CheckoutSessionIdentity) => Promise<void | 'pending'>,
+  expire: (identity: CheckoutSessionIdentity, cartChanged: boolean) => Promise<void | 'pending'>,
   onPendingChange: (pending: boolean) => void = () => {},
-): { update: (task: CheckoutSessionTask<T> | null, quiet?: boolean, remembered?: CheckoutSessionIdentity) => Promise<void>; pause: () => void; reset: () => void } {
+): { update: (task: CheckoutSessionTask<T> | null, reason?: CloseReason, remembered?: CheckoutSessionIdentity) => Promise<void>; pause: () => void; reset: () => void } {
   let desired: CheckoutSessionTask<T> | null = null;
   let identity: CheckoutSessionIdentity | null = null;
   let closedSecret: string | undefined;
   let signature: string | null = null;
   let running = false;
   let draining: Promise<void> = Promise.resolve();
-  let quietExpiration = false;
+  let closeReason: CloseReason | undefined;
   let paused = false;
   let applyOnReturn = false;
   let result: T | null = null;
@@ -40,7 +42,7 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
         if (!task) {
           if (identity) {
             onPendingChange(true);
-            if (await expire(identity) === 'pending') return;
+            if (await expire(identity, closeReason === 'cart' && result !== null) === 'pending') return;
             closedSecret = identity.clientSecret;
             identity = null;
             signature = null;
@@ -79,7 +81,7 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
     } catch (error) {
       signature = null;
       result = null;
-      if (quietExpiration || (error instanceof Error && error.name === 'AbortError')) return;
+      if (closeReason === 'leave' || (error instanceof Error && error.name === 'AbortError')) return;
       console.error('[checkoutSessionQueue] Expiration failed:', error instanceof Error ? error.message : 'Unknown error');
     } finally {
       running = false;
@@ -88,10 +90,10 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
   }
 
   return {
-    update(task, quiet = false, remembered) {
+    update(task, reason, remembered) {
       if (!task && !identity && remembered?.clientSecret && remembered.clientSecret !== closedSecret) identity = remembered;
       paused = false;
-      quietExpiration = quiet;
+      closeReason = reason;
       desired = task;
       if (!running) draining = drain();
       return draining;

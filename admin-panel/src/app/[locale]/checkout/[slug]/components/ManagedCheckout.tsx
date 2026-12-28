@@ -14,9 +14,9 @@ import TermsCheckbox from '@/components/TermsCheckbox';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import type { ManagedSession } from '@/lib/checkout/remembered-session';
-import { managedSessionKey, readManagedSession } from '@/lib/checkout/remembered-session';
+import { forgetFinishedSession, managedSessionKey, readManagedSession } from '@/lib/checkout/remembered-session';
 import type { PaymentAttempt } from './PaymentCheck';
-import { needsPaymentCheck } from './PaymentCheck';
+import { closeAttempt, needsPaymentCheck } from './PaymentCheck';
 
 function store(slug: string, value: ManagedSession | null) {
   try {
@@ -108,13 +108,14 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
     setError(null);
     const previous = readManagedSession(slug, userId);
     try {
-      const response = await post({ expireOnly: true, clientSecret: clientSecret, bindingToken: previous?.bindingToken });
+      if (!clientSecret) return;
+      const response = await closeAttempt(productId, { clientSecret, bindingToken: previous?.bindingToken }, { cancelAction: true });
       if (previous && response.status === 409) {
         const { code } = await response.json();
         if (needsPaymentCheck(code)) return props.onPaymentCheck?.({ ...previous, code });
       }
-      if (!response.ok) throw new Error('Unable to close the payment');
-      store(slug, null);
+      if (!response.ok && response.status !== 403) throw new Error('Unable to close the payment');
+      forgetFinishedSession(slug, clientSecret.split('_secret_')[0]);
       props.onOrder(null);
       setClientSecret(null);
     } catch {

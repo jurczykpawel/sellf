@@ -550,6 +550,8 @@
       "endToast": "Koniec lejka - brak dalszych kroków"
     },
     "loadError": "Nie udało się załadować płatności. Spróbuj ponownie później.",
+    "startOver": "Zacznij od nowa",
+    "bankApprovalNote": "Na potwierdzenie w banku czekamy do 90 sekund. Jeśli zaczniesz od nowa, anulujemy tę próbę.",
     "checkingPayment": "Sprawdzamy płatność",
     "checkingPaymentNote": "Nie płać ponownie. Gdy tylko bank odpowie, pokażemy Ci wynik płatności.",
     "createSessionError": "Nie udało się utworzyć sesji płatności",

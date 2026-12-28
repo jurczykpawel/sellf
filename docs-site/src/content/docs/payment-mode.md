@@ -63,7 +63,7 @@ The [embedded checkout](/custom-checkout/) works in this mode too. It collects n
 
 ## What the buyer sees
 
-If the buyer returns to change the order while the bank is still processing payment, checkout waits for the result. It shows the confirmation page after a successful payment and lets the buyer try again after a failed payment.
+If the buyer returns while the bank still needs approval, checkout waits up to 90 seconds. **Start over** or **Change the order** asks Stripe to close the unconfirmed attempt. Checkout reopens only after Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result, shows confirmation on success and lets the buyer try again on failure.
 
 - Before paying, a note that Link handles the payment and the sales document.
 - The document in an e-mail from Link. Your shop sends the access to the course.

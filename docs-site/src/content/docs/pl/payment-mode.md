@@ -63,7 +63,7 @@ Jeśli produkt nie pasuje, panel pokaże powód i co zmienić.
 
 ## Co widzi kupujący
 
-Jeśli kupujący wróci do edycji zamówienia, gdy bank jeszcze przetwarza płatność, kasa poczeka na wynik. Po udanej płatności pokaże potwierdzenie, a po odmowie pozwoli spróbować ponownie.
+Jeśli po powrocie kupującego bank nadal czeka na zgodę, kasa daje do 90 sekund na zatwierdzenie płatności. Po wybraniu **Zacznij od nowa** lub **Zmień zamówienie** kasa prosi Stripe o zamknięcie niezatwierdzonej próby. Otworzy się ponownie, gdy Stripe potwierdzi zamknięcie. Gdy bank już przetwarza płatność, kasa poczeka na wynik. Po udanej płatności pokaże potwierdzenie, a po odmowie pozwoli spróbować ponownie.
 
 - Przed płatnością informację, że płatność i dokument obsługuje Link.
 - Dokument w e-mailu od Link. Dostęp do kursu wysyła Twój sklep.

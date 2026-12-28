@@ -550,6 +550,8 @@
       "endToast": "End of funnel - no further steps"
     },
     "loadError": "Failed to load checkout. Please try again later.",
+    "startOver": "Start over",
+    "bankApprovalNote": "We’ll wait up to 90 seconds for bank approval. Starting over cancels this attempt.",
     "checkingPayment": "Checking your payment",
     "checkingPaymentNote": "Please don’t pay again. We’ll show you the result as soon as your bank responds.",
     "createSessionError": "Failed to create checkout session",

@@ -9,7 +9,7 @@ import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
 type ExpirationResult =
-  | { success: true; outcome: 'closed' | 'pending' | 'paid' | 'foreign'; error?: never }
+  | { success: true; outcome: 'closed' | 'action' | 'pending' | 'paid' | 'foreign'; error?: never }
   | { success: false; error: string; status: number };
 
 export async function abandonPendingCheckoutSession(
@@ -33,16 +33,38 @@ export async function abandonPendingCheckoutSession(
   return { success: false, error: 'Unable to reconcile checkout session', status: 503 };
 }
 
-async function paymentOutcome(stripe: Stripe, session: Stripe.Checkout.Session): Promise<ExpirationResult | null> {
-  const intent = typeof session.payment_intent === 'string'
-    ? await stripe.paymentIntents.retrieve(session.payment_intent) : session.payment_intent;
-  if (session.payment_status === 'paid' || intent?.status === 'succeeded'
+async function intentStatus(stripe: Stripe, reference?: string | Stripe.PaymentIntent | null) {
+  return typeof reference === 'string' ? (await stripe.paymentIntents.retrieve(reference)).status : reference?.status;
+}
+
+async function subscriptionPaymentStatus(stripe: Stripe, subscription: Stripe.Checkout.Session['subscription']) {
+  const sub = typeof subscription === 'string' ? await stripe.subscriptions.retrieve(subscription) : subscription;
+  const invoice = sub?.latest_invoice;
+  if (!invoice) return;
+  const payments = await stripe.invoicePayments.list({
+    invoice: typeof invoice === 'string' ? invoice : invoice.id, expand: ['data.payment.payment_intent'],
+  });
+  if (payments.data.some(item => item.status === 'paid')) return 'succeeded';
+  const open = payments.data.filter(item => item.status === 'open');
+  // An incomplete list or several outstanding attempts cannot establish failure.
+  if (payments.has_more || open.length > 1) return;
+  if (open.length) return intentStatus(stripe, open[0].payment.payment_intent);
+  if (payments.data.length && payments.data.every(item => item.status === 'canceled')) return 'canceled';
+}
+
+async function paymentOutcome(stripe: Stripe, session: Stripe.Checkout.Session, cancelAction: boolean): Promise<ExpirationResult | null> {
+  const status = session.mode === 'subscription' && session.status === 'complete' && session.payment_status === 'unpaid'
+    ? await subscriptionPaymentStatus(stripe, session.subscription) : await intentStatus(stripe, session.payment_intent);
+  if (session.payment_status === 'paid' || status === 'succeeded'
     || (session.status === 'complete' && session.payment_status === 'no_payment_required')) {
     return { success: true, outcome: 'paid' };
   }
+  if (session.status === 'open' && status === 'requires_action' && !cancelAction) {
+    return { success: true, outcome: 'action' };
+  }
   // A completed session can still have an outstanding bank debit or authorization.
-  const failed = session.payment_status === 'unpaid' && (intent?.status === 'requires_payment_method' || intent?.status === 'canceled');
-  if (intent?.status === 'processing' || intent?.status === 'requires_capture'
+  const failed = session.payment_status === 'unpaid' && (status === 'requires_payment_method' || status === 'canceled');
+  if (status === 'processing' || status === 'requires_capture'
     || (session.status === 'complete' && !failed) || !session.status) {
     return { success: true, outcome: 'pending' };
   }
@@ -53,13 +75,20 @@ export async function expireBoundCheckoutSession(
   stripe: Stripe,
   supabase: ReturnType<typeof createAdminClient>,
   input: { clientSecret: unknown; bindingToken: unknown },
+  cancelAction = false,
 ): Promise<ExpirationResult> {
   const sessionId = typeof input.clientSecret === 'string' ? input.clientSecret.split('_secret_')[0] : '';
   if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId)) {
     return { success: false, error: 'Invalid checkout session format', status: 400 };
   }
   try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
+    const retrieve = () => stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
+      .catch((error: Stripe.errors.StripeError) => {
+        if (error.code === 'resource_missing') return null;
+        throw error;
+      });
+    const session = await retrieve();
+    if (!session) return { success: true, outcome: 'closed' };
     const productId = session.metadata?.product_id;
     if (!productId || typeof input.bindingToken !== 'string' || !verifyCheckoutBinding(input.bindingToken, {
       stripeObjectId: sessionId,
@@ -70,7 +99,7 @@ export async function expireBoundCheckoutSession(
     }
     // Another installation's session (shared Stripe account, restored copy): never touched here.
     if (await isForeignStripeMarker(readStripeInstanceMarker(session))) return { success: true, outcome: 'foreign' };
-    const payment = await paymentOutcome(stripe, session);
+    const payment = await paymentOutcome(stripe, session, cancelAction);
     if (payment) return payment;
     // Expiring an open session also cancels an unfinished 3DS challenge.
     if (session.status === 'open') {
@@ -78,9 +107,12 @@ export async function expireBoundCheckoutSession(
         await stripe.checkout.sessions.expire(sessionId);
       } catch (error) {
         // Stripe refuses expiration if confirmation finished after the first read.
-        if ((error as Stripe.errors.StripeError)?.statusCode !== 400) throw error;
-        const latest = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
-        const outcome = await paymentOutcome(stripe, latest);
+        const failure = error as Stripe.errors.StripeError;
+        if (failure?.code === 'resource_missing') return { success: true, outcome: 'closed' };
+        if (failure?.statusCode !== 400) throw error;
+        const latest = await retrieve();
+        if (!latest) return { success: true, outcome: 'closed' };
+        const outcome = await paymentOutcome(stripe, latest, cancelAction);
         if (outcome) return outcome;
         if (latest.status === 'open') throw error;
       }

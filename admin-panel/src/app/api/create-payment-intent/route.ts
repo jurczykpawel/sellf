@@ -21,7 +21,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
-import { CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
+import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { normalizeBumpIds, validateUUID } from '@/lib/validations/product';
@@ -79,8 +79,9 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
-    // Rate limiting: 60 requests per 5 minutes (allows PWYW price changes + form retries)
-    const rateLimitOk = await checkRateLimit('create_payment_intent', 60, 5, user?.id);
+    const body = await readJsonBody<any>(request);
+    const action = body?.expireOnly === true ? 'check_checkout_payment' : 'create_payment_intent';
+    const rateLimitOk = await checkRateLimit(action, 60, 5, user?.id);
     if (!rateLimitOk) {
       return NextResponse.json(
         { error: 'Too many payment attempts. Please try again later.' },
@@ -88,7 +89,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await readJsonBody<any>(request);
     const {
       productId,
       sessionId: eventSessionId,
@@ -199,12 +199,12 @@ export async function POST(request: NextRequest) {
       if (!stripe) {
         return NextResponse.json({ error: 'Payment system not configured' }, { status: 503 });
       }
-      const expiration = await expireBoundCheckoutSession(stripe, dataClient, previous);
+      const expiration = await expireBoundCheckoutSession(stripe, dataClient, previous, body.cancelAction === true);
       if (!expiration.success) {
         return NextResponse.json({ error: expiration.error }, { status: expiration.status });
       }
-      if (expiration.outcome === 'pending' || expiration.outcome === 'paid') {
-        const code = expiration.outcome === 'paid' ? CHECKOUT_PAYMENT_PAID : CHECKOUT_PAYMENT_PENDING;
+      if (expiration.outcome !== 'closed' && expiration.outcome !== 'foreign') {
+        const code = { action: CHECKOUT_PAYMENT_ACTION, paid: CHECKOUT_PAYMENT_PAID, pending: CHECKOUT_PAYMENT_PENDING }[expiration.outcome];
         return NextResponse.json({ code, error: 'Check the previous payment' }, { status: 409 });
       }
       return null;

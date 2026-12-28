@@ -1,27 +1,30 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { LoaderCircle } from 'lucide-react';
-import { CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
+import { forgetFinishedSession } from '@/lib/checkout/remembered-session';
+import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import type { CheckoutSessionIdentity } from '@/lib/checkout/session-queue';
 
 export interface PaymentAttempt extends CheckoutSessionIdentity {
   clientSecret: string;
   code?: string;
+  message?: string;
 }
 
 export function needsPaymentCheck(code?: string): boolean {
-  return code === CHECKOUT_PAYMENT_PENDING || code === CHECKOUT_PAYMENT_PAID;
+  return code === CHECKOUT_PAYMENT_ACTION || code === CHECKOUT_PAYMENT_PENDING || code === CHECKOUT_PAYMENT_PAID;
 }
 
-export function closeAttempt(productId: string, session: CheckoutSessionIdentity, keepalive = false): Promise<Response> {
+export function closeAttempt(productId: string, session: CheckoutSessionIdentity,
+  { cancelAction, keepalive = false }: { cancelAction: boolean; keepalive?: boolean }): Promise<Response> {
   return fetch('/api/create-payment-intent', {
     signal: AbortSignal.timeout(15_000), method: 'POST', keepalive,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ productId, ...session, expireOnly: true }),
+    body: JSON.stringify({ productId, ...session, expireOnly: true, cancelAction: cancelAction || undefined }),
   });
 }
 
@@ -38,12 +41,23 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
   const locale = useLocale();
   const successUrl = useSearchParams().get('success_url') || undefined;
   const notice = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<'waiting' | 'action' | 'restart'>(
+    !attempt.code || attempt.code === CHECKOUT_PAYMENT_ACTION ? 'action' : 'waiting',
+  );
+  useEffect(() => {
+    if (phase !== 'action') return;
+    const timeout = setTimeout(() => setPhase('restart'), 90_000);
+    return () => clearTimeout(timeout);
+  }, [phase]);
+
   useEffect(() => {
     notice.current?.focus();
     const { clientSecret, bindingToken, code } = attempt;
     const paid = () => {
       const url = buildCheckoutReturnUrl({ origin: window.location.origin, productId, productSlug: slug, locale, successUrl });
-      window.location.replace(url.replace('{CHECKOUT_SESSION_ID}', clientSecret.split('_secret_')[0]));
+      const sessionId = clientSecret.split('_secret_')[0];
+      forgetFinishedSession(slug, sessionId);
+      window.location.replace(url.replace('{CHECKOUT_SESSION_ID}', sessionId));
     };
     if (code === CHECKOUT_PAYMENT_PAID) return paid();
     let stopped = false;
@@ -51,10 +65,14 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
     let timer: ReturnType<typeof setTimeout>;
     async function check() {
       try {
-        const response = await closeAttempt(productId, { clientSecret, bindingToken });
+        const response = await closeAttempt(productId, { clientSecret, bindingToken }, { cancelAction: phase === 'restart' });
+        if (stopped) return;
+        if (response.status === 403) return onClosed();
         const data = await response.json();
         if (stopped) return;
         if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PAID) return paid();
+        if (response.status === 409 && data.code === CHECKOUT_PAYMENT_ACTION) setPhase('action');
+        if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PENDING) setPhase('waiting');
         if (response.ok && data.success === true) return onClosed();
       } catch { /* A lost response leaves the outcome unknown. */ }
       if (!stopped) {
@@ -62,10 +80,10 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
         delay = Math.min(delay * 2, 30000);
       }
     }
-    if (code === CHECKOUT_PAYMENT_PENDING) timer = setTimeout(check, delay);
-    else void check();
+    if (phase === 'restart') void check();
+    else timer = setTimeout(check, delay);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [productId, slug, attempt, onClosed, locale, successUrl]);
+  }, [phase, productId, slug, attempt, onClosed, locale, successUrl]);
 
   return (
     <div ref={notice} role="status" tabIndex={-1} className="rounded-2xl border border-sf-border bg-sf-raised p-5 sm:p-6 outline-none">
@@ -74,6 +92,13 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
         <h2 className="text-xl font-semibold text-sf-heading">{t('checkingPayment')}</h2>
       </div>
       <p className="mt-3 leading-relaxed text-sf-body">{t('checkingPaymentNote')}</p>
+      {phase === 'action' && (
+        <>
+          <p className="mt-2 text-sm text-sf-body">{t('bankApprovalNote')}</p>
+          <button type="button" className="mt-4 rounded-full border border-sf-border px-5 py-3 font-medium text-sf-heading hover:bg-sf-base"
+            onClick={() => setPhase('restart')}>{t('startOver')}</button>
+        </>
+      )}
     </div>
   );
 }

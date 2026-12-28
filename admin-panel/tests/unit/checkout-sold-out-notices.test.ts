@@ -31,13 +31,13 @@ it.each([[true, 0], [false, 1]])('sale units gone=%s shows the lowest-price row 
   expect(screen.queryAllByTestId('omnibus')).toHaveLength(rows);
 });
 
-it.each(['open', 'back'])('checks the saved managed payment on %s', async action => {
+it.each(['open', 'back', 'refused'])('checks the saved managed payment on %s', async action => {
   const slug = crypto.randomUUID();
   const key = 'sellf:managed-session:' + slug;
   const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding', userId: null };
   const onPaymentCheck = vi.fn();
   const pending = { code: 'CHECKOUT_PAYMENT_PENDING' };
-  const post = vi.fn(async () => Response.json(pending, { status: 409 }));
+  const post = vi.fn(async () => Response.json(pending, { status: action === 'refused' ? 403 : 409 }));
   if (action === 'open') window.localStorage.setItem(key, JSON.stringify(pair));
   else post.mockResolvedValueOnce(Response.json(pair));
   vi.stubGlobal('fetch', post);
@@ -46,7 +46,12 @@ it.each(['open', 'back'])('checks the saved managed payment on %s', async action
       askEmail: false, email: '', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
       validate: () => true, buildBody: async () => ({}), onPaymentCheck, onRefused: vi.fn(), onFreeAccess: vi.fn(), onOrder: vi.fn() }));
     fireEvent.click(screen.getByRole('button'));
-    if (action === 'back') fireEvent.click(await screen.findByRole('button', { name: /back/ }));
+    if (action !== 'open') fireEvent.click(await screen.findByRole('button', { name: /back/ }));
+    if (action === 'refused') {
+      await waitFor(() => expect(window.localStorage.getItem(key)).toBeNull());
+      expect(screen.queryByTestId('managed-payment')).toBeNull();
+      return;
+    }
     await waitFor(() => expect(onPaymentCheck).toHaveBeenCalledWith({ ...pair, ...pending }));
     expect(window.localStorage.getItem(key)).toBe(JSON.stringify(pair));
   } finally { window.localStorage.removeItem(key); }

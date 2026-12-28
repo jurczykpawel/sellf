@@ -87,7 +87,7 @@ interface CustomPaymentFormProps {
   clientSecret?: string;
   bindingToken?: string;
   sessionDeadline?: number;
-  onConfirmationUnknown?: () => void;
+  onConfirmationUnknown?: (message?: string) => void;
   onConfirmationChange?: (pending: boolean) => void;
   onProcessingChange?: (processing: boolean) => void;
   pricing: PricingResult;
@@ -454,7 +454,7 @@ export default function CustomPaymentForm({
       if (result.type === 'error') {
         // Stripe uses a null code for both incomplete fields and a lost confirmation response.
         if (result.error.code === null && onConfirmationUnknown && (await checkout.validateElements()).type === 'success') {
-          return onConfirmationUnknown();
+          return onConfirmationUnknown(result.error.message || t('paymentFailed'));
         }
         onConfirmationChange?.(false);
         refuse(result.error.message || t('paymentFailed'));

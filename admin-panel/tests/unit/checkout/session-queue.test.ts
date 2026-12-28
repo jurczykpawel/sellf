@@ -40,7 +40,7 @@ describe('checkout session queue', () => {
     queue.update({ key: 'base', run: () => first.promise, apply, fail: vi.fn() });
     queue.update(null);
     first.resolve(identity('cs_test_first'));
-    await vi.waitFor(() => expect(expire).toHaveBeenCalledWith(identity('cs_test_first')));
+    await vi.waitFor(() => expect(expire).toHaveBeenCalledWith(identity('cs_test_first'), false));
     expect(apply).not.toHaveBeenCalled();
   });
 
@@ -100,7 +100,7 @@ it('keeps failed cleanup quiet after page exit while preserving active errors', 
       const apply = vi.fn();
       queue.update({ key: 'base', run: async () => identity('cs_test_first'), apply, fail: vi.fn() });
       await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce());
-      queue.update(null, quiet);
+      queue.update(null, quiet ? 'leave' : undefined);
       await vi.waitFor(() => expect(expire).toHaveBeenCalledOnce());
       expect(log).toHaveBeenCalledTimes(quiet ? 0 : 1);
     }
@@ -121,7 +121,7 @@ it('retains a quote across method choice and expires it only when checkout is le
   queue.update({ key: 'cart-a', run, apply, fail: vi.fn() });
   expect(run).toHaveBeenCalledOnce(); expect(apply).toHaveBeenCalledTimes(2);
   queue.update(null);
-  await vi.waitFor(() => expect(expire).toHaveBeenCalledWith(quote));
+  await vi.waitFor(() => expect(expire).toHaveBeenCalledWith(quote, false));
 });
 it('retains an in-flight quote during a method choice and applies it once on return', async () => {
   const pending = deferred<{ clientSecret: string }>();
@@ -144,15 +144,15 @@ it('replaces a retained quote only when the priced cart changed', async () => {
   queue.update({ key: 'quantity-2', run: changed, apply, fail: vi.fn() });
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(quote));
   await vi.waitFor(() => expect(apply).toHaveBeenLastCalledWith({ clientSecret: 'quote-b' }));
-  queue.update(null); await vi.waitFor(() => expect(expire).toHaveBeenCalledWith({ clientSecret: 'quote-b' }));
+  queue.update(null); await vi.waitFor(() => expect(expire).toHaveBeenCalledWith({ clientSecret: 'quote-b' }, false));
 });
 
 it('expires a quote returned after a paused checkout was left', async () => {
   const pending = deferred<{ clientSecret: string }>();
   const expire = vi.fn(), apply = vi.fn(); const queue = createCheckoutSessionQueue(expire);
   queue.update({ key: 'cart', run: () => pending.promise, apply, fail: vi.fn() });
-  queue.pause(); queue.update(null, true); pending.resolve({ clientSecret: 'quote-a' });
-  await vi.waitFor(() => expect(expire).toHaveBeenCalledExactlyOnceWith({ clientSecret: 'quote-a' }));
+  queue.pause(); queue.update(null, 'leave'); pending.resolve({ clientSecret: 'quote-a' });
+  await vi.waitFor(() => expect(expire).toHaveBeenCalledExactlyOnceWith({ clientSecret: 'quote-a' }, false));
   expect(apply).not.toHaveBeenCalled();
 });
 
@@ -179,7 +179,7 @@ it('keeps response timing out of the identity sent when leaving checkout', async
   await queue.update({ key: 'cart', run: async () => response, apply, fail: vi.fn() });
   expect(apply).toHaveBeenCalledWith(response);
   await queue.update(null);
-  expect(expire).toHaveBeenCalledExactlyOnceWith({ clientSecret: response.clientSecret, checkoutSessionId: response.checkoutSessionId, bindingToken: response.bindingToken });
+  expect(expire).toHaveBeenCalledExactlyOnceWith({ clientSecret: response.clientSecret, checkoutSessionId: response.checkoutSessionId, bindingToken: response.bindingToken }, false);
 });
 
 it('keeps an unapplied response pending while Stripe is refreshing',async()=>{
@@ -203,4 +203,19 @@ it('waits for payment even if a cart change arrived while closing', async () => 
   closing.resolve('pending');
   await result;
   expect(run).not.toHaveBeenCalled();
+});
+
+it('only cancels bank approval for an active cart change', async () => {
+  const quote = identity('cs_test_first');
+  const expire = vi.fn();
+  const queue = createCheckoutSessionQueue(expire);
+  const open = () => queue.update({ key: 'cart', run: async () => quote, apply: vi.fn(), fail: vi.fn() });
+  await open();
+  await queue.update(null);
+  expect(expire).toHaveBeenLastCalledWith(quote, false);
+  await open();
+  await queue.update(null, 'cart');
+  expect(expire).toHaveBeenLastCalledWith(quote, true);
+  await queue.update(null, 'cart', identity('cs_test_saved'));
+  expect(expire).toHaveBeenLastCalledWith(identity('cs_test_saved'), false);
 });

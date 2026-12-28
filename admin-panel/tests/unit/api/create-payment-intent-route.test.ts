@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { checkRateLimit } from '@/lib/rate-limiting';
 
 /**
  * Behavioural tests for POST /api/create-payment-intent (one-time path).
@@ -40,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   subscriptionUpdate: vi.fn(),
   sessionsRetrieve: vi.fn(),
   sessionsExpire: vi.fn(),
+  subscriptionRetrieve: vi.fn(),
+  invoicePayments: vi.fn(),
   sessionsUpdate: vi.fn(),
   verifyBinding: vi.fn(() => false),
   pendingInsertError: null as { message: string } | null,
@@ -127,7 +130,8 @@ vi.mock('@/lib/services/product-validation', async (importOriginal) => {
 vi.mock('@/lib/stripe/server', () => ({
   getStripeServer: vi.fn(async () => ({
     paymentIntents: { update: mocks.piUpdate, retrieve: mocks.piRetrieve },
-    subscriptions: { update: mocks.subscriptionUpdate },
+    subscriptions: { update: mocks.subscriptionUpdate, retrieve: mocks.subscriptionRetrieve },
+    invoicePayments: { list: mocks.invoicePayments },
     checkout: {
       sessions: {
         create: mocks.sessionsCreate,
@@ -775,6 +779,64 @@ describe('cart change on an open checkout session (W219)', () => {
     expect(rpcCalls('begin_pending_order_update')[0][1].p_order).toMatchObject({ coupon_id: 'coupon-1', metadata: expect.objectContaining({ coupon_id: 'coupon-1' }) });
   });
 
+  it('keeps bank confirmation open on reload and on every check until restart', async () => {
+    Object.assign(session, { payment_status: 'unpaid', payment_intent: { status: 'requires_action' } });
+    for (const response of [
+      await change({}),
+      await POST(makeRequest({ ownSession: { clientSecret: OPEN_SECRET, bindingToken: 'binding' } })),
+      await change({ expireOnly: true }),
+    ]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_ACTION' });
+    }
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect((await change({ expireOnly: true, cancelAction: true })).status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the previous attempt when Stripe cannot confirm a restart', async () => {
+    Object.assign(session, { payment_status: 'unpaid', payment_intent: { status: 'requires_action' } });
+    mocks.sessionsExpire.mockRejectedValueOnce(new Error('offline'));
+    expect((await change({ expireOnly: true, cancelAction: true })).status).toBe(503);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['requires_payment_method', 200], ['canceled', 200], ['processing', 409], ['succeeded', 409], [null, 409],
+  ] as const)('uses the subscription invoice payment (%s) before reopening', async (status, expected) => {
+    Object.assign(session, { mode: 'subscription', subscription: 'sub_1', status: 'complete', payment_status: 'unpaid' });
+    mocks.subscriptionRetrieve.mockResolvedValue({ latest_invoice: 'in_1' });
+    mocks.invoicePayments.mockResolvedValue({ data: status ? [{
+      status: 'open', is_default: true, payment: { type: 'payment_intent', payment_intent: { status } },
+    }] : [] });
+    const res = await change({});
+    expect(res.status).toBe(expected);
+    expect(mocks.subscriptionRetrieve).toHaveBeenCalledWith('sub_1');
+    expect(mocks.invoicePayments).toHaveBeenCalledWith(expect.objectContaining({ invoice: 'in_1', expand: ['data.payment.payment_intent'] }));
+    if (expected === 409) expect(await res.json()).toMatchObject({ code: status === 'succeeded' ? 'CHECKOUT_PAYMENT_PAID' : 'CHECKOUT_PAYMENT_PENDING' });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(expected === 200 ? 1 : 0);
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+
+  it.each([['paid', 409], ['canceled', 200]] as const)('uses the %s invoice payment without an intent', async (status, expected) => {
+    Object.assign(session, { mode: 'subscription', subscription: { latest_invoice: { id: 'in_1' } }, status: 'complete', payment_status: 'unpaid' });
+    mocks.invoicePayments.mockResolvedValue({ data: [{ status, payment: { type: 'payment_record' } }] });
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(expected);
+    if (expected === 409) expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+  });
+
+  it('limits checks separately from opening checkout', async () => {
+    const limit = vi.mocked(checkRateLimit);
+    limit.mockResolvedValueOnce(false);
+    expect((await change({ expireOnly: true })).status).toBe(429);
+    expect(mocks.sessionsRetrieve).not.toHaveBeenCalled();
+    await change({});
+    expect(limit.mock.calls[0][0]).not.toBe(limit.mock.calls[1][0]);
+    expect(limit.mock.calls[1][0]).toBe('create_payment_intent');
+  });
+
   // Stripe test-mode responses plus intermediate states and missing intent expansions.
   it.each([
     ['complete', 'unpaid', 'processing', 'PENDING'],
@@ -783,6 +845,7 @@ describe('cart change on an open checkout session (W219)', () => {
     ['complete', 'paid', 'succeeded', 'PAID'],
     ['open', 'unpaid', 'succeeded', 'PAID'],
     ['complete', 'paid', null, 'PAID'],
+    ['complete', 'no_payment_required', null, 'PAID'],
     ['complete', 'unpaid', null, 'PENDING'],
   ])('keeps the original order for %s / %s / %s', async (status, payment_status, intent, outcome) => {
     Object.assign(session, { status, payment_status, payment_intent: intent && { id: 'pi_1', status: intent } });
@@ -791,6 +854,7 @@ describe('cart change on an open checkout session (W219)', () => {
     for (const response of [
       await change({ couponCode: 'half' }),
       await change({ expireOnly: true }),
+      await change({ expireOnly: true, cancelAction: true }),
       await POST(makeRequest({ ownSession })),
     ]) {
       expect(response.status).toBe(409);
@@ -809,7 +873,7 @@ describe('cart change on an open checkout session (W219)', () => {
   ])('reopens after %s / %s', async (status, intent, expires) => {
     Object.assign(session, { status, payment_status: 'unpaid', payment_intent: { id: 'pi_1', status: intent } });
     mocks.piRetrieve.mockResolvedValue(session.payment_intent);
-    expect((await change({ quantity: 2 })).status).toBe(200);
+    expect((await change({ quantity: 2, cancelAction: true })).status).toBe(200);
     expect(mocks.sessionsExpire).toHaveBeenCalledTimes(expires);
     expect(mocks.sessionsCreate).toHaveBeenCalledOnce();
   });

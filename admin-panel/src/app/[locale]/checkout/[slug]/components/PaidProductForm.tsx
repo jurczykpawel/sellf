@@ -188,10 +188,13 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const typedEmail = useRef<string | undefined>(undefined);
   // Payment confirmation starts: whatever page the buyer returns to (status, one-time offer, thank-you), the tab
   // keeps no copy of the address. A refused or failed confirmation puts it back.
+  const [paymentMessage, setPaymentMessage] = useState<string>();
   const handleConfirmationChange = useCallback((pending: boolean) => {
     confirmationPending.current = pending;
-    if (pending) forgetCheckoutEmail(product.slug);
-    else rememberCheckoutEmail(product.slug, typedEmail.current);
+    if (pending) {
+      setPaymentMessage(undefined);
+      forgetCheckoutEmail(product.slug);
+    } else rememberCheckoutEmail(product.slug, typedEmail.current);
   }, [product.slug]);
 
   // Funnel test mode: admin-only visual preview (no Stripe, no backend calls)
@@ -220,11 +223,15 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   }, []);
   const [paymentCheck, setPaymentCheck] = useState<PaymentAttempt | null>(null);
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
-  const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
+  const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async (identity, cartChanged) => {
     if (!identity.clientSecret?.startsWith('cs_')) return;
     if (!managed) closeRememberedCheckoutSession(product.slug);
     try {
-      const response = await closeAttempt(product.id, identity, true);
+      const response = await closeAttempt(product.id, identity, { cancelAction: cartChanged, keepalive: true });
+      if (response.status === 403) {
+        forgetFinishedSession(product.slug, identity.clientSecret.split('_secret_')[0]);
+        return;
+      }
       if (response.status === 409) {
         const { code } = await response.json();
         if (needsPaymentCheck(code)) {
@@ -242,12 +249,12 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   useEffect(() => {
     const handlePageHide = () => {
       departed.current = true;
-      if (!confirmationPending.current) sessionQueue.update(null, true);
+      if (!confirmationPending.current) sessionQueue.update(null, 'leave');
     };
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
         departed.current = false;
-        sessionQueue.update(null, true);
+        sessionQueue.update(null, 'leave');
         setCheckoutVisit(value => value + 1);
         confirmationPending.current = false;
         checkoutTrackingFired.current = false;
@@ -259,7 +266,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('pageshow', handlePageShow);
-      if (!confirmationPending.current) sessionQueue.update(null, true);
+      if (!confirmationPending.current) sessionQueue.update(null, 'leave');
     };
   }, [sessionQueue, clearPaymentSession]);
 
@@ -658,6 +665,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const resumeCheckout = useCallback(() => {
     if (paymentCheck) forgetFinishedSession(product.slug, paymentCheck.clientSecret.split('_secret_')[0]);
     handleConfirmationChange(false);
+    setPaymentMessage(paymentCheck?.message);
     setError(null);
     sessionQueue.reset();
     clearPaymentSession();
@@ -678,7 +686,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       clearPaymentSession();
       const saved = isFreeAccess && !authLoading && !isFunnelTest
         ? (managed ? readManagedSession : readRememberedCheckoutSession)(product.slug, user?.id ?? null) : null;
-      sessionQueue.update(null, false, saved ? { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
+      sessionQueue.update(null, isFreeAccess ? 'cart' : undefined, saved ? { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
       return;
     }
     if (clientSecret && serverUpdateSession !== clientSecret) {
@@ -687,7 +695,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     }
     if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || authLoading || saleTooMany ||
       !!customAmountError) {
-      sessionQueue.update(null);
+      sessionQueue.update(null, quantityInvalid || customAmountError ? 'cart' : undefined);
       return;
     }
 
@@ -713,6 +721,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               quantity,
               sessionId: product.event_mode ? eventSessionId : undefined,
               clientSecret: prior?.clientSecret,
+              cancelAction: previous ? true : undefined,
               bindingToken: prior?.bindingToken ?? undefined,
               ownSession: own,
               email: email?.trim() || undefined,
@@ -883,6 +892,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     </div>
   ) : (
     <div className={checkoutFormClassName}>
+      {paymentMessage && <p role="alert" className="mb-4 text-sf-danger">{paymentMessage}</p>}
       {/* Funnel Test Banner */}
       {isFunnelTest && <FunnelTestBanner />}
 
@@ -1143,7 +1153,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
-                onConfirmationUnknown={() => setPaymentCheck({ clientSecret, bindingToken })}
+                onConfirmationUnknown={message => setPaymentCheck({ clientSecret, bindingToken, message })}
                 pricing={pricing}
                 paymentMethodOrder={paymentMethodOrder}
                 expressCheckoutConfig={expressCheckoutConfig}
