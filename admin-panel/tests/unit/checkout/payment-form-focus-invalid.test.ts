@@ -74,5 +74,5 @@ it.each([200, 500])('focuses the payment error after metadata status %i and refu
   await waitFor(() => expect(document.getElementById('checkout-payment-error')).toBeTruthy());
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(stripe.checkout.confirm).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
-  expect(document.activeElement?.id).toBe('checkout-payment-error');
+  await waitFor(() => expect(document.activeElement?.id).toBe('checkout-payment-error'));
 });
