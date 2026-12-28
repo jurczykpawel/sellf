@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Stripe czy Paddle? Jeśli sprzedajesz głównie w Polsce i masz księgową, wybierz własny Stripe: płacisz mniej, a VAT rozliczasz jak resztę firmy. Jeśli sprzedajesz program do wielu krajów i nie chcesz zajmować się VAT, wybierz Paddle, który jest sprzedawcą na dokumencie.
+Stripe czy Paddle? Jeśli sprzedajesz głównie w Polsce i masz księgową, wybierz własny Stripe: płacisz mniej, a VAT rozliczasz jak resztę firmy. Jeśli sprzedajesz program do wielu krajów i nie chcesz zajmować się VAT, wybierz Paddle albo Stripe Managed Payments: wtedy to oni są sprzedawcą na dokumencie.
 
 <figure class="film">
 <player-stack src="/assets/blog/stripe-czy-paddle/film-pl.mp4" poster="/assets/blog/stripe-czy-paddle/film-pl.webp" title="Sprzedaż programu w Sellfie na własnym Stripe"></player-stack>
@@ -59,7 +59,7 @@ Możesz zostać przy Stripe i mimo to oddać VAT. W Managed Payments Stripe jest
 
 Sellf to sklep na Twoim własnym Stripe. Daje stronę produktu, dostawę pliku po zapłacie, konto kupującego, kody rabatowe i raport, a od sprzedaży nie bierze prowizji. Klucze licencyjne do programów są w płatnej wersji Pro.
 
-Uczciwie: serwer i VAT są po Twojej stronie, a Paddle ani Managed Payments Sellf nie obsługuje. Kto chce oddać VAT, dostaje od nas radę: weź Paddle. Tak wygląda sprzedaż Marka w panelu Sellfa:
+VAT rozliczasz sam albo oddajesz go Stripe. W Sellfie wybierasz to przy każdym produkcie: **Zwykła sprzedaż** albo **Managed Payments**. Ta druga działa przy jednorazowej sprzedaży produktów cyfrowych, a klient płaci wtedy kartą, bez BLIK-a ([jak ją włączyć](https://docs.sellf.app/pl/payment-mode/)). Sprzedajesz program w abonamencie i chcesz oddać VAT? Weź Paddle. Serwer dla Sellfa zapewniasz Ty. Tak wygląda sprzedaż Marka w panelu Sellfa:
 
 <figure><img src="/assets/blog/stripe-czy-paddle/pl/krok-1-platnosci.webp" alt="Płatności w panelu z jednym zakupem i pełną kwotą 100 zł" width="907" height="787" loading="lazy" class="phone"></figure>
 

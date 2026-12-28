@@ -59,6 +59,6 @@ Test cards work only with a test key ([Stripe’s list](https://docs.stripe.com/
 - The refund works.
 - The shop is switched to the live key.
 
-A test payment counts in your sales total until you refund it, so end the rehearsal with a refund. Afterwards switch the shop to the live key and add a webhook for it. For the key itself, see [the Stripe restricted key](/en/blog/klucz-stripe-z-ograniczeniami/).
+A test payment carries a **Test** badge in the list and stays out of your sales total. The refund is there so you go through it once calmly, before a customer asks for one. Afterwards switch the shop to the live key and add a webhook for it. For the key itself, see [the Stripe restricted key](/en/blog/klucz-stripe-z-ograniczeniami/).
 
 Refunds are covered in [refunding an online course](/en/blog/przyjmowanie-zwrotow/). If a customer pays and something is missing, see [customer paid but no access](/en/blog/klient-zaplacil-i-nie-ma-dostepu/). See also [what Sellf does](/en/#features).

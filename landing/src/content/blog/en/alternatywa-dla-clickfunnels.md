@@ -58,7 +58,7 @@ Want to email a free wick lesson to new subscribers and sell one course? The [fr
 
 ## What’s missing from Sellf?
 
-All three steps work without Pro. Sellf doesn’t run email campaigns or A/B tests. You also handle VAT yourself.
+All three steps work without Pro. Sellf doesn’t run email campaigns or A/B tests. You handle VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 
 ## Is there a free option?
 

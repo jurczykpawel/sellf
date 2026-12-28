@@ -58,7 +58,7 @@ Sellf leaves you **$24 more per month** than Beacons Creator Plus. You take care
 
 ## Who should choose Sellf?
 
-- You have a domain and can maintain your store. The example uses a [$6 monthly server](https://www.digitalocean.com/pricing/droplets). You handle your own sales taxes.
+- You have a domain and can maintain your store. The example uses a [$6 monthly server](https://www.digitalocean.com/pricing/droplets). You handle sales taxes yourself or hand them to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 - You want [discount codes and checkout extras](/en/#pricing) without a Sellf subscription or sales commission. Hannah creates a [discount code](/en/blog/kody-rabatowe-na-premiere/) called BUDGET20 for the spreadsheet alone. The buyer pays $12 and can add the planner for $5.
 
 <figure><img src="/assets/blog/alternatywa-dla-stan-store/en/coupon.webp" alt="BUDGET20 and a 20% discount in the coupon form" width="922" height="1078" loading="lazy" class="phone"></figure>

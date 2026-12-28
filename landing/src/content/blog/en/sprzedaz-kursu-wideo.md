@@ -51,7 +51,7 @@ Example: Mark sells the course for $49. For a US card on a US account Stripe tak
 - you keep: $47.28,
 - with 20 sales: $945.60.
 
-You host Sellf yourself. Video hosting may cost extra, depending on the platform. Sales tax and invoices are your job.
+You host Sellf yourself. Video hosting may cost extra, depending on the platform. Sales tax and invoices are your job, unless you hand them to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 
 ## What Sellf does not have
 

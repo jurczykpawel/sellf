@@ -60,7 +60,7 @@ Gumroad jest sprzedawcą wobec klienta i sam pobiera oraz odprowadza podatki na 
 
 ## Trzecia droga: Sellf
 
-Jeśli chcesz mieć własny sklep bez prowizji, w Sellfie dodajesz plik, wpisujesz cenę i wklejasz link do niego. W tym samym przykładzie płacisz Stripe 73,50 $ i około 6 $ miesięcznie za mały serwer ([cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets), [cennik Stripe](https://stripe.com/pricing)). Sellfa instalujesz u siebie, a VAT rozliczasz po swojej stronie.
+Jeśli chcesz mieć własny sklep bez prowizji, w Sellfie dodajesz plik, wpisujesz cenę i wklejasz link do niego. W tym samym przykładzie płacisz Stripe 73,50 $ i około 6 $ miesięcznie za mały serwer ([cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets), [cennik Stripe](https://stripe.com/pricing)). Sellfa instalujesz u siebie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 
 <figure><img src="/assets/blog/gumroad-czy-payhip/pl/krok-1-sklep.webp" alt="Sklep z trzema plikami w Sellfie" width="1018" height="1334" loading="lazy" class="phone"></figure>
 

@@ -40,7 +40,7 @@ For a fair comparison, assume the same US card rate everywhere. At 2.9% of $1,80
 | Ko-fi Gold | $12 | $0 | $97.20 | $1,690.80 | You |
 | Sellf | $6 | $0 | $97.20 | $1,696.80 | You |
 
-Dora keeps **$59 more each month with Sellf than with Payhip Plus** after about $6 for a [server](https://www.digitalocean.com/pricing/droplets). She takes care of the server and VAT herself. If her accountant alone charges more than $59 extra each month, staying with Payhip costs less.
+Dora keeps **$59 more each month with Sellf than with Payhip Plus** after about $6 for a [server](https://www.digitalocean.com/pricing/droplets). She takes care of the server and VAT herself. If her accountant alone charges more than $59 extra each month, staying with Payhip costs less. She can also hand VAT to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)): $63 on $1,800.
 
 <figure><img src="/assets/blog/alternatywa-dla-payhip/en/shop.webp" alt="Lesson plans for $12 in Dora’s shop on a phone" width="1056" height="1238" class="phone" loading="lazy"></figure>
 

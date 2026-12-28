@@ -39,7 +39,7 @@ Each $27 order leaves about $25.92 after card fees. Take out the monthly hosting
 
 ## What does Creative Market do for you?
 
-Olive designs invitations. She can find Zoe’s shop by searching for a fox illustration, even if she’s never heard of Zoe. Creative Market processes her card and [handles VAT](https://support.creativemarket.com/hc/en-us/articles/218194138). When you sell directly, VAT is your responsibility.
+Olive designs invitations. She can find Zoe’s shop by searching for a fox illustration, even if she’s never heard of Zoe. Creative Market processes her card and [handles VAT](https://support.creativemarket.com/hc/en-us/articles/218194138). When you sell directly, VAT is your responsibility, and in Sellf you can hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 
 To open a shop, [apply with a link to your portfolio](https://support.creativemarket.com/hc/en-us/articles/201251700). A person reviews your application.
 

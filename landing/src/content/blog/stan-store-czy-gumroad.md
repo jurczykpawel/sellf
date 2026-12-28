@@ -61,7 +61,7 @@ Gumroad jest sprzedawcą wobec klienta i sam rozlicza podatki od sprzedaży na c
 
 ## Trzecia droga: Sellf
 
-Sellf to własny sklep pod Twoją domeną, bez prowizji. Kody rabatowe i dodatki w koszyku są w darmowej wersji, więc Ola może wstawić w bio link z gotowym kodem. W zamian potrzebujesz własnego serwera, podatki rozliczasz po swojej stronie i nie dostajesz kalendarza rezerwacji ani automatycznych odpowiedzi na Instagramie.
+Sellf to własny sklep pod Twoją domeną, bez prowizji. Kody rabatowe i dodatki w koszyku są w darmowej wersji, więc Ola może wstawić w bio link z gotowym kodem. W zamian potrzebujesz własnego serwera, podatki rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)), a kalendarza rezerwacji i automatycznych odpowiedzi na Instagramie nie ma.
 
 <figure><img src="/assets/blog/stan-store-czy-gumroad/pl/krok-1-kod.webp" alt="Strona planera z zastosowanym kodem z linku i niższą ceną na telefonie" width="854" height="1346" loading="lazy" class="phone"></figure>
 

@@ -54,7 +54,7 @@ Payhip domyślnie [pobiera i odprowadza VAT od produktów cyfrowych](https://hel
 
 ## Trzecia droga: Sellf
 
-Sellf to własny sklep bez abonamentu i prowizji. Kuba dodaje plik, wpisuje cenę i wysyła link. Przy 600 $ miesięcznie płaci Stripe za karty i około 6 $ za [mały serwer](https://www.digitalocean.com/pricing/droplets). Serwer i VAT są po jego stronie, a nadruków i wysyłki kampanii mailowych Sellf nie ma. Pasuje temu, kto chce mieć sklep u siebie.
+Sellf to własny sklep bez abonamentu i prowizji. Kuba dodaje plik, wpisuje cenę i wysyła link. Przy 600 $ miesięcznie płaci Stripe za karty i około 6 $ za [mały serwer](https://www.digitalocean.com/pricing/droplets). Serwer jest po jego stronie, a VAT rozlicza sam albo oddaje Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Nadruków i wysyłki kampanii mailowych Sellf nie ma. Pasuje temu, kto chce mieć sklep u siebie.
 
 <figure><img src="/assets/blog/sellfy-czy-payhip/pl/krok-1-strona.webp" alt="Strona produktu z szablonami za 15 $" width="1056" height="1342" loading="lazy" class="phone"></figure>
 

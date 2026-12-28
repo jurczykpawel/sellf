@@ -61,7 +61,7 @@ Obie platformy dają 30 dni na zwrot abonamentu.
 
 ## Trzecia droga: Sellf
 
-Jeśli kurs to kilka nagrań, a stronę masz już gdzieś, możesz sprzedawać bez abonamentu i bez prowizji. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i wysyłasz link. Serwer i VAT są po Twojej stronie. Nie ma tu lekcji z zapisywanym postępem, quizów, aplikacji, maili ani społeczności.
+Jeśli kurs to kilka nagrań, a stronę masz już gdzieś, możesz sprzedawać bez abonamentu i bez prowizji. W [Sellfie](/blog/sprzedaz-kursu-wideo/) dodajesz produkt, wklejasz adresy filmów i wysyłasz link. Serwer jest po Twojej stronie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Nie ma tu lekcji z zapisywanym postępem, quizów, aplikacji, maili ani społeczności.
 
 <figure><img src="/assets/blog/kajabi-czy-teachable/pl/krok-1-strona.webp" alt="Strona kursu Ceramika od zera z ceną 99 dolarów" width="1056" height="1342" loading="lazy" class="phone"></figure>
 

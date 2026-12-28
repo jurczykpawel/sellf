@@ -36,7 +36,7 @@ To compare plans, assume every buyer uses a US card at [Stripe’s standard rate
 
 Prices checked December 26, 2026. The example uses $199 a year for Tutor LMS Pro and $6 a month for a [small server](https://www.digitalocean.com/pricing/droplets). A WordPress course site or Moodle may need a larger server. Add video hosting if you pay for it separately.
 
-The figures exclude taxes. When you host your own store, you handle backups, invoices and VAT. Teachable [handles some sales taxes for you](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax).
+The figures exclude taxes. When you host your own store, you handle backups, invoices and VAT. In Sellf you can hand VAT to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). Teachable [handles some sales taxes for you](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax).
 
 ## What do students get and who manages the site?
 

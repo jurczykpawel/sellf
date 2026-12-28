@@ -39,7 +39,7 @@ Przy kursie NBP z 23 grudnia 2026 (4,1542 zł za dolara) ze sprzedaży za 4923 z
 
 Ceny sprawdziłem 26 grudnia 2026. Przyjąłem 199 $ rocznie za Tutor LMS Pro i 6 $ miesięcznie za [mały serwer](https://www.digitalocean.com/pricing/droplets). WordPress z kursem albo Moodle może potrzebować większego serwera. Osobno dolicz koszt przechowywania filmów, jeśli za to płacisz.
 
-Rachunek pomija podatki. Na własnym serwerze Ty zajmujesz się kopiami zapasowymi, fakturami i VAT. Teachable [rozlicza część podatków od sprzedaży za Ciebie](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax).
+Rachunek pomija podatki. Na własnym serwerze Ty zajmujesz się kopiami zapasowymi, fakturami i VAT. W Sellfie VAT możesz oddać Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Teachable [rozlicza część podatków od sprzedaży za Ciebie](https://support.teachable.com/en/articles/15663382-how-teachable-handles-tax).
 
 ## Co dostaje kursant, a czym zajmujesz się Ty?
 

@@ -57,10 +57,15 @@ export default {
         name: 'krok-1-platnosci',
         alt: { pl: 'Płatności w panelu z jednym zakupem i pełną kwotą 100 zł', en: 'Payments in the panel with one purchase and the full $25' },
       },
-      async run(r, { locale, m, signIn }) {
+      async run(r, { locale, data, m, signIn }) {
         // The visit in step 1 left an unpaid attempt.
         const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
         if (error) throw error;
+        // Totals leave out test payments, and the film paid with a test card.
+        const paid = await r.db.from('payment_transactions').select('id, session_id').eq('customer_email', data.buyer[0]).single();
+        if (paid.error) throw paid.error;
+        const live = await r.db.from('payment_transactions').update({ session_id: paid.data.session_id.replace('cs_test_', 'cs_live_') }).eq('id', paid.data.id);
+        if (live.error) throw live.error;
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
         const card = (key) => r.page.getByText(m(`admin.payments.stats.${key}`), { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"shadow")][1]');
@@ -71,8 +76,8 @@ export default {
     },
     {
       say: {
-        pl: 'Opłatę za kartę bierze Stripe, a VAT od tej sprzedaży rozlicza sam Marek. Kto chce oddać VAT komuś innemu, wybiera Paddle i płaci za to wyższą prowizję.',
-        en: 'Stripe takes the card fee, and Mark files the sales tax on this sale himself. If you want someone else to handle tax, pick Paddle and pay a higher fee for it.',
+        pl: 'Opłatę za kartę bierze Stripe, a VAT od tej sprzedaży rozlicza sam Marek. Może go też oddać. Wtedy wybiera Paddle albo Managed Payments od Stripe i płaci wyższą prowizję.',
+        en: 'Stripe takes the card fee, and Mark files the sales tax on this sale himself. He could also hand it off. Then he picks Paddle or Managed Payments from Stripe and pays a higher fee.',
       },
       async run(r, { m }) {
         await r.look(r.page.getByText(m('admin.payments.stats.totalRevenue'), { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"shadow")][1]'));

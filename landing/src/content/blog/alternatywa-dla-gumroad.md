@@ -43,7 +43,7 @@ Jeśli karty Twoich klientów są spoza Europy albo płacą przez PayPal, stawki
 
 ## W czym Gumroad jest lepszy
 
-- **Rozlicza VAT za Ciebie.** Jest sprzedawcą wobec klienta i sam pobiera oraz odprowadza podatki od sprzedaży. W Sellfie robisz to Ty, czasem z księgową.
+- **Rozlicza VAT za Ciebie.** Jest sprzedawcą wobec klienta i sam pobiera oraz odprowadza podatki od sprzedaży. W Sellfie robisz to Ty, czasem z księgową, albo Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 - **Nie potrzebujesz serwera.** Zakładasz konto i dodajesz produkt.
 - **Discover przyprowadza klientów.** To katalog produktów Gumroad. Sprzedaż z niego kosztuje 30% z obsługą płatności, czyli 23,70 zł z 79 zł.
 

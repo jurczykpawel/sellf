@@ -59,7 +59,7 @@ Gumroad is the seller to your customer and collects and remits sales tax worldwi
 
 ## A third way: Sellf
 
-If you want your own shop with no commission, in Sellf you add a file, set the price and paste its link. In the same example you pay Stripe $73.50 and about $6 a month for a small server ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets), [Stripe pricing](https://stripe.com/pricing)). You install Sellf yourself, and VAT is your job.
+If you want your own shop with no commission, in Sellf you add a file, set the price and paste its link. In the same example you pay Stripe $73.50 and about $6 a month for a small server ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets), [Stripe pricing](https://stripe.com/pricing)). You install Sellf yourself, and you file VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 
 <figure><img src="/assets/blog/gumroad-czy-payhip/en/krok-1-sklep.webp" alt="A Sellf shop with three files" width="1018" height="1334" loading="lazy" class="phone"></figure>
 

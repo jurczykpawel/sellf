@@ -107,8 +107,8 @@ export default {
     },
     {
       say: {
-        pl: 'W Płatnościach widać zakup. Lena klika Zwrot, wybiera powód i Pełny zwrot, a próbna płatność znika z sumy sprzedaży.',
-        en: 'The purchase shows in Payments. Emma clicks Refund, picks a reason and Full refund, and the test payment leaves the sales total.',
+        pl: 'W Płatnościach zakup ma plakietkę Testowa i nie wlicza się do sumy sprzedaży. Lena klika Zwrot, wybiera powód i Pełny zwrot. To też działa.',
+        en: 'In Payments the purchase has a Test badge and stays out of the sales total. Emma clicks Refund, picks a reason and Full refund. That works too.',
       },
       async run(r, { locale, data, m, signIn }) {
         await wide();

@@ -63,7 +63,7 @@ Often the sensible answer is both: Etsy for new buyers, your own shop for those 
 
 ## Your own shop in Sellf
 
-Sellf is your shop with no sales commission, and the code is free. It brings no buyers and has no marketplace, and the server and VAT are your job. You add a download link to the file, and the buyer gets access after paying, as in [selling files and ebooks](/en/blog/sprzedaz-plikow-i-ebookow/). See also [Stan Store vs Gumroad](/en/blog/stan-store-czy-gumroad/), [the cost of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) and [what Sellf gives you free and in Pro](/en/#pricing).
+Sellf is your shop with no sales commission, and the code is free. It brings no buyers and has no marketplace, the server is your job, and you file VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). You add a download link to the file, and the buyer gets access after paying, as in [selling files and ebooks](/en/blog/sprzedaz-plikow-i-ebookow/). See also [Stan Store vs Gumroad](/en/blog/stan-store-czy-gumroad/), [the cost of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) and [what Sellf gives you free and in Pro](/en/#pricing).
 
 <figure><img src="/assets/blog/etsy-czy-wlasny-sklep/en/krok-1-strona.webp" alt="The wall planner page with its description and order total, on a phone" width="785" height="866" loading="lazy" class="phone"></figure>
 

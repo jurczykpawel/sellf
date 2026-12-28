@@ -76,4 +76,4 @@ Prefer a [form on your own page](/en/blog/formularz-zapisu-na-wlasnej-stronie/)?
 
 ## What’s missing from Sellf?
 
-Squarespace keeps lessons and student accounts on your studio site. With [Sellf](/en/#pricing), students get videos and files together on a single page in your shop. There are no quizzes, progress tracking or certificates. You handle server updates and any VAT you owe. Check [your selling costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) using your own prices.
+Squarespace keeps lessons and student accounts on your studio site. With [Sellf](/en/#pricing), students get videos and files together on a single page in your shop. There are no quizzes, progress tracking or certificates. You handle server updates, and you file VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). Check [your selling costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/) using your own prices.

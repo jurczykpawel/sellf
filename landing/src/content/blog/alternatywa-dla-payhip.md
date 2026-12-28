@@ -41,7 +41,7 @@ Dla porównania wszędzie liczę amerykańską stawkę za kartę, 2,9% i 0,30 $ 
 | Ko-fi Gold | 12 $ | 0 $ | 97,20 $ | 1690,80 $ | Ty |
 | Sellf | 6 $ | 0 $ | 97,20 $ | 1696,80 $ | Ty |
 
-Dorocie zostaje w Sellfie **o 59 $ więcej niż na Plusie**. To już po odjęciu około 6 $ za [serwer](https://www.digitalocean.com/pricing/droplets). Teraz Dorota musi zadbać o serwer i rozliczyć VAT. Jeśli sama księgowa policzy za to dodatkowo ponad 59 $ miesięcznie, taniej będzie zostać w Payhip.
+Dorocie zostaje w Sellfie **o 59 $ więcej niż na Plusie**. To już po odjęciu około 6 $ za [serwer](https://www.digitalocean.com/pricing/droplets). Teraz Dorota musi zadbać o serwer i rozliczyć VAT. Jeśli sama księgowa policzy za to dodatkowo ponad 59 $ miesięcznie, taniej będzie zostać w Payhip. Może też oddać VAT Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)): przy 1800 $ to 63 $.
 
 <figure><img src="/assets/blog/alternatywa-dla-payhip/pl/shop.webp" alt="Scenariusze lekcji za 12 $ w sklepie Doroty na telefonie" width="1056" height="1238" class="phone" loading="lazy"></figure>
 

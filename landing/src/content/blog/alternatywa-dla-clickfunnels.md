@@ -59,7 +59,7 @@ Masz jeden kurs i chcesz po zapisie wysłać lekcję o knotach? [Darmowy plan](h
 
 ## Czego Sellf nie ma?
 
-Do tych trzech kroków nie potrzebujesz Pro. Sellf nie wysyła kampanii mailowych i nie porówna za Ciebie dwóch wersji strony w teście A/B. Ty też odpowiadasz za rozliczenie VAT.
+Do tych trzech kroków nie potrzebujesz Pro. Sellf nie wysyła kampanii mailowych i nie porówna za Ciebie dwóch wersji strony w teście A/B. VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 
 ## Czy jest darmowa alternatywa?
 

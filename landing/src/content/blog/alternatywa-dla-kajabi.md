@@ -64,7 +64,7 @@ Dla porównania wszędzie liczymy tę samą [stawkę za kartę z USA](https://st
 
 <figure><img src="/assets/blog/alternatywa-dla-kajabi/pl/materials.webp" alt="Nagranie pierwszego ściegu i arkusz wzorów na stronie kursantki" width="917" height="900" class="phone" loading="lazy"></figure>
 
-Sellf nie pobiera prowizji. VAT rozliczasz sam. Nie ma tu quizów, aplikacji ani lekcji z zapisem postępów. Społeczność prowadzisz osobno.
+Sellf nie pobiera prowizji. VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Nie ma tu quizów, aplikacji ani lekcji z zapisem postępów. Społeczność prowadzisz osobno.
 
 Zanim zamkniesz stary sklep, załóż produkty w Sellfie. Potem przez API możesz [przenieść klientów, zakupy i dostępy](https://docs.sellf.app/pl/import-history/). Trwających subskrypcji z Kajabi nie przeniesiesz.
 

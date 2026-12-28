@@ -73,4 +73,4 @@ The [Wix Stores](https://support.wix.com/en/article/wix-stores-adding-a-digital-
 
 ## What’s missing from Sellf?
 
-You can put recordings and files together on one page. Sellf doesn’t run quizzes, track progress or issue certificates. You handle VAT yourself. [Compare the other costs of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).
+You can put recordings and files together on one page. Sellf doesn’t run quizzes, track progress or issue certificates. You handle VAT yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). [Compare the other costs of selling digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/).

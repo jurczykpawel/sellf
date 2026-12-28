@@ -41,7 +41,7 @@ At these rates Sellf saves $2.50 on every sale, so the server pays for itself **
 
 ## Where Gumroad is better
 
-- **It handles sales tax and VAT for you.** Gumroad is the merchant of record. With Sellf you do it yourself, maybe with an accountant.
+- **It handles sales tax and VAT for you.** Gumroad is the merchant of record. With Sellf you do it yourself, maybe with an accountant, or Stripe does it for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 - **No server to keep.** You open an account and add a product.
 - **Discover brings buyers.** It is Gumroad’s own marketplace. A sale from it costs 30% including processing, so $6 on a $20 product.
 

@@ -46,7 +46,7 @@ The comparison is about files. You pay a Podia or Payhip subscription even in a 
 
 ## What costs money outside the table?
 
-- **Sales tax and VAT.** Gumroad is the seller of record and handles taxes for you. Payhip [collects and pays EU and UK VAT on digital files](https://help.payhip.com/article/127-digital-eu-vat). With Sellf you are the seller, so you handle it yourself, maybe with an accountant.
+- **Sales tax and VAT.** Gumroad is the seller of record and handles taxes for you. Payhip [collects and pays EU and UK VAT on digital files](https://help.payhip.com/article/127-digital-eu-vat). With Sellf you are the seller, so you handle it yourself, maybe with an accountant, or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 - **Domain.** Your own shop needs an address that you pay for every year.
 - **Time.** You install and update Sellf yourself, or pay someone who does.
 - **A bigger database.** The table uses a free database plan; the paid one [starts at $25 a month](https://supabase.com/pricing).

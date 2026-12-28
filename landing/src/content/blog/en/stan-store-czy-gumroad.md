@@ -60,7 +60,7 @@ Gumroad is the seller to your customer and handles sales tax worldwide itself. S
 
 ## A third way: Sellf
 
-Sellf is your own shop on your own domain, with no commission. Discount codes and order add-ons are in the free version, so Olivia can put a link with a ready code in her bio. In return you need your own server, you handle tax yourself, and there is no booking calendar or automatic Instagram replies.
+Sellf is your own shop on your own domain, with no commission. Discount codes and order add-ons are in the free version, so Olivia can put a link with a ready code in her bio. In return you need your own server, you handle tax yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)), and there is no booking calendar or automatic Instagram replies.
 
 <figure><img src="/assets/blog/stan-store-czy-gumroad/en/krok-1-kod.webp" alt="The planner page with a code from the link applied and a lower price, on a phone" width="854" height="1222" loading="lazy" class="phone"></figure>
 

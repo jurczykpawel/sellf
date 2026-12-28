@@ -60,6 +60,6 @@ Karty testowe działają tylko z kluczem testowym ([lista Stripe](https://docs.s
 - Zwrot działa.
 - Sklep jest przełączony na klucz produkcyjny.
 
-Próbna płatność wlicza się do sumy sprzedaży, dopóki nie zrobisz jej zwrotu, dlatego kończysz próbę zwrotem. Po próbie przełącz sklep na klucz produkcyjny i dodaj dla niego webhook. Jaki klucz dać sklepowi, opisuje wpis o [restricted key Stripe](/blog/klucz-stripe-z-ograniczeniami/).
+Próbna płatność ma na liście plakietkę **Testowa** i nie wlicza się do sumy sprzedaży. Zwrot robisz po to, żeby raz przejść go na spokojnie, zanim poprosi o niego klient. Po próbie przełącz sklep na klucz produkcyjny i dodaj dla niego webhook. Jaki klucz dać sklepowi, opisuje wpis o [restricted key Stripe](/blog/klucz-stripe-z-ograniczeniami/).
 
 Jak działają zwroty, pokazuje wpis [zwrot kursu online](/blog/przyjmowanie-zwrotow/). Gdy klient zapłacił, a nie widzi produktu, pomoże wpis [klient zapłacił i nie ma dostępu](/blog/klient-zaplacil-i-nie-ma-dostepu/). Zobacz też [funkcje Sellfa](/#features).

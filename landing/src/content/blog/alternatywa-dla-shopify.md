@@ -44,7 +44,7 @@ Nie. Darmowa aplikacja [Digital Products](https://help.shopify.com/en/manual/pro
 
 - **Payhip** wybierz, jeśli dopiero sprawdzasz, czy ktoś kupi szablony. Drugi powód to [VAT od plików w UE](https://help.payhip.com/article/127-digital-eu-vat), który Payhip domyślnie odprowadza za Ciebie.
 - **WooCommerce** pasuje, jeśli masz stronę na WordPressie i szukasz wtyczki open source. Sprawdź, czy obecny hosting wystarczy na sklep.
-- **Sellf** pasuje, gdy sprzedajesz pliki lub dostęp do nagrań kursu i chcesz mieć sklep u siebie. Nie płacisz prowizji Sellfowi. Serwer i podatki są po Twojej stronie. Kod jest dostępny na licencji Elastic License 2.0.
+- **Sellf** pasuje, gdy sprzedajesz pliki lub dostęp do nagrań kursu i chcesz mieć sklep u siebie. Nie płacisz prowizji Sellfowi. Serwer jest po Twojej stronie, a VAT rozliczasz sam albo oddajesz Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)). Kod jest dostępny na licencji Elastic License 2.0.
 
 ## Kiedy zostać w Shopify?
 

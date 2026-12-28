@@ -60,7 +60,7 @@ Both refund the subscription within 30 days.
 
 ## A third way: Sellf
 
-If the course is a few recordings and you already have a website, you can sell with no subscription and no commission. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and send the link. The server and sales tax are your job. There are no lessons with saved progress, quizzes, app, email or community here.
+If the course is a few recordings and you already have a website, you can sell with no subscription and no commission. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and send the link. The server is your job, and you file sales tax yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)). There are no lessons with saved progress, quizzes, app, email or community here.
 
 <figure><img src="/assets/blog/kajabi-czy-teachable/en/krok-1-strona.webp" alt="The Pottery from scratch course page with a $99 price" width="1056" height="1342" loading="lazy" class="phone"></figure>
 

@@ -67,7 +67,7 @@ Both platforms offer quizzes and certificates. Teachable lists certificates on t
 
 ## A third way: Sellf
 
-If you have one course of recordings and your own website, you can skip the subscription. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and sell with no commission. In the same example you pay Stripe $34.42 and about $6 for a small server ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets), [Stripe pricing](https://stripe.com/pricing)). You install and update Sellf yourself, and sales tax and invoices are your job.
+If you have one course of recordings and your own website, you can skip the subscription. In [Sellf](/en/blog/sprzedaz-kursu-wideo/) you add a product, paste the video addresses and sell with no commission. In the same example you pay Stripe $34.42 and about $6 for a small server ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets), [Stripe pricing](https://stripe.com/pricing)). You install and update Sellf yourself, and you file sales tax yourself or hand it to Stripe for 3.5% ([Managed Payments](/en/blog/stripe-czy-paddle/)).
 
 <figure><img src="/assets/blog/teachable-czy-podia/en/krok-1-moje-produkty.webp" alt="The purchased course under My Products" width="782" height="994" loading="lazy" class="phone"></figure>
 

@@ -52,7 +52,7 @@ Przykład: Marek sprzedaje kurs za 199 zł. Stripe za standardową kartę z Euro
 - zostaje: 195,01 zł,
 - przy 20 sprzedażach: 3900,20 zł.
 
-Sellfa stawiasz u siebie. Filmy mogą kosztować dodatkowo, zależnie od platformy. VAT i faktury są po Twojej stronie.
+Sellfa stawiasz u siebie. Filmy mogą kosztować dodatkowo, zależnie od platformy. VAT i faktury są po Twojej stronie, chyba że oddasz je Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
 
 ## Czego w Sellfie nie ma
 
