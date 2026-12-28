@@ -8,8 +8,8 @@ const link = (locale, data) => `/${locale}/p/${data.slug}`;
 export default {
   data: {
     // rate: one unit of the product currency in euros, before the 2% margin. 0.22531 plus margin is the 0.2298 of the docs.
-    pl: { shop: 'Pracownia Leny', slug: 'kurs-akwareli', name: 'Kurs akwareli', note: 'Pracownia Leny. Akwarela od pierwszej plamy.', currency: 'PLN', price: 99.99, file: true, rate: 0.22531, euros: '22,99', buyer: ['greta@example.com', 'Greta Weber'] },
-    en: { shop: 'Nora’s Studio', slug: 'watercolor-course', name: 'Watercolor course', note: 'Nora’s Studio. Watercolor from the first wash.', currency: 'USD', price: 29.99, file: true, rate: 0.86, euros: '26.99', buyer: ['clara@example.com', 'Clara Becker'] },
+    pl: { shop: 'Pracownia Leny', slug: 'kurs-akwareli', name: 'Kurs akwareli', note: 'Pracownia Leny. Akwarela od pierwszej plamy.', currency: 'PLN', price: 99.99, file: true, rate: 0.22531, euros: '22,99', base: '100,04', buyer: ['greta@example.com', 'Greta Weber'] },
+    en: { shop: 'Nora’s Studio', slug: 'watercolor-course', name: 'Watercolor course', note: 'Nora’s Studio. Watercolor from the first wash.', currency: 'USD', price: 29.99, file: true, rate: 0.86, euros: '26.99', base: '30.77', buyer: ['clara@example.com', 'Clara Becker'] },
   },
 
   async seed(db, data) {
@@ -69,7 +69,7 @@ export default {
         pl: 'Lena otwiera Płatności. Przy zamówieniu widzi obie kwoty, w euro i w złotych.',
         en: 'Nora opens Payments. The order shows both amounts, in euros and in dollars.',
       },
-      async run(r, { locale, data, signIn }) {
+      async run(r, { locale, data, m, signIn }) {
         // A test card gives a test session, which the list marks; the film shows an ordinary order.
         const order = await r.db.from('payment_transactions').select('id, session_id').eq('customer_email', data.buyer[0]).eq('status', 'completed').single();
         if (order.error) throw order.error;
@@ -79,6 +79,11 @@ export default {
         await signIn();
         const row = await showPayment(r, locale, data.buyer[0]);
         await r.look(row);
+        // The list shows the paid amount only; both amounts are at the top of the order.
+        await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true }), { wide: true });
+        const both = r.page.getByRole('dialog').getByText(data.base).first();
+        await both.waitFor({ timeout: 60_000 });
+        await r.look(both);
       },
     },
     {
@@ -87,9 +92,7 @@ export default {
         en: 'In the details, the Conversion section shows the rate and the margin. It is one of the new things in this release. The rest is in this post.',
       },
       shot: { name: 'obie-kwoty', alt: { pl: 'Sekcja Przeliczenie w szczegółach zamówienia z walutą zapłaty, kursem i marżą', en: 'Conversion section in the order details with the paid currency, rate and margin' } },
-      async run(r, { data, m }) {
-        const row = r.page.getByRole('row').filter({ hasText: data.buyer[0] }).first();
-        await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true }), { wide: true });
+      async run(r, { m }) {
         const box = r.page.getByRole('region', { name: m('admin.payments.exchange.title'), exact: true });
         await box.waitFor({ timeout: 60_000 });
         await r.look(box);
