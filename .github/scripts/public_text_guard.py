@@ -41,7 +41,7 @@ PLACEHOLDER = re.compile(
 INTERNAL = {
     "local-path": r"/Users/(?!runner/)[\w.-]+/",
     "priv-path": r"(?<![\w.-])priv/",
-    "task-id": r"\bW\d{3,4}[a-z]?\b|\bZ-\d{4}\b",
+    "task-id": r"\bW\d{3,4}[a-z]?\b|\bZ-\d{4,}\b",
     "ip-dns-host": r"(?<![\d.])(?!192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|127\.)"
     r"(?:\d{1,3}[.-]){3}\d{1,3}\.(?:sslip|nip)\.io\b",
 }

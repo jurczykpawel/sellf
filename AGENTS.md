@@ -116,8 +116,8 @@ Supabase. Excluded from default Playwright runs. See
 ```bash
 bun run t              # vitest unit + smoke E2E
 bun run tt             # vitest unit only
-bun run ttt            # API integration + all Playwright E2E
-bun run tttt           # supabase db reset + API integration + all Playwright E2E
+bun run ttt            # Full integration and E2E pipeline
+bun run tttt           # Reset local Supabase database, then run the same pipeline
 ```
 
 ### Test file naming conventions
@@ -142,11 +142,11 @@ other tests' data; each red cost a fix package plus a 2–4 h re-run. A reviewer
 When a gate test goes red because of another test's data, fix the whole class (grep for the same
 pattern in other specs), not just the one test.
 
-### Database reset + run all tests (one-liner from admin-panel/)
+### Run the full integration and E2E pipeline after a database reset (from admin-panel/)
 
-```bash
-bun run tttt       # = cd .. && npx supabase db reset && cd admin-panel && playwright test
-```
+`bun run ttt` runs API integration tests, the PlayerStack lead contract, sharded Chromium E2E tests,
+rate-limiting tests, production runtime URL checks and section fixtures.
+`bun run tttt` resets the local Supabase database before running the same pipeline.
 
 ## Core rules (short form; full text in the linked files)
 

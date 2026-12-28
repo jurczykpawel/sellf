@@ -37,6 +37,8 @@ mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy
 
 ## Darmowe produkty, „zapłać, ile chcesz” i dodatki do zamówienia
 
+Gdy kupujący po wybraniu **Za darmo** wpisze kwotę, usunie kupon na 100% albo wróci z darmowego terminu na płatny, kasa ponownie pokaże pola karty. Nie trzeba odświeżać strony ani ponownie wpisywać adresu e-mail.
+
 ### Odliczanie przy dodatku
 
 Dodatek z ceną niższą niż cena produktu może mieć odliczanie. Czas rusza, gdy kupujący pierwszy raz zobaczy dodatek; odświeżenie strony ani powrót go nie cofają. Po zerze licznik znika, a dodatek kosztuje cenę regularną, także przy przelewie. Rozpoczęta płatność zachowuje pokazaną cenę. Bez osobnej ceny dodatku licznika nie ma. Czasu nie wiąże logowanie, więc kupujący, który wyczyści dane przeglądarki (albo użyje innej), może zobaczyć nowe odliczanie.
