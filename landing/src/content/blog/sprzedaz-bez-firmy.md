@@ -54,9 +54,9 @@ W generatorze regulaminu Sellfa wybierz **Osoba fizyczna**. Podaj imię i nazwis
 2. Na pulpicie całego sklepu znajdź **Cel Sprzedaży**. Kliknij **Ustaw Cel**, sprawdź, czy obok pola jest PLN, wpisz **11137.50** z kropką i kliknij **Zapisz**.
 3. Odśwież stronę i sprawdź kwotę oraz walutę. Pasek zaokrągla cel do 11 138 zł. W arkuszu zostaw dokładnie 11 137,50 zł.
 
-<figure><img src="/assets/blog/sprzedaz-bez-firmy/pl/goal.webp" alt="Kwota 11137.50 w polu celu i waluta PLN" width="1440" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-bez-firmy/pl/goal.webp" alt="Kwota 11137.50 w polu celu i waluta PLN" width="1440" height="332" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/sprzedaz-bez-firmy/pl/progress.webp" alt="Sprzedaż Oli na pasku celu, 8330 zł z 11 138 zł" width="1440" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-bez-firmy/pl/progress.webp" alt="Sprzedaż Oli na pasku celu, 8330 zł z 11 138 zł" width="1440" height="327" loading="lazy"></figure>
 
 Pasek uwzględnia opłacone transakcje utworzone od ustawienia celu, także potwierdzone przelewy. Odejmie zwroty. Sprzedaż poza sklepem i kwoty, na które jeszcze czekasz, dolicz w arkuszu. To tam sprawdzaj, czy kolejny zakup zmieści się w limicie.
 

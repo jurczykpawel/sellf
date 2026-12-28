@@ -49,9 +49,9 @@ Check your state’s sales tax rules for downloads before launch. Tell buyers ho
 2. On the dashboard for the whole store, find **Revenue Goal**. Click **Set Goal**, check for USD, enter **5000** and click **Save**.
 3. Refresh the page and check the amount. Olivia’s bar reaches 75% after 250 sales.
 
-<figure><img src="/assets/blog/sprzedaz-bez-firmy/en/goal.webp" alt="Revenue Goal with 5000 entered in USD" width="1440" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-bez-firmy/en/goal.webp" alt="Revenue Goal with 5000 entered in USD" width="1440" height="332" loading="lazy"></figure>
 
-<figure><img src="/assets/blog/sprzedaz-bez-firmy/en/progress.webp" alt="Olivia’s progress bar showing $3,750 of $5,000" width="1440" height="360" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-bez-firmy/en/progress.webp" alt="Olivia’s progress bar showing $3,750 of $5,000" width="1440" height="327" loading="lazy"></figure>
 
 The bar counts paid transactions created since the goal started and deducts refunds. Keep a separate record of unpaid invoices and sales elsewhere. To start a new quarter at the same target, click **Set Goal**, then **Reset** before your first sale. Counting starts when you click. See [what’s included in Sellf](/en/#pricing).
 
