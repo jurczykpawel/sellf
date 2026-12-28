@@ -45,7 +45,7 @@ Check your state’s sales tax rules for downloads before launch. Tell buyers ho
 <figcaption>How Olivia tracks e-book sales in Sellf. Example data.</figcaption>
 </figure>
 
-1. [Add the e-book](/en/blog/sprzedaz-plikow-i-ebookow/) and [test the purchase](/en/blog/test-zakupu-przed-startem/) first. Test payments count on the dashboard too.
+1. [Add the e-book](/en/blog/sprzedaz-plikow-i-ebookow/) and [test the purchase](/en/blog/test-zakupu-przed-startem/) first. Test purchases don’t count toward the goal.
 2. On the dashboard for the whole store, find **Revenue Goal**. Click **Set Goal**, check for USD, enter **5000** and click **Save**.
 3. Refresh the page and check the amount. Olivia’s bar reaches 75% after 250 sales.
 

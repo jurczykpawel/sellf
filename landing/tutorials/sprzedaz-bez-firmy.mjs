@@ -36,7 +36,7 @@ export default {
     // The dashboard filters by transaction creation time. Insert only after Save succeeds.
     data.sales = Array.from({ length: count }, (_, i) => ({
       product_id: product.id, customer_email: `garden${i}@example.com`, amount: price * 100,
-      currency, status: 'completed', session_id: `cs_test_garden_${currency}_${i}`,
+      currency, status: 'completed', session_id: `cs_live_garden_${currency}_${i}`,
     }));
   },
 

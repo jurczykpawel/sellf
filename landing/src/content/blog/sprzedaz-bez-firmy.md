@@ -50,7 +50,7 @@ W generatorze regulaminu Sellfa wybierz **Osoba fizyczna**. Podaj imię i nazwis
 <figcaption>Jak Ola sprawdza sprzedaż e-booka na pulpicie Sellfa. Dane są przykładowe.</figcaption>
 </figure>
 
-1. [Dodaj e-booka](/blog/sprzedaz-plikow-i-ebookow/) i [zrób zakup próbny](/blog/test-zakupu-przed-startem/). Pulpit dolicza też wpłaty testowe.
+1. [Dodaj e-booka](/blog/sprzedaz-plikow-i-ebookow/) i [zrób zakup próbny](/blog/test-zakupu-przed-startem/). Próbne zakupy nie wliczają się do celu.
 2. Na pulpicie całego sklepu znajdź **Cel Sprzedaży**. Kliknij **Ustaw Cel**, sprawdź, czy obok pola jest PLN, wpisz **11137.50** z kropką i kliknij **Zapisz**.
 3. Odśwież stronę i sprawdź kwotę oraz walutę. Pasek zaokrągla cel do 11 138 zł. W arkuszu zostaw dokładnie 11 137,50 zł.
 
