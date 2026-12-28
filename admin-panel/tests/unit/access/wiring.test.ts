@@ -79,8 +79,11 @@ describe('Access wiring', () => {
     expect(src).toMatch(/purchaseAgain/);
   });
 
-  it('ProductAccessView offers license renewal when content access is active but license is expired', () => {
-    const src = read('src/app/[locale]/p/[slug]/components/ProductAccessView.tsx');
+  it('both buyer screens offer license renewal when content access is active but license is expired', () => {
+    for (const screen of ['ProductAccessView', 'CourseView']) {
+      expect(read(`src/app/[locale]/p/[slug]/components/${screen}.tsx`)).toMatch(/<BuyerExtras data=/);
+    }
+    const src = read('src/app/[locale]/p/[slug]/components/AccessParts.tsx');
     expect(src).toMatch(/licenseExpired/);
     expect(src).toMatch(/repurchase=1/);
     expect(src).toMatch(/licenseExpiredTitle/);

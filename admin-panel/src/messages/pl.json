@@ -1618,6 +1618,7 @@
     }
   },
   "productView": {
+    "courseBroken": "Nie możemy teraz wyświetlić lekcji tego kursu. Odśwież stronę za chwilę albo napisz do sprzedawcy.",
     "playerControls": {
       "playTooltip": "Odtwórz",
       "pauseTooltip": "Wstrzymaj",
@@ -7705,5 +7706,24 @@
       "VI": "z Wysp Dziewiczych Stanów Zjednoczonych",
       "XK": "z Kosowa"
     }
+  },
+  "course": {
+    "start": "Start",
+    "contents": "Spis lekcji",
+    "skip": "Pomiń spis lekcji",
+    "language": "Język lekcji",
+    "begin": "Zacznij: <title></title>",
+    "minutes": "{count} min",
+    "readingMinutes": "{count} min czytania",
+    "position": "Lekcja {number} z {total}",
+    "inThisLesson": "W tej lekcji",
+    "neighbours": "Poprzednia i następna lekcja",
+    "previous": "Poprzednia",
+    "next": "Następna",
+    "untranslated": "Tej lekcji nie ma jeszcze {lang, select, pl {po polsku} other {po angielsku}}.",
+    "unknown": "Nie ma takiej lekcji. Wybierz lekcję z listy.",
+    "noneInLanguage": "Nie ma jeszcze lekcji {lang, select, pl {po polsku} other {po angielsku}}",
+    "showOther": "Pokaż lekcje {lang, select, pl {po polsku} other {po angielsku}}",
+    "none": "Nie ma jeszcze opublikowanych lekcji"
   }
 }

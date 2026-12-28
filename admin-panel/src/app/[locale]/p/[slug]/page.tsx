@@ -121,10 +121,10 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     const adminSupabase = createAdminClient();
     const { data, error } = await adminSupabase
       .from('products')
-      .select(`${PRODUCT_PUBLIC_COLUMNS_CSV}, content_config`)
+      .select(PRODUCT_PUBLIC_COLUMNS_CSV)
       .eq('slug', slug)
       .single();
-    product = data as Product | null;
+    product = data as unknown as Product | null;
     fetchError = error;
   } else {
     const { product: pub, error } = await getVisibleProduct(slug);
@@ -284,18 +284,21 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     };
   }
 
+  // The preview shows exactly what a buyer receives.
+  const previewConfig = previewMode ? (await loadProductContentConfig(createAdminClient(), product.id)) ?? {} : null;
+
   // Preview mode: server-side admin check — no client-side race conditions.
   // Only active when ?preview=1 AND the requester is a verified admin.
   // (previewMode already determined above, before product fetch)
 
   // The product prop carries content_config only where the visitor may see it:
-  // admin preview gets the full config, a buyer of a redirect product gets the
+  // admin preview gets what a buyer would, a buyer of a redirect product gets the
   // redirect URL (ProductView navigates there client-side). Content items reach
   // buyers via initialSecureData or /api/public/products/[slug]/content.
   const safeProduct = {
     ...product,
     content_config: previewMode
-      ? product.content_config
+      ? previewConfig
       : buyerContentConfig && product.content_delivery_type === 'redirect'
         ? { redirect_url: buyerContentConfig.redirect_url }
         : {},

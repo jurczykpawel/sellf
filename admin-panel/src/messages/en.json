@@ -1618,6 +1618,7 @@
     }
   },
   "productView": {
+    "courseBroken": "We cannot show the lessons of this course right now. Refresh the page in a moment or contact the seller.",
     "playerControls": {
       "playTooltip": "Play",
       "pauseTooltip": "Pause",
@@ -7705,5 +7706,24 @@
       "VI": "from the US Virgin Islands",
       "XK": "from Kosovo"
     }
+  },
+  "course": {
+    "start": "Start",
+    "contents": "Lessons",
+    "skip": "Skip the lesson list",
+    "language": "Lesson language",
+    "begin": "Start with: <title></title>",
+    "minutes": "{count} min",
+    "readingMinutes": "{count} min read",
+    "position": "Lesson {number} of {total}",
+    "inThisLesson": "In this lesson",
+    "neighbours": "Previous and next lesson",
+    "previous": "Previous",
+    "next": "Next",
+    "untranslated": "This lesson is not available in {lang, select, pl {Polish} other {English}} yet.",
+    "unknown": "There is no such lesson. Choose one from the list.",
+    "noneInLanguage": "There are no lessons in {lang, select, pl {Polish} other {English}} yet",
+    "showOther": "Show lessons in {lang, select, pl {Polish} other {English}}",
+    "none": "No lessons are published yet"
   }
 }

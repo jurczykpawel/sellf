@@ -1,17 +1,15 @@
 'use client';
 
 import { useState, useEffect, useSyncExternalStore } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import Confetti from 'react-confetti';
 import EventAccess from '@/components/EventAccess';
 import DigitalContentRenderer from '@/components/DigitalContentRenderer';
-import SellfBranding from '@/components/SellfBranding';
 import FloatingToolbar from '@/components/FloatingToolbar';
-import { isLicenseExpired } from '@/lib/license-keys/renewal';
 import type { IssuedLicenseResponse } from '@/lib/license-keys/lookup';
-import BuyerLicenseKey from './BuyerLicenseKey';
+import { AccessDateBanner, AccessFooter, AccessOverlays, AccessStatusBadge, BuyerExtras, InactivePreviewBanner } from './AccessParts';
+import CourseView from './CourseView';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { fetchWithTimeout, FetchTimeoutError } from '@/lib/fetch-with-timeout';
 import type { Product } from '@/types';
@@ -55,7 +53,6 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
   const router = useRouter();
   const t = useTranslations('productView');
   const tContent = useTranslations('digitalContent');
-  const locale = useLocale();
 
   const paymentSuccess = useSyncExternalStore(
     () => () => {},
@@ -77,11 +74,6 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
   const [secureData, setSecureData] = useState<SecureProductData | null>(initialSecureData ?? null);
   const [loading, setLoading] = useState(!initialSecureData);
   const [error, setError] = useState<string | null>(null);
-  const todayLabel = useSyncExternalStore(
-    () => () => {},
-    () => new Date().toLocaleDateString(locale),
-    () => null,
-  );
 
   // Fetch secure product data from API (skipped in preview mode + when the
   // server already prefetched the payload).
@@ -190,16 +182,6 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
     }
   }, [secureData, previewMode]);
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(locale, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
   useEffect(() => {
     if (!paymentSuccess) return;
     if (countdown > 0) {
@@ -243,14 +225,16 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
     );
   }
 
+  const courseError = secureData?.product.content_delivery_type === 'content' && !!secureData.product.content_config?.course_error;
+
   // Show error state
-  if (error) {
+  if (error || courseError) {
     return (
       <div className="flex justify-center items-center min-h-screen bg-sf-deep">
         <div className="text-center">
           <div className="text-4xl mb-4">🔒</div>
           <h2 className="text-xl font-semibold text-sf-heading mb-2">{t('accessError')}</h2>
-          <p className="text-sf-muted text-sm mb-4">{error}</p>
+          <p className="text-sf-muted text-sm mb-4">{error ?? t('courseBroken')}</p>
           <button
             onClick={() => window.location.reload()}
             className="inline-flex items-center px-4 py-2 bg-sf-accent-bg hover:bg-sf-accent-hover text-white font-medium rounded-full transition-colors active:scale-[0.98]"
@@ -272,8 +256,6 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
   }
 
   const { product: secureProduct, userAccess: secureUserAccess } = secureData;
-  const licenseExpired = secureData.license?.status !== 'revoked' && isLicenseExpired(secureData.license?.expiresAt);
-  const isTipJar = secureProduct.checkout_template === 'tip-jar';
 
   // Show loading state for redirect products
   if (secureProduct.content_delivery_type === 'redirect') {
@@ -323,24 +305,17 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
     );
   }
 
-  const shopName = secureData?.branding?.shop_name ?? null;
+  if (secureProduct.content_delivery_type === 'content' && secureProduct.content_config.sections) {
+    return <CourseView data={secureData} licenseValid={licenseValid} previewMode={previewMode} />;
+  }
+
   const contentItems = secureProduct.content_config.content_items?.filter(i => i.is_active) ?? [];
 
   return (
     <div className="min-h-screen bg-sf-deep font-sans">
 
       {/* Admin preview: inactive product warning banner */}
-      {previewMode && !secureProduct.is_active && (
-        <div className="bg-sf-danger-soft border-b border-sf-danger/30 px-4 py-3">
-          <div className="max-w-2xl mx-auto flex items-center gap-3 text-sm text-sf-danger">
-            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
-            <div>
-              <span className="font-semibold">{t('inactivePreviewTitle')}</span>
-              {' '}{t('inactivePreviewDesc')}
-            </div>
-          </div>
-        </div>
-      )}
+      {previewMode && !secureProduct.is_active && <InactivePreviewBanner />}
 
       {/* Sticky mini-header */}
       <header className="sticky top-0 z-20 bg-sf-base/90 backdrop-blur-md border-b border-sf-border">
@@ -349,17 +324,7 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
             <span className="text-lg leading-none shrink-0">{secureProduct.icon}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {secureUserAccess.is_expired ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-sf-danger-soft border border-sf-danger/30 text-sf-danger">
-                <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-                {t('accessExpiredStatusLabel')}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-sf-success-soft border border-sf-success/30 text-sf-success">
-                <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-                {t('accessGrantedStatus')}
-              </span>
-            )}
+            <AccessStatusBadge expired={secureUserAccess.is_expired} />
             <FloatingToolbar mode="inline" />
           </div>
         </div>
@@ -380,80 +345,12 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
           {/* Status banners */}
           {(secureUserAccess.access_expires_at || !secureProduct.is_active) && (
             <div className="flex flex-col gap-2 mt-5">
-              {secureUserAccess.access_expires_at && (
-                <div className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium w-fit border ${
-                  secureUserAccess.is_expired
-                    ? 'bg-sf-danger-soft border-sf-danger/30 text-sf-danger'
-                    : secureUserAccess.is_expiring_soon
-                      ? 'bg-sf-warning-soft border-sf-warning/30 text-sf-warning'
-                      : 'bg-sf-accent-soft border-sf-accent/30 text-sf-accent'
-                }`}>
-                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                  {secureUserAccess.is_expired
-                    ? t('accessExpiredStatus', { date: formatDate(secureUserAccess.access_expires_at) })
-                    : t('accessExpiresStatus', { date: formatDate(secureUserAccess.access_expires_at) })}
-                </div>
-              )}
+              <AccessDateBanner userAccess={secureUserAccess} />
             </div>
           )}
         </div>
 
-        {/* License key */}
-        {secureData.license && (
-          <div className="mb-8">
-            <BuyerLicenseKey license={secureData.license} />
-            {licenseExpired && (
-              <div className="mt-4 rounded-lg border border-sf-warning/30 bg-sf-warning-soft p-3">
-                <p className="text-sm font-semibold text-sf-warning">{t('licenseExpiredTitle')}</p>
-                <p className="mt-1 text-sm text-sf-body">{t('licenseExpiredMessage')}</p>
-                <Link
-                  href={`/${locale}/checkout/${secureProduct.slug}?repurchase=1`}
-                  className="mt-3 inline-flex items-center justify-center rounded-lg bg-sf-accent-bg px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sf-accent-hover active:scale-[0.98]"
-                >
-                  {t('renewLicense')}
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-
-        {isTipJar && (
-          <div className="mb-8 rounded-xl border border-sf-accent/30 bg-sf-accent-soft p-4">
-            <p className="text-sm font-semibold text-sf-accent">{t('supportAgainTitle')}</p>
-            <p className="mt-1 text-sm text-sf-body">{t('supportAgainMessage')}</p>
-            <Link
-              href={`/${locale}/checkout/${secureProduct.slug}?repurchase=1`}
-              className="mt-3 inline-flex items-center justify-center rounded-lg bg-sf-accent-bg px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sf-accent-hover active:scale-[0.98]"
-            >
-              {t('supportAgain')}
-            </Link>
-          </div>
-        )}
-
-        {/* Bundle components — the buyer owns each one; link to each product page. */}
-        {secureData.bundleComponents && secureData.bundleComponents.length > 0 && (
-          <section className="mb-8 rounded-xl border border-sf-border bg-sf-raised p-4" data-testid="bundle-includes">
-            <h3 className="text-xs font-semibold uppercase tracking-widest text-sf-body mb-3">
-              {t('bundle.includesHeading')}
-            </h3>
-            <ul className="divide-y divide-sf-border">
-              {secureData.bundleComponents.map((component) => (
-                <li key={component.slug}>
-                  <Link
-                    href={`/${locale}/p/${component.slug}`}
-                    className="flex items-center gap-3 py-2.5 text-sf-heading transition-colors hover:text-sf-accent"
-                  >
-                    <span className="text-xl leading-none shrink-0" aria-hidden="true">{component.icon}</span>
-                    <span className="font-medium truncate">{component.name}</span>
-                    <svg className="w-4 h-4 ml-auto shrink-0 text-sf-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <BuyerExtras data={secureData} />
 
         {/* Content section label */}
         {contentItems.length > 0 && (
@@ -475,23 +372,10 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
         />
 
         {/* Footer */}
-        <div className="mt-16 text-center text-xs text-sf-body">
-          {todayLabel ? (shopName ? `${shopName} • ${todayLabel}` : todayLabel) : shopName ?? ''}
-          {!secureProduct.is_active && (
-            <div className="mt-1 text-sf-warning">{t('notAvailableToNew')}</div>
-          )}
-        </div>
+        <AccessFooter data={secureData} />
       </main>
 
-      {!licenseValid && <SellfBranding variant="product" />}
-
-      {/* Discrete preview mode indicator */}
-      {previewMode && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sf-raised/90 backdrop-blur border border-sf-border shadow-md text-xs text-sf-muted pointer-events-none select-none">
-          <span className="w-1.5 h-1.5 rounded-full bg-sf-warning shrink-0" />
-          Tryb podglądu
-        </div>
-      )}
+      <AccessOverlays licenseValid={licenseValid} previewMode={previewMode} />
     </div>
   );
 }

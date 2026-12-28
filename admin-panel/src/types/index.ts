@@ -125,6 +125,8 @@ export interface ProductContentConfig {
   content_items?: ContentItem[]
   /** Course layout over `content_items`; absent or empty for a plain list. */
   sections?: CourseSection[]
+  /** Set only in what a buyer receives: the stored layout cannot be read, no material is sent. */
+  course_error?: true
 }
 
 export interface CourseSection {
