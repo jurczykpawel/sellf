@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-Shoper vs Shopify for a 99 PLN course in Poland? At 30 BLIK sales a month, Shoper, a Polish platform for selling in Poland, costs less in year one at 1,042.51 PLN ($251). From year two Shopify costs 1,843.32 PLN ($444) a year against Shoper’s 3,952.51 PLN ($951).
+Shoper vs Shopify for a 99 PLN course in Poland? At 30 BLIK sales a month, Shoper, a Polish platform for selling in Poland, costs less in year one at 1,051.51 PLN ($253). From year two Shopify costs 1,843.32 PLN ($444) a year against Shoper’s 3,952.51 PLN ($951).
 
 <figure class="film">
 <player-stack src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.mp4" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-en.webp" title="Olivia’s watercolour course in Sellf"></player-stack>
@@ -27,16 +27,16 @@ Olivia pays annually. She uses [Shoper’s prices](https://www.shoper.pl/cennik-
 
 | Store | Annual plan or server (PLN) | Annual BLIK fees (PLN) | Total (PLN) |
 |---|---:|---:|---:|
-| Shoper Standard, first year | 339 | 703.51 | 1,042.51 |
+| Shoper Standard, first year | 348 | 703.51 | 1,051.51 |
 | Shoper Standard, renewal | 3,249 | 703.51 | 3,952.51 |
 | Shopify Basic | 948 | 895.32 | 1,843.32 |
 | Self-hosted Sellf | 299.16 | 930.24 | 1,229.40 |
 
-Prices checked on December 26, 2026.
+Prices checked on December 29, 2026.
 
-**Two years** cost 4,995.02 PLN ($1,202) on Shoper, 3,686.64 PLN ($887) on Shopify and 2,458.80 PLN ($592) with your own store. These estimates assume steady prices and sales and exclude production and video hosting. Rounding each payment separately may change the annual fees by a few złoty.
+**Two years** cost 5,004.02 PLN ($1,204) on Shoper, 3,686.64 PLN ($887) on Shopify and 2,458.80 PLN ($592) with your own store. These estimates assume steady prices and sales and exclude production and video hosting. Rounding each payment separately may change the annual fees by a few złoty.
 
-The big difference comes at renewal. Shoper’s annual plan goes up by 2,910 PLN. Even if Olivia takes the summer off and closes enrolment, she still pays the full annual fee.
+The big difference comes at renewal. Shoper’s annual plan goes up by 2,901 PLN. Even if Olivia takes the summer off and closes enrolment, she still pays the full annual fee.
 
 ## How does a student get the PDF and video?
 
