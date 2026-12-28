@@ -22,6 +22,7 @@ vi.mock('@/hooks/useCheckoutRedirect', () => ({ useCheckoutRedirect: () => ({}) 
 vi.mock('@/hooks/useInvoiceData', () => ({ useInvoiceData: () => ({ fullName: 'Buyer' }) }));
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: state.coupon, isVerifyingCoupon: state.verifying, showCouponInput: false }) }));
 vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ default: () => null }));
+vi.mock('@/app/[locale]/checkout/[slug]/components/PwywSection', () => ({ default: () => null }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
 } }));
@@ -260,4 +261,35 @@ it('refreshes the session with the account email after signing in over a link ad
   state.user = { email: 'account@example.com' };
   view.rerender(tree());
   await waitFor(() => expect(calls.at(-1)?.email).toBe('account@example.com'));
+});
+
+it('closes a checkout still loading its card fields and opens only the last paid selection', async () => {
+  state.ready = false;
+  const calls: Array<Record<string, unknown>> = [];
+  let finish!: () => void;
+  const closing = new Promise<void>(resolve => { finish = resolve; });
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string);
+    calls.push(body);
+    if (body.expireOnly) await closing;
+    return Response.json({ clientSecret: `cs_test_${calls.length}_secret_value`, checkoutSessionId: `cs_test_${calls.length}`, bindingToken: 'binding' });
+  }));
+  const product = { id: 'loading', slug: 'loading', name: 'Course', price: 100, currency: 'PLN', is_active: true };
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm,
+    { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>));
+  const view = render(tree());
+  await screen.findByLabelText('Card');
+  state.coupon = { code: 'FREE', discount_type: 'percentage', discount_value: 100 };
+  view.rerender(tree());
+  expect(calls[1]).toMatchObject({ expireOnly: true, checkoutSessionId: 'cs_test_1' });
+  state.coupon = null;
+  view.rerender(tree());
+  state.coupon = { code: 'HALF', discount_type: 'percentage', discount_value: 50 };
+  view.rerender(tree());
+  expect(screen.queryByLabelText('Card')).toBeNull();
+  await act(async () => finish());
+  expect(calls).toHaveLength(3);
+  expect(calls[2]).toMatchObject({ couponCode: 'HALF', ownSession: { bindingToken: 'binding' } });
+  expect(calls[2]).not.toHaveProperty('clientSecret');
+  expect(screen.getByLabelText('Card')).toBeTruthy();
 });

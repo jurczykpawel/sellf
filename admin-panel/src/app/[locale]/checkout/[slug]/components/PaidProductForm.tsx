@@ -209,6 +209,13 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const [bindingToken, setBindingToken] = useState<string | null>(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState<string | null>(null);
   const [lastCheckoutSessionSignature, setLastCheckoutSessionSignature] = useState<string | null>(null);
+  const clearPaymentSession = useCallback(() => {
+    setClientSecret(null);
+    setBindingToken(null);
+    setCheckoutSessionId(null);
+    setSessionDeadline(undefined);
+    setLastCheckoutSessionSignature(null);
+  }, []);
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
     if (!identity.clientSecret?.startsWith('cs_')) return;
@@ -240,10 +247,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         setCheckoutVisit(value => value + 1);
         confirmationPending.current = false;
         checkoutTrackingFired.current = false;
-        setClientSecret(null);
-        setBindingToken(null);
-        setCheckoutSessionId(null);
-        setLastCheckoutSessionSignature(null);
+        clearPaymentSession();
       }
     };
     window.addEventListener('pagehide', handlePageHide);
@@ -253,7 +257,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       window.removeEventListener('pageshow', handlePageShow);
       if (!confirmationPending.current) sessionQueue.update(null, true);
     };
-  }, [sessionQueue]);
+  }, [sessionQueue, clearPaymentSession]);
 
   // Email state - from logged in user or from URL param (for OTO redirects)
   // After a purchase the offer receives the buyer from a cookie; older offer links carry it in the address.
@@ -644,13 +648,19 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
     if (departed.current) return;
-    if (paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon || (clientSecret && serverUpdateSession !== clientSecret)) {
+    if (paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon) {
       sessionQueue.pause();
       return;
     }
     if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess || saleTooMany ||
       !!customAmountError) {
+      clearPaymentSession();
       sessionQueue.update(null);
+      return;
+    }
+    // Only a live cart update needs Stripe's handler. A closed session can never register it.
+    if (clientSecret && serverUpdateSession !== clientSecret) {
+      sessionQueue.pause();
       return;
     }
 
@@ -747,14 +757,12 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       fail: err => {
         if (err instanceof Error && 'saleLeft' in err) {
           setSaleLeft(err.saleLeft as number);
-          setClientSecret(null);
-          setLastCheckoutSessionSignature(null);
+          clearPaymentSession();
           return;
         }
         if (err instanceof Error && 'eventAvailability' in err) {
           setEventNotice({ key: checkoutSessionSignature, message: err.message });
-          setClientSecret(null);
-          setLastCheckoutSessionSignature(null);
+          clearPaymentSession();
           void refreshEvents();
           return;
         }
@@ -792,7 +800,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
     saleSoldOut, saleTooMany, buyerCurrency, buyer.currency, quote, setOrder, refuse, refresh,
-    checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
+    checkoutSessionSignature, explicitRepurchase, sessionQueue, clearPaymentSession, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
     user?.id, endOffers,
   ]);
 
@@ -1124,10 +1132,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                   setPaymentProcessing(false);
                   await sessionQueue.update(null);
                   if (product.event_mode) await refreshEvents();
-                  setClientSecret(null);
-                  setBindingToken(null);
-                  setCheckoutSessionId(null);
-                  setLastCheckoutSessionSignature(null);
+                  clearPaymentSession();
                   setCheckoutVisit(value => value + 1);
                 }}
                 onCouponUnavailable={coupon.invalidateCoupon}

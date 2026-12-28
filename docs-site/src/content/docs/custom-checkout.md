@@ -36,6 +36,8 @@ use quantities above one. Invalid combinations are rejected when saving.
 
 ## Free products, pay what you want and order add-ons
 
+Buyers can switch from **Free** to a paid amount, remove a full-discount code or switch from a free event date to a paid one. The card form reopens without a page refresh and keeps the email address entered on the free form.
+
 ### Add-on countdown
 
 An add-on with a bump price below the product price can have a countdown. It starts when the buyer first sees the add-on; reloading the page or coming back does not restart it. At zero the countdown disappears and the add-on costs the regular price, also for bank transfers. A payment already started keeps the price it showed. Without a bump price there is no countdown. There is no login to tie the time to, so a buyer who clears browser data (or uses another browser) may see a new countdown.
