@@ -2752,5 +2752,6 @@
   "f8524f283e662d3f881cf75fa8417c652ae5b87a": ["none — the payment form stays visible with Pay disabled while the quantity is invalid, as before this release; steps are unchanged"],
   "69474ce006d98f6d0230b58164d76bfd54cf0582": ["none — an automatic coupon that arrives after Pay is clicked waits for the payment result; coupon settings and steps are unchanged"],
   "df6fff4f75da846532c5497834debd7d7a156dbe": ["none — data model, operations and version check for courses only; no screen or API route exposes them yet"],
-  "012f534f2592284f2788d36c73d8cf121c521d6e": ["course-content.md"]
+  "012f534f2592284f2788d36c73d8cf121c521d6e": ["course-content.md"],
+  "0c983a1dc60ae9ea128a352aec7edeaa44e03b8f": ["none — removes an unused grant from the unreleased product version migration; saving products works as before"]
 }
