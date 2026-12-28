@@ -1,6 +1,7 @@
 // types/payment.ts
 // Type definitions for payment-related operations
 
+import type { PaymentSalesFields } from '@/lib/payments/sales-fields';
 import type { Json } from './database';
 import type { TaxComponent } from '@/lib/services/tax-snapshot';
 import type { IssueRefundError } from '@/lib/refunds/issue';
@@ -26,7 +27,9 @@ export interface InvoiceInfo {
   status: 'issuing' | 'issued' | 'failed' | 'corrected'; number: string | null; view_url: string | null; error: string | null; attempts: number;
 }
 
-export interface PaymentTransaction {
+export interface PaymentTransaction extends Partial<PaymentSalesFields> {
+  is_test_payment?: boolean;
+  delivery_consent?: import('@/lib/orders/delivery-consent-server').DeliveryConsentRecord | null;
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;

@@ -146,6 +146,10 @@ describe('GraphQL introspection runtime exposure', () => {
     'product_tags',
     'product_variant_groups',
     'products',
+    // sales_currencies, sales_currency_countries: which currencies and countries the shop converts prices for, public-read
+    // like shop_config because the storefront shows the buyer's currency. Admin writes go through admin_update_foreign_sales_settings only.
+    'sales_currencies',
+    'sales_currency_countries',
     'shop_config',
     'tags',
     'variant_groups',

@@ -21,6 +21,9 @@ export interface OrderBumpWithProduct {
   bump_id: string;
   bump_product_id: string;
   bump_product_name: string;
+  delivery_consent_required?: boolean;
+  delivery_consent_text_pl?: string | null;
+  delivery_consent_text_en?: string | null;
   bump_product_description: string | null;
   bump_product_icon: string | null;
   bump_price: number;

@@ -7,8 +7,14 @@ import {
   SubscriptionSection,
   ProductTypeRadio,
 } from '../../sections';
+import { productFieldErrorMessage } from '../../field-error-message';
+import { useLocale } from 'next-intl';
 import type { ProductFormData, TranslationFunction } from '../../types';
 import type { TaxMode } from '@/lib/actions/shop-config';
+import { PaymentModeSection } from '../../sections/PaymentModeSection';
+import { MANAGED_PAYMENTS_UI_ENABLED } from '@/lib/orders/payment-mode';
+import { parseMoneyInput } from '@/lib/currency/parse-money-input';
+import type { Product } from '@/types';
 
 interface BasicsPanelProps {
   formData: ProductFormData;
@@ -27,6 +33,9 @@ interface BasicsPanelProps {
   taxMode?: TaxMode;
   /** True when editing an existing product — type radio is locked. */
   isEditing?: boolean;
+  products?: Product[];
+  productId?: string;
+  managedEnabled?: boolean;
 }
 
 export const BasicsPanel: React.FC<BasicsPanelProps> = ({
@@ -45,7 +54,11 @@ export const BasicsPanel: React.FC<BasicsPanelProps> = ({
   shopDefaultVatRate,
   taxMode,
   isEditing,
+  products = [],
+  productId,
+  managedEnabled = false,
 }) => {
+  const locale = useLocale();
   const uxType = formData.ux_product_type;
   const isLeadMagnet = uxType === 'lead-magnet';
   const isTipJar = uxType === 'tip-jar';
@@ -61,6 +74,12 @@ export const BasicsPanel: React.FC<BasicsPanelProps> = ({
           setFormData={setFormData}
           isEditing={isEditing}
         />
+      )}
+
+      {fieldErrors?.product_type === 'bundle_component' && (
+        <p id="product-type-error" role="alert" className="text-sm text-sf-danger">
+          {productFieldErrorMessage(fieldErrors.product_type, locale)}
+        </p>
       )}
 
       <BasicInfoSection
@@ -123,6 +142,12 @@ export const BasicsPanel: React.FC<BasicsPanelProps> = ({
           setFieldErrors={setFieldErrors}
           mode="tip-jar"
         />
+      )}
+
+      {MANAGED_PAYMENTS_UI_ENABLED && !isLeadMagnet && (
+        <PaymentModeSection formData={formData} setFormData={setFormData} shopEnabled={managedEnabled} taxMode={taxMode ?? 'local'}
+          price={parseMoneyInput(priceDisplayValue, formData.currency, locale).value ?? formData.price}
+          products={products} productId={productId} errors={fieldErrors} />
       )}
 
       {isLeadMagnet && (

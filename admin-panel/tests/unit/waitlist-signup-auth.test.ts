@@ -47,7 +47,7 @@ function buildSupabase(opts: {
     from: () => ({
       select: () => ({
         eq: () => ({
-          single: async () => ({
+          maybeSingle: async () => ({
             data: opts.product
               ? {
                   id: VALID_PRODUCT_ID,
@@ -59,7 +59,7 @@ function buildSupabase(opts: {
                   enable_waitlist: opts.product.enable_waitlist,
                 }
               : null,
-            error: opts.product ? null : { message: 'not found' },
+            error: null,
           }),
         }),
       }),

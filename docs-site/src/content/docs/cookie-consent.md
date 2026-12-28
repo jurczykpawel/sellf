@@ -21,10 +21,11 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 **Buyer details after payment.** The page after payment adds the buyer's e-mail and name to the offer or thank-you address for the signed-in buyer and in the browser that placed the order. Orders without that mark (embed checkout on your page, older orders) get them on the first return, within 60 minutes of payment.
 
-**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days.
+**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days. The payment page sends it only from the buyer's browser: a signed-in buyer, the device that placed the order, or the first return from payment before the sign-in link was mailed.
 
 ## Table of Contents
 
+- [Currency choice cookie](#currency-choice-cookie)
 - [Who asks for consent](#who-asks-for-consent)
 - [Architecture Overview](#architecture-overview)
 - [Quick Setup](#quick-setup)
@@ -48,6 +49,10 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 ---
 
+## Currency choice cookie
+
+When [foreign sales](/foreign-sales/) are on and the buyer picks a currency on a product page, the shop stores that choice in `sellf_currency`: the bare currency code (for example `EUR`), `SameSite=Lax`, 180 days. It is written only after the click, never from the detected country, holds no identifier and serves only the choice the buyer made. Add it to the cookie list in your privacy policy.
+
 ## Who asks for consent
 
 `/dashboard/integrations` → **Consents** → *Who asks your buyers for cookie consent*. Pick one, so that a buyer is never asked twice.
@@ -62,7 +67,7 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 ### Setting up the banner from your site
 
 1. Select **Banner from your site** and your consent system (or **Detect automatically**).
-2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. Because of `async`, inline code can run before the library is loaded: if your system gives you a library and a separate start script (for example vanilla-cookieconsent from a CDN, `CookieConsent.run(…)`), make that script wait until `window.CookieConsent` exists; otherwise the banner does not appear. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
    - Saving checks the block with TrackStack's own rules and names the field TrackStack would refuse.
    - `cookie.domain` must be the shop's domain or a parent of it (shop `sklep.example.com`: `example.com` or `sklep.example.com`); otherwise the browser drops the cookie and the banner comes back on every page.
    - Server-side GTM is used only from your `sgtmOrigins`. Sellf has no default server: without `sgtmOrigins` GA4 goes straight to Google.
@@ -216,6 +221,8 @@ Umami is a privacy-focused alternative to Google Analytics. Sign up at [umami.is
 The Sellf checkout uses the decision in effect when the buyer clicks **Pay**, so rejecting all optional cookies on the payment page records the order without marketing consent.
 
 Server-side Purchase and Lead events use the marketing consent recorded with the order or free signup (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
+
+For a one-time Stripe payment, either the confirmation page or a Stripe webhook can finish the order. Only the first to finish sends the server-side Purchase.
 
 | Mode | Buyer accepted marketing | Buyer did not |
 |------|--------------------------|---------------|
@@ -462,4 +469,4 @@ POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_c
 Cookie: _fbp=…; _fbc=…        User-Agent: <buyer's browser>
 ```
 
-`meta_event_id` is the same ID the browser Purchase uses (`purchase_<Stripe session>`), so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.
+`meta_event_id` is the same ID the browser Purchase uses. For a one-time payment, Sellf uses `purchase_cs_…` even on a return via PaymentIntent, or `purchase_pi_…` for a payment without a session. For the first subscription payment, the browser and proxy use the invoice ID (`purchase_in_…`). The subscription webhook does not send a separate Meta Purchase. For one-time payments the browser and webhook share the same ID, so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.

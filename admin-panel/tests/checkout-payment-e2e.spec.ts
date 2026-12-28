@@ -1,4 +1,5 @@
-import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { acceptAllCookies } from './helpers/consent';
+import { test, startNativeCheckout, clickNativeCheckoutPay, waitForNativeCheckoutReady } from './helpers/checkout-intent';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { setAuthSession } from './helpers/admin-auth';
@@ -50,7 +51,8 @@ async function mockStripe(page: any) {
                   container.appendChild(mockEl);
                 }
               },
-              on: function() {},
+              on: (event: string, handler: () => void) => { if (event === 'ready') queueMicrotask(handler); },
+              off: () => {},
               update: function() {},
               unmount: function() {},
               destroy: function() {},
@@ -61,6 +63,7 @@ async function mockStripe(page: any) {
               type: 'success',
               actions: {
                 getSession: () => mockSession,
+                runServerUpdate: async (update: () => Promise<unknown>) => { await update(); return { type: 'success' }; },
                 updateEmail: async () => ({ type: 'success', session: mockSession }),
                 updateBillingAddress: async () => ({ type: 'success', session: mockSession }),
                 confirm: async ({ returnUrl } = {}) => {
@@ -490,3 +493,44 @@ test.describe('Checkout E2E - Authenticated User Profile Data', () => {
     await expect(submitButton).toBeVisible();
   });
 });
+
+for (const locale of ['pl', 'en']) for (const width of [390, 1440]) for (const scenario of ['A', 'B']) {
+  test(`last sale unit ${scenario} ${locale} ${width}`, async ({ page }, info) => {
+    const slug = `last-${crypto.randomUUID()}`;
+    const { data: product } = await supabaseAdmin.from('products').insert({
+      slug, name: 'Kurs', price: 100, sale_price: 50, sale_quantity_limit: 1, currency: 'PLN', is_active: true, is_listed: true, vat_exempt: true,
+    }).select('id').single().throwOnError();
+    try {
+      await page.setViewportSize({ width, height: 900 });
+      await acceptAllCookies(page);
+      await page.route('**/api/create-payment-intent', route => {
+        const amount = scenario === 'A' || route.request().postDataJSON().saleSoldOut ? 10000 : 5000;
+        return route.fulfill({ json: { clientSecret: 'cs_test_mock_secret_123', checkoutSessionId: 'cs_test_mock',
+          bindingToken: 'test', currency: 'PLN', amount, discount: 0, items: [{ productId: product.id, listAmount: amount, amount }] } });
+      });
+      await page.route('**/api/update-payment-metadata', route => route.fulfill({ status: 409, json: { code: 'sale_units_unavailable', left: 0 } }));
+      await page.goto(scenario === 'A' ? `/${locale}/p/${slug}` : `/${locale}/checkout/${slug}?email=${slug}@example.com`);
+      await startNativeCheckout(page);
+      await waitForNativeCheckoutReady(page);
+      const pay = page.locator('[data-checkout-session-id] button[type=submit]');
+      const capture = async (value: number) => {
+        const expected = new RegExp(`${value}[,.]00`);
+        await expect(pay).toBeEnabled();
+        await expect(pay).toContainText(expected);
+        await expect(page.getByTestId('order-summary-total')).toContainText(expected);
+        await page.screenshot({ fullPage: true, path: info.outputPath(`${scenario}-${locale}-${width}-${value}.png`) });
+      };
+      if (scenario === 'B') {
+        await page.locator('#fullName').fill('Test Buyer');
+        for (const box of await page.locator('input[type=checkbox][required]:visible').all()) await box.check();
+        await capture(50);
+        await clickNativeCheckoutPay(page);
+        await expect(page.getByTestId('sale-units-notice')).toBeVisible();
+      } else await expect(page.getByText(/Cena się zmieniła|The price has changed/)).toBeVisible();
+      await capture(100);
+      await expect(page.getByTestId('sale-quantity-remaining')).toHaveCount(0);
+    } finally {
+      await supabaseAdmin.from('products').delete().eq('id', product.id).throwOnError();
+    }
+  });
+}

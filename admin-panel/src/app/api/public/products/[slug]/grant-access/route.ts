@@ -10,6 +10,8 @@ import { resolveRequestConsent } from '@/lib/consent/server';
 import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
+import { claimEventRegistration, eventRegistrationSchema, saveEventRegistration } from '@/lib/services/free-event-order';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
 import {
   validateCustomFieldDefinitions,
@@ -50,6 +52,7 @@ export async function POST(
     let customFieldValues: Record<string, string> | undefined;
     let attribution: unknown;
     let locale: 'pl' | 'en' | undefined;
+    let eventOrder: unknown;
     try {
       if (isJsonContentType(request)) {
         const body = await readJsonBody(request).catch((err) => {
@@ -64,6 +67,7 @@ export async function POST(
           const requestedLocale = (body as { locale?: unknown }).locale;
           if (requestedLocale === 'pl' || requestedLocale === 'en') locale = requestedLocale;
           attribution = (body as { attribution?: unknown }).attribution;
+          eventOrder = (body as { eventOrder?: unknown }).eventOrder;
           const rawFields = (body as { customFieldValues?: unknown }).customFieldValues;
           if (rawFields && typeof rawFields === 'object' && !Array.isArray(rawFields)) {
             customFieldValues = rawFields as Record<string, string>;
@@ -80,7 +84,7 @@ export async function POST(
     // Get product
     const { data: product, error: productError } = await supabase
       .from('products')
-      .select('id, name, slug, price, currency, icon, is_active, available_from, available_until, custom_checkout_fields')
+      .select('id, name, slug, price, currency, icon, is_active, available_from, available_until, custom_checkout_fields, event_mode')
       .eq('slug', slug)
       .single();
 
@@ -113,10 +117,21 @@ export async function POST(
       return NextResponse.json({ error: 'Product not available for purchase' }, { status: 400 });
     }
 
+    const adminClient = createAdminClient();
+    if (product.event_mode) {
+      const registration = eventRegistrationSchema.safeParse(eventOrder);
+      if (!registration.success) return NextResponse.json({ error: 'Event session is required' }, { status: 400 });
+      const saved = await saveEventRegistration(adminClient, { email: user.email ?? '', slug, registration: registration.data,
+        couponCode: couponCode ?? undefined, ip: rateLimitSource(getClientIp(request)), customFieldValues });
+      if (!saved.ok) return NextResponse.json({ error: saved.error, fieldErrors: saved.fieldErrors }, { status: saved.status });
+      const claimed = await claimEventRegistration(adminClient, { userId: user.id, email: user.email ?? '', productId: product.id, requestId: saved.requestId });
+      if (!claimed.ok) return NextResponse.json({ error: claimed.error }, { status: claimed.status });
+      return NextResponse.json({ success: true, alreadyHadAccess: false });
+    }
+
     // The unified grant_free_product_access RPC decides eligibility itself
     // (price=0 / PWYW-free / full-discount coupon) and validates the coupon
     // via verify_coupon internally. We just pass it through.
-    const adminClient = createAdminClient();
     const accessResult = await grantFreeProductAccess(supabase, adminClient, {
       product: { id: product.id, slug },
       user: { id: user.id, email: user.email ?? '' },

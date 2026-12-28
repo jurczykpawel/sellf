@@ -13,6 +13,8 @@ A guest who pays and closes the payment tab before the confirmation page loads s
 
 In **Settings → Shop → Buyer emails**, enable **Send buyer emails through Supabase** to use Sellf's existing templates. This consumes the free Supabase email allowance faster and may require a paid plan. Sellf does not configure a separate SMTP service. On upgrade, existing installations keep this option enabled so buyer messages do not stop unexpectedly. New installations default to off. You can turn it off after connecting and testing your receiver. Pending retries follow the current setting: purchase-access retries become plain sign-in links; notification-only retries are skipped.
 
+If a dispute opens before Sellf sends the license keys, delivery waits until you win. With Supabase buyer emails enabled, guests and buyers with accounts receive one email with a sign-in link and all restored keys, including those for bundle components and order bumps. Sellf waits for the full set of keys even if the 10-minute window has passed, for up to 3 days from the payment (the time Stripe retries an unfinished payment notification); after that it emails the keys that exist. Winning a later dispute does not resend keys already emailed by Sellf. For orders placed before version 2026.11.0, Sellf may email the key for the first time after a win, even if your integration already sent it.
+
 The confirmation page waits up to about 8 seconds for the payment to be recorded, so the first access email normally leaves at once with the product, the order bumps added at checkout and the amount, which covers them. When a recorded payment is still being fulfilled after that wait, its first access email waits in the authentication-mail queue, and the confirmation page says the purchase is paid and the login link follows as soon as the purchase is saved, usually within a minute (the gateway answers `{ ok: true, deferred: true }`) instead of reporting the link as sent. Once fulfillment finishes, delivery reads the current purchase details and includes the product and paid amount when buyer emails are enabled. This applies to subscriptions and one-time purchases, including a buyer's first email confirmation. While the purchase is still being stored, the queued email is checked again about every 20 seconds (the built-in worker runs these checks on time, and they do not use up delivery attempts) for up to 30 minutes; other refused sends are first retried after two minutes. If the purchase is fully refunded or lost in a dispute before the queued email is delivered, the email is dropped instead of inviting the buyer to their purchased products; a partial refund keeps it. Keep the retry worker running as described below.
 
 ## Mailstack example
@@ -61,9 +63,11 @@ A paused offer keeps its recorded purchase and access in the buyer library, with
 
 The page after payment sends the sign-in link by itself only for 7 days after payment. Later, the buyer presses **Resend login link**.
 
-The address of the one-time offer shown after a purchase carries the discount code, not the buyer's e-mail or name. The buyer's own browser receives them in a short-lived cookie, so the field is filled there and empty for anyone who opens a copied link. A browser without cookies shows the offer with an empty e-mail field. The offer is tied to the address the buyer paid with; capital and small letters are treated as the same address.
+The address of the one-time offer shown after a purchase carries the discount code, not the buyer's e-mail or name. The buyer's own browser receives them in a short-lived cookie, so the field is filled there and empty for anyone who opens a copied link. A browser without cookies shows the offer with an empty e-mail field. The offer is tied to the address the buyer paid with; capital and small letters are treated as the same address. Every offer checkout has a **No, thanks** link, whatever the product's checkout template: it opens the cheaper offer when one is configured and otherwise returns to the purchase.
 
 ## Refund decisions
+
+A note you enter when approving or rejecting a request (panel or API `admin_response`) is shown to the buyer in **My purchases**, under the request's status. Decisions taken before 2026.12.7 stay private. Taking a decision back hides the note.
 
 Buyers check a refund request’s status in **My purchases**. Sellf does not send a native Supabase email for approval or rejection. Optional decision emails depend on the seller’s webhook receiver: `refund.request_approved` and `refund.request_rejected` describe the decision; `refund.issued` describes the processor refund. Enabling Supabase buyer emails alone does not enable decision notifications. The request modal therefore does not promise an email response.
 
@@ -90,3 +94,7 @@ Product names, amounts, transfer details, order links and license keys appear in
 ## Account mail templates after an update
 
 The **Change email address**, **Reset password** and **Invite user** templates changed in 2026.12.6: their button opens the shop's `/auth/callback`, where the person confirms with a button, so a mail scanner cannot use the link. Sellf cannot replace templates in your Supabase project. After updating, install `email-change.html`, `recovery.html` and `invite.html` again (see [E-mail setup](/email-setup/)) and check that **Site URL** is your shop's address. Your own templates with `{{ .ConfirmationURL }}` keep the old behaviour.
+
+2026.12.7 changes `confirmation.html` and its subject: a new buyer's first mail is about the purchase or order, names the shop and has an **Open your purchase** button. Install both again. The product and shop appear in the mail only while **Supabase buyer emails** is on.
+
+The confirmation of a consent to immediate delivery is sent once per order even when buyer emails are off. See [Custom checkout](../custom-checkout/#consent-to-immediate-delivery).

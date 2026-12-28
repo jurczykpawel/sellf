@@ -62,5 +62,5 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (error) return NextResponse.json({ error: 'License revocation failed' }, { status: 500, headers: noStore });
   if (!data?.length) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: noStore });
 
-  return NextResponse.json({ revoked: true }, { headers: noStore });
+  return NextResponse.json({ revoked: true, revoked_licenses: data.filter(row => row.changed).map(row => row.id) }, { headers: noStore });
 }

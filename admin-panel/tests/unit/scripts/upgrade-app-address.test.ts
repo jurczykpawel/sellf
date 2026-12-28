@@ -24,8 +24,16 @@ case "$1" in
   start)
     echo "$HOSTNAME" >> "$DIR/binds"
     "$NODE_BIN" -e 'setTimeout(()=>require("http").createServer((q,s)=>s.end("ok")).listen(+process.env.PORT, process.env.HOSTNAME), +process.env.START_DELAY_MS||0)' >/dev/null 2>&1 &
-    echo $! > "$DIR/pid"; sleep 1 ;;
-  delete) [ -f "$DIR/pid" ] && kill "$(cat "$DIR/pid")" 2>/dev/null; rm -f "$DIR/pid"; sleep 0.3 ;;
+    echo $! > "$DIR/pid"
+    at="$HOSTNAME"; [ "$at" != :: ] || at="[::1]"
+    if [ "\${START_DELAY_MS:-0}" != 0 ]; then sleep 1; else
+      # Ready means answering, however long a busy machine takes to start the server.
+      for _ in $(seq 100); do curl -s -o /dev/null "http://$at:$PORT" && break; sleep 0.1; done
+    fi ;;
+  delete) [ -f "$DIR/pid" ] && kill "$(cat "$DIR/pid")" 2>/dev/null
+    # Gone, so it cannot answer in place of the next server.
+    for _ in $(seq 100); do [ -f "$DIR/pid" ] && kill -0 "$(cat "$DIR/pid")" 2>/dev/null || break; sleep 0.1; done
+    rm -f "$DIR/pid" ;;
 esac
 exit 0
 `;
@@ -61,7 +69,7 @@ async function update(
   copyFileSync(path.join(dir, '.env.local'), path.join(dir, 'backup/.env.local'));
   const step = restore
     ? `BACKUP_DIR="$DIR/backup" TMP_DIR="$DIR"
-${block('load_pm2_environment() {', 'write_progress "migrating"')}
+${block('rollback_code() {', 'write_progress "migrating"')}
 export START_DELAY_MS=${restore.startsAfterMs}
 status=0; rollback_code || status=$?
 sleep ${Math.ceil(restore.startsAfterMs / 1000)}`

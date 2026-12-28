@@ -6,7 +6,7 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.12.6-blue)
+![Version](https://img.shields.io/badge/version-2026.12.7-blue)
 ![Tests](https://img.shields.io/badge/Vitest%20tests-14,000%2B-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
@@ -46,6 +46,9 @@ Sellf gives you **complete control** over your digital product business. No mont
 <summary><strong>Payments & Checkout</strong></summary>
 
 - Stripe Checkout Sessions with embedded Elements UI
+- [Foreign sales](https://docs.sellf.app/foreign-sales/) let buyers choose a currency on eligible one-time purchases. Orders show both amounts.
+- [Managed Payments](https://docs.sellf.app/payment-mode/) let Stripe sell eligible digital products through Link and issue the sales document.
+- [Consent to immediate delivery](https://docs.sellf.app/custom-checkout/#consent-to-immediate-delivery) for card and bank transfer orders, with a copy emailed to the buyer
 - Guest checkout with Magic Link login
 - Prices in 16 currencies from the product editor (33 accepted by the API); the dashboard can convert revenue to one currency
 - Pay What You Want (PWYW) pricing
@@ -125,7 +128,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Partner commissions and co-creator shares with terms acceptance and payout eligibility: [Affiliates](https://docs.sellf.app/configuration/#affiliate-commission-worker)
 - Purchase attribution: the campaign and channel of each order in payment details: [Purchase attribution](https://docs.sellf.app/purchase-attribution/)
 - Ready-made [n8n workflows](./n8n/README.md) for invoices, sales reports, lead nurturing and win-back emails
-- Revenue dashboard with goals
+- Revenue dashboard with goals, excluding known Stripe test payments by default
 - Real-time sales notifications
 
 </details>
@@ -135,7 +138,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - 100+ operations covering products, users, payments, refunds, coupons, webhooks, licenses, history imports, analytics, and more
 - Registry-generated `/llms.txt` for agent discovery
-- Fine-grained API keys with 25 permission scopes (`products:read`, `users:write`, `*`, ...)
+- Fine-grained API keys with 25 permission scopes. `*` grants all scopes available when you create the key.
 - Zero-downtime key rotation with configurable grace period
 - Per-key rate limiting (1–1000 req/min)
 - Cursor-based pagination with sorting (`sort_by`, `sort_order`), OpenAPI 3.1 spec
@@ -153,11 +156,12 @@ Sellf gives you **complete control** over your digital product business. No mont
 - EU Omnibus Directive (30-day price history)
 - GDPR consent logging
 - Cloudflare Turnstile CAPTCHA
-- AES-256-GCM encryption for API keys
+- Sellf API keys stored as SHA-256 hashes, Stripe keys encrypted with AES-256-GCM when saved in the panel
 - Row Level Security (RLS) policies
 - Rate limiting (database, or Upstash Redis when configured)
 - Audit logging
 - Cookie consent: the built-in banner, or the banner from your site (Cookiebot, CookieYes, OneTrust, TrackStack; Pro): [Cookie consent](https://docs.sellf.app/cookie-consent/)
+- The [standalone updater](https://docs.sellf.app/ui-upgrades/) tests startup and attempts a local database backup before migration. Check the log for backup warnings.
 - Maintenance mode for updates and repairs: [Maintenance](https://docs.sellf.app/maintenance/)
 
 </details>
@@ -168,7 +172,7 @@ For the complete feature list, see **[FEATURES.md](./FEATURES.md)**.
 
 ## Payment Model: Own Stripe Account
 
-Sellf connects to **your own Stripe account**. You are the seller, payments go directly to you. No middleman, no revenue sharing.
+Sellf connects to **your own Stripe account**. In a regular sale, you sell directly to the buyer. With optional Managed Payments, Stripe sells through Link for an additional fee. The examples below assume regular sales.
 
 ### Cost Comparison at $10,000/month Revenue
 
@@ -190,7 +194,7 @@ Other competitor context, checked **2026-10-15**: [ThriveCart Standard monthly p
 <details>
 <summary><strong>What about taxes? (MoR vs Own Stripe)</strong></summary>
 
-Platforms like Paddle, LemonSqueezy, and Gumroad act as the **Merchant of Record (MoR)**: they process payments on your behalf and handle tax compliance. Sellf takes a different approach:
+Platforms like Paddle, LemonSqueezy, and Gumroad act as the **Merchant of Record (MoR)**: they process payments on your behalf and handle tax compliance. Here is how that compares with a regular sale in Sellf.
 
 | | MoR (Paddle, LS, Gumroad) | Sellf + Own Stripe |
 |---|---|---|
@@ -409,9 +413,9 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 ```
 ├── Vitest unit/integration tests and Playwright E2E coverage
 ├── 150+ API routes (v1 REST API + admin + public)
-├── 98 database tables, all with Row Level Security
+├── 101 database tables, all with Row Level Security
 ├── 320+ RPC functions
-├── 177 RLS policies
+├── 182 RLS policies
 ├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```

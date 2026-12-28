@@ -208,6 +208,8 @@ What a buyer gets on the product page after purchase is set in the product form 
 | External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
 | Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
 
+Long lines in code blocks wrap on screen. **Copy code** preserves the original line breaks. If a table is wider than the page, swipe sideways or focus the table with Tab and use the arrow keys. Task lists are read-only.
+
 The product form previews the text as the buyer will see it. Through the API and MCP the same
 items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
@@ -268,6 +270,14 @@ Buyers sign in with a link. A password works only when an administrator sets it,
 
 A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.
 
+## Sales goal
+
+The dashboard keeps the goal in the currency in which you saved it. Changing the display currency leaves that goal unchanged. If saving fails, the dashboard shows an error.
+
+## Test payments
+
+Revenue, goals, charts, the funnel and payment summaries exclude known Stripe test payments and their refunds by default. If your shop has any, open **⋯** next to the product filter and select **Include test payments**. The dashboard URL remembers the choice. The payment list and details show a **Test** label. Orders of unknown mode still count.
+
 ## Abandoned checkout funnel
 
 The admin dashboard shows recorded payment attempts for the last 7, 30 or 90 days,
@@ -275,7 +285,9 @@ with a per-product breakdown. The dashboard product filter applies. The period u
 record creation time; counts reflect current statuses. `abandoned` means marked
 abandoned after session expiration or closure. `pending` stays separate, including
 records past their expiry time. Paid includes completed, refunded, partially refunded
-and disputed payments; paid share divides these by all records in the period.
+and disputed payments; paid share divides these by payments started.
+
+**Didn’t click “Pay”** counts pending or abandoned orders opened without submitting the shop form. These are excluded from starts, pending, abandoned and the paid share denominator. Embedded forms and orders before 2026.12.6 still count from opening because the marker is unavailable. The list and details show **Unknown customer** when the guest email is missing.
 
 These are payment records, not unique buyers or a complete visit/session funnel.
 Repeated attempts, additional order rows and subscription payments may be included;
@@ -310,6 +322,11 @@ Products with unlimited refunds create permanently held commissions: these canno
 be paid out, even through manual adjustments. Set a finite refund period before
 future sales if commissions should become payable; existing snapshots retain the
 original policy. Test-mode commissions are visible but excluded from real payouts.
+
+When Sellf charges a buyer in their own currency (the price converted from your shop currency), the commission is
+counted in your shop currency from the line net converted at the rate saved with the order, so a partner keeps one
+balance and one payout threshold. Example: a sale in EUR with a 20 zł commission rule gives a 20 zł commission in the
+partner's PLN balance; a 30% rule gives 30% of the net in złoty.
 
 **Co-creator share.** In **Product → Sales and settlement → Co-creator share** you give one person (by the e-mail
 of their account) a percentage or fixed amount of every purchase of a one-time product, with or without a coupon.
@@ -368,6 +385,8 @@ A free product request is always accepted; the 20 products asked for most recent
 With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment method list from Stripe: the demo admin login is public. In a shop, the connection test and the permission check of the key wizard run at most 20 times in 10 minutes for each administrator.
 
 ## Your Sellf license
+
+Paid features are unlocked only by a license signed by the Sellf publisher. Sellf verifies it with the publisher's public keys, which ship with each release and are refreshed from `sellf.techskills.academy`, so your license keeps working while that address cannot be reached.
 
 From 2026.12.6 Sellf also checks its own license against the issuer's revocation list, in the background and at most once an hour. It sends only the first 4 characters of a hash of the license order. A revoked license (for example after a refund) stops unlocking paid features and **Settings → License** says so; a valid key in `SELLF_LICENSE_KEY` still works. When the issuer cannot be reached, the last known result stays, and a license never checked keeps working.
 

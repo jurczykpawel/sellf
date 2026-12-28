@@ -240,7 +240,7 @@ CREATE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent']
 $$;
 
 
@@ -334,6 +334,7 @@ BEGIN
     (SELECT upper(currency) FROM public.payment_transactions WHERE id = p_transaction_id), ver.lines, false);
   UPDATE public.payment_transactions SET
     amount = ver.amount,
+    base_amount = ver.base_amount,
     coupon_id = ver.coupon_id,
     metadata = coalesce(metadata, '{}'::jsonb) || ver.metadata,
     updated_at = now()
@@ -442,7 +443,7 @@ CREATE FUNCTION public._claim_guest_purchases_before_disputes(p_user_id uuid) RE
     SET search_path TO ''
     SET statement_timeout TO '30s'
     AS $$
-DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0;
+DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0; done integer;
 BEGIN
   IF NOT public.check_rate_limit('claim_guest_purchases_for_user',10,3600) THEN
     RETURN json_build_object('success',false,'error','Rate limit exceeded. Please wait before trying again.'); END IF;
@@ -462,16 +463,18 @@ BEGIN
         (SELECT l.access_duration_override FROM public.payment_line_items l WHERE l.transaction_id=claim.transaction_id
           AND l.product_id=claim.product_id AND l.item_type='order_bump' AND claim.product_id<>claim.main_product_id LIMIT 1),claim.transaction_id);
       IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
-      claimed:=claimed+1;
+      done:=1;
       UPDATE public.payment_transactions SET user_id=p_user_id,updated_at=now()
         WHERE id=claim.transaction_id AND user_id IS NULL AND lower(customer_email)=lower(email);
       IF claim.product_id=claim.main_product_id THEN
         FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
           WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
-          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
-          claimed:=claimed+1;
+          result:=public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
+          IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
+          done:=done+1;
         END LOOP;
       END IF;
+      claimed:=claimed+done;
     EXCEPTION WHEN OTHERS THEN
       PERFORM public.log_admin_action('guest_claim_grant_failure','guest_purchases',claim.id::text,
         jsonb_build_object('user_id',p_user_id,'product_id',claim.product_id,'transaction_id',claim.transaction_id));
@@ -631,12 +634,14 @@ BEGIN
     li := jsonb_populate_record(NULL::public.payment_line_items, entry);
     INSERT INTO public.payment_line_items (
       transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
-      currency, product_name, order_bump_id, access_duration_override, vat_rate, tax_behavior, vat_exempt, net_amount, tax_amount
+      currency, product_name, order_bump_id, access_duration_override, vat_rate, tax_behavior, vat_exempt, net_amount, tax_amount,
+      base_discounted_total
     ) VALUES (
       p_transaction_id, li.product_id, li.item_type, li.quantity, li.unit_price, li.total_price, li.discounted_total,
       p_currency, li.product_name, li.order_bump_id, li.access_duration_override, li.vat_rate,
       li.tax_behavior, coalesce(li.vat_exempt, false),
-      CASE WHEN p_offline THEN li.net_amount END, CASE WHEN p_offline THEN li.tax_amount END
+      CASE WHEN p_offline THEN li.net_amount END, CASE WHEN p_offline THEN li.tax_amount END,
+      li.base_discounted_total
     );
   END LOOP;
 END;
@@ -662,6 +667,61 @@ $$;
 ALTER FUNCTION public._order_coupon_discount(p_transaction_id uuid) OWNER TO postgres;
 
 --
+-- Name: _order_fx(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._order_fx(p_order jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  f jsonb := p_order->'fx';
+  base text;
+  rate numeric(18,8);
+  mid numeric(18,8);
+  margin integer;
+  base_amount numeric;
+  source text;
+  rate_at timestamptz;
+BEGIN
+  IF f IS NULL OR jsonb_typeof(f) = 'null' THEN RETURN NULL; END IF;
+  BEGIN
+    IF jsonb_typeof(f) <> 'object'
+      OR NOT jsonb_exists_all(f, ARRAY['base_amount','base_currency','fx_margin_bps','fx_rate','fx_rate_at','fx_rate_mid','fx_source'])
+      OR (SELECT count(*) FROM jsonb_object_keys(f)) <> 7
+      OR jsonb_typeof(f->'base_currency') <> 'string' OR jsonb_typeof(f->'fx_source') <> 'string'
+      OR jsonb_typeof(f->'fx_rate_at') <> 'string'
+      OR jsonb_typeof(f->'fx_rate') <> 'number' OR jsonb_typeof(f->'fx_rate_mid') <> 'number'
+      OR jsonb_typeof(f->'fx_margin_bps') <> 'number' OR jsonb_typeof(f->'base_amount') <> 'number' THEN
+      RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+    END IF;
+    base := upper(f->>'base_currency');
+    rate := (f->>'fx_rate')::numeric(18,8);
+    mid := (f->>'fx_rate_mid')::numeric(18,8);
+    margin := (f->>'fx_margin_bps')::integer;
+    base_amount := (f->>'base_amount')::numeric;
+    source := f->>'fx_source';
+    rate_at := (f->>'fx_rate_at')::timestamptz;
+  EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range OR datetime_field_overflow OR invalid_datetime_format THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END;
+  IF base !~ '^[A-Z]{3}$' OR base = upper(p_order->>'currency')
+    OR rate <= 0 OR mid <= 0 OR margin NOT BETWEEN 0 AND 1000
+    -- The rate is the mid-market rate plus the margin, rounded to the 8 decimals it is stored with (exactly).
+    OR rate <> round(mid * (10000 + margin) / 10000, 8)
+    OR source NOT IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')
+    OR base_amount < 0 OR base_amount <> trunc(base_amount) THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('base_currency', base, 'base_amount', base_amount, 'fx_rate', rate, 'fx_rate_mid', mid,
+    'fx_margin_bps', margin, 'fx_source', source, 'fx_rate_at', rate_at);
+END;
+$_$;
+
+
+ALTER FUNCTION public._order_fx(p_order jsonb) OWNER TO postgres;
+
+--
 -- Name: _order_grant_and_record(uuid, uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -681,20 +741,42 @@ BEGIN
   ELSIF p_coupon_mode='already_redeemed' AND p_coupon_id IS NOT NULL AND NOT EXISTS(
     SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id AND coupon_id=p_coupon_id
   ) THEN RAISE EXCEPTION 'Order coupon has not been redeemed'; END IF;
-  IF tx.pricing_snapshot_version IS NULL THEN PERFORM public.increment_sale_quantity_sold(tx.product_id);
-  ELSE
-    FOR line IN SELECT product_id,quantity FROM public.payment_line_items WHERE transaction_id=tx.id ORDER BY product_id LOOP
-      PERFORM public.increment_sale_quantity_sold(line.product_id,line.quantity);
-    END LOOP;
-  END IF;
-  IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
-    PERFORM public.settle_transfer_product_access(tx.id); RETURN jsonb_build_object('success',true,'access_granted',true); END IF;
-  IF jsonb_typeof(tx.order_details->'participants'->'people')='array' THEN
+  IF jsonb_typeof(tx.order_details->'participants'->'people')='array'
+    AND NOT coalesce(tx.payment_provider='bank_transfer' AND (tx.metadata->>'access_on_placement')::boolean,false) THEN
     INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,session_id,transaction_id)
     SELECT DISTINCT lower(btrim(person->>'email')),li.product_id,0,NULL,tx.id
     FROM jsonb_array_elements(tx.order_details->'participants'->'people') person CROSS JOIN public.payment_line_items li
     WHERE li.transaction_id=tx.id AND li.item_type='order_bump' AND public.validate_email_format(lower(btrim(person->>'email')))
       AND lower(btrim(person->>'email'))<>lower(tx.customer_email) ON CONFLICT DO NOTHING;
+    -- Take the orders that participant claims will lock before touching sale counters.
+    PERFORM 1 FROM public.payment_transactions t WHERE EXISTS (
+      SELECT 1 FROM public.guest_purchases gp
+      JOIN auth.users u ON u.email=gp.customer_email AND u.email_confirmed_at IS NOT NULL
+      JOIN public.guest_purchases g ON g.customer_email=u.email
+      WHERE gp.transaction_id=tx.id AND gp.claimed_by_user_id IS NULL
+        AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL
+        AND (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)))
+      ORDER BY t.id FOR UPDATE;
+  END IF;
+  -- Only units sold at the sale price count, judged by the saved line price in the product currency; a line whose
+  -- price cannot be told counts. What is added is recorded, so a full refund returns exactly that.
+  FOR line IN SELECT li.product_id,li.quantity FROM public.payment_line_items li JOIN public.products p ON p.id=li.product_id
+    WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
+      AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
+        WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
+        -- The price the add-on was sold at (its countdown may have ended); older orders: today's add-on price.
+        ELSE coalesce((tx.metadata->'base_bump_prices'->>(li.product_id::text))::numeric,
+          (SELECT public.order_bump_price(b.bump_price,p.price,p.allow_custom_price,p.custom_price_min)
+            FROM public.order_bumps b WHERE b.id=li.order_bump_id)) END, p.sale_price)=p.sale_price
+    ORDER BY li.product_id LOOP
+    IF public.increment_sale_quantity_sold(line.product_id,line.quantity) THEN
+      INSERT INTO public.sale_unit_counts AS s(transaction_id,product_id,units) VALUES(tx.id,line.product_id,line.quantity)
+        ON CONFLICT (transaction_id,product_id) DO UPDATE SET units=s.units+excluded.units;
+    END IF;
+  END LOOP;
+  IF tx.payment_provider='bank_transfer' AND coalesce((tx.metadata->>'access_on_placement')::boolean,false) THEN
+    PERFORM public.settle_transfer_product_access(tx.id); RETURN jsonb_build_object('success',true,'access_granted',true); END IF;
+  IF jsonb_typeof(tx.order_details->'participants'->'people')='array' THEN
     PERFORM public.claim_guest_purchases_for_user(u.id) FROM auth.users u WHERE u.email_confirmed_at IS NOT NULL AND EXISTS(
       SELECT 1 FROM public.guest_purchases gp WHERE gp.transaction_id=tx.id AND gp.customer_email=u.email AND gp.claimed_by_user_id IS NULL);
   END IF;
@@ -731,27 +813,90 @@ CREATE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) 
 DECLARE
   tx public.payment_transactions%ROWTYPE;
   priced jsonb;
+  sale_mode text := coalesce(p_order->>'sales_mode', 'direct');
   provider text := coalesce(p_order->>'payment_provider', 'stripe');
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
-  offline boolean := provider = 'bank_transfer';
+  -- A zero event order ('free') is priced, recorded and completed like an offline one.
+  offline boolean := provider IN ('bank_transfer','free');
   existing_user uuid;
+  fx jsonb;
+  shop public.shop_config%ROWTYPE;
+  cur public.sales_currencies%ROWTYPE;
 BEGIN
+  IF sale_mode = 'managed' THEN
+    IF p_order->>'fx' IS NOT NULL THEN RAISE EXCEPTION 'managed_fx' USING ERRCODE = '22023'; END IF;
+    IF provider <> 'stripe' OR NOT EXISTS (
+      SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+    ) THEN RAISE EXCEPTION 'managed_payments_unavailable' USING ERRCODE = '22023'; END IF;
+  END IF;
   priced := public._price_order_lines(p_order, p_lines);
+  -- _price_order_lines holds shared locks on all products until commit.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_lines) l
+    JOIN public.products p ON p.id = (l->>'product_id')::uuid
+    WHERE p.sales_mode <> sale_mode
+  ) THEN RAISE EXCEPTION 'sales_mode_mismatch' USING ERRCODE = '22023'; END IF;
+  IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
+  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
+  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
+  IF fx IS NOT NULL THEN
+    SELECT * INTO shop FROM public.shop_config LIMIT 1;
+    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
+    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
+      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
+      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+    END IF;
+    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
+      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
+    END IF;
+    IF fx->>'fx_source' = 'fixed' THEN
+      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
+        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
+        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
+      END IF;
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '144 hours'
+      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
+      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
+    END IF;
+  END IF;
   INSERT INTO public.payment_transactions (
-    payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
+    sales_mode, payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
     session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
-    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total
+    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
+    base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
   ) VALUES (
-    provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
+    sale_mode, provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
     p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
     coalesce((p_order->>'livemode')::boolean, false), CASE WHEN offline THEN 'awaiting_payment' ELSE 'pending' END,
     (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
     coalesce(p_order->'custom_field_values','{}'::jsonb), (p_order->>'expires_at')::timestamptz,
     CASE WHEN offline THEN 'local' ELSE 'none' END,
-    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END
-  ) RETURNING * INTO tx;
-  PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
+    fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
+    (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
+  ) ON CONFLICT (session_id) DO NOTHING RETURNING * INTO tx;
+  IF FOUND THEN
+    PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+  ELSE
+    -- A retry may recover the same managed session, never replace its original cart.
+    SELECT * INTO tx FROM public.payment_transactions t
+    WHERE sale_mode = 'managed' AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
+      AND t.product_id = main_id AND t.currency = currency_code AND t.amount = (priced->>'charge')::numeric
+      AND t.user_id IS NOT DISTINCT FROM (p_order->>'user_id')::uuid
+      AND t.customer_email = lower(trim(p_order->>'customer_email'))
+      AND t.coupon_id IS NOT DISTINCT FROM (p_order->>'coupon_id')::uuid
+      AND t.livemode = coalesce((p_order->>'livemode')::boolean, false)
+    FOR UPDATE;
+    IF NOT FOUND OR jsonb_array_length(p_lines) <> (SELECT count(*) FROM public.payment_line_items WHERE transaction_id = tx.id)
+      OR EXISTS (
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM jsonb_populate_recordset(NULL::public.payment_line_items, p_lines)
+        EXCEPT ALL
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM public.payment_line_items WHERE transaction_id = tx.id
+      ) THEN RAISE EXCEPTION 'Order session already placed' USING ERRCODE = '23505'; END IF;
+  END IF;
   IF offline AND tx.coupon_id IS NOT NULL THEN
     SELECT id INTO existing_user FROM auth.users WHERE lower(email) = lower(tx.customer_email) AND email_confirmed_at IS NOT NULL;
     PERFORM public._redeem_coupon_for_order(tx.coupon_id, tx.user_id, existing_user, tx.customer_email, tx.id);
@@ -780,6 +925,10 @@ DECLARE
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
   factor numeric := public.currency_minor_factor(currency_code);
+  fx jsonb;
+  fx_rate numeric;
+  product_currency text;
+  base_factor numeric;
   main_count integer := 0;
   charge numeric := 0;
   net_sum numeric := 0;
@@ -791,15 +940,23 @@ BEGIN
     OR octet_length(p_order::text) > 65536 OR octet_length(p_lines::text) > 131072 THEN
     RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
   END IF;
-  IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
+  IF provider NOT IN ('stripe','bank_transfer','free') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
     RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
   END IF;
+  -- Optional exchange fields: the product keeps its own (base) currency, the buyer is charged in the order currency.
+  fx := public._order_fx(p_order);
+  IF fx IS NOT NULL AND provider <> 'stripe' THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  product_currency := coalesce(fx->>'base_currency', currency_code);
+  base_factor := public.currency_minor_factor(product_currency);
+  fx_rate := (fx->>'fx_rate')::numeric;
   -- Validate all bindings and compute the payable amount before storing any rows.
   FOR entry IN SELECT value FROM jsonb_array_elements(p_lines) LOOP
     IF jsonb_typeof(entry) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid line'; END IF;
     li := jsonb_populate_record(NULL::public.payment_line_items, entry);
     SELECT * INTO product FROM public.products WHERE id = li.product_id AND is_active FOR SHARE;
-    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM currency_code
+    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM product_currency
       OR upper(li.currency) IS DISTINCT FROM currency_code THEN RAISE EXCEPTION 'Invalid line product or currency'; END IF;
     IF li.quantity IS NULL OR li.quantity NOT BETWEEN 1 AND 100
       OR li.unit_price IS NULL OR li.unit_price NOT BETWEEN 0 AND 99999999
@@ -811,10 +968,20 @@ BEGIN
       OR (li.tax_behavior IS NOT NULL AND li.tax_behavior NOT IN ('inclusive','exclusive')) THEN
       RAISE EXCEPTION 'Invalid line pricing';
     END IF;
+    -- The base total of a line exists exactly when the order is converted, and agrees with the charged total within one base minor unit.
+    IF (fx IS NULL) <> (li.base_discounted_total IS NULL)
+      OR (fx IS NOT NULL AND (li.base_discounted_total NOT BETWEEN 0 AND 99999999
+        OR li.base_discounted_total * base_factor <> round(li.base_discounted_total * base_factor)
+        OR abs(li.base_discounted_total - li.discounted_total / fx_rate) * base_factor > 1)) THEN
+      RAISE EXCEPTION 'Invalid line base total';
+    END IF;
     IF li.item_type = 'main_product' AND li.product_id = main_id AND li.order_bump_id IS NULL THEN
       main_count := main_count + 1;
       IF product.allow_custom_price AND NOT coalesce(product.event_mode, false)
-        AND li.unit_price < coalesce(product.custom_price_min, public.currency_minimum_charge(currency_code)) THEN
+        -- The seller's minimum is in the product currency; a converted order compares it at its own rate.
+        AND li.unit_price < (CASE WHEN fx IS NULL OR product.custom_price_min IS NULL
+          THEN coalesce(product.custom_price_min, public.currency_minimum_charge(currency_code))
+          ELSE round(product.custom_price_min * fx_rate * factor) / factor END) THEN
         RAISE EXCEPTION 'Price below the minimum of this product' USING ERRCODE = '22023';
       END IF;
     ELSIF li.item_type = 'order_bump' AND li.quantity = 1 AND EXISTS (
@@ -834,7 +1001,11 @@ BEGIN
     saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
   END LOOP;
   IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
-  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum);
+  IF fx IS NOT NULL AND (abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1
+    OR ((fx->>'base_amount')::numeric = 0) <> (charge = 0)) THEN
+    RAISE EXCEPTION 'Invalid order base amount' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum, 'fx', fx);
 END;
 $$;
 
@@ -1012,7 +1183,10 @@ BEGIN
           SELECT 1 FROM public.guest_purchases
           WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL
         ) THEN
-          PERFORM public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id);
+          -- A failed grant undoes the others and leaves the purchase for the next claim.
+          BEGIN
+          IF (public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id)->>'success')::boolean
+            IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed' USING ERRCODE = 'SF001'; END IF;
             PERFORM set_config('sellf.paid_order',existing_transaction_id::text,true);
 
           FOR bump_rec IN
@@ -1021,9 +1195,9 @@ BEGIN
             WHERE pli.transaction_id = existing_transaction_id
               AND pli.item_type = 'order_bump'
           LOOP
-            PERFORM public.grant_product_and_bundle_components(
+            IF (public.grant_product_and_bundle_components(
               current_user_id, bump_rec.product_id, bump_rec.access_duration_override, existing_transaction_id
-            );
+            )->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed' USING ERRCODE = 'SF001'; END IF;
           END LOOP;
 
           UPDATE public.guest_purchases
@@ -1045,6 +1219,8 @@ BEGIN
             'requires_login', false,
             'customer_email', customer_email_param
           );
+          EXCEPTION WHEN SQLSTATE 'SF001' THEN NULL;
+          END;
         END IF;
       END IF;
     END IF;
@@ -1370,7 +1546,7 @@ BEGIN
           AND (session_id = tx.session_id OR (session_id IS NULL AND customer_email = customer_email_param))
         ORDER BY (session_id IS NULL) LIMIT 1;
       IF hold_id IS NULL THEN
-        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency, false);
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency, false, NULL, tx.base_currency);
         IF NOT coalesce((reservation->>'valid')::boolean, false) THEN
           coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
         END IF;
@@ -1450,10 +1626,10 @@ END $$;
 ALTER FUNCTION public._reopen_cancelled_transfer(p_id uuid) OWNER TO postgres;
 
 --
--- Name: _reserve_coupon(uuid, uuid, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: _reserve_coupon(uuid, uuid, text, text, boolean, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true, p_session_id text DEFAULT NULL::text) RETURNS jsonb
+CREATE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true, p_session_id text DEFAULT NULL::text, base_currency_param text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -1483,7 +1659,9 @@ BEGIN
   END IF;
   DELETE FROM public.coupon_reservations
   WHERE coupon_id = coupon_id_param AND expires_at < NOW();
-  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param) THEN
+  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param)
+    -- An amount coupon in the product (base) currency of a converted order is converted at the order's rate.
+    AND (base_currency_param IS NULL OR upper(coupon_record.currency) != upper(base_currency_param)) THEN
     RETURN jsonb_build_object('valid', false, 'error', 'Code invalid for this currency');
   END IF;
   IF jsonb_array_length(coupon_record.allowed_product_ids) > 0 THEN
@@ -1554,7 +1732,7 @@ END;
 $_$;
 
 
-ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) OWNER TO postgres;
+ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text, base_currency_param text) OWNER TO postgres;
 
 --
 -- Name: _restore_coupon_redemption(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1576,6 +1754,39 @@ END $$;
 
 
 ALTER FUNCTION public._restore_coupon_redemption(p_id uuid) OWNER TO postgres;
+
+--
+-- Name: _seed_sales_currencies(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._seed_sales_currencies() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+INSERT INTO public.sales_currencies (currency, enabled)
+SELECT c, c IN ('EUR', 'USD', 'GBP')
+FROM unnest(ARRAY['AUD','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','IDR','ILS','INR','JPY','KRW','MXN','MYR',
+  'NOK','NZD','PHP','RON','SEK','SGD','THB','TRY','USD','ZAR']) AS c
+ON CONFLICT (currency) DO NOTHING;
+
+INSERT INTO public.sales_currency_countries (country, currency)
+SELECT m.country, m.currency FROM (
+  SELECT unnest(string_to_array('AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK AD MC SM VA ME XK', ' ')) AS country, 'EUR' AS currency
+  UNION ALL SELECT unnest(string_to_array('GB GG JE IM', ' ')), 'GBP'
+  UNION ALL SELECT unnest(string_to_array('US PR GU VI AS MP EC SV', ' ')), 'USD'
+  UNION ALL SELECT unnest(string_to_array('CH LI', ' ')), 'CHF'
+  UNION ALL SELECT unnest(string_to_array('DK FO GL', ' ')), 'DKK'
+  UNION ALL SELECT * FROM (VALUES ('CZ', 'CZK'), ('SE', 'SEK'), ('NO', 'NOK'), ('HU', 'HUF'), ('RO', 'RON'),
+    ('CA', 'CAD'), ('AU', 'AUD'), ('NZ', 'NZD'), ('JP', 'JPY')) AS v(country, currency)
+) m
+WHERE NOT EXISTS (SELECT 1 FROM public.sales_currency_countries)
+ON CONFLICT (country) DO NOTHING;
+END;
+$$;
+
+
+ALTER FUNCTION public._seed_sales_currencies() OWNER TO postgres;
 
 --
 -- Name: _supersede_order_payment_attempts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1609,6 +1820,7 @@ DECLARE a public.user_product_access; term_key text := p_user_id::text || ':' ||
   indep jsonb; is_set boolean; set_version integer; chain_end timestamptz; link record;
   cap_open boolean; cap timestamptz;
   sub_any boolean; sub_open boolean; sub_end timestamptz; bundle_open boolean; bundle_end timestamptz; result timestamptz;
+  paid_base timestamptz;
 BEGIN
   SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
   IF NOT FOUND THEN RETURN QUERY SELECT false, NULL::timestamptz, false; RETURN; END IF;
@@ -1627,31 +1839,8 @@ BEGIN
     SELECT (i->>'access_expires_at')::timestamptz FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
     WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
   ) c;
-  FOR link IN
-    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k,
-      NULL::timestamptz AS capped
-    FROM public.payment_transactions o
-    WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
-      AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
-      AND o.access_terms->term_key->>'accessId' = a.id::text
-      AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
-    UNION ALL
-    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, '', NULL
-    WHERE indep->>'kind' = 'add' AND indep->>'grantedAt' IS NOT NULL
-    UNION ALL
-    -- A bundle granted by hand: the component's own period, never beyond the bundle access as it is now.
-    SELECT m.granted_at, m.granted_at + make_interval(days => m.duration_days), m.bundle_access_id::text, b.access_expires_at
-    FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
-    WHERE m.component_access_id = a.id AND (NOT is_set OR m.grant_version > set_version)
-    ORDER BY 1 NULLS FIRST, 3
-  LOOP
-    IF link.ends IS NULL AND link.capped IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
-    IF link.ends IS NULL THEN chain_end := greatest(chain_end, link.capped);
-    ELSIF link.ends > link.starts THEN
-      chain_end := greatest(chain_end, least(greatest(chain_end, link.starts) + (link.ends - link.starts), link.capped));
-    END IF;
-  END LOOP;
-  SELECT count(*) > 0, bool_or(s.ends IS NULL), max(s.ends) INTO sub_any, sub_open, sub_end FROM (
+  SELECT count(*) > 0, bool_or(s.ends IS NULL), max(s.ends), max(s.ends) FILTER (WHERE s.ended)
+  INTO sub_any, sub_open, sub_end, paid_base FROM (
     -- An active subscription keeps the access it owns (or that no subscription owns yet) as it is: open, or
     -- its current end, or the end it had before a dispute that paused it. It never extends it: the
     -- subscription handlers set that end (e.g. only after the e-mail is confirmed).
@@ -1663,7 +1852,8 @@ BEGIN
           ELSE max((i->>'access_expires_at')::timestamptz) END
         FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
         WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
-          AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends FROM public.subscriptions s
+          AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends, s.status = 'canceled' AS ended
+    FROM public.subscriptions s
     WHERE s.user_id = p_user_id AND s.product_id = p_product_id
       AND ((s.status IN ('active', 'trialing', 'past_due') AND s.unpaid_access_expires_at IS NULL AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
           AND (s.current_period_end IS NULL OR s.current_period_end > now()))
@@ -1674,6 +1864,32 @@ BEGIN
         AND (x.status IN ('refunded', 'disputed') OR coalesce(x.refunded_amount, 0) > 0
           OR EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = x.id AND NOT public.dispute_kept_by_seller(d.status))))
   ) s;
+  FOR link IN
+    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k,
+      NULL::timestamptz AS capped, (o.access_terms->term_key->>'grantExpiresAt')::timestamptz AS granted_end
+    FROM public.payment_transactions o
+    WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
+      AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
+      AND o.access_terms->term_key->>'accessId' = a.id::text
+      AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
+    UNION ALL
+    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, '', NULL, NULL
+    WHERE indep->>'kind' = 'add' AND indep->>'grantedAt' IS NOT NULL
+    UNION ALL
+    -- A bundle granted by hand: the component's own period, never beyond the bundle access as it is now.
+    SELECT m.granted_at, m.granted_at + make_interval(days => m.duration_days), m.bundle_access_id::text, b.access_expires_at, NULL
+    FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
+    WHERE m.component_access_id = a.id AND (NOT is_set OR m.grant_version > set_version)
+    ORDER BY 1 NULLS FIRST, 3
+  LOOP
+    IF link.ends IS NULL AND link.capped IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
+    IF link.ends IS NULL THEN chain_end := greatest(chain_end, link.capped);
+    ELSIF link.ends > link.starts THEN
+      -- A period bought on top of the paid time of an ended subscription still follows that time.
+      IF link.granted_end >= paid_base + (link.ends - link.starts) THEN chain_end := greatest(chain_end, paid_base); END IF;
+      chain_end := greatest(chain_end, least(greatest(chain_end, link.starts) + (link.ends - link.starts), link.capped));
+    END IF;
+  END LOOP;
   IF sub_open THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
   IF NOT is_set THEN
     SELECT bool_or(x.ends IS NULL), max(x.ends) INTO bundle_open, bundle_end FROM (
@@ -2121,6 +2337,160 @@ COMMENT ON FUNCTION public.admin_save_oto_offer(source_product_id_param uuid, ot
 
 
 --
+-- Name: admin_update_foreign_sales_settings(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  actor uuid := (select auth.uid());
+  v_row public.shop_config;
+  cur jsonb;
+  cty jsonb;
+  old_vals jsonb;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  -- Validate the whole input before writing; value ranges are checked by the table constraints.
+  IF jsonb_typeof(p_settings) IS DISTINCT FROM 'object' OR octet_length(p_settings::text) > 65536
+    OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_settings) k
+      WHERE k NOT IN ('foreign_sales_mode', 'fx_margin_bps', 'fx_rounding_enabled', 'currencies', 'countries'))
+    OR jsonb_typeof(p_settings->'foreign_sales_mode') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_settings->'fx_margin_bps') IS DISTINCT FROM 'number'
+    OR coalesce(p_settings->>'fx_margin_bps' !~ '^[0-9]+$', true)
+    OR jsonb_typeof(p_settings->'fx_rounding_enabled') IS DISTINCT FROM 'boolean' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  cur := coalesce(p_settings->'currencies', '[]'::jsonb);
+  cty := coalesce(p_settings->'countries', '[]'::jsonb);
+  IF jsonb_typeof(cur) IS DISTINCT FROM 'array' OR jsonb_typeof(cty) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_array_length(cur) > 40 OR jsonb_array_length(cty) > 300 THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(cur) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['currency','enabled','fixed_rate','fixed_rate_base','margin_bps','rate_mode','rounding_enabled'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 7
+        OR jsonb_typeof(c->'currency') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'enabled') IS DISTINCT FROM 'boolean'
+        OR jsonb_typeof(c->'fixed_rate') NOT IN ('number', 'null')
+        OR jsonb_typeof(c->'fixed_rate_base') NOT IN ('string', 'null')
+        OR jsonb_typeof(c->'margin_bps') NOT IN ('number', 'null')
+        OR (jsonb_typeof(c->'margin_bps') = 'number' AND c->>'margin_bps' !~ '^[0-9]+$')
+        OR jsonb_typeof(c->'rate_mode') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'rounding_enabled') NOT IN ('boolean', 'null')
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'currency') FROM jsonb_array_elements(cur) c) < jsonb_array_length(cur)
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(cty) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['country','currency'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 2
+        OR jsonb_typeof(c->'country') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'currency') NOT IN ('string', 'null')
+        OR c->>'country' !~ '^[A-Z]{2}$'
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'country') FROM jsonb_array_elements(cty) c) < jsonb_array_length(cty) THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT * INTO v_row FROM public.shop_config LIMIT 1 FOR UPDATE;
+
+  old_vals := jsonb_build_object(
+    'foreign_sales_mode', v_row.foreign_sales_mode, 'fx_margin_bps', v_row.fx_margin_bps,
+    'fx_rounding_enabled', v_row.fx_rounding_enabled,
+    'currencies', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.currency), '[]'::jsonb)
+      FROM public.sales_currencies s WHERE s.currency IN (SELECT c->>'currency' FROM jsonb_array_elements(cur) c)),
+    'countries', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.country), '[]'::jsonb)
+      FROM public.sales_currency_countries s WHERE s.country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c)));
+
+  UPDATE public.shop_config
+  SET foreign_sales_mode = p_settings->>'foreign_sales_mode',
+      fx_margin_bps = (p_settings->>'fx_margin_bps')::integer,
+      fx_rounding_enabled = (p_settings->>'fx_rounding_enabled')::boolean,
+      updated_at = now()
+  WHERE id = v_row.id;
+
+  INSERT INTO public.sales_currencies (currency, enabled, rate_mode, fixed_rate, fixed_rate_base, margin_bps, rounding_enabled, updated_at, updated_by)
+  SELECT r.currency, r.enabled, r.rate_mode, r.fixed_rate, r.fixed_rate_base, r.margin_bps, r.rounding_enabled, now(), actor
+  FROM jsonb_populate_recordset(NULL::public.sales_currencies, cur) r
+  ON CONFLICT (currency) DO UPDATE SET
+    enabled = EXCLUDED.enabled, rate_mode = EXCLUDED.rate_mode, fixed_rate = EXCLUDED.fixed_rate,
+    fixed_rate_base = EXCLUDED.fixed_rate_base, margin_bps = EXCLUDED.margin_bps,
+    rounding_enabled = EXCLUDED.rounding_enabled, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  -- A country with currency null is removed (the buyer then sees the product currency).
+  DELETE FROM public.sales_currency_countries
+  WHERE country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'null');
+  INSERT INTO public.sales_currency_countries (country, currency, updated_at, updated_by)
+  SELECT c->>'country', c->>'currency', now(), actor FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'string'
+  ON CONFLICT (country) DO UPDATE SET currency = EXCLUDED.currency, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, old_vals,
+    jsonb_build_object('action', 'foreign_sales_settings_updated') || p_settings);
+END;
+$_$;
+
+
+ALTER FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) OWNER TO postgres;
+
+--
+-- Name: admin_update_product_sales_mode(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  SELECT id, sales_mode, stripe_tax_code INTO STRICT previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  UPDATE public.products SET sales_mode = p_sales_mode, stripe_tax_code = p_stripe_tax_code WHERE id = p_product_id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', p_product_id, 'sales_mode', p_sales_mode, 'stripe_tax_code', p_stripe_tax_code));
+END $$;
+
+
+ALTER FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) OWNER TO postgres;
+
+--
+-- Name: admin_update_sales_mode_settings(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT id, default_sales_mode, managed_payments_enabled INTO STRICT previous FROM public.shop_config FOR UPDATE;
+  UPDATE public.shop_config SET default_sales_mode = p_default_sales_mode, managed_payments_enabled = p_managed_payments_enabled
+  WHERE id = previous.id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', previous.id, 'default_sales_mode', p_default_sales_mode, 'managed_payments_enabled', p_managed_payments_enabled));
+END $$;
+
+
+ALTER FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) OWNER TO postgres;
+
+--
 -- Name: affiliate_admin(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2252,7 +2622,7 @@ BEGIN
    AND created_at<=p_session_created_at AND (retired_at IS NULL OR retired_at>p_session_created_at) ORDER BY version DESC LIMIT 1;
  END IF;
  IF b.id IS NOT NULL THEN
-  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||upper(pt.currency),0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||coalesce(pt.base_currency,upper(pt.currency)),0));
   SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
    INTO prog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
    ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
@@ -2300,7 +2670,7 @@ BEGIN
    CROSS JOIN LATERAL (SELECT r.enabled,r.currency FROM public.affiliate_rules r
     WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
-    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
   IF NOT waiting AND NOT net_missing THEN
    paid:=coalesce(pt.paid_at,red.redeemed_at);
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
@@ -2311,15 +2681,15 @@ BEGIN
     IF li.product_type<>'one_time' THEN CONTINUE; END IF;
     SELECT * INTO rule FROM public.affiliate_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
      ORDER BY created_at DESC,revision DESC LIMIT 1;
-    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
     IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='referral') THEN CONTINUE; END IF;
-    base:=li.net_amount;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
     earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
      paid+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,paid,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
      li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -2342,7 +2712,7 @@ BEGIN
   CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
-   AND (r.currency IS NULL OR r.currency=upper(l.currency))
+   AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency)))
    AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions x WHERE x.payment_id=p_payment AND x.line_item_id=l.id AND x.livemode=p_livemode AND x.kind='cocreator'))
   INTO creator_due;
  IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','partially_refunded','refunded','disputed') AND NOT pt.fulfillment_pending THEN
@@ -2350,7 +2720,7 @@ BEGIN
    CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
     WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
-    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
   IF NOT net_missing THEN
    SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
     INTO cprog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
@@ -2370,23 +2740,23 @@ BEGIN
     crule:=NULL;
     SELECT * INTO crule FROM public.affiliate_cocreator_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
      ORDER BY created_at DESC,revision DESC LIMIT 1;
-    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
     IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='cocreator') THEN CONTINUE; END IF;
     member_status:=NULL;
     SELECT e.status INTO member_status FROM public.affiliate_membership_events e
      WHERE e.member_id=crule.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
     -- 'pending' here only means a co-creator's own partner application awaits the seller: shares keep accruing.
     IF member_status IS NULL OR member_status NOT IN ('approved','pending') THEN CONTINUE; END IF;
-    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||upper(li.currency),0));
+    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||coalesce(pt.base_currency,upper(li.currency)),0));
     SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
      WHERE am.id=crule.member_id AND (u.id=pt.user_id OR public.affiliate_email_key(u.email)=public.affiliate_email_key(pt.customer_email))) INTO self_match;
-    base:=li.net_amount;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
     earned:=CASE WHEN self_match THEN 0 WHEN crule.percentage_bps IS NOT NULL THEN round(base::numeric*crule.percentage_bps/10000)::bigint ELSE least(base,crule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
      paid+greatest(cprog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+cprog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,kind,cocreator_rule_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
      li.is_refundable,li.refund_period_days,cprog.hold_days,cprog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -2528,13 +2898,13 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_cocreator_rules r ON r.id=c.cocreator_rule_id
     JOIN public.payment_transactions pt ON pt.id=c.payment_id
     WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
-     AND upper(li.currency)=c.currency AND upper(pt.currency)=c.currency AND r.member_id=c.member_id) THEN
+     AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND r.member_id=c.member_id) THEN
     RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
   ELSIF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_rules r ON r.id=c.rule_id
    JOIN public.affiliate_coupon_bindings b ON b.id=c.binding_id
    JOIN public.payment_transactions pt ON pt.id=c.payment_id
    WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
-    AND upper(li.currency)=c.currency AND upper(pt.currency)=c.currency AND b.member_id=c.member_id) THEN
+    AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND b.member_id=c.member_id) THEN
    RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
  ELSIF TG_TABLE_NAME='affiliate_ledger' THEN
   SELECT * INTO l FROM public.affiliate_ledger WHERE id=NEW.id;
@@ -3516,6 +3886,42 @@ END $$;
 ALTER FUNCTION public.affiliate_work_retry(p_actor uuid, p_payment uuid, p_generation bigint, p_reason text) OWNER TO postgres;
 
 --
+-- Name: apply_managed_external_refund(uuid, text, integer, text, text, text, integer, text, timestamp with time zone, integer, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.apply_managed_external_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamp with time zone, p_previous_total integer, p_previous_id text DEFAULT NULL::text, p_previous_status text DEFAULT NULL::text, p_previous_payment_status text DEFAULT NULL::text) RETURNS TABLE(refund_version integer, previous_status text, notified_version integer, refund_status text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE number bigint; prior_version integer;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE='42501';
+  END IF;
+  UPDATE public.payment_transactions
+     SET status=p_payment_status, refund_id=p_refund_id, refund_status=p_status,
+         refunded_amount=p_total, refunded_at=p_refunded_at, updated_at=now()
+   WHERE id=p_transaction_id AND sales_mode='managed' AND refunded_amount=p_previous_total
+     -- A dispute recorded meanwhile is not overwritten.
+     AND (p_previous_payment_status IS NULL OR status=p_previous_payment_status)
+     AND refund_id IS NOT DISTINCT FROM p_previous_id AND payment_transactions.refund_status IS NOT DISTINCT FROM p_previous_status
+   RETURNING order_number INTO number;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT version INTO prior_version FROM public.payment_refunds WHERE stripe_refund_id=p_refund_id FOR UPDATE;
+  RETURN QUERY SELECT * FROM public.observe_payment_refund(
+    p_transaction_id,p_refund_id,p_amount,p_currency,p_status,p_initial_status);
+  INSERT INTO public.audit_log(table_name,operation,new_values)
+    SELECT 'payment_refunds',CASE WHEN e.version=1 THEN 'INSERT' ELSE 'UPDATE' END,
+      jsonb_build_object('action','managed_refund_external','order_number',number,
+        'stripe_id',p_refund_id,'amount',p_amount,'currency',upper(p_currency),'status',e.status)
+    FROM public.payment_refund_events e
+    WHERE e.stripe_refund_id=p_refund_id AND e.version>coalesce(prior_version,0) ORDER BY e.version;
+END $$;
+
+
+ALTER FUNCTION public.apply_managed_external_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamp with time zone, p_previous_total integer, p_previous_id text, p_previous_status text, p_previous_payment_status text) OWNER TO postgres;
+
+--
 -- Name: apply_migration(text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3617,13 +4023,24 @@ CREATE FUNCTION public.apply_payment_dispute(p_transaction_id uuid, p_dispute_id
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE result jsonb; claim json; buyer uuid; guest_ids uuid[]; item jsonb; restored jsonb:='[]';
+DECLARE tx record; previous_status text;
+  result jsonb; claim json; buyer uuid; guest_ids uuid[]; item jsonb; restored jsonb:='[]';
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  SELECT sales_mode, order_number INTO STRICT tx FROM public.payment_transactions WHERE id=p_transaction_id FOR UPDATE;
+  IF tx.sales_mode='managed' THEN
+    SELECT status INTO previous_status FROM public.payment_disputes WHERE stripe_dispute_id=p_dispute_id;
+  END IF;
   result:=public.apply_payment_dispute_before_guest_claim(p_transaction_id,p_dispute_id,p_status,p_closed,p_reason,p_amount,p_currency,p_created);
   IF result IS NOT NULL AND p_closed AND NOT public.dispute_kept_by_seller(p_status) THEN
     UPDATE public.seat_reservations SET status='released',released_at=now()
       WHERE transaction_id=p_transaction_id AND status IN ('held','confirmed');
+  END IF;
+  IF tx.sales_mode='managed' AND result IS NOT NULL AND previous_status IS DISTINCT FROM p_status THEN
+    INSERT INTO public.audit_log(table_name,operation,new_values)
+    VALUES('payment_disputes',CASE WHEN previous_status IS NULL THEN 'INSERT' ELSE 'UPDATE' END,
+      jsonb_build_object('action','managed_dispute_external','order_number',tx.order_number,
+        'stripe_id',p_dispute_id,'amount',p_amount,'currency',upper(p_currency),'status',p_status));
   END IF;
   IF result IS NULL OR NOT public.dispute_kept_by_seller(p_status) THEN RETURN result; END IF;
   -- A refund that did not go through may have left the seat released; a repeated event reads the order as it is now.
@@ -3674,7 +4091,8 @@ DECLARE
   restored_access jsonb := '[]'; term record; r record; access_suspended boolean;
   restored boolean := false; changed integer; entitled boolean; can_restore boolean;
   next_status text; stripe_subscription text;
-  license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; can_restore_license boolean;
+  reopen boolean := false; reopened jsonb; saved_access jsonb; saved_guests jsonb;
+  license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; restorable_ids uuid[];
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF p_dispute_id IS NULL OR length(p_dispute_id)>255 OR p_status NOT IN
@@ -3686,9 +4104,14 @@ BEGIN
   SELECT * INTO d FROM public.payment_disputes WHERE stripe_dispute_id=p_dispute_id FOR UPDATE;
   IF FOUND THEN
     IF d.transaction_id<>t.id THEN RAISE EXCEPTION 'Dispute binding differs'; END IF;
-    IF d.closed AND (NOT p_closed OR d.status<>p_status) THEN RETURN NULL; END IF;
+    -- A bank inquiry that came back as a chargeback suspends like a new dispute; a late inquiry event is skipped.
+    IF p_status LIKE 'warning\_%' AND d.status NOT LIKE 'warning\_%' THEN RETURN NULL; END IF;
+    reopen := d.status='warning_closed' AND p_status NOT LIKE 'warning\_%';
+    IF d.closed AND (NOT p_closed OR d.status<>p_status) AND NOT reopen THEN RETURN NULL; END IF;
     IF d.status=p_status AND d.closed=p_closed THEN RETURN d.payload; END IF;
-  ELSE
+    reopened := CASE WHEN reopen THEN to_jsonb(stamp) ELSE d.payload#>'{dispute,reopenedAt}' END;
+  END IF;
+  IF d.stripe_dispute_id IS NULL OR reopen THEN
     SELECT array_agg(DISTINCT id) INTO product_ids FROM (
       SELECT t.product_id id UNION SELECT product_id FROM public.payment_line_items WHERE transaction_id=t.id
       UNION SELECT public.order_granted_components(t.id)
@@ -3700,10 +4123,17 @@ BEGIN
         WHERE session_id=t.session_id OR transaction_id=t.id
     ) buyers WHERE id IS NOT NULL;
     entitled := t.status NOT IN ('refunded','cancelled') AND coalesce(t.refunded_amount,0)<t.amount;
-    INSERT INTO public.payment_disputes(stripe_dispute_id,transaction_id,status,previous_payment_status,suspended_at)
-      VALUES(p_dispute_id,t.id,p_status,CASE WHEN t.status='disputed' THEN
-        CASE WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded' ELSE 'completed' END ELSE t.status END,stamp)
-      RETURNING * INTO d;
+    IF reopen THEN
+      saved_access := d.account_access; saved_guests := d.guest_access;
+      UPDATE public.payment_disputes SET closed=false, suspended_at=stamp, account_access='[]',
+          previous_payment_status=CASE WHEN t.status='disputed' THEN d.previous_payment_status ELSE t.status END
+        WHERE stripe_dispute_id=p_dispute_id RETURNING * INTO d;
+    ELSE
+      INSERT INTO public.payment_disputes(stripe_dispute_id,transaction_id,status,previous_payment_status,suspended_at)
+        VALUES(p_dispute_id,t.id,p_status,CASE WHEN t.status='disputed' THEN
+          CASE WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded' ELSE 'completed' END ELSE t.status END,stamp)
+        RETURNING * INTO d;
+    END IF;
     IF entitled AND NOT public.dispute_kept_by_seller(p_status) THEN
       FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.order_id=ANY(public.license_order_references(t)) AND l.revoked_at IS NULL ORDER BY l.id FOR UPDATE
       LOOP
@@ -3721,11 +4151,16 @@ BEGIN
       FOR original IN SELECT to_jsonb(a) FROM public.user_product_access a
         WHERE a.user_id=ANY(buyer_ids) AND a.product_id=ANY(product_ids)
         AND (a.access_expires_at IS NULL OR a.access_expires_at>stamp)
-        AND (a.subscription_id IS NULL OR a.subscription_id=t.subscription_id)
+        -- Also an access a subscription holds, when this order added its own period to it.
+        AND (a.subscription_id IS NULL OR a.subscription_id=t.subscription_id
+          OR t.access_terms ? (a.user_id::text||':'||a.product_id::text))
         AND (a.transfer_transaction_id IS NULL OR a.transfer_transaction_id=t.id) ORDER BY a.id FOR UPDATE
       LOOP
         d.account_access := d.account_access||jsonb_build_array(original);
       END LOOP;
+      -- What the closed inquiry had saved and could not give back stays with the dispute.
+      SELECT d.account_access||coalesce(jsonb_agg(o),'[]') INTO d.account_access FROM jsonb_array_elements(saved_access) o
+        WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) n WHERE n->>'id'=o->>'id');
       UPDATE public.payment_disputes SET account_access=d.account_access WHERE stripe_dispute_id=p_dispute_id;
       WITH removed AS (
         DELETE FROM public.guest_purchases WHERE (session_id=t.session_id OR transaction_id=t.id)
@@ -3739,17 +4174,33 @@ BEGIN
               WHERE l.transaction_id=t.id AND l.product_id=p.id LIMIT 1),p.auto_grant_duration_days)) END))
           FROM public.products p WHERE p.id=ANY(product_ids)
         ))))),'[]') INTO d.guest_access FROM removed;
+      SELECT d.guest_access||coalesce(jsonb_agg(o),'[]') INTO d.guest_access FROM jsonb_array_elements(saved_guests) o
+        WHERE NOT EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.id=(o->>'id')::uuid)
+          AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) n WHERE n->>'id'=o->>'id');
       UPDATE public.payment_disputes SET account_access=d.account_access,guest_access=d.guest_access WHERE stripe_dispute_id=p_dispute_id;
     END IF;
   END IF;
 
-  next_status := t.status;
-  IF public.dispute_kept_by_seller(p_status) THEN
-    next_status := CASE WHEN t.status IN ('refunded','cancelled') THEN t.status
-      WHEN coalesce(t.refunded_amount,0)>=t.amount THEN 'refunded'
-      WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded'
-      ELSE d.previous_payment_status END;
-  ELSIF t.status NOT IN ('refunded','cancelled') THEN next_status := 'disputed';
+  next_status := CASE
+    WHEN t.status IN ('refunded','cancelled') THEN t.status
+    WHEN NOT public.dispute_kept_by_seller(p_status) OR EXISTS(
+      SELECT 1 FROM public.payment_disputes other WHERE other.transaction_id=t.id
+        AND other.stripe_dispute_id<>p_dispute_id AND NOT public.dispute_kept_by_seller(other.status)
+    ) THEN 'disputed'
+    WHEN coalesce(t.refunded_amount,0)>=t.amount THEN 'refunded'
+    WHEN coalesce(t.refunded_amount,0)>0 THEN 'partially_refunded'
+    ELSE 'completed' END;
+  IF public.dispute_kept_by_seller(p_status) AND next_status IN ('completed','partially_refunded') THEN
+    -- The last win also gives back what the order's other disputes had suspended.
+    SELECT d.account_access||coalesce(jsonb_agg(o.item),'[]') INTO d.account_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.account_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) n WHERE n->>'id'=o.item->>'id');
+    SELECT d.guest_access||coalesce(jsonb_agg(o.item),'[]') INTO d.guest_access FROM (
+      SELECT DISTINCT ON (i->>'id') i AS item FROM public.payment_disputes other, jsonb_array_elements(other.guest_access) i
+      WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id ORDER BY i->>'id', other.suspended_at DESC
+    ) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) n WHERE n->>'id'=o.item->>'id');
+    UPDATE public.payment_disputes SET account_access=d.account_access,guest_access=d.guest_access WHERE stripe_dispute_id=p_dispute_id;
   END IF;
   -- The order and dispute state first: the access below is recomputed from it.
   UPDATE public.payment_transactions SET status=next_status,updated_at=stamp,
@@ -3772,15 +4223,20 @@ BEGIN
     END IF;
   END LOOP;
   IF public.dispute_kept_by_seller(p_status) THEN
-    can_restore := next_status IN ('completed','partially_refunded') AND NOT EXISTS(
-      SELECT 1 FROM public.payment_disputes other WHERE other.transaction_id=t.id AND other.stripe_dispute_id<>p_dispute_id AND NOT public.dispute_kept_by_seller(other.status));
-    can_restore_license:=can_restore;
-    IF can_restore_license THEN
+    can_restore := next_status IN ('completed','partially_refunded');
+    IF can_restore THEN
       PERFORM l.id FROM public.issued_licenses l WHERE l.order_id=ANY(public.license_order_references(t)) ORDER BY l.id FOR UPDATE;
-      FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.id=ANY(d.revoked_license_ids)
-        AND l.revoked_by_dispute_id=p_dispute_id AND l.revoked_at IS NOT NULL
+      -- Each key must still belong to the dispute that recorded its suspension.
+      restorable_ids := ARRAY(
+        SELECT l.id FROM public.payment_disputes owner_dispute
+        JOIN public.issued_licenses l ON l.revoked_by_dispute_id=owner_dispute.stripe_dispute_id
+          AND l.id=ANY(owner_dispute.revoked_license_ids)
+        WHERE owner_dispute.transaction_id=t.id AND public.dispute_kept_by_seller(owner_dispute.status)
+          AND l.revoked_at IS NOT NULL
+      );
+      FOR license IN SELECT l.id FROM public.issued_licenses l WHERE l.id=ANY(restorable_ids)
         AND NOT EXISTS(SELECT 1 FROM public.issued_licenses other WHERE other.original_seller_id=l.original_seller_id
-          AND other.order_id=l.order_id AND other.revoked_at IS NOT NULL AND other.revoked_by_dispute_id IS DISTINCT FROM p_dispute_id)
+          AND other.order_id=l.order_id AND other.revoked_at IS NOT NULL AND NOT other.id=ANY(restorable_ids))
         ORDER BY l.id FOR UPDATE
       LOOP
         UPDATE public.issued_licenses l SET revoked_at=NULL,revoked_by_dispute_id=NULL,
@@ -3842,7 +4298,8 @@ BEGIN
       'statusBefore',t.status,'statusAfter',next_status),
     'dispute',jsonb_build_object('stripeDisputeId',p_dispute_id,'status',p_status,'reason',p_reason,'amount',p_amount,
       'currency',upper(p_currency),'createdAt',p_created,'accessRevoked',access_suspended,'accessRestored',restored,
-      'licenseRestored',jsonb_array_length(restored_licenses)>0,'restoredLicenses',restored_licenses,'restoredAccess',restored_access));
+      'licenseRestored',jsonb_array_length(restored_licenses)>0,'restoredLicenses',restored_licenses,'restoredAccess',restored_access)
+      ||jsonb_strip_nulls(jsonb_build_object('reopenedAt',reopened)));
   IF t.subscription_id IS NOT NULL THEN result:=result||jsonb_build_object('subscription',jsonb_build_object(
     'id',t.subscription_id,'stripeSubscriptionId',stripe_subscription)); END IF;
   UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
@@ -4218,19 +4675,25 @@ DECLARE
   priced jsonb;
   next_version integer;
   base_metadata jsonb;
+  fx jsonb;
 BEGIN
   IF jsonb_typeof(p_order) IS DISTINCT FROM 'object' OR coalesce(p_order->>'payment_provider', 'stripe') <> 'stripe'
     OR coalesce(p_order->>'session_id', '') = '' THEN
     RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
   END IF;
+  fx := public._order_fx(p_order);
   SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_order->>'session_id' FOR UPDATE;
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
-  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe'
+  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe' OR tx.sales_mode = 'managed'
     OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
     OR upper(tx.currency) IS DISTINCT FROM upper(p_order->>'currency')
+    -- The rate is frozen at the first session: another rate (or none) means a new session.
+    OR (fx - 'base_amount') IS DISTINCT FROM (CASE WHEN tx.fx_rate IS NOT NULL THEN jsonb_build_object(
+      'base_currency', tx.base_currency, 'fx_rate', tx.fx_rate, 'fx_rate_mid', tx.fx_rate_mid,
+      'fx_margin_bps', tx.fx_margin_bps, 'fx_source', tx.fx_source, 'fx_rate_at', tx.fx_rate_at) END)
     OR EXISTS (SELECT 1 FROM public.products WHERE id = tx.product_id AND event_mode)
     OR EXISTS (SELECT 1 FROM public.seat_reservations WHERE transaction_id = tx.id) THEN
     RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
@@ -4243,9 +4706,9 @@ BEGIN
   UPDATE public.checkout_cart_versions SET state = 'unconfirmed' WHERE transaction_id = tx.id AND state = 'updating';
   priced := public._price_order_lines(p_order, p_lines);
   IF NOT EXISTS (SELECT 1 FROM public.checkout_cart_versions WHERE transaction_id = tx.id) THEN
-    INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state)
+    INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
     SELECT tx.id, 1, coalesce(jsonb_agg(to_jsonb(li)), '[]'::jsonb), tx.amount, tx.coupon_id,
-      coalesce(tx.metadata, '{}'::jsonb), 'placed'
+      coalesce(tx.metadata, '{}'::jsonb), 'placed', tx.base_amount
     FROM public.payment_line_items li WHERE li.transaction_id = tx.id;
   END IF;
   SELECT max(version) + 1, (array_agg(metadata ORDER BY version))[1] INTO next_version, base_metadata
@@ -4253,9 +4716,9 @@ BEGIN
   IF next_version > 100 THEN
     RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
   END IF;
-  INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state)
+  INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
   VALUES (tx.id, next_version, priced->'lines', (priced->>'charge')::numeric, (p_order->>'coupon_id')::uuid,
-    base_metadata || coalesce(p_order->'metadata', '{}'::jsonb), 'updating');
+    base_metadata || coalesce(p_order->'metadata', '{}'::jsonb), 'updating', (fx->>'base_amount')::numeric);
   RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'version', next_version, 'amount', (priced->>'charge')::numeric);
 END;
 $$;
@@ -4349,6 +4812,30 @@ $$;
 
 
 ALTER FUNCTION public.buyer_mail_locale(p_email text) OWNER TO postgres;
+
+--
+-- Name: cancel_free_order(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.payment_transactions SET status = 'cancelled', cancel_reason = 'admin', updated_at = now()
+    WHERE id = p_transaction_id AND payment_provider = 'free' AND status = 'completed';
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values) VALUES ('payment_transactions', 'UPDATE', p_admin_id,
+    jsonb_build_object('action', 'order.free_cancelled', 'transaction_id', p_transaction_id));
+  RETURN true;
+END;
+$$;
+
+
+ALTER FUNCTION public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) OWNER TO postgres;
 
 --
 -- Name: cancel_unpaid_order(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5409,6 +5896,29 @@ END $$;
 ALTER FUNCTION public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) OWNER TO postgres;
 
 --
+-- Name: claim_order_fulfillment(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.claim_order_fulfillment(p_id uuid) RETURNS timestamp with time zone
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE claimed timestamptz;
+BEGIN
+  UPDATE public.payment_transactions SET fulfillment_claimed_at = clock_timestamp()
+  WHERE id = p_id AND fulfillment_pending
+    AND (fulfillment_claimed_at IS NULL OR fulfillment_claimed_at < now() - interval '2 minutes')
+  RETURNING fulfillment_claimed_at INTO claimed;
+  IF NOT FOUND AND EXISTS (SELECT FROM public.payment_transactions WHERE id = p_id AND fulfillment_pending) THEN
+    RAISE EXCEPTION 'Order fulfillment in progress' USING ERRCODE = '55P03';
+  END IF;
+  RETURN claimed;
+END $$;
+
+
+ALTER FUNCTION public.claim_order_fulfillment(p_id uuid) OWNER TO postgres;
+
+--
 -- Name: claim_paid_subscription_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6381,7 +6891,7 @@ BEGIN
         status = 'pending', reason = reason_param,
         requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
         currency = transaction_record.currency,
-        admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        admin_id = NULL, admin_response = NULL, buyer_message = NULL, processed_at = NULL,
         created_at = NOW(), updated_at = NOW()
     WHERE transaction_id = transaction_id_param AND status = 'cancelled'
     RETURNING id INTO new_request_id;
@@ -6553,7 +7063,9 @@ CREATE TABLE public.refund_requests (
     processed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    buyer_message text,
     CONSTRAINT refund_requests_admin_response_check CHECK (((admin_response IS NULL) OR (length(admin_response) <= 2000))),
+    CONSTRAINT refund_requests_buyer_message_check CHECK (((buyer_message IS NULL) OR (length(buyer_message) <= 2000))),
     CONSTRAINT refund_requests_currency_check CHECK ((length(currency) = 3)),
     CONSTRAINT refund_requests_customer_email_check CHECK (public.validate_email_format(customer_email)),
     CONSTRAINT refund_requests_reason_check CHECK (((reason IS NULL) OR (length(reason) <= 2000))),
@@ -6585,6 +7097,7 @@ BEGIN
   RETURN QUERY UPDATE public.refund_requests SET status=p_status,
     admin_id=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_id END,
     admin_response=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_response END,
+    buyer_message=CASE WHEN p_status='pending' THEN NULL ELSE nullif(btrim(p_admin_response), '') END,
     processed_at=CASE WHEN p_status='pending' THEN NULL ELSE now() END, updated_at=now()
     WHERE id=p_request_id AND status=p_expected_status
       -- Only the approval that was made is undone.
@@ -7232,13 +7745,26 @@ CREATE FUNCTION public.finish_license_mail(p_retry_id uuid, p_completed boolean,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+DECLARE item public.auth_mail_retries;
 BEGIN
-  IF p_completed THEN
-    DELETE FROM public.auth_mail_retries WHERE id=p_retry_id;
-  ELSE
-    UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40)
-      WHERE id=p_retry_id;
+  IF NOT p_completed THEN
+    UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40) WHERE id=p_retry_id;
+    RETURN;
   END IF;
+  BEGIN
+    DELETE FROM public.auth_mail_retries WHERE id=p_retry_id RETURNING * INTO item;
+    IF p_error='stale' THEN
+      DELETE FROM public.license_mail_receipts WHERE mail_key=item.license_mail_key;
+      IF public.license_mail_is_current(item.email, CASE WHEN jsonb_typeof(item.data->'license_keys')='object'
+          THEN (SELECT jsonb_agg(k.value) FROM jsonb_each(item.data->'license_keys') k)
+          ELSE jsonb_build_array(item.data->>'license_key') END) THEN
+        RAISE EXCEPTION 'license mail is current' USING ERRCODE='P0453';
+      END IF;
+    END IF;
+  EXCEPTION WHEN SQLSTATE 'P0453' THEN
+    -- Due again at once, and the refused pass costs no attempt.
+    UPDATE public.auth_mail_retries SET next_attempt_at=now(),attempts=greatest(attempts-1,0) WHERE id=p_retry_id;
+  END;
 END $$;
 
 
@@ -7884,10 +8410,10 @@ END $$;
 ALTER FUNCTION public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) OWNER TO postgres;
 
 --
--- Name: get_checkout_funnel(integer, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_checkout_funnel(integer, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.get_checkout_funnel(p_days integer DEFAULT 30, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -7906,17 +8432,21 @@ BEGIN
     SELECT pt.product_id,
       CASE
         WHEN pt.status IN ('completed', 'refunded', 'partially_refunded', 'disputed') THEN 'paid'
+        WHEN pt.status IN ('pending', 'abandoned') AND pt.metadata ? 'checkout_holds'
+          AND NOT pt.metadata ? 'form_confirmed' THEN 'opened'
         WHEN pt.status IN ('pending', 'abandoned') THEN pt.status
         ELSE 'other'
       END AS bucket,
       count(*) AS attempts
     FROM public.payment_transactions pt
-    WHERE pt.created_at >= now() - make_interval(days => p_days)
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.created_at >= now() - make_interval(days => p_days)
       AND pt.created_at <= now()
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY pt.product_id, bucket
   ), per_product AS (
-    SELECT product_id, sum(attempts) AS started,
+    SELECT product_id,
+      COALESCE(sum(attempts) FILTER (WHERE bucket = 'opened'), 0) AS opened,
+      COALESCE(sum(attempts) FILTER (WHERE bucket <> 'opened'), 0) AS started,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'paid'), 0) AS paid,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'pending'), 0) AS pending,
       COALESCE(sum(attempts) FILTER (WHERE bucket = 'abandoned'), 0) AS abandoned,
@@ -7928,13 +8458,14 @@ BEGIN
   )
   SELECT jsonb_build_object(
     'totals', (SELECT jsonb_build_object(
+      'opened', COALESCE(sum(opened), 0),
       'started', COALESCE(sum(started), 0), 'paid', COALESCE(sum(paid), 0),
       'pending', COALESCE(sum(pending), 0), 'abandoned', COALESCE(sum(abandoned), 0),
       'other', COALESCE(sum(other), 0)
     ) FROM per_product),
     'products', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
       'productId', t.product_id, 'name', p.name,
-      'started', t.started, 'paid', t.paid, 'pending', t.pending, 'abandoned', t.abandoned, 'other', t.other
+      'opened', t.opened, 'started', t.started, 'paid', t.paid, 'pending', t.pending, 'abandoned', t.abandoned, 'other', t.other
     ) ORDER BY t.started DESC, t.product_id), '[]'::jsonb)
     FROM top_products t LEFT JOIN public.products p ON p.id = t.product_id)
   ) INTO result;
@@ -7943,7 +8474,7 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) OWNER TO postgres;
 
 --
 -- Name: get_cleanup_job_status(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7974,10 +8505,10 @@ COMMENT ON FUNCTION public.get_cleanup_job_status() IS 'Get status of cleanup cr
 
 
 --
--- Name: get_dashboard_stats(); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_dashboard_stats(boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_dashboard_stats() RETURNS jsonb
+CREATE FUNCTION public.get_dashboard_stats(p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -7993,8 +8524,8 @@ BEGIN
 
   SELECT COUNT(*) INTO total_users FROM auth.users;
   SELECT COUNT(*) INTO total_products FROM public.products WHERE is_active = true;
-  SELECT COALESCE(SUM(GREATEST(amount - COALESCE(refunded_amount, 0), 0)), 0) INTO total_revenue
-  FROM public.payment_transactions WHERE status IN ('completed', 'partially_refunded');
+  SELECT COALESCE(SUM(public.report_kept(pt)), 0) INTO total_revenue
+  FROM public.payment_transactions pt WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded');
 
   SELECT COUNT(DISTINCT user_id) INTO active_users_7d
   FROM public.user_product_access
@@ -8005,26 +8536,27 @@ BEGIN
     'totalUsers', total_users,
     'totalAccess', (SELECT COUNT(*) FROM public.user_product_access),
     'activeUsers', active_users_7d,
+    'testCount', (SELECT count(*) FROM public.payment_transactions t WHERE public.is_test_payment(t)),
     'totalRevenue', total_revenue
   );
 END;
 $$;
 
 
-ALTER FUNCTION public.get_dashboard_stats() OWNER TO postgres;
+ALTER FUNCTION public.get_dashboard_stats(p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_dashboard_stats(); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_dashboard_stats(p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_dashboard_stats() IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_dashboard_stats(p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
--- Name: get_detailed_revenue_stats(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_detailed_revenue_stats(uuid, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8041,12 +8573,12 @@ BEGIN
   SELECT COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb)
   INTO v_total_revenue_by_currency
   FROM (
-    SELECT pt.currency, SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) as total
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
       AND (p_goal_start_date IS NULL OR pt.created_at >= p_goal_start_date)
-    GROUP BY pt.currency
+    GROUP BY 1
   ) sub;
 
   SELECT
@@ -8054,17 +8586,17 @@ BEGIN
     COALESCE(SUM(order_count), 0)::INTEGER
   INTO v_today_revenue_by_currency, v_today_orders
   FROM (
-    SELECT pt.currency, SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) as total, COUNT(*) as order_count
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total, COUNT(*) as order_count
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND pt.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
-    GROUP BY pt.currency
+    GROUP BY 1
   ) sub;
 
   SELECT pt.created_at INTO v_last_order_at
   FROM public.payment_transactions pt
-  WHERE pt.status IN ('completed', 'partially_refunded')
+  WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
     AND (p_product_id IS NULL OR pt.product_id = p_product_id)
   ORDER BY pt.created_at DESC
   LIMIT 1;
@@ -8079,13 +8611,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -8106,10 +8638,10 @@ END $$;
 ALTER FUNCTION public.get_guest_details() OWNER TO postgres;
 
 --
--- Name: get_hourly_revenue_stats(date, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_hourly_revenue_stats(date, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
+CREATE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8132,11 +8664,11 @@ BEGIN
   sales AS (
     SELECT
       EXTRACT(HOUR FROM pt.created_at AT TIME ZONE v_timezone)::INTEGER AS sale_hour,
-      pt.currency,
-      SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) AS total_amount,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total_amount,
       COUNT(*) AS total_orders
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND (pt.created_at AT TIME ZONE v_timezone)::DATE = p_target_date
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
     GROUP BY 1, 2
@@ -8160,13 +8692,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) OWNER TO postgres;
+ALTER FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -8383,10 +8915,10 @@ COMMENT ON FUNCTION public.get_payment_statistics(start_date timestamp with time
 
 
 --
--- Name: get_payment_summary(timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_payment_summary(timestamp with time zone, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8395,10 +8927,11 @@ BEGIN
   IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
   IF p_today_start IS NULL OR p_month_start IS NULL THEN RAISE EXCEPTION 'Date boundaries are required'; END IF;
   WITH amounts AS (
-    SELECT upper(currency) AS currency, status, created_at, coalesce(refunded_amount, 0) AS refunded,
-      CASE WHEN status IN ('completed', 'partially_refunded') THEN greatest(amount - coalesce(refunded_amount, 0), 0) ELSE 0 END AS retained,
+    SELECT upper(coalesce(base_currency, currency)) AS currency, status, created_at, public.report_returned(pt) AS refunded,
+      CASE WHEN status IN ('completed', 'partially_refunded') THEN public.report_kept(pt) ELSE 0 END AS retained,
       status IN ('completed', 'partially_refunded') AS paid
-    FROM public.payment_transactions
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt))
   ), currencies AS (
     SELECT currency,
       count(*) FILTER (WHERE paid) AS transactions,
@@ -8429,13 +8962,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -8513,7 +9046,7 @@ ALTER FUNCTION public.get_public_integrations_config() OWNER TO postgres;
 -- Name: get_revenue_goal(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone)
+CREATE FUNCTION public.get_revenue_goal(p_product_id uuid DEFAULT NULL::uuid) RETURNS TABLE(goal_amount bigint, start_date timestamp with time zone, currency text)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8523,7 +9056,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT rg.goal_amount, rg.start_date
+  SELECT rg.goal_amount, rg.start_date, rg.currency
   FROM public.revenue_goals rg
   WHERE (p_product_id IS NULL AND rg.product_id IS NULL)
      OR (p_product_id IS NOT NULL AND rg.product_id = p_product_id);
@@ -8541,10 +9074,10 @@ COMMENT ON FUNCTION public.get_revenue_goal(p_product_id uuid) IS '@graphql({"in
 
 
 --
--- Name: get_revenue_groups(timestamp with time zone, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_revenue_groups(timestamp with time zone, timestamp with time zone, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_include_test boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8552,36 +9085,36 @@ DECLARE result jsonb;
 BEGIN
   IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(groups)), '[]'::jsonb) INTO result FROM (
-    SELECT product_id, upper(currency) AS currency, status,
+    SELECT product_id, upper(coalesce(base_currency, currency)) AS currency, status,
       date_trunc('day', created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS created_at,
-      sum(CASE WHEN status = 'refunded' THEN 0 ELSE greatest(amount - coalesce(refunded_amount, 0), 0) END) AS amount,
-      sum(coalesce(refunded_amount, 0)) AS refunded_amount, count(*) AS transaction_count
-    FROM public.payment_transactions
-    WHERE status IN ('completed', 'partially_refunded', 'refunded')
+      sum(CASE WHEN status = 'refunded' THEN 0 ELSE public.report_kept(pt) END) AS amount,
+      sum(public.report_returned(pt)) AS refunded_amount, count(*) AS transaction_count
+    FROM public.payment_transactions pt
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND status IN ('completed', 'partially_refunded', 'refunded')
       AND (p_start IS NULL OR created_at >= p_start)
       AND (p_end IS NULL OR created_at <= p_end)
       AND (p_product_id IS NULL OR product_id = p_product_id)
-    GROUP BY product_id, upper(currency), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
+    GROUP BY product_id, upper(coalesce(base_currency, currency)), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
   ) groups;
   RETURN result;
 END;
 $$;
 
 
-ALTER FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
--- Name: get_sales_chart_data(timestamp with time zone, timestamp with time zone, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: get_sales_chart_data(timestamp with time zone, timestamp with time zone, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
+CREATE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text, p_include_test boolean DEFAULT false) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -8605,11 +9138,11 @@ BEGIN
   FROM (
     SELECT
       TO_CHAR(pt.created_at AT TIME ZONE v_timezone, 'YYYY-MM-DD') AS day,
-      pt.currency,
-      SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) AS total,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total,
       COUNT(*) AS orders
     FROM public.payment_transactions pt
-    WHERE pt.status IN ('completed', 'partially_refunded')
+    WHERE (p_include_test OR NOT public.is_test_payment(pt)) AND pt.status IN ('completed', 'partially_refunded')
       AND pt.created_at >= p_start_date
       AND pt.created_at <= p_end_date
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
@@ -8621,13 +9154,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) OWNER TO postgres;
+ALTER FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) OWNER TO postgres;
 
 --
--- Name: FUNCTION get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) IS '@graphql({"include": false})';
 
 
 --
@@ -9390,11 +9923,12 @@ BEGIN
               WHERE id = held.id;
             PERFORM set_config('sellf.manual_bundle', '', true);
         ELSIF held.grant_source = 'free'
+           AND public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
            AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
              AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
                WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id)) THEN
             -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
-            -- within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
+            -- while the bundle is open to a free claim (the same gate as a first claim), within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
             -- the buyer's claims of other products.
             IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
                 RETURN FALSE;
@@ -9481,7 +10015,12 @@ BEGIN
  IF p_request_id IS NOT NULL AND context_id IS NULL THEN RETURN false; END IF;
  PERFORM set_config('sellf.free_grant_context',coalesce(context_id::text,''),true);
  SELECT public.grant_free_product_access(product_slug_param,NULL,coupon_code_param) INTO result;
- IF result AND context_id IS NOT NULL THEN
+ -- The saved request is used up only by a claim that left the buyer a source of access of their own: a TRUE that
+ -- changed nothing (full-discount coupon left unused, claim outside the window while a bundle gives the product)
+ -- keeps it for the claim that works.
+ IF result AND context_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.user_product_access a
+     WHERE a.user_id=(select auth.uid()) AND a.product_id=pid AND (a.access_expires_at IS NULL OR a.access_expires_at>now())
+       AND (a.independent_access IS NOT NULL OR NOT EXISTS(SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id=a.id))) THEN
   UPDATE public.free_grant_contexts SET claimed_at=now() WHERE email=(SELECT lower(email) FROM auth.users WHERE id=(select auth.uid())) AND product_id=pid AND claimed_at IS NULL;
  END IF;
  RETURN result;
@@ -9875,18 +10414,92 @@ CREATE FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, p
 DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
   granted integer;
+  main jsonb;
 BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(transaction_id_param::text, ''), true);
-  PERFORM public.grant_product_access_service_role(
+  main := public.grant_product_access_service_role(
     user_id_param, product_id_param, override_duration_days_param => override_duration_days_param
   );
   granted := 1 + public.grant_bundle_components(user_id_param, product_id_param, transaction_id_param);
   PERFORM set_config('sellf.paid_order', coalesce(previous_paid_order, ''), true);
+  -- A disabled product keeps answering success; any other failed main grant is reported, so a claim is retried.
+  IF NOT (main->>'success')::boolean AND main->>'error' IS DISTINCT FROM 'Product not found or inactive' THEN
+    RETURN jsonb_build_object('success', false, 'error', main->>'error');
+  END IF;
   RETURN jsonb_build_object('success', true, 'granted', granted);
 END $$;
 
 
 ALTER FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) OWNER TO postgres;
+
+--
+-- Name: guard_bump_sales_mode(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_bump_sales_mode() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (SELECT count(DISTINCT sales_mode) FROM (
+    SELECT sales_mode FROM public.products WHERE id IN (NEW.main_product_id, NEW.bump_product_id)
+    ORDER BY id FOR SHARE
+  ) AS pair) > 1 THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_bump_sales_mode() OWNER TO postgres;
+
+--
+-- Name: guard_bundle_component_shape(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_bundle_component_shape() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (NEW.product_type IS DISTINCT FROM 'one_time' OR NEW.is_bundle IS TRUE)
+    AND EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.component_product_id = NEW.id) THEN
+    RAISE EXCEPTION 'A product that is a bundle component must stay a one-time product, not a subscription or a bundle'
+      USING ERRCODE = '23514', DETAIL = 'bundle_component_in_use';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_bundle_component_shape() OWNER TO postgres;
+
+--
+-- Name: guard_product_sales_mode(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_product_sales_mode() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.sales_mode = OLD.sales_mode THEN RETURN NEW; END IF;
+  IF NEW.sales_mode = 'managed' AND NOT EXISTS (
+    SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+  ) THEN
+    RAISE EXCEPTION 'managed_payments_disabled' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND EXISTS (
+    SELECT 1 FROM public.order_bumps b
+    JOIN public.products p ON p.id = CASE WHEN b.main_product_id = NEW.id THEN b.bump_product_id ELSE b.main_product_id END
+    WHERE (b.main_product_id = NEW.id OR b.bump_product_id = NEW.id) AND p.sales_mode <> NEW.sales_mode
+  ) THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_product_sales_mode() OWNER TO postgres;
 
 --
 -- Name: handle_new_user_registration(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10641,6 +11254,11 @@ CREATE TABLE public.products (
     webhook_revision bigint DEFAULT 0 NOT NULL,
     archived_at timestamp with time zone,
     payment_grace_days integer DEFAULT 14 NOT NULL,
+    sales_mode text DEFAULT 'direct'::text NOT NULL,
+    stripe_tax_code text,
+    delivery_consent_required boolean DEFAULT false NOT NULL,
+    delivery_consent_text_pl text,
+    delivery_consent_text_en text,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -10652,6 +11270,7 @@ CREATE TABLE public.products (
     CONSTRAINT products_content_delivery_type_check CHECK ((content_delivery_type = ANY (ARRAY['redirect'::text, 'content'::text]))),
     CONSTRAINT products_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
     CONSTRAINT products_custom_price_min_check CHECK ((custom_price_min >= (0)::numeric)),
+    CONSTRAINT products_delivery_consent_check CHECK (((COALESCE(length(delivery_consent_text_pl), 0) <= 1000) AND (COALESCE(length(delivery_consent_text_en), 0) <= 1000) AND ((NOT delivery_consent_required) OR ((COALESCE(btrim(delivery_consent_text_pl), ''::text) <> ''::text) AND (COALESCE(btrim(delivery_consent_text_en), ''::text) <> ''::text))))),
     CONSTRAINT products_description_check CHECK ((length(description) <= 2000)),
     CONSTRAINT products_event_mode_check CHECK (((NOT event_mode) OR ((product_type = 'one_time'::text) AND (NOT is_bundle) AND (NOT allow_custom_price)))),
     CONSTRAINT products_icon_check CHECK ((length(icon) <= 500)),
@@ -10660,6 +11279,11 @@ CREATE TABLE public.products (
     CONSTRAINT products_lead_consent_text_pl_check CHECK (((length(btrim(lead_consent_text_pl)) >= 1) AND (length(btrim(lead_consent_text_pl)) <= 500))),
     CONSTRAINT products_lead_consent_version_check CHECK ((lead_consent_version ~ '^[a-zA-Z0-9._-]{1,60}$'::text)),
     CONSTRAINT products_license_duration_days_check CHECK (((license_duration_days IS NULL) OR (license_duration_days > 0))),
+    CONSTRAINT products_managed_bank_transfer CHECK (((sales_mode <> 'managed'::text) OR (NOT (checkout_profile @? '$."modules"[*]?(@."id" == "buyer")."bank_transfer_for"[*]'::jsonpath)))),
+    CONSTRAINT products_managed_custom_price CHECK (((sales_mode <> 'managed'::text) OR (NOT allow_custom_price))),
+    CONSTRAINT products_managed_event CHECK (((sales_mode <> 'managed'::text) OR (NOT event_mode))),
+    CONSTRAINT products_managed_subscription CHECK (((sales_mode <> 'managed'::text) OR (product_type = 'one_time'::text))),
+    CONSTRAINT products_managed_tax_code CHECK (((sales_mode <> 'managed'::text) OR (stripe_tax_code IS NOT NULL))),
     CONSTRAINT products_marketing_shape CHECK (public.product_marketing_valid(marketing_fields)),
     CONSTRAINT products_marketing_size CHECK ((octet_length((marketing_fields)::text) <= 8192)),
     CONSTRAINT products_name_check CHECK ((length(name) <= 255)),
@@ -10671,7 +11295,9 @@ CREATE TABLE public.products (
     CONSTRAINT products_sale_price_check CHECK ((sale_price >= (0)::numeric)),
     CONSTRAINT products_sale_quantity_limit_check CHECK (((sale_quantity_limit IS NULL) OR (sale_quantity_limit > 0))),
     CONSTRAINT products_sale_quantity_sold_check CHECK ((sale_quantity_sold >= 0)),
+    CONSTRAINT products_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
     CONSTRAINT products_slug_check CHECK (((slug ~ '^[a-zA-Z0-9_-]+$'::text) AND ((length(slug) >= 1) AND (length(slug) <= 100)))),
+    CONSTRAINT products_stripe_tax_code_check CHECK ((stripe_tax_code ~ '^txcd_[0-9]{8}$'::text)),
     CONSTRAINT products_subscription_complete CHECK (((product_type = 'one_time'::text) OR ((product_type = 'subscription'::text) AND (billing_interval IS NOT NULL) AND (billing_interval_count IS NOT NULL) AND (recurring_price IS NOT NULL)))),
     CONSTRAINT products_tipjar_requires_pwyw CHECK (((checkout_template <> 'tip-jar'::text) OR (allow_custom_price = true))),
     CONSTRAINT products_trial_days_check CHECK (((trial_days IS NULL) OR ((trial_days >= 0) AND (trial_days <= 730)))),
@@ -11120,6 +11746,21 @@ $$;
 ALTER FUNCTION public.is_admin(user_id_param uuid) OWNER TO postgres;
 
 --
+-- Name: is_convertible_currency(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_convertible_currency(p_code text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO ''
+    AS $$
+  SELECT p_code = ANY (ARRAY['USD','EUR','GBP','CAD','AUD','JPY','CHF','CNY','SEK','NOK','DKK','PLN','CZK','HUF','RON',
+    'TRY','BRL','MXN','INR','KRW','SGD','HKD','NZD','ZAR','ILS','THB','MYR','PHP','IDR','VND']);
+$$;
+
+
+ALTER FUNCTION public.is_convertible_currency(p_code text) OWNER TO postgres;
+
+--
 -- Name: is_free_claimable_product(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11208,6 +11849,285 @@ ALTER FUNCTION public.is_sale_price_active(p_sale_price numeric, p_sale_price_un
 
 COMMENT ON FUNCTION public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) IS '@graphql({"include": false})';
 
+
+--
+-- Name: payment_transactions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.payment_transactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id text,
+    user_id uuid,
+    product_id uuid,
+    customer_email text NOT NULL,
+    amount numeric NOT NULL,
+    currency text NOT NULL,
+    stripe_payment_intent_id text,
+    status text DEFAULT 'completed'::text NOT NULL,
+    refunded_amount numeric DEFAULT 0,
+    refunded_at timestamp with time zone,
+    refunded_by uuid,
+    refund_id text,
+    refund_reason text,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    abandoned_at timestamp with time zone,
+    expires_at timestamp with time zone,
+    subscription_id uuid,
+    stripe_invoice_id text,
+    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    net_total integer,
+    tax_total integer,
+    tax_snapshot_status text DEFAULT 'none'::text NOT NULL,
+    fulfillment_pending boolean DEFAULT false NOT NULL,
+    order_details jsonb,
+    payment_provider text DEFAULT 'stripe'::text NOT NULL,
+    order_number bigint NOT NULL,
+    pricing_snapshot_version integer,
+    coupon_id uuid,
+    livemode boolean DEFAULT false NOT NULL,
+    payment_due_at timestamp with time zone,
+    paid_at timestamp with time zone,
+    transfer_details jsonb,
+    order_placed_notified_at timestamp with time zone,
+    order_cancelled_notified_at timestamp with time zone,
+    order_overdue_notified_at timestamp with time zone,
+    transfer_mail_sent_at timestamp with time zone,
+    refund_status text,
+    reminder_at timestamp with time zone,
+    release_at timestamp with time zone,
+    cancel_reason text,
+    transfer_declared_at timestamp with time zone,
+    transfer_declared_note text,
+    invoice_hold_at timestamp with time zone,
+    reopened_at timestamp with time zone,
+    order_reminder_notified_at timestamp with time zone,
+    order_transfer_declared_notified_at timestamp with time zone,
+    order_invoice_issued_notified_at timestamp with time zone,
+    order_reopened_notified_at timestamp with time zone,
+    reminder_mail_sent_at timestamp with time zone,
+    cancelled_mail_sent_at timestamp with time zone,
+    settled_via text,
+    participants_mail_sent_at timestamp with time zone,
+    participants_completed_at timestamp with time zone,
+    participants_reminder2_sent_at timestamp with time zone,
+    transfer_paid_mail_sent_at timestamp with time zone,
+    cancel_note text,
+    product_name text,
+    bundle_components_recorded_at timestamp with time zone,
+    access_terms jsonb DEFAULT '{}'::jsonb NOT NULL,
+    transfer_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    reminder_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    cancelled_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    transfer_paid_mail_delivery_unknown boolean DEFAULT false NOT NULL,
+    transfer_paid_mail_retry_at timestamp with time zone,
+    transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
+    refund_policy_is_refundable boolean,
+    refund_policy_period_days integer,
+    source_system text,
+    source_ref text,
+    source_gateway text,
+    import_batch_id uuid,
+    provider_payment_ref text,
+    held_coupon_id uuid,
+    held_sale_quantity integer DEFAULT 0 NOT NULL,
+    participants_mail_retry_at timestamp with time zone,
+    notice_mail_attempts integer DEFAULT 0 NOT NULL,
+    notice_mail_retry_at timestamp with time zone,
+    base_currency text,
+    base_amount numeric,
+    fx_rate numeric(18,8),
+    fx_rate_mid numeric(18,8),
+    fx_margin_bps integer,
+    fx_source text,
+    fx_rate_at timestamp with time zone,
+    sales_mode text,
+    presentment_amount bigint,
+    presentment_currency text,
+    tax_liability text,
+    fulfillment_claimed_at timestamp with time zone,
+    delivery_consent jsonb,
+    delivery_consent_mailed_at timestamp with time zone,
+    invoice_livemode boolean,
+    CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
+    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
+    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND (((amount > (0)::numeric) AND (payment_provider <> 'free'::text)) OR ((amount = (0)::numeric) AND ((payment_provider = 'free'::text) OR ((subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))))),
+    CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
+    CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
+    CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
+    CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
+    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount >= (0)::numeric) AND (base_amount = trunc(base_amount)) AND ((base_amount > (0)::numeric) OR (amount = (0)::numeric)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
+    CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
+    CONSTRAINT payment_transactions_managed_fx CHECK (((sales_mode IS DISTINCT FROM 'managed'::text) OR (fx_rate IS NULL))),
+    CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
+    CONSTRAINT payment_transactions_presentment_pair CHECK (((presentment_amount IS NULL) = (presentment_currency IS NULL))),
+    CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
+    CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
+    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
+    CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
+    CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
+    CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
+    CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
+    CONSTRAINT payment_transactions_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
+    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
+    CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
+    CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
+    CONSTRAINT payment_transactions_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
+    CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
+    CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
+    CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
+    CONSTRAINT payment_transactions_tax_liability_check CHECK ((tax_liability = ANY (ARRAY['stripe'::text, 'shop'::text, 'review'::text]))),
+    CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
+    CONSTRAINT payment_transactions_transfer_declared_note_check CHECK ((length(transfer_declared_note) <= 200)),
+    CONSTRAINT valid_refund_amount CHECK ((refunded_amount <= amount))
+);
+
+ALTER TABLE ONLY public.payment_transactions REPLICA IDENTITY FULL;
+
+
+ALTER TABLE public.payment_transactions OWNER TO postgres;
+
+--
+-- Name: COLUMN payment_transactions.status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.status IS 'Payment status flow:
+- pending: Payment Intent created, awaiting payment
+- completed: Payment successful
+- abandoned: Payment expired or user left without paying
+- refunded: Payment was refunded
+- disputed: Payment disputed (chargeback)';
+
+
+--
+-- Name: COLUMN payment_transactions.abandoned_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.abandoned_at IS 'Timestamp when payment was marked as abandoned (either manually or automatically after expiration)';
+
+
+--
+-- Name: COLUMN payment_transactions.expires_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.expires_at IS 'When this pending payment expires (typically 24 hours after creation). NULL for non-pending statuses.';
+
+
+--
+-- Name: COLUMN payment_transactions.custom_field_values; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.custom_field_values IS 'Map of field_id → buyer-typed string. Validated against the buying product''s custom_checkout_fields before insert.';
+
+
+--
+-- Name: COLUMN payment_transactions.net_total; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.net_total IS 'MINOR units (cents); Stripe amount_subtotal.';
+
+
+--
+-- Name: COLUMN payment_transactions.tax_total; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.tax_total IS 'MINOR units (cents); matches Stripe total_details.amount_tax verbatim.';
+
+
+--
+-- Name: COLUMN payment_transactions.tax_snapshot_status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.tax_snapshot_status IS 'none = no tax line; captured = full per-line snapshot; partial = totals only (line match failed); unavailable = tax not computable.';
+
+
+--
+-- Name: COLUMN payment_transactions.fulfillment_pending; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.fulfillment_pending IS 'Explicitly unfinished fulfillment; existing and directly inserted completed orders default to fulfilled.';
+
+
+--
+-- Name: COLUMN payment_transactions.order_details; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.order_details IS 'Versioned order module details (max 65536 bytes).';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_status; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_status IS 'Status returned by Stripe for refund_id; NULL when not observed. Never inferred from payment status.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.12.0, read the product.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
+
+
+--
+-- Name: COLUMN payment_transactions.provider_payment_ref; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
+
+
+--
+-- Name: COLUMN payment_transactions.base_amount; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
+
+
+--
+-- Name: COLUMN payment_transactions.fx_rate; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
+
+
+--
+-- Name: COLUMN payment_transactions.delivery_consent; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.delivery_consent IS 'What the buyer accepted at Pay: {required:false} or {required:true, acceptedAt, locale, items:[{text, version, productIds, productNames}]}. NULL: no record.';
+
+
+--
+-- Name: is_test_payment(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_test_payment(pt public.payment_transactions) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE
+    WHEN starts_with(pt.session_id, 'cs_test_') THEN true
+    WHEN pt.invoice_livemode IS NOT NULL THEN NOT pt.invoice_livemode
+    WHEN pt.subscription_id IS NOT NULL AND starts_with(pt.session_id, 'in_') THEN EXISTS (
+      SELECT 1 FROM public.payment_transactions first_order
+      WHERE first_order.subscription_id = pt.subscription_id
+        AND starts_with(first_order.session_id, 'cs_test_'))
+    WHEN pt.settled_via = 'stripe' THEN EXISTS (
+      SELECT 1 FROM public.order_payment_attempts a WHERE a.transaction_id = pt.id
+        AND a.status = 'completed' AND starts_with(a.stripe_session_id, 'cs_test_'))
+    ELSE false END
+$$;
+
+
+ALTER FUNCTION public.is_test_payment(pt public.payment_transactions) OWNER TO postgres;
 
 --
 -- Name: issue_license_with_audit(jsonb, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11560,6 +12480,8 @@ CREATE TABLE public.issued_licenses (
     customer_locale text,
     access_grant_id uuid,
     product_name text,
+    claimed_bundle_id uuid,
+    bundle_mail_batch text,
     CONSTRAINT issued_license_dispute_requires_revocation CHECK (((revoked_by_dispute_id IS NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT issued_licenses_customer_locale_check CHECK ((customer_locale = ANY (ARRAY['pl'::text, 'en'::text]))),
     CONSTRAINT issued_licenses_issuance_source_check CHECK ((issuance_source = ANY (ARRAY['purchase'::text, 'manual'::text, 'api'::text]))),
@@ -11635,7 +12557,9 @@ AND NOT EXISTS (
             AND (a.access_expires_at IS NULL OR a.access_expires_at>now())) OR
         EXISTS (SELECT 1 FROM public.guest_purchases g
           JOIN public.payment_transactions t ON t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)
-          WHERE lower(g.customer_email)=lower(p_email) AND g.product_id=l.product_id
+          WHERE lower(g.customer_email)=lower(p_email) AND (g.product_id=l.product_id OR l.product_id IN (
+            SELECT li.product_id FROM public.payment_line_items li WHERE li.transaction_id=t.id
+            UNION SELECT public.order_granted_components(t.id)))
             AND g.claimed_by_user_id IS NULL AND t.status IN ('completed','partially_refunded')
             AND l.order_id IN (t.id::text,t.session_id,t.stripe_payment_intent_id,t.stripe_invoice_id)))
   )
@@ -11644,220 +12568,6 @@ $$;
 
 
 ALTER FUNCTION public.license_mail_is_current(p_email text, p_keys jsonb) OWNER TO postgres;
-
---
--- Name: payment_transactions; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.payment_transactions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    session_id text,
-    user_id uuid,
-    product_id uuid,
-    customer_email text NOT NULL,
-    amount numeric NOT NULL,
-    currency text NOT NULL,
-    stripe_payment_intent_id text,
-    status text DEFAULT 'completed'::text NOT NULL,
-    refunded_amount numeric DEFAULT 0,
-    refunded_at timestamp with time zone,
-    refunded_by uuid,
-    refund_id text,
-    refund_reason text,
-    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    abandoned_at timestamp with time zone,
-    expires_at timestamp with time zone,
-    subscription_id uuid,
-    stripe_invoice_id text,
-    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
-    net_total integer,
-    tax_total integer,
-    tax_snapshot_status text DEFAULT 'none'::text NOT NULL,
-    fulfillment_pending boolean DEFAULT false NOT NULL,
-    order_details jsonb,
-    payment_provider text DEFAULT 'stripe'::text NOT NULL,
-    order_number bigint NOT NULL,
-    pricing_snapshot_version integer,
-    coupon_id uuid,
-    livemode boolean DEFAULT false NOT NULL,
-    payment_due_at timestamp with time zone,
-    paid_at timestamp with time zone,
-    transfer_details jsonb,
-    order_placed_notified_at timestamp with time zone,
-    order_cancelled_notified_at timestamp with time zone,
-    order_overdue_notified_at timestamp with time zone,
-    transfer_mail_sent_at timestamp with time zone,
-    refund_status text,
-    reminder_at timestamp with time zone,
-    release_at timestamp with time zone,
-    cancel_reason text,
-    transfer_declared_at timestamp with time zone,
-    transfer_declared_note text,
-    invoice_hold_at timestamp with time zone,
-    reopened_at timestamp with time zone,
-    order_reminder_notified_at timestamp with time zone,
-    order_transfer_declared_notified_at timestamp with time zone,
-    order_invoice_issued_notified_at timestamp with time zone,
-    order_reopened_notified_at timestamp with time zone,
-    reminder_mail_sent_at timestamp with time zone,
-    cancelled_mail_sent_at timestamp with time zone,
-    settled_via text,
-    participants_mail_sent_at timestamp with time zone,
-    participants_completed_at timestamp with time zone,
-    participants_reminder2_sent_at timestamp with time zone,
-    transfer_paid_mail_sent_at timestamp with time zone,
-    cancel_note text,
-    product_name text,
-    bundle_components_recorded_at timestamp with time zone,
-    access_terms jsonb DEFAULT '{}'::jsonb NOT NULL,
-    transfer_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    reminder_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    cancelled_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    transfer_paid_mail_delivery_unknown boolean DEFAULT false NOT NULL,
-    transfer_paid_mail_retry_at timestamp with time zone,
-    transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
-    refund_policy_is_refundable boolean,
-    refund_policy_period_days integer,
-    source_system text,
-    source_ref text,
-    source_gateway text,
-    import_batch_id uuid,
-    provider_payment_ref text,
-    held_coupon_id uuid,
-    held_sale_quantity integer DEFAULT 0 NOT NULL,
-    participants_mail_retry_at timestamp with time zone,
-    notice_mail_attempts integer DEFAULT 0 NOT NULL,
-    notice_mail_retry_at timestamp with time zone,
-    CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
-    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
-    CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
-    CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
-    CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
-    CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
-    CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
-    CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
-    CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
-    CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
-    CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
-    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
-    CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
-    CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
-    CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
-    CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
-    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
-    CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
-    CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
-    CONSTRAINT payment_transactions_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
-    CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
-    CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
-    CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
-    CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
-    CONSTRAINT payment_transactions_transfer_declared_note_check CHECK ((length(transfer_declared_note) <= 200)),
-    CONSTRAINT valid_refund_amount CHECK ((refunded_amount <= amount))
-);
-
-ALTER TABLE ONLY public.payment_transactions REPLICA IDENTITY FULL;
-
-
-ALTER TABLE public.payment_transactions OWNER TO postgres;
-
---
--- Name: COLUMN payment_transactions.status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.status IS 'Payment status flow:
-- pending: Payment Intent created, awaiting payment
-- completed: Payment successful
-- abandoned: Payment expired or user left without paying
-- refunded: Payment was refunded
-- disputed: Payment disputed (chargeback)';
-
-
---
--- Name: COLUMN payment_transactions.abandoned_at; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.abandoned_at IS 'Timestamp when payment was marked as abandoned (either manually or automatically after expiration)';
-
-
---
--- Name: COLUMN payment_transactions.expires_at; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.expires_at IS 'When this pending payment expires (typically 24 hours after creation). NULL for non-pending statuses.';
-
-
---
--- Name: COLUMN payment_transactions.custom_field_values; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.custom_field_values IS 'Map of field_id → buyer-typed string. Validated against the buying product''s custom_checkout_fields before insert.';
-
-
---
--- Name: COLUMN payment_transactions.net_total; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.net_total IS 'MINOR units (cents); Stripe amount_subtotal.';
-
-
---
--- Name: COLUMN payment_transactions.tax_total; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.tax_total IS 'MINOR units (cents); matches Stripe total_details.amount_tax verbatim.';
-
-
---
--- Name: COLUMN payment_transactions.tax_snapshot_status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.tax_snapshot_status IS 'none = no tax line; captured = full per-line snapshot; partial = totals only (line match failed); unavailable = tax not computable.';
-
-
---
--- Name: COLUMN payment_transactions.fulfillment_pending; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.fulfillment_pending IS 'Explicitly unfinished fulfillment; existing and directly inserted completed orders default to fulfilled.';
-
-
---
--- Name: COLUMN payment_transactions.order_details; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.order_details IS 'Versioned order module details (max 65536 bytes).';
-
-
---
--- Name: COLUMN payment_transactions.refund_status; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_status IS 'Status returned by Stripe for refund_id; NULL when not observed. Never inferred from payment status.';
-
-
---
--- Name: COLUMN payment_transactions.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.12.0, read the product.';
-
-
---
--- Name: COLUMN payment_transactions.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
-
-
---
--- Name: COLUMN payment_transactions.provider_payment_ref; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
-
 
 --
 -- Name: license_order_references(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11933,7 +12643,7 @@ BEGIN
         WHERE l.transaction_id = t.id) AS event_at
     FROM public.payment_transactions t JOIN public.products p ON p.id = t.product_id
     WHERE public.order_awaits_participants(t.order_details, p.checkout_profile, t.status)
-      AND public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external'
+      AND (t.payment_provider = 'free' OR public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external')
       AND (t.participants_mail_retry_at IS NULL OR t.participants_mail_retry_at <= p_now)
   )
   SELECT w.id, CASE
@@ -12630,6 +13340,34 @@ COMMENT ON FUNCTION public.migrate_guest_purchases(p_user_id uuid, p_email text)
 
 
 --
+-- Name: move_sale_units(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.move_sale_units() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE item record; refunded boolean := NEW.status = 'refunded';
+BEGIN
+  FOR item IN SELECT product_id FROM public.sale_unit_counts WHERE transaction_id = NEW.id ORDER BY product_id LOOP
+    -- The product first, as reset_sale_quantity_sold locks it.
+    PERFORM 1 FROM public.products WHERE id = item.product_id FOR NO KEY UPDATE;
+    WITH moved AS (
+      UPDATE public.sale_unit_counts SET returned_at = CASE WHEN refunded THEN now() END
+        WHERE transaction_id = NEW.id AND product_id = item.product_id AND (returned_at IS NULL) = refunded
+        RETURNING units
+    )
+    UPDATE public.products p SET sale_quantity_sold =
+        greatest(0, coalesce(p.sale_quantity_sold, 0) + CASE WHEN refunded THEN -moved.units ELSE moved.units END)
+      FROM moved WHERE p.id = item.product_id;
+  END LOOP;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION public.move_sale_units() OWNER TO postgres;
+
+--
 -- Name: mutate_access(text, uuid, uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12651,6 +13389,20 @@ BEGIN
         -- A free claim issues under its own order id, without a link to the access row.
         PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text]
           || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
+        -- A free bundle numbers each component license separately. Where the bundle's own license is revoked,
+        -- the component keys its claims issued go too, unless another bundle still held by a free claim has them.
+        IF EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.product_id = a.product_id AND l.revoked_at IS NOT NULL
+            AND l.order_id IN ('access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text)) THEN
+          PERFORM public.revoke_issued_licenses(ARRAY(
+            SELECT l.id FROM public.issued_licenses l
+            WHERE l.user_id = a.user_id AND l.claimed_bundle_id IS NOT NULL AND l.revoked_at IS NULL
+              AND (l.claimed_bundle_id = a.product_id
+                OR l.product_id IN (SELECT i.component_product_id FROM public.bundle_items i WHERE i.bundle_product_id = a.product_id))
+              AND NOT EXISTS (SELECT 1 FROM public.user_product_access held
+                JOIN public.bundle_items i ON i.bundle_product_id = held.product_id
+                WHERE held.user_id = a.user_id AND held.id <> a.id AND held.grant_source = 'free' AND i.component_product_id = l.product_id)
+            ORDER BY l.id), NULL, 'manual');
+        END IF;
       END IF;
     END LOOP;
   END IF;
@@ -13124,6 +13876,50 @@ END $$;
 ALTER FUNCTION public.my_event_sessions(p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: normalize_coupon_emails(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.normalize_coupon_emails() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.legacy_oto_duplicate := false;
+  END IF;
+  IF jsonb_typeof(NEW.allowed_emails) = 'array' THEN
+    SELECT coalesce(jsonb_agg(address ORDER BY first_position), '[]'::jsonb)
+      INTO NEW.allowed_emails
+      FROM (
+        SELECT lower(regexp_replace(value, '^[[:space:]]+|[[:space:]]+$', '', 'g')) AS address,
+               min(position_no) AS first_position
+          FROM jsonb_array_elements_text(NEW.allowed_emails) WITH ORDINALITY AS emails(value, position_no)
+         GROUP BY 1
+      ) AS distinct_emails;
+  END IF;
+  RETURN NEW;
+END $_$;
+
+
+ALTER FUNCTION public.normalize_coupon_emails() OWNER TO postgres;
+
+--
+-- Name: normalize_coupon_redemption_email(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.normalize_coupon_redemption_email() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.customer_email := lower(btrim(NEW.customer_email));
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.normalize_coupon_redemption_email() OWNER TO postgres;
+
+--
 -- Name: normalize_purchase_contact(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13316,6 +14112,51 @@ $$;
 ALTER FUNCTION public.owns_product_access(p_product_id uuid, p_include_expired boolean) OWNER TO postgres;
 
 --
+-- Name: payment_base_amount_paid(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.payment_base_amount_paid() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.base_amount := greatest(sign(NEW.amount), round(NEW.amount / public.currency_minor_factor(NEW.currency)
+    / NEW.fx_rate * public.currency_minor_factor(NEW.base_currency)));
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.payment_base_amount_paid() OWNER TO postgres;
+
+--
+-- Name: payment_line_base_net(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.payment_line_base_net() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE pt public.payment_transactions; derived bigint;
+BEGIN
+ IF NEW.net_amount IS NOT NULL AND NEW.base_discounted_total IS NOT NULL THEN
+  SELECT * INTO pt FROM public.payment_transactions WHERE id=NEW.transaction_id;
+  IF pt.fx_rate IS NOT NULL THEN
+   derived:=round(NEW.net_amount/public.currency_minor_factor(NEW.currency)/pt.fx_rate
+    *public.currency_minor_factor(pt.base_currency));
+  END IF;
+ END IF;
+ IF NEW.base_net_amount IS NOT NULL AND NEW.base_net_amount IS DISTINCT FROM derived
+  AND (TG_OP='INSERT' OR NEW.base_net_amount IS DISTINCT FROM OLD.base_net_amount) THEN
+  RAISE EXCEPTION 'Base net amount is derived from the line net' USING ERRCODE='23514';
+ END IF;
+ NEW.base_net_amount:=derived;
+ RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.payment_line_base_net() OWNER TO postgres;
+
+--
 -- Name: payment_provider_kind(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13342,7 +14183,8 @@ CREATE FUNCTION public.pending_free_grant_products() RETURNS TABLE(product_id uu
   UNION SELECT c.product_id FROM public.free_grant_contexts c,owner u WHERE c.email=u.email AND c.claimed_at IS NULL AND c.expires_at>now())
  SELECT p.id,p.slug,c.id,c.custom_field_values FROM intents i JOIN public.products p ON p.id=i.product_id CROSS JOIN owner u
  LEFT JOIN LATERAL(SELECT * FROM public.free_grant_contexts c WHERE c.email=u.email AND c.product_id=p.id AND c.claimed_at IS NULL AND c.expires_at>now() ORDER BY created_at DESC LIMIT 1)c ON true
- WHERE public.is_free_claimable_product(p.id) AND NOT EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id=(select auth.uid()) AND a.product_id=p.id AND (a.access_expires_at IS NULL OR a.access_expires_at>now()));
+ -- A saved event registration waits also for a buyer who already holds another date of the product.
+ WHERE (c.event_order IS NOT NULL AND p.is_active) OR (public.is_free_claimable_product(p.id) AND NOT EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id=(select auth.uid()) AND a.product_id=p.id AND (a.access_expires_at IS NULL OR a.access_expires_at>now())));
 $$;
 
 
@@ -13393,6 +14235,41 @@ COMMENT ON FUNCTION public.pick_due_webhook_deliveries(p_limit integer) IS 'Atom
 
 
 --
+-- Name: place_free_event_order(uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE context public.free_grant_contexts%ROWTYPE; buyer text; result jsonb; txid uuid;
+BEGIN
+  SELECT lower(email) INTO buyer FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
+  SELECT * INTO context FROM public.free_grant_contexts
+    WHERE id = p_context_id AND email = buyer AND product_id = (p_order->>'product_id')::uuid AND event_order IS NOT NULL
+    FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  IF context.claimed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('success', true, 'already', true, 'transaction_id', context.event_order->>'transaction_id');
+  END IF;
+  IF context.expires_at <= now() THEN RAISE EXCEPTION 'request_unavailable' USING ERRCODE = 'P0002'; END IF;
+  result := public.place_order(p_order || jsonb_build_object('payment_provider', 'free', 'session_id', NULL,
+    'stripe_payment_intent_id', NULL, 'user_id', p_user_id, 'customer_email', buyer), p_lines);
+  txid := (result->>'transaction_id')::uuid;
+  -- The amount check refuses a 'free' order with a price; completion grants access and confirms the seat.
+  result := public.complete_offline_order(txid, 0);
+  IF NOT coalesce((result->>'success')::boolean, false) THEN RAISE EXCEPTION 'Free order not completed'; END IF;
+  UPDATE public.payment_transactions SET paid_at = now() WHERE id = txid;
+  UPDATE public.free_grant_contexts SET claimed_at = now(),
+    event_order = event_order || jsonb_build_object('transaction_id', txid) WHERE id = context.id;
+  RETURN jsonb_build_object('success', true, 'already', false, 'transaction_id', txid);
+END;
+$$;
+
+
+ALTER FUNCTION public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) OWNER TO postgres;
+
+--
 -- Name: place_order(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13406,6 +14283,10 @@ DECLARE
 BEGIN
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
   IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
+  -- Event sessions are sold in the product currency only.
+  IF jsonb_exists(p_order, 'fx') AND jsonb_typeof(p_order->'fx') <> 'null' THEN
+    RAISE EXCEPTION 'Invalid event order' USING ERRCODE='22023';
+  END IF;
   SELECT value INTO main FROM jsonb_array_elements(p_lines) WHERE value->>'item_type'='main_product';
   sid := (main->>'session_id')::uuid; q := (main->>'quantity')::integer;
   IF sid IS NULL OR q IS NULL OR q NOT BETWEEN 1 AND 100 OR coalesce(p_order->>'customer_email','')='' THEN
@@ -13425,7 +14306,7 @@ BEGIN
   END IF;
   deadline := coalesce((p_order->>'expires_at')::timestamptz, now()+interval '30 minutes');
   IF deadline <= now() OR deadline > now()+interval '31 minutes' THEN RAISE EXCEPTION 'Invalid event expiry'; END IF;
-  IF p_order->>'payment_provider'='bank_transfer' THEN deadline:=NULL; END IF;
+  IF p_order->>'payment_provider' IN ('bank_transfer','free') THEN deadline:=NULL; END IF;
   p_order := jsonb_set(p_order,'{expires_at}',coalesce(to_jsonb(deadline),'null'::jsonb));
   result := public._place_order_without_event(p_order,p_lines); txid := (result->>'transaction_id')::uuid;
   UPDATE public.payment_line_items SET session_id=sid, tier_id=(tier->>'id')::uuid,
@@ -13475,6 +14356,8 @@ BEGIN
       OR octet_length((p_data->'transfer')::text)>2000
       OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
+    OR (p_data ? 'delivery_consent' AND (jsonb_typeof(p_data->'delivery_consent') <> 'object'
+      OR octet_length((p_data->'delivery_consent')::text) > 65536))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
   DELETE FROM private.event_mail_context WHERE created_at < now() - interval '10 minutes';
   INSERT INTO private.event_mail_context(email, data) VALUES (lower(p_email), (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}')
@@ -13489,10 +14372,10 @@ END $_$;
 ALTER FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) OWNER TO postgres;
 
 --
--- Name: prepare_free_grant(text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: prepare_free_grant(text, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) RETURNS uuid
+CREATE FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb DEFAULT NULL::jsonb) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -13507,12 +14390,12 @@ BEGIN
  DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id IN (
    SELECT product_id FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id<>p_product_id
    GROUP BY product_id ORDER BY max(created_at) DESC, product_id OFFSET 19);
- INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values) VALUES(lower(trim(p_email)),p_product_id,p_values) RETURNING id INTO result;
+ INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values,event_order) VALUES(lower(trim(p_email)),p_product_id,p_values,p_event_order) RETURNING id INTO result;
  RETURN result;
 END $$;
 
 
-ALTER FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) OWNER TO postgres;
+ALTER FUNCTION public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) OWNER TO postgres;
 
 --
 -- Name: prevent_delete_user_with_active_subscription(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13586,6 +14469,7 @@ BEGIN
         status = CASE WHEN action_param = 'approve' THEN 'approved' ELSE 'rejected' END,
         admin_id = current_admin_id,
         admin_response = admin_response_param,
+        buyer_message = nullif(btrim(admin_response_param), ''),
         processed_at = NOW(),
         updated_at = NOW()
     WHERE id = request_id_param;
@@ -13638,7 +14522,7 @@ BEGIN
   IF tx.id IS NOT NULL THEN
     SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
     SELECT * INTO product FROM public.products WHERE id=line.product_id;
-    IF product.sale_price=line.unit_price AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+    IF product.sale_price=(CASE WHEN tx.base_currency IS NOT NULL THEN (tx.metadata->>'base_unit_price')::numeric ELSE line.unit_price END) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
       AND tx.held_sale_quantity < line.quantity THEN
       PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
       -- Sold out leaves no active sale price, so sold units are compared here as well.
@@ -13714,12 +14598,14 @@ CREATE FUNCTION public.product_deletion_impact(p_product_id uuid) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  WITH orders AS (
+  WITH attempts AS (
     SELECT id FROM public.payment_transactions WHERE product_id = p_product_id
     UNION SELECT transaction_id FROM public.payment_line_items WHERE product_id = p_product_id
   ), counts AS (
-    SELECT (SELECT count(*) FROM orders) AS orders,
-      (SELECT count(*) FROM public.invoices WHERE transaction_id IN (SELECT id FROM orders)) AS invoices,
+    SELECT (SELECT count(*) FROM attempts) AS attempts,
+      (SELECT count(*) FROM public.payment_transactions WHERE id IN (SELECT id FROM attempts)
+        AND status NOT IN ('pending', 'abandoned')) AS orders,
+      (SELECT count(*) FROM public.invoices WHERE transaction_id IN (SELECT id FROM attempts)) AS invoices,
       (SELECT count(*) FROM public.issued_licenses WHERE product_id = p_product_id) AS licenses,
       (SELECT count(*) FROM public.user_product_access WHERE product_id = p_product_id)
         + (SELECT count(*) FROM public.guest_purchases WHERE product_id = p_product_id AND claimed_by_user_id IS NULL) AS accesses,
@@ -13740,7 +14626,7 @@ CREATE FUNCTION public.product_deletion_impact(p_product_id uuid) RETURNS jsonb
     'affiliateRules', affiliate_rules, 'affiliateCommissions', affiliate_commissions, 'bundles', bundles,
     'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'archived',p.archived_at IS NOT NULL) ORDER BY p.name,p.id),'[]'::jsonb)
       FROM public.bundle_items bi JOIN public.products p ON p.id=bi.bundle_product_id WHERE bi.component_product_id=p_product_id),
-    'hasHistory', orders > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
+    'hasHistory', attempts > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
   FROM counts;
 $$;
 
@@ -14696,8 +15582,9 @@ DECLARE buyer uuid; product uuid;
 BEGIN
   IF NOT coalesce(public.payment_provider_kind(NEW.payment_provider) IN ('offline', 'external'), false) THEN RETURN NEW; END IF;
   IF (NEW.status = 'cancelled' AND OLD.status = 'awaiting_payment')
-    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status) THEN
-    IF NEW.status = 'refunded' OR OLD.access_terms <> '{}'::jsonb
+    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status)
+    OR (NEW.status = 'cancelled' AND OLD.status = 'completed' AND NEW.payment_provider = 'free') THEN
+    IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms <> '{}'::jsonb
       OR EXISTS (SELECT 1 FROM public.user_product_access WHERE transfer_transaction_id = NEW.id) THEN
     FOR buyer IN
       SELECT NEW.user_id WHERE NEW.user_id IS NOT NULL
@@ -14713,7 +15600,7 @@ BEGIN
           AND (a.transfer_transaction_id = NEW.id OR OLD.access_terms ? (buyer::text || ':' || a.product_id::text))
         ) held(id) LEFT JOIN public.products p ON p.id = held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id
       LOOP
-        IF NEW.status = 'refunded' OR OLD.access_terms ? (buyer::text || ':' || product::text)
+        IF NEW.status = 'refunded' OR NEW.payment_provider = 'free' OR OLD.access_terms ? (buyer::text || ':' || product::text)
           OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = buyer
             AND a.product_id = product AND a.transfer_transaction_id = NEW.id) THEN
           PERFORM public.revoke_order_product_access(NEW.id, buyer, product);
@@ -14940,6 +15827,35 @@ END $$;
 ALTER FUNCTION public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) OWNER TO postgres;
 
 --
+-- Name: report_kept(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.report_kept(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT greatest(coalesce(tx.base_amount, tx.amount) - public.report_returned(tx), 0)
+$$;
+
+
+ALTER FUNCTION public.report_kept(tx public.payment_transactions) OWNER TO postgres;
+
+--
+-- Name: report_returned(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.report_returned(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN tx.base_amount IS NULL THEN coalesce(tx.refunded_amount, 0)
+    ELSE coalesce(round(tx.base_amount * coalesce(tx.refunded_amount, 0) / nullif(tx.amount, 0)), 0) END
+$$;
+
+
+ALTER FUNCTION public.report_returned(tx public.payment_transactions) OWNER TO postgres;
+
+--
 -- Name: request_license_reissue(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14998,6 +15914,8 @@ BEGIN
     RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
   END IF;
   UPDATE public.products SET sale_quantity_sold = 0 WHERE id = p_product_id;
+  -- Units sold before the reset never return to the new pool.
+  DELETE FROM public.sale_unit_counts WHERE product_id = p_product_id;
   INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
   VALUES ('products', 'UPDATE', p_performed_by, p_performed_by,
     jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', coalesce(v_previous, 0)),
@@ -15064,7 +15982,8 @@ BEGIN
     SELECT * INTO failed_refund FROM public.payment_refunds
       WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
     IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
-      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, buyer_message = NULL,
+        processed_at = NULL,
         updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
       GET DIAGNOSTICS reopened = ROW_COUNT;
       UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
@@ -15362,7 +16281,7 @@ CREATE FUNCTION public.revoke_issued_licenses(p_license_ids uuid[], p_actor uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE item record; why text;
+DECLARE item record; why text; targets uuid[];
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF cardinality(p_license_ids)>100 THEN RAISE EXCEPTION 'Too many license identifiers'; END IF;
@@ -15370,15 +16289,22 @@ BEGIN
   IF why IS NOT NULL AND why NOT IN ('refund','manual','subscription_cancelled','expired') THEN
     RAISE EXCEPTION 'Invalid revocation reason' USING ERRCODE='22023';
   END IF;
+  targets:=p_license_ids;
+  IF p_actor IS NOT NULL THEN
+    SELECT coalesce(array_agg(DISTINCT s.id),'{}') INTO targets FROM public.issued_licenses s
+      WHERE s.id=ANY(p_license_ids) OR EXISTS(SELECT 1 FROM public.issued_licenses n
+        WHERE n.id=ANY(p_license_ids) AND n.order_id=s.order_id AND n.original_seller_id IS NOT DISTINCT FROM s.original_seller_id);
+  END IF;
   FOR item IN SELECT l.id,l.product_id,l.email,l.order_id,l.revoked_at,l.revoked_by_dispute_id,l.revocation_reason
-    FROM public.issued_licenses l WHERE l.id=ANY(p_license_ids) ORDER BY l.id FOR UPDATE
+    FROM public.issued_licenses l WHERE l.id=ANY(targets) ORDER BY l.id FOR UPDATE
   LOOP
     -- A permanent decision takes over a dispute-owned revocation; an earlier permanent reason stays.
     UPDATE public.issued_licenses l SET revoked_at=coalesce(item.revoked_at,now()),revoked_by_dispute_id=NULL,
       revocation_reason=CASE WHEN item.revoked_at IS NULL OR item.revoked_by_dispute_id IS NOT NULL THEN why
         ELSE coalesce(item.revocation_reason,why) END
       WHERE l.id=item.id;
-    IF p_actor IS NOT NULL THEN
+    -- Only a license this call actually changed gets an entry: a new revoke, or a dispute-owned one made permanent.
+    IF p_actor IS NOT NULL AND (item.revoked_at IS NULL OR item.revoked_by_dispute_id IS NOT NULL) THEN
       INSERT INTO public.audit_log(table_name,operation,performed_by,old_values,new_values)
         VALUES('issued_licenses','UPDATE',p_actor,
           jsonb_build_object('license_id',item.id,'product_id',item.product_id,'email',item.email,'order_id',item.order_id,'revoked_at',item.revoked_at),
@@ -15833,10 +16759,24 @@ BEGIN
   IF p_search IS NULL OR length(p_search) > 200 THEN
     RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
   END IF;
-  RETURN QUERY SELECT a.* FROM public.user_product_access a
-  WHERE EXISTS (SELECT 1 FROM public.user_access_stats u WHERE u.user_id = a.user_id AND strpos(lower(u.email), lower(p_search)) > 0)
-    OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = a.product_id
-      AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
+  -- A manual extension can change grant_source. Keep the original import identity on the list only.
+  RETURN QUERY
+  WITH standalone AS (
+    SELECT DISTINCT i.target_id FROM public.import_items i WHERE i.kind = 'access' AND i.outcome = 'created'
+  ), ordered AS (
+    SELECT jsonb_array_elements_text(i.target_state->'access')::uuid AS id
+    FROM public.import_items i WHERE i.kind = 'order' AND i.outcome = 'created'
+  )
+  SELECT (CASE WHEN a.grant_source = 'manual' AND s.target_id IS NOT NULL
+    THEN jsonb_populate_record(a, '{"grant_source":"import"}') ELSE a END).*
+  FROM public.user_product_access a
+  LEFT JOIN standalone s ON s.target_id = a.id
+  WHERE (a.grant_source <> 'import' OR s.target_id IS NOT NULL)
+    AND (a.grant_source <> 'manual' OR NOT EXISTS (SELECT 1 FROM ordered o WHERE o.id = a.id))
+    AND (p_search = ''
+      OR EXISTS (SELECT 1 FROM public.user_access_stats u WHERE u.user_id = a.user_id AND strpos(lower(u.email), lower(p_search)) > 0)
+      OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = a.product_id
+        AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0)));
 END;
 $$;
 
@@ -16240,10 +17180,10 @@ END $$;
 ALTER FUNCTION public.set_product_webhook_revision() OWNER TO postgres;
 
 --
--- Name: set_revenue_goal(bigint, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: set_revenue_goal(bigint, timestamp with time zone, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -16253,19 +17193,21 @@ BEGIN
   END IF;
 
   IF p_product_id IS NULL THEN
-    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, updated_at)
-    VALUES (NULL, p_goal_amount, p_start_date, NOW())
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (NULL, p_goal_amount, p_start_date, p_currency, NOW())
     ON CONFLICT ((1)) WHERE product_id IS NULL
     DO UPDATE SET
       goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
       start_date = EXCLUDED.start_date,
       updated_at = NOW();
   ELSE
-    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, updated_at)
-    VALUES (p_product_id, p_goal_amount, p_start_date, NOW())
+    INSERT INTO public.revenue_goals (product_id, goal_amount, start_date, currency, updated_at)
+    VALUES (p_product_id, p_goal_amount, p_start_date, p_currency, NOW())
     ON CONFLICT (product_id) WHERE product_id IS NOT NULL
     DO UPDATE SET
       goal_amount = EXCLUDED.goal_amount,
+      currency = EXCLUDED.currency,
       start_date = EXCLUDED.start_date,
       updated_at = NOW();
   END IF;
@@ -16273,13 +17215,13 @@ END;
 $$;
 
 
-ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) OWNER TO postgres;
 
 --
--- Name: FUNCTION set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) IS '@graphql({"include": false})';
+COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
 
 
 --
@@ -17060,6 +18002,25 @@ END $$;
 
 
 ALTER FUNCTION public.take_guest_details_screen() OWNER TO postgres;
+
+--
+-- Name: take_order_delivery_consent(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.take_order_delivery_consent() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.metadata ? 'delivery_consent' THEN
+    NEW.delivery_consent := NEW.metadata->'delivery_consent';
+    NEW.metadata := NEW.metadata - 'delivery_consent';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.take_order_delivery_consent() OWNER TO postgres;
 
 --
 -- Name: telemetry_claim_send(bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -18229,6 +19190,7 @@ CREATE TABLE public.checkout_cart_versions (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     state text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    base_amount numeric,
     CONSTRAINT checkout_cart_versions_amount_check CHECK ((amount >= (0)::numeric)),
     CONSTRAINT checkout_cart_versions_lines_check CHECK ((jsonb_typeof(lines) = 'array'::text)),
     CONSTRAINT checkout_cart_versions_state_check CHECK ((state = ANY (ARRAY['placed'::text, 'updating'::text, 'unconfirmed'::text, 'applied'::text]))),
@@ -18321,6 +19283,7 @@ CREATE TABLE public.coupons (
     duration text DEFAULT 'once'::text NOT NULL,
     duration_in_months integer,
     coupon_role text,
+    legacy_oto_duplicate boolean DEFAULT false NOT NULL,
     CONSTRAINT coupons_check CHECK ((((discount_type = 'fixed'::text) AND ((currency IS NULL) OR (length(currency) = 3))) OR ((discount_type = 'percentage'::text) AND (currency IS NULL)) OR ((discount_type = 'set_price'::text) AND (currency IS NOT NULL) AND (currency ~ '^[A-Z]{3}$'::text)))),
     CONSTRAINT coupons_code_check CHECK ((length(code) >= 3)),
     CONSTRAINT coupons_coupon_role_check CHECK (((coupon_role IS NULL) OR (coupon_role = ANY (ARRAY['upsell'::text, 'downsell'::text])))),
@@ -18404,8 +19367,10 @@ CREATE TABLE public.free_grant_contexts (
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     expires_at timestamp with time zone DEFAULT (now() + '30 days'::interval) NOT NULL,
     claimed_at timestamp with time zone,
+    event_order jsonb,
     CONSTRAINT free_grant_contexts_custom_field_values_check CHECK (((jsonb_typeof(custom_field_values) = 'object'::text) AND (octet_length((custom_field_values)::text) <= 10000))),
-    CONSTRAINT free_grant_contexts_email_check CHECK (((length(email) >= 3) AND (length(email) <= 254)))
+    CONSTRAINT free_grant_contexts_email_check CHECK (((length(email) >= 3) AND (length(email) <= 254))),
+    CONSTRAINT free_grant_contexts_event_order_check CHECK (((event_order IS NULL) OR ((jsonb_typeof(event_order) = 'object'::text) AND (octet_length((event_order)::text) <= 65536))))
 );
 
 
@@ -19077,7 +20042,10 @@ CREATE TABLE public.payment_line_items (
     tier_label text,
     refund_policy_is_refundable boolean,
     refund_policy_period_days integer,
+    base_discounted_total numeric,
+    base_net_amount bigint,
     CONSTRAINT payment_line_items_access_duration_override_check CHECK (((access_duration_override IS NULL) OR ((access_duration_override >= 0) AND (access_duration_override <= 3650)))),
+    CONSTRAINT payment_line_items_base_check CHECK ((((base_discounted_total IS NULL) OR (base_discounted_total >= (0)::numeric)) AND ((base_net_amount IS NULL) OR (base_discounted_total IS NOT NULL)))),
     CONSTRAINT payment_line_items_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text))),
     CONSTRAINT payment_line_items_discounted_total_check CHECK (((discounted_total >= (0)::numeric) AND (discounted_total <= (99999999)::numeric))),
     CONSTRAINT payment_line_items_quantity_check CHECK (((quantity >= 1) AND (quantity <= 100))),
@@ -19659,11 +20627,98 @@ CREATE TABLE public.revenue_goals (
     goal_amount bigint NOT NULL,
     start_date timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    currency text,
+    CONSTRAINT revenue_goals_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text))
 );
 
 
 ALTER TABLE public.revenue_goals OWNER TO postgres;
+
+--
+-- Name: sale_unit_counts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sale_unit_counts (
+    id bigint NOT NULL,
+    transaction_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    units integer NOT NULL,
+    returned_at timestamp with time zone,
+    CONSTRAINT sale_unit_counts_units_check CHECK ((units > 0))
+);
+
+
+ALTER TABLE public.sale_unit_counts OWNER TO postgres;
+
+--
+-- Name: sale_unit_counts_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sale_unit_counts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.sale_unit_counts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: sales_currencies; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sales_currencies (
+    currency text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    rate_mode text DEFAULT 'auto'::text NOT NULL,
+    fixed_rate numeric(18,8),
+    fixed_rate_base text,
+    margin_bps integer,
+    rounding_enabled boolean,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    CONSTRAINT sales_currencies_currency_check CHECK (public.is_convertible_currency(currency)),
+    CONSTRAINT sales_currencies_fixed_rate_base_check CHECK ((public.is_convertible_currency(fixed_rate_base) AND (fixed_rate_base <> currency))),
+    CONSTRAINT sales_currencies_fixed_rate_check CHECK ((fixed_rate > (0)::numeric)),
+    CONSTRAINT sales_currencies_fixed_rate_complete CHECK (((rate_mode <> 'fixed'::text) OR ((fixed_rate IS NOT NULL) AND (fixed_rate_base IS NOT NULL)))),
+    CONSTRAINT sales_currencies_margin_bps_check CHECK (((margin_bps >= 0) AND (margin_bps <= 1000))),
+    CONSTRAINT sales_currencies_rate_mode_check CHECK ((rate_mode = ANY (ARRAY['auto'::text, 'fixed'::text])))
+);
+
+
+ALTER TABLE public.sales_currencies OWNER TO postgres;
+
+--
+-- Name: TABLE sales_currencies; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sales_currencies IS 'Currencies the shop can charge in when foreign_sales_mode = convert. NULL margin_bps / rounding_enabled follow the global setting; updated_by is the admin who saved the row (no FK, like audit_log).';
+
+
+--
+-- Name: sales_currency_countries; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sales_currency_countries (
+    country text NOT NULL,
+    currency text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    CONSTRAINT sales_currency_countries_country_check CHECK ((country ~ '^[A-Z]{2}$'::text)),
+    CONSTRAINT sales_currency_countries_currency_check CHECK (public.is_convertible_currency(currency))
+);
+
+
+ALTER TABLE public.sales_currency_countries OWNER TO postgres;
+
+--
+-- Name: TABLE sales_currency_countries; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sales_currency_countries IS 'The currency a buyer from a country sees by default (one currency per country). A country without a row sees the product currency.';
+
 
 --
 -- Name: seat_reservations; Type: TABLE; Schema: public; Owner: postgres
@@ -19807,10 +20862,18 @@ CREATE TABLE public.shop_config (
     country text,
     vat_exempt_note text,
     supabase_buyer_emails boolean DEFAULT false NOT NULL,
+    foreign_sales_mode text DEFAULT 'off'::text NOT NULL,
+    fx_margin_bps integer DEFAULT 200 NOT NULL,
+    fx_rounding_enabled boolean DEFAULT true NOT NULL,
+    default_sales_mode text DEFAULT 'direct'::text NOT NULL,
+    managed_payments_enabled boolean DEFAULT false NOT NULL,
     CONSTRAINT shop_config_checkout_billing_address_check CHECK ((checkout_billing_address = ANY (ARRAY['auto'::text, 'required'::text]))),
     CONSTRAINT shop_config_checkout_expires_hours_check CHECK (((checkout_expires_hours >= 1) AND (checkout_expires_hours <= 168))),
     CONSTRAINT shop_config_checkout_theme_check CHECK ((checkout_theme = ANY (ARRAY['system'::text, 'light'::text, 'dark'::text]))),
+    CONSTRAINT shop_config_default_sales_mode_check CHECK ((default_sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
     CONSTRAINT shop_config_font_family_check CHECK ((font_family = ANY (ARRAY['system'::text, 'inter'::text, 'roboto'::text, 'montserrat'::text, 'poppins'::text, 'playfair'::text]))),
+    CONSTRAINT shop_config_foreign_sales_mode_check CHECK ((foreign_sales_mode = ANY (ARRAY['off'::text, 'convert'::text]))),
+    CONSTRAINT shop_config_fx_margin_bps_check CHECK (((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000))),
     CONSTRAINT shop_config_legal_form_check CHECK ((legal_form = ANY (ARRAY['jdg'::text, 'spzoo'::text, 'fundacja'::text, 'osoba_fizyczna'::text]))),
     CONSTRAINT shop_config_tax_mode_check CHECK ((tax_mode = ANY (ARRAY['local'::text, 'stripe_tax'::text])))
 );
@@ -19851,6 +20914,20 @@ COMMENT ON COLUMN public.shop_config.custom_settings IS 'Flexible JSONB field fo
 --
 
 COMMENT ON COLUMN public.shop_config.omnibus_enabled IS 'Global toggle for EU Omnibus Directive (2019/2161) price history display';
+
+
+--
+-- Name: COLUMN shop_config.foreign_sales_mode; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.shop_config.foreign_sales_mode IS 'off = every price is charged in the product currency; convert = the shop converts prices into the buyer currency at its own rate (sales_currencies).';
+
+
+--
+-- Name: COLUMN shop_config.fx_margin_bps; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to the mid-market rate when converting, in basis points (200 = 2%). A currency may override it in sales_currencies.margin_bps.';
 
 
 --
@@ -20003,6 +21080,7 @@ CREATE TABLE public.subscription_checkout_fields (
     user_id uuid,
     custom_field_values jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    delivery_consent jsonb,
     CONSTRAINT subscription_checkout_fields_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
     CONSTRAINT subscription_checkout_fields_reference_check CHECK (((length(reference) >= 1) AND (length(reference) <= 255))),
     CONSTRAINT subscription_checkout_fields_stripe_object_id_check CHECK (((length(stripe_object_id) >= 1) AND (length(stripe_object_id) <= 255)))
@@ -21195,6 +22273,38 @@ ALTER TABLE ONLY public.revenue_goals
 
 
 --
+-- Name: sale_unit_counts sale_unit_counts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sale_unit_counts sale_unit_counts_transaction_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_transaction_id_product_id_key UNIQUE (transaction_id, product_id);
+
+
+--
+-- Name: sales_currencies sales_currencies_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sales_currencies
+    ADD CONSTRAINT sales_currencies_pkey PRIMARY KEY (currency);
+
+
+--
+-- Name: sales_currency_countries sales_currency_countries_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sales_currency_countries
+    ADD CONSTRAINT sales_currency_countries_pkey PRIMARY KEY (country);
+
+
+--
 -- Name: seat_reservations seat_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -22052,7 +23162,7 @@ CREATE INDEX idx_coupons_oto_expires ON public.coupons USING btree (expires_at) 
 -- Name: idx_coupons_oto_free_unique; Type: INDEX; Schema: public; Owner: postgres
 --
 
-CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons USING btree (oto_offer_id, allowed_emails, coupon_role) WHERE ((source_transaction_id IS NULL) AND (is_oto_coupon = true));
+CREATE UNIQUE INDEX idx_coupons_oto_free_unique ON public.coupons USING btree (oto_offer_id, allowed_emails, coupon_role) WHERE ((source_transaction_id IS NULL) AND (is_oto_coupon = true) AND (NOT legacy_oto_duplicate));
 
 
 --
@@ -23071,6 +24181,13 @@ CREATE UNIQUE INDEX revenue_goals_product_idx ON public.revenue_goals USING btre
 
 
 --
+-- Name: sale_unit_counts_product_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX sale_unit_counts_product_idx ON public.sale_unit_counts USING btree (product_id);
+
+
+--
 -- Name: seat_reservations_expiry_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -23294,6 +24411,13 @@ CREATE TRIGGER add_access_grant_source BEFORE INSERT ON public.business_events F
 --
 
 CREATE TRIGGER add_event_contract_fields BEFORE INSERT ON public.business_events FOR EACH ROW EXECUTE FUNCTION public.add_event_contract_fields();
+
+
+--
+-- Name: payment_transactions adjust_sale_units; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER adjust_sale_units AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN (((new.status IS DISTINCT FROM old.status) AND ((new.status = ANY (ARRAY['refunded'::text, 'completed'::text, 'partially_refunded'::text])) OR ((old.status = 'refunded'::text) AND (new.status = 'disputed'::text))))) EXECUTE FUNCTION public.move_sale_units();
 
 
 --
@@ -23633,6 +24757,27 @@ CREATE TRIGGER free_grant_fields BEFORE INSERT OR UPDATE ON public.user_product_
 
 
 --
+-- Name: order_bumps guard_bump_sales_mode; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_bump_sales_mode AFTER INSERT OR UPDATE OF main_product_id, bump_product_id ON public.order_bumps FOR EACH ROW EXECUTE FUNCTION public.guard_bump_sales_mode();
+
+
+--
+-- Name: products guard_bundle_component_shape_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_bundle_component_shape_trigger BEFORE UPDATE OF product_type, is_bundle ON public.products FOR EACH ROW WHEN ((((new.product_type IS DISTINCT FROM 'one_time'::text) OR (new.is_bundle IS TRUE)) AND ((old.product_type IS DISTINCT FROM new.product_type) OR (old.is_bundle IS DISTINCT FROM new.is_bundle)))) EXECUTE FUNCTION public.guard_bundle_component_shape();
+
+
+--
+-- Name: products guard_product_sales_mode; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_product_sales_mode AFTER INSERT OR UPDATE OF sales_mode ON public.products FOR EACH ROW EXECUTE FUNCTION public.guard_product_sales_mode();
+
+
+--
 -- Name: invoices invoice_holds_transfer; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -23689,6 +24834,20 @@ CREATE TRIGGER logs_monitoring_trigger AFTER INSERT ON public.admin_actions FOR 
 
 
 --
+-- Name: coupons normalize_coupon_emails; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER normalize_coupon_emails BEFORE INSERT OR UPDATE OF allowed_emails ON public.coupons FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_emails();
+
+
+--
+-- Name: coupon_redemptions normalize_coupon_redemption_email; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER normalize_coupon_redemption_email BEFORE INSERT OR UPDATE OF customer_email ON public.coupon_redemptions FOR EACH ROW EXECUTE FUNCTION public.normalize_coupon_redemption_email();
+
+
+--
 -- Name: guest_purchases normalize_purchase_contact; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -23728,6 +24887,20 @@ CREATE TRIGGER order_business_event AFTER UPDATE OF status ON public.payment_tra
 --
 
 CREATE TRIGGER participant_recordings_release AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW EXECUTE FUNCTION public.release_participant_recordings();
+
+
+--
+-- Name: payment_transactions payment_base_amount_paid; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_base_amount_paid BEFORE UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN (((new.status = 'completed'::text) AND (old.status = ANY (ARRAY['pending'::text, 'abandoned'::text])) AND (new.fx_rate IS NOT NULL))) EXECUTE FUNCTION public.payment_base_amount_paid();
+
+
+--
+-- Name: payment_line_items payment_line_base_net; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_line_base_net BEFORE INSERT OR UPDATE OF net_amount, base_discounted_total, base_net_amount ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.payment_line_base_net();
 
 
 --
@@ -24001,6 +25174,13 @@ CREATE TRIGGER sold_out_business_event AFTER INSERT OR UPDATE OF status ON publi
 --
 
 CREATE TRIGGER stamp_webhook_url BEFORE INSERT OR UPDATE ON public.webhook_endpoints FOR EACH ROW EXECUTE FUNCTION public.stamp_webhook_url();
+
+
+--
+-- Name: payment_transactions take_order_delivery_consent; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER take_order_delivery_consent BEFORE INSERT ON public.payment_transactions FOR EACH ROW EXECUTE FUNCTION public.take_order_delivery_consent();
 
 
 --
@@ -25021,6 +26201,22 @@ ALTER TABLE ONLY public.revenue_goals
 
 
 --
+-- Name: sale_unit_counts sale_unit_counts_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sale_unit_counts sale_unit_counts_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sale_unit_counts
+    ADD CONSTRAINT sale_unit_counts_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES public.payment_transactions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: seat_reservations seat_reservations_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -25324,6 +26520,13 @@ CREATE POLICY "Admin read" ON public.payment_providers FOR SELECT TO authenticat
 --
 
 CREATE POLICY "Admin read" ON public.purchase_attribution FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
+
+
+--
+-- Name: sales_currencies Admin read access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Admin read access to sales_currencies" ON public.sales_currencies FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
 
 
 --
@@ -25744,6 +26947,13 @@ CREATE POLICY "Public read access for variant_groups" ON public.variant_groups F
 
 
 --
+-- Name: sales_currency_countries Public read access to sales_currency_countries; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Public read access to sales_currency_countries" ON public.sales_currency_countries FOR SELECT TO authenticated, anon USING (true);
+
+
+--
 -- Name: shop_config Public read access to shop_config; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -26042,6 +27252,27 @@ CREATE POLICY "Service role full access to oto_offers" ON public.oto_offers TO s
 --
 
 CREATE POLICY "Service role full access to payment method config" ON public.payment_method_config TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: sale_unit_counts Service role full access to sale_unit_counts; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sale_unit_counts" ON public.sale_unit_counts TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: sales_currencies Service role full access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sales_currencies" ON public.sales_currencies TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: sales_currency_countries Service role full access to sales_currency_countries; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sales_currency_countries" ON public.sales_currency_countries TO service_role USING (true) WITH CHECK (true);
 
 
 --
@@ -26910,6 +28141,24 @@ ALTER TABLE public.refund_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.revenue_goals ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: sale_unit_counts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sale_unit_counts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_currencies; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sales_currencies ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_currency_countries; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sales_currency_countries ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: seat_reservations; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -27183,127 +28432,356 @@ column | public.oto_offers.oto_product_id | anon | SELECT | postgres | -
 column | public.oto_offers.oto_product_id | authenticated | SELECT | postgres | -
 column | public.oto_offers.source_product_id | anon | SELECT | postgres | -
 column | public.oto_offers.source_product_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.abandoned_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.access_terms | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.amount | authenticated | SELECT | postgres | -
+column | public.payment_transactions.amount | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.base_amount | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.base_currency | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.bundle_components_recorded_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancel_note | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancel_reason | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancelled_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancelled_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.coupon_id | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.created_at | authenticated | SELECT | postgres | -
+column | public.payment_transactions.created_at | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.currency | authenticated | SELECT | postgres | -
+column | public.payment_transactions.currency | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.custom_field_values | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.customer_email | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.expires_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fulfillment_pending | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_margin_bps | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate_mid | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_source | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.held_coupon_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.held_sale_quantity | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.import_batch_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.invoice_hold_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.livemode | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.metadata | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.net_total | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.notice_mail_attempts | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.notice_mail_retry_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_cancelled_notified_at | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.order_details | authenticated | SELECT | postgres | -
+column | public.payment_transactions.order_details | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_invoice_issued_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_number | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_overdue_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_placed_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_reminder_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_reopened_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_transfer_declared_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.paid_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_completed_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_mail_retry_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_reminder2_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.payment_due_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.payment_provider | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.pricing_snapshot_version | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.product_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.product_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.product_name | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.provider_payment_ref | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_policy_is_refundable | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_policy_period_days | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_reason | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refunded_amount | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.refunded_at | authenticated | SELECT | postgres | -
+column | public.payment_transactions.refunded_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refunded_by | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.release_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reopened_at | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.session_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.session_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.settled_via | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_gateway | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_ref | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_system | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.status | authenticated | SELECT | postgres | -
+column | public.payment_transactions.status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.stripe_invoice_id | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.stripe_payment_intent_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.stripe_payment_intent_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.subscription_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.tax_snapshot_status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.tax_total | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_declared_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_declared_note | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_details | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_attempts | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_retry_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.updated_at | authenticated | UPDATE | postgres | -
 column | public.payment_transactions.user_id | authenticated | SELECT | postgres | -
+column | public.payment_transactions.user_id | authenticated | UPDATE | postgres | -
 column | public.products.allow_custom_price | anon | SELECT | postgres | -
+column | public.products.allow_custom_price | authenticated | INSERT | postgres | -
 column | public.products.allow_custom_price | authenticated | SELECT | postgres | -
+column | public.products.allow_custom_price | authenticated | UPDATE | postgres | -
+column | public.products.allow_repeat_purchase | authenticated | INSERT | postgres | -
+column | public.products.allow_repeat_purchase | authenticated | UPDATE | postgres | -
 column | public.products.archived_at | anon | SELECT | postgres | -
+column | public.products.archived_at | authenticated | INSERT | postgres | -
 column | public.products.archived_at | authenticated | SELECT | postgres | -
+column | public.products.archived_at | authenticated | UPDATE | postgres | -
 column | public.products.auto_grant_duration_days | anon | SELECT | postgres | -
+column | public.products.auto_grant_duration_days | authenticated | INSERT | postgres | -
 column | public.products.auto_grant_duration_days | authenticated | SELECT | postgres | -
+column | public.products.auto_grant_duration_days | authenticated | UPDATE | postgres | -
 column | public.products.available_from | anon | SELECT | postgres | -
+column | public.products.available_from | authenticated | INSERT | postgres | -
 column | public.products.available_from | authenticated | SELECT | postgres | -
+column | public.products.available_from | authenticated | UPDATE | postgres | -
 column | public.products.available_until | anon | SELECT | postgres | -
+column | public.products.available_until | authenticated | INSERT | postgres | -
 column | public.products.available_until | authenticated | SELECT | postgres | -
+column | public.products.available_until | authenticated | UPDATE | postgres | -
 column | public.products.billing_interval | anon | SELECT | postgres | -
+column | public.products.billing_interval | authenticated | INSERT | postgres | -
 column | public.products.billing_interval | authenticated | SELECT | postgres | -
+column | public.products.billing_interval | authenticated | UPDATE | postgres | -
 column | public.products.billing_interval_count | anon | SELECT | postgres | -
+column | public.products.billing_interval_count | authenticated | INSERT | postgres | -
 column | public.products.billing_interval_count | authenticated | SELECT | postgres | -
+column | public.products.billing_interval_count | authenticated | UPDATE | postgres | -
 column | public.products.checkout_profile | anon | SELECT | postgres | -
+column | public.products.checkout_profile | authenticated | INSERT | postgres | -
 column | public.products.checkout_profile | authenticated | SELECT | postgres | -
+column | public.products.checkout_profile | authenticated | UPDATE | postgres | -
 column | public.products.checkout_template | anon | SELECT | postgres | -
+column | public.products.checkout_template | authenticated | INSERT | postgres | -
 column | public.products.checkout_template | authenticated | SELECT | postgres | -
+column | public.products.checkout_template | authenticated | UPDATE | postgres | -
+column | public.products.content_config | authenticated | INSERT | postgres | -
+column | public.products.content_config | authenticated | UPDATE | postgres | -
 column | public.products.content_delivery_type | anon | SELECT | postgres | -
+column | public.products.content_delivery_type | authenticated | INSERT | postgres | -
 column | public.products.content_delivery_type | authenticated | SELECT | postgres | -
+column | public.products.content_delivery_type | authenticated | UPDATE | postgres | -
 column | public.products.created_at | anon | SELECT | postgres | -
+column | public.products.created_at | authenticated | INSERT | postgres | -
 column | public.products.created_at | authenticated | SELECT | postgres | -
+column | public.products.created_at | authenticated | UPDATE | postgres | -
 column | public.products.currency | anon | SELECT | postgres | -
+column | public.products.currency | authenticated | INSERT | postgres | -
 column | public.products.currency | authenticated | SELECT | postgres | -
+column | public.products.currency | authenticated | UPDATE | postgres | -
 column | public.products.custom_checkout_fields | anon | SELECT | postgres | -
+column | public.products.custom_checkout_fields | authenticated | INSERT | postgres | -
 column | public.products.custom_checkout_fields | authenticated | SELECT | postgres | -
+column | public.products.custom_checkout_fields | authenticated | UPDATE | postgres | -
 column | public.products.custom_price_min | anon | SELECT | postgres | -
+column | public.products.custom_price_min | authenticated | INSERT | postgres | -
 column | public.products.custom_price_min | authenticated | SELECT | postgres | -
+column | public.products.custom_price_min | authenticated | UPDATE | postgres | -
 column | public.products.custom_price_presets | anon | SELECT | postgres | -
+column | public.products.custom_price_presets | authenticated | INSERT | postgres | -
 column | public.products.custom_price_presets | authenticated | SELECT | postgres | -
+column | public.products.custom_price_presets | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_required | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_required | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_text_en | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_text_en | authenticated | UPDATE | postgres | -
+column | public.products.delivery_consent_text_pl | authenticated | INSERT | postgres | -
+column | public.products.delivery_consent_text_pl | authenticated | UPDATE | postgres | -
 column | public.products.description | anon | SELECT | postgres | -
+column | public.products.description | authenticated | INSERT | postgres | -
 column | public.products.description | authenticated | SELECT | postgres | -
+column | public.products.description | authenticated | UPDATE | postgres | -
+column | public.products.embed_enabled | authenticated | INSERT | postgres | -
+column | public.products.embed_enabled | authenticated | UPDATE | postgres | -
 column | public.products.enable_waitlist | anon | SELECT | postgres | -
+column | public.products.enable_waitlist | authenticated | INSERT | postgres | -
 column | public.products.enable_waitlist | authenticated | SELECT | postgres | -
+column | public.products.enable_waitlist | authenticated | UPDATE | postgres | -
 column | public.products.event_mode | anon | SELECT | postgres | -
+column | public.products.event_mode | authenticated | INSERT | postgres | -
 column | public.products.event_mode | authenticated | SELECT | postgres | -
+column | public.products.event_mode | authenticated | UPDATE | postgres | -
 column | public.products.features | anon | SELECT | postgres | -
+column | public.products.features | authenticated | INSERT | postgres | -
 column | public.products.features | authenticated | SELECT | postgres | -
+column | public.products.features | authenticated | UPDATE | postgres | -
 column | public.products.icon | anon | SELECT | postgres | -
+column | public.products.icon | authenticated | INSERT | postgres | -
 column | public.products.icon | authenticated | SELECT | postgres | -
+column | public.products.icon | authenticated | UPDATE | postgres | -
 column | public.products.id | anon | SELECT | postgres | -
+column | public.products.id | authenticated | INSERT | postgres | -
 column | public.products.id | authenticated | SELECT | postgres | -
+column | public.products.id | authenticated | UPDATE | postgres | -
 column | public.products.image_url | anon | SELECT | postgres | -
+column | public.products.image_url | authenticated | INSERT | postgres | -
 column | public.products.image_url | authenticated | SELECT | postgres | -
+column | public.products.image_url | authenticated | UPDATE | postgres | -
 column | public.products.is_active | anon | SELECT | postgres | -
+column | public.products.is_active | authenticated | INSERT | postgres | -
 column | public.products.is_active | authenticated | SELECT | postgres | -
+column | public.products.is_active | authenticated | UPDATE | postgres | -
 column | public.products.is_bundle | anon | SELECT | postgres | -
+column | public.products.is_bundle | authenticated | INSERT | postgres | -
 column | public.products.is_bundle | authenticated | SELECT | postgres | -
+column | public.products.is_bundle | authenticated | UPDATE | postgres | -
 column | public.products.is_featured | anon | SELECT | postgres | -
+column | public.products.is_featured | authenticated | INSERT | postgres | -
 column | public.products.is_featured | authenticated | SELECT | postgres | -
+column | public.products.is_featured | authenticated | UPDATE | postgres | -
 column | public.products.is_listed | anon | SELECT | postgres | -
+column | public.products.is_listed | authenticated | INSERT | postgres | -
 column | public.products.is_listed | authenticated | SELECT | postgres | -
+column | public.products.is_listed | authenticated | UPDATE | postgres | -
 column | public.products.is_refundable | anon | SELECT | postgres | -
+column | public.products.is_refundable | authenticated | INSERT | postgres | -
 column | public.products.is_refundable | authenticated | SELECT | postgres | -
+column | public.products.is_refundable | authenticated | UPDATE | postgres | -
 column | public.products.issue_license_on_purchase | anon | SELECT | postgres | -
+column | public.products.issue_license_on_purchase | authenticated | INSERT | postgres | -
 column | public.products.issue_license_on_purchase | authenticated | SELECT | postgres | -
+column | public.products.issue_license_on_purchase | authenticated | UPDATE | postgres | -
 column | public.products.layout_template | anon | SELECT | postgres | -
+column | public.products.layout_template | authenticated | INSERT | postgres | -
 column | public.products.layout_template | authenticated | SELECT | postgres | -
+column | public.products.layout_template | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_required | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_required | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_text_en | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_text_en | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_text_pl | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_text_pl | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_version | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_version | authenticated | UPDATE | postgres | -
 column | public.products.license_duration_days | anon | SELECT | postgres | -
+column | public.products.license_duration_days | authenticated | INSERT | postgres | -
 column | public.products.license_duration_days | authenticated | SELECT | postgres | -
+column | public.products.license_duration_days | authenticated | UPDATE | postgres | -
+column | public.products.license_tier | authenticated | INSERT | postgres | -
+column | public.products.license_tier | authenticated | UPDATE | postgres | -
 column | public.products.long_description | anon | SELECT | postgres | -
+column | public.products.long_description | authenticated | INSERT | postgres | -
 column | public.products.long_description | authenticated | SELECT | postgres | -
+column | public.products.long_description | authenticated | UPDATE | postgres | -
 column | public.products.marketing_fields | anon | SELECT | postgres | -
+column | public.products.marketing_fields | authenticated | INSERT | postgres | -
 column | public.products.marketing_fields | authenticated | SELECT | postgres | -
+column | public.products.marketing_fields | authenticated | UPDATE | postgres | -
 column | public.products.name | anon | SELECT | postgres | -
+column | public.products.name | authenticated | INSERT | postgres | -
 column | public.products.name | authenticated | SELECT | postgres | -
+column | public.products.name | authenticated | UPDATE | postgres | -
 column | public.products.omnibus_exempt | anon | SELECT | postgres | -
+column | public.products.omnibus_exempt | authenticated | INSERT | postgres | -
 column | public.products.omnibus_exempt | authenticated | SELECT | postgres | -
+column | public.products.omnibus_exempt | authenticated | UPDATE | postgres | -
+column | public.products.pass_params_to_redirect | authenticated | INSERT | postgres | -
+column | public.products.pass_params_to_redirect | authenticated | UPDATE | postgres | -
+column | public.products.payment_grace_days | authenticated | INSERT | postgres | -
+column | public.products.payment_grace_days | authenticated | UPDATE | postgres | -
 column | public.products.preview_video_config | anon | SELECT | postgres | -
+column | public.products.preview_video_config | authenticated | INSERT | postgres | -
 column | public.products.preview_video_config | authenticated | SELECT | postgres | -
+column | public.products.preview_video_config | authenticated | UPDATE | postgres | -
 column | public.products.preview_video_url | anon | SELECT | postgres | -
+column | public.products.preview_video_url | authenticated | INSERT | postgres | -
 column | public.products.preview_video_url | authenticated | SELECT | postgres | -
+column | public.products.preview_video_url | authenticated | UPDATE | postgres | -
 column | public.products.price | anon | SELECT | postgres | -
+column | public.products.price | authenticated | INSERT | postgres | -
 column | public.products.price | authenticated | SELECT | postgres | -
+column | public.products.price | authenticated | UPDATE | postgres | -
 column | public.products.price_includes_vat | anon | SELECT | postgres | -
+column | public.products.price_includes_vat | authenticated | INSERT | postgres | -
 column | public.products.price_includes_vat | authenticated | SELECT | postgres | -
+column | public.products.price_includes_vat | authenticated | UPDATE | postgres | -
 column | public.products.product_type | anon | SELECT | postgres | -
+column | public.products.product_type | authenticated | INSERT | postgres | -
 column | public.products.product_type | authenticated | SELECT | postgres | -
+column | public.products.product_type | authenticated | UPDATE | postgres | -
 column | public.products.recurring_price | anon | SELECT | postgres | -
+column | public.products.recurring_price | authenticated | INSERT | postgres | -
 column | public.products.recurring_price | authenticated | SELECT | postgres | -
+column | public.products.recurring_price | authenticated | UPDATE | postgres | -
 column | public.products.refund_period_days | anon | SELECT | postgres | -
+column | public.products.refund_period_days | authenticated | INSERT | postgres | -
 column | public.products.refund_period_days | authenticated | SELECT | postgres | -
+column | public.products.refund_period_days | authenticated | UPDATE | postgres | -
 column | public.products.sale_price | anon | SELECT | postgres | -
+column | public.products.sale_price | authenticated | INSERT | postgres | -
 column | public.products.sale_price | authenticated | SELECT | postgres | -
+column | public.products.sale_price | authenticated | UPDATE | postgres | -
 column | public.products.sale_price_until | anon | SELECT | postgres | -
+column | public.products.sale_price_until | authenticated | INSERT | postgres | -
 column | public.products.sale_price_until | authenticated | SELECT | postgres | -
+column | public.products.sale_price_until | authenticated | UPDATE | postgres | -
 column | public.products.sale_quantity_limit | anon | SELECT | postgres | -
+column | public.products.sale_quantity_limit | authenticated | INSERT | postgres | -
 column | public.products.sale_quantity_limit | authenticated | SELECT | postgres | -
+column | public.products.sale_quantity_limit | authenticated | UPDATE | postgres | -
 column | public.products.sale_quantity_sold | anon | SELECT | postgres | -
+column | public.products.sale_quantity_sold | authenticated | INSERT | postgres | -
 column | public.products.sale_quantity_sold | authenticated | SELECT | postgres | -
+column | public.products.sale_quantity_sold | authenticated | UPDATE | postgres | -
 column | public.products.seller_id | anon | SELECT | postgres | -
+column | public.products.seller_id | authenticated | INSERT | postgres | -
 column | public.products.seller_id | authenticated | SELECT | postgres | -
+column | public.products.seller_id | authenticated | UPDATE | postgres | -
 column | public.products.show_price_presets | anon | SELECT | postgres | -
+column | public.products.show_price_presets | authenticated | INSERT | postgres | -
 column | public.products.show_price_presets | authenticated | SELECT | postgres | -
+column | public.products.show_price_presets | authenticated | UPDATE | postgres | -
 column | public.products.slug | anon | SELECT | postgres | -
+column | public.products.slug | authenticated | INSERT | postgres | -
 column | public.products.slug | authenticated | SELECT | postgres | -
+column | public.products.slug | authenticated | UPDATE | postgres | -
 column | public.products.stripe_price_id | anon | SELECT | postgres | -
+column | public.products.stripe_price_id | authenticated | INSERT | postgres | -
 column | public.products.stripe_price_id | authenticated | SELECT | postgres | -
+column | public.products.stripe_price_id | authenticated | UPDATE | postgres | -
+column | public.products.stripe_product_id | authenticated | INSERT | postgres | -
+column | public.products.stripe_product_id | authenticated | UPDATE | postgres | -
+column | public.products.success_redirect_url | authenticated | INSERT | postgres | -
+column | public.products.success_redirect_url | authenticated | UPDATE | postgres | -
 column | public.products.thumbnail_url | anon | SELECT | postgres | -
+column | public.products.thumbnail_url | authenticated | INSERT | postgres | -
 column | public.products.thumbnail_url | authenticated | SELECT | postgres | -
+column | public.products.thumbnail_url | authenticated | UPDATE | postgres | -
 column | public.products.trial_days | anon | SELECT | postgres | -
+column | public.products.trial_days | authenticated | INSERT | postgres | -
 column | public.products.trial_days | authenticated | SELECT | postgres | -
+column | public.products.trial_days | authenticated | UPDATE | postgres | -
 column | public.products.updated_at | anon | SELECT | postgres | -
+column | public.products.updated_at | authenticated | INSERT | postgres | -
 column | public.products.updated_at | authenticated | SELECT | postgres | -
+column | public.products.updated_at | authenticated | UPDATE | postgres | -
 column | public.products.vat_exempt | anon | SELECT | postgres | -
+column | public.products.vat_exempt | authenticated | INSERT | postgres | -
 column | public.products.vat_exempt | authenticated | SELECT | postgres | -
+column | public.products.vat_exempt | authenticated | UPDATE | postgres | -
 column | public.products.vat_exempt_note | anon | SELECT | postgres | -
+column | public.products.vat_exempt_note | authenticated | INSERT | postgres | -
 column | public.products.vat_exempt_note | authenticated | SELECT | postgres | -
+column | public.products.vat_exempt_note | authenticated | UPDATE | postgres | -
 column | public.products.vat_rate | anon | SELECT | postgres | -
+column | public.products.vat_rate | authenticated | INSERT | postgres | -
 column | public.products.vat_rate | authenticated | SELECT | postgres | -
+column | public.products.vat_rate | authenticated | UPDATE | postgres | -
+column | public.products.webhook_revision | authenticated | INSERT | postgres | -
+column | public.products.webhook_revision | authenticated | UPDATE | postgres | -
 column | public.profiles.address_line1 | authenticated | UPDATE | postgres | -
 column | public.profiles.address_line2 | authenticated | UPDATE | postgres | -
 column | public.profiles.city | authenticated | UPDATE | postgres | -
@@ -27319,6 +28797,20 @@ column | public.profiles.tax_id | authenticated | UPDATE | postgres | -
 column | public.profiles.timezone | authenticated | UPDATE | postgres | -
 column | public.profiles.updated_at | authenticated | UPDATE | postgres | -
 column | public.profiles.zip_code | authenticated | UPDATE | postgres | -
+column | public.refund_requests.admin_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.buyer_message | authenticated | SELECT | postgres | -
+column | public.refund_requests.created_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.currency | authenticated | SELECT | postgres | -
+column | public.refund_requests.customer_email | authenticated | SELECT | postgres | -
+column | public.refund_requests.id | authenticated | SELECT | postgres | -
+column | public.refund_requests.processed_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.product_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.reason | authenticated | SELECT | postgres | -
+column | public.refund_requests.requested_amount | authenticated | SELECT | postgres | -
+column | public.refund_requests.status | authenticated | SELECT | postgres | -
+column | public.refund_requests.transaction_id | authenticated | SELECT | postgres | -
+column | public.refund_requests.updated_at | authenticated | SELECT | postgres | -
+column | public.refund_requests.user_id | authenticated | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | anon | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.checkout_billing_address | anon | SELECT | postgres | -
@@ -27337,6 +28829,10 @@ column | public.shop_config.default_currency | anon | SELECT | postgres | -
 column | public.shop_config.default_currency | authenticated | SELECT | postgres | -
 column | public.shop_config.font_family | anon | SELECT | postgres | -
 column | public.shop_config.font_family | authenticated | SELECT | postgres | -
+column | public.shop_config.foreign_sales_mode | anon | SELECT | postgres | -
+column | public.shop_config.foreign_sales_mode | authenticated | SELECT | postgres | -
+column | public.shop_config.fx_margin_bps | authenticated | SELECT | postgres | -
+column | public.shop_config.fx_rounding_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.id | anon | SELECT | postgres | -
 column | public.shop_config.id | authenticated | SELECT | postgres | -
 column | public.shop_config.logo_url | anon | SELECT | postgres | -
@@ -27705,6 +29201,8 @@ function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_
 function | public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) | postgres | EXECUTE | postgres | -
 function | public._order_coupon_discount(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public._order_coupon_discount(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public._order_fx(p_order jsonb) | postgres | EXECUTE | postgres | -
+function | public._order_fx(p_order jsonb) | service_role | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | postgres | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | service_role | EXECUTE | postgres | -
 function | public._place_order_without_event(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
@@ -27719,10 +29217,12 @@ function | public._release_checkout_hold() | postgres | EXECUTE | postgres | -
 function | public._release_checkout_hold() | service_role | EXECUTE | postgres | -
 function | public._reopen_cancelled_transfer(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._reopen_cancelled_transfer(p_id uuid) | service_role | EXECUTE | postgres | -
-function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) | postgres | EXECUTE | postgres | -
-function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) | service_role | EXECUTE | postgres | -
+function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text, base_currency_param text) | postgres | EXECUTE | postgres | -
+function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text, base_currency_param text) | service_role | EXECUTE | postgres | -
 function | public._restore_coupon_redemption(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._restore_coupon_redemption(p_id uuid) | service_role | EXECUTE | postgres | -
+function | public._seed_sales_currencies() | postgres | EXECUTE | postgres | -
+function | public._seed_sales_currencies() | service_role | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text) | postgres | EXECUTE | postgres | -
@@ -27743,6 +29243,12 @@ function | public.admin_get_product_oto_offer(product_id_param uuid) | postgres 
 function | public.admin_get_product_oto_offer(product_id_param uuid) | service_role | EXECUTE | postgres | -
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | postgres | EXECUTE | postgres | -
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | service_role | EXECUTE | postgres | -
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | postgres | EXECUTE | postgres | -
+function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | postgres | EXECUTE | postgres | -
+function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | postgres | EXECUTE | postgres | -
 function | public.affiliate_admin(p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | service_role | EXECUTE | postgres | -
@@ -27805,6 +29311,8 @@ function | public.affiliate_valid_reference(p_value text) | postgres | EXECUTE |
 function | public.affiliate_valid_reference(p_value text) | service_role | EXECUTE | postgres | -
 function | public.affiliate_work_retry(p_actor uuid, p_payment uuid, p_generation bigint, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.affiliate_work_retry(p_actor uuid, p_payment uuid, p_generation bigint, p_reason text) | service_role | EXECUTE | postgres | -
+function | public.apply_managed_external_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamp with time zone, p_previous_total integer, p_previous_id text, p_previous_status text, p_previous_payment_status text) | postgres | EXECUTE | postgres | -
+function | public.apply_managed_external_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamp with time zone, p_previous_total integer, p_previous_id text, p_previous_status text, p_previous_payment_status text) | service_role | EXECUTE | postgres | -
 function | public.apply_migration(migration_version text, migration_sql text, content_checksum text) | postgres | EXECUTE | postgres | -
 function | public.apply_migration(migration_version text, migration_sql text, content_checksum text) | service_role | EXECUTE | postgres | -
 function | public.apply_payment_dispute(p_transaction_id uuid, p_dispute_id text, p_status text, p_closed boolean, p_reason text, p_amount integer, p_currency text, p_created timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -27844,6 +29352,8 @@ function | public.business_event_partner(p_member uuid) | postgres | EXECUTE | p
 function | public.business_event_partner(p_member uuid) | service_role | EXECUTE | postgres | -
 function | public.buyer_mail_locale(p_email text) | postgres | EXECUTE | postgres | -
 function | public.buyer_mail_locale(p_email text) | service_role | EXECUTE | postgres | -
+function | public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) | postgres | EXECUTE | postgres | -
+function | public.cancel_free_order(p_transaction_id uuid, p_admin_id uuid) | service_role | EXECUTE | postgres | -
 function | public.cancel_unpaid_order(p_transaction_id uuid, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.cancel_unpaid_order(p_transaction_id uuid, p_reason text) | service_role | EXECUTE | postgres | -
 function | public.capture_business_event() | postgres | EXECUTE | postgres | -
@@ -27899,6 +29409,8 @@ function | public.claim_guest_purchases_for_user(p_user_id uuid) | postgres | EX
 function | public.claim_guest_purchases_for_user(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) | postgres | EXECUTE | postgres | -
 function | public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) | service_role | EXECUTE | postgres | -
+function | public.claim_order_fulfillment(p_id uuid) | postgres | EXECUTE | postgres | -
+function | public.claim_order_fulfillment(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_paid_subscription_access(p_user_id uuid) | postgres | EXECUTE | postgres | -
 function | public.claim_paid_subscription_access(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_webhook_delivery(p_id uuid) | postgres | EXECUTE | postgres | -
@@ -28031,22 +29543,22 @@ function | public.get_admin_refund_requests(status_filter text, limit_param inte
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | postgres | EXECUTE | postgres | -
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | service_role | EXECUTE | postgres | -
-function | public.get_checkout_funnel(p_days integer, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.get_checkout_funnel(p_days integer, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_checkout_funnel(p_days integer, p_product_id uuid, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_cleanup_job_status() | postgres | EXECUTE | postgres | -
 function | public.get_cleanup_job_status() | service_role | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | authenticated | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | postgres | EXECUTE | postgres | -
-function | public.get_dashboard_stats() | service_role | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_dashboard_stats(p_include_test boolean) | service_role | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_guest_details() | authenticated | EXECUTE | postgres | -
 function | public.get_guest_details() | postgres | EXECUTE | postgres | -
 function | public.get_guest_details() | service_role | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | postgres | EXECUTE | postgres | -
-function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | service_role | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | anon | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | authenticated | EXECUTE | postgres | -
 function | public.get_maintenance_mode() | postgres | EXECUTE | postgres | -
@@ -28060,9 +29572,9 @@ function | public.get_oto_coupon_info(coupon_code_param text, email_param text) 
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | authenticated | EXECUTE | postgres | -
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | service_role | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | authenticated | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | anon | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_product_order_bumps(product_id_param uuid) | postgres | EXECUTE | postgres | -
@@ -28074,12 +29586,12 @@ function | public.get_public_integrations_config() | service_role | EXECUTE | po
 function | public.get_revenue_goal(p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.get_revenue_goal(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.get_revenue_goal(p_product_id uuid) | service_role | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | authenticated | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | service_role | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | authenticated | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | postgres | EXECUTE | postgres | -
-function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | service_role | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid, p_include_test boolean) | service_role | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | authenticated | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | postgres | EXECUTE | postgres | -
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text, p_include_test boolean) | service_role | EXECUTE | postgres | -
 function | public.get_telemetry_metrics() | postgres | EXECUTE | postgres | -
 function | public.get_telemetry_metrics() | service_role | EXECUTE | postgres | -
 function | public.get_user_payment_history(user_id_param uuid) | authenticated | EXECUTE | postgres | -
@@ -28121,6 +29633,10 @@ function | public.grant_product_access_service_role_impl(user_id_param uuid, pro
 function | public.grant_product_access_service_role_impl(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | service_role | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | service_role | EXECUTE | postgres | -
+function | public.guard_bump_sales_mode() | postgres | EXECUTE | postgres | -
+function | public.guard_bundle_component_shape() | postgres | EXECUTE | postgres | -
+function | public.guard_bundle_component_shape() | service_role | EXECUTE | postgres | -
+function | public.guard_product_sales_mode() | postgres | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | postgres | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | service_role | EXECUTE | postgres | -
 function | public.handle_user_email_confirmation() | postgres | EXECUTE | postgres | -
@@ -28163,6 +29679,8 @@ function | public.is_admin(user_id_param uuid) | anon | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | authenticated | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | service_role | EXECUTE | postgres | -
+function | public.is_convertible_currency(p_code text) | postgres | EXECUTE | postgres | -
+function | public.is_convertible_currency(p_code text) | service_role | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -28173,6 +29691,8 @@ function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | postgres | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | service_role | EXECUTE | postgres | -
+function | public.is_test_payment(pt payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.is_test_payment(pt payment_transactions) | service_role | EXECUTE | postgres | -
 function | public.issue_license_with_audit(p_license jsonb, p_performed_by uuid, p_audit_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.issue_license_with_audit(p_license jsonb, p_performed_by uuid, p_audit_values jsonb) | service_role | EXECUTE | postgres | -
 function | public.jsonschema_subset_matches(schema json, instance jsonb) | postgres | EXECUTE | postgres | -
@@ -28228,6 +29748,8 @@ function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | postgr
 function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.migrate_guest_purchases(p_user_id uuid, p_email text) | postgres | EXECUTE | postgres | -
 function | public.migrate_guest_purchases(p_user_id uuid, p_email text) | service_role | EXECUTE | postgres | -
+function | public.move_sale_units() | postgres | EXECUTE | postgres | -
+function | public.move_sale_units() | service_role | EXECUTE | postgres | -
 function | public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb) | postgres | EXECUTE | postgres | -
 function | public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.mutate_access_audited(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb, p_audit jsonb) | postgres | EXECUTE | postgres | -
@@ -28247,6 +29769,9 @@ function | public.mutate_storefront_config(expected_revision bigint, operation t
 function | public.my_event_sessions(p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.my_event_sessions(p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.normalize_coupon_emails() | postgres | EXECUTE | postgres | -
+function | public.normalize_coupon_redemption_email() | postgres | EXECUTE | postgres | -
+function | public.normalize_coupon_redemption_email() | service_role | EXECUTE | postgres | -
 function | public.normalize_purchase_contact() | postgres | EXECUTE | postgres | -
 function | public.observe_payment_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text) | postgres | EXECUTE | postgres | -
 function | public.observe_payment_refund(p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text, p_initial_status text) | service_role | EXECUTE | postgres | -
@@ -28268,6 +29793,10 @@ function | public.owns_product_access(p_product_id uuid, p_include_expired boole
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | postgres | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | service_role | EXECUTE | postgres | -
+function | public.payment_base_amount_paid() | postgres | EXECUTE | postgres | -
+function | public.payment_base_amount_paid() | service_role | EXECUTE | postgres | -
+function | public.payment_line_base_net() | postgres | EXECUTE | postgres | -
+function | public.payment_line_base_net() | service_role | EXECUTE | postgres | -
 function | public.payment_provider_kind(p_provider text) | postgres | EXECUTE | postgres | -
 function | public.payment_provider_kind(p_provider text) | service_role | EXECUTE | postgres | -
 function | public.pending_free_grant_products() | authenticated | EXECUTE | postgres | -
@@ -28275,12 +29804,14 @@ function | public.pending_free_grant_products() | postgres | EXECUTE | postgres 
 function | public.pending_free_grant_products() | service_role | EXECUTE | postgres | -
 function | public.pick_due_webhook_deliveries(p_limit integer) | postgres | EXECUTE | postgres | -
 function | public.pick_due_webhook_deliveries(p_limit integer) | service_role | EXECUTE | postgres | -
+function | public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
+function | public.place_free_event_order(p_context_id uuid, p_user_id uuid, p_order jsonb, p_lines jsonb) | service_role | EXECUTE | postgres | -
 function | public.place_order(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
 function | public.place_order(p_order jsonb, p_lines jsonb) | service_role | EXECUTE | postgres | -
 function | public.prepare_event_mail(p_email text, p_data jsonb) | postgres | EXECUTE | postgres | -
 function | public.prepare_event_mail(p_email text, p_data jsonb) | service_role | EXECUTE | postgres | -
-function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) | postgres | EXECUTE | postgres | -
-function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb) | service_role | EXECUTE | postgres | -
+function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) | postgres | EXECUTE | postgres | -
+function | public.prepare_free_grant(p_email text, p_product_id uuid, p_values jsonb, p_event_order jsonb) | service_role | EXECUTE | postgres | -
 function | public.prevent_delete_user_with_active_subscription() | postgres | EXECUTE | postgres | -
 function | public.prevent_delete_user_with_active_subscription() | service_role | EXECUTE | postgres | -
 function | public.process_refund_request(request_id_param uuid, action_param text, admin_response_param text) | authenticated | EXECUTE | postgres | -
@@ -28368,6 +29899,10 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | postgres | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | service_role | EXECUTE | postgres | -
+function | public.report_kept(tx payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.report_kept(tx payment_transactions) | service_role | EXECUTE | postgres | -
+function | public.report_returned(tx payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.report_returned(tx payment_transactions) | service_role | EXECUTE | postgres | -
 function | public.request_license_reissue(p_seller_id uuid, p_kid text) | postgres | EXECUTE | postgres | -
 function | public.request_license_reissue(p_seller_id uuid, p_kid text) | service_role | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
@@ -28442,9 +29977,9 @@ function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_pa
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | service_role | EXECUTE | postgres | -
 function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | postgres | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.settle_subscription_state() | postgres | EXECUTE | postgres | -
@@ -28497,6 +30032,8 @@ function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uui
 function | public.take_guest_details_screen() | authenticated | EXECUTE | postgres | -
 function | public.take_guest_details_screen() | postgres | EXECUTE | postgres | -
 function | public.take_guest_details_screen() | service_role | EXECUTE | postgres | -
+function | public.take_order_delivery_consent() | postgres | EXECUTE | postgres | -
+function | public.take_order_delivery_consent() | service_role | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | postgres | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | service_role | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -
@@ -28610,6 +30147,11 @@ sequence | public.payment_order_number_seq | postgres | USAGE | postgres | -
 sequence | public.payment_order_number_seq | service_role | SELECT | postgres | -
 sequence | public.payment_order_number_seq | service_role | UPDATE | postgres | -
 sequence | public.payment_order_number_seq | service_role | USAGE | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | SELECT | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | UPDATE | postgres | -
+sequence | public.sale_unit_counts_id_seq | postgres | USAGE | postgres | -
+sequence | public.sale_unit_counts_id_seq | service_role | UPDATE | postgres | -
+sequence | public.sale_unit_counts_id_seq | service_role | USAGE | postgres | -
 table | auth.audit_log_entries | dashboard_user | DELETE | supabase_auth_admin | -
 table | auth.audit_log_entries | dashboard_user | INSERT | supabase_auth_admin | -
 table | auth.audit_log_entries | dashboard_user | REFERENCES | supabase_auth_admin | -
@@ -29909,7 +31451,6 @@ table | public.payment_refunds | service_role | SELECT | postgres | -
 table | public.payment_refunds | service_role | TRIGGER | postgres | -
 table | public.payment_refunds | service_role | TRUNCATE | postgres | -
 table | public.payment_refunds | service_role | UPDATE | postgres | -
-table | public.payment_transactions | authenticated | UPDATE | postgres | -
 table | public.payment_transactions | postgres | DELETE | postgres | -
 table | public.payment_transactions | postgres | INSERT | postgres | -
 table | public.payment_transactions | postgres | REFERENCES | postgres | -
@@ -30048,8 +31589,6 @@ table | public.product_variant_groups | service_role | TRIGGER | postgres | -
 table | public.product_variant_groups | service_role | TRUNCATE | postgres | -
 table | public.product_variant_groups | service_role | UPDATE | postgres | -
 table | public.products | authenticated | DELETE | postgres | -
-table | public.products | authenticated | INSERT | postgres | -
-table | public.products | authenticated | UPDATE | postgres | -
 table | public.products | postgres | DELETE | postgres | -
 table | public.products | postgres | INSERT | postgres | -
 table | public.products | postgres | REFERENCES | postgres | -
@@ -30108,7 +31647,6 @@ table | public.rate_limits | service_role | SELECT | postgres | -
 table | public.rate_limits | service_role | TRIGGER | postgres | -
 table | public.rate_limits | service_role | TRUNCATE | postgres | -
 table | public.rate_limits | service_role | UPDATE | postgres | -
-table | public.refund_requests | authenticated | SELECT | postgres | -
 table | public.refund_requests | postgres | DELETE | postgres | -
 table | public.refund_requests | postgres | INSERT | postgres | -
 table | public.refund_requests | postgres | REFERENCES | postgres | -
@@ -30137,6 +31675,51 @@ table | public.revenue_goals | service_role | SELECT | postgres | -
 table | public.revenue_goals | service_role | TRIGGER | postgres | -
 table | public.revenue_goals | service_role | TRUNCATE | postgres | -
 table | public.revenue_goals | service_role | UPDATE | postgres | -
+table | public.sale_unit_counts | postgres | DELETE | postgres | -
+table | public.sale_unit_counts | postgres | INSERT | postgres | -
+table | public.sale_unit_counts | postgres | REFERENCES | postgres | -
+table | public.sale_unit_counts | postgres | SELECT | postgres | -
+table | public.sale_unit_counts | postgres | TRIGGER | postgres | -
+table | public.sale_unit_counts | postgres | TRUNCATE | postgres | -
+table | public.sale_unit_counts | postgres | UPDATE | postgres | -
+table | public.sale_unit_counts | service_role | DELETE | postgres | -
+table | public.sale_unit_counts | service_role | INSERT | postgres | -
+table | public.sale_unit_counts | service_role | REFERENCES | postgres | -
+table | public.sale_unit_counts | service_role | SELECT | postgres | -
+table | public.sale_unit_counts | service_role | TRIGGER | postgres | -
+table | public.sale_unit_counts | service_role | TRUNCATE | postgres | -
+table | public.sale_unit_counts | service_role | UPDATE | postgres | -
+table | public.sales_currencies | authenticated | SELECT | postgres | -
+table | public.sales_currencies | postgres | DELETE | postgres | -
+table | public.sales_currencies | postgres | INSERT | postgres | -
+table | public.sales_currencies | postgres | REFERENCES | postgres | -
+table | public.sales_currencies | postgres | SELECT | postgres | -
+table | public.sales_currencies | postgres | TRIGGER | postgres | -
+table | public.sales_currencies | postgres | TRUNCATE | postgres | -
+table | public.sales_currencies | postgres | UPDATE | postgres | -
+table | public.sales_currencies | service_role | DELETE | postgres | -
+table | public.sales_currencies | service_role | INSERT | postgres | -
+table | public.sales_currencies | service_role | REFERENCES | postgres | -
+table | public.sales_currencies | service_role | SELECT | postgres | -
+table | public.sales_currencies | service_role | TRIGGER | postgres | -
+table | public.sales_currencies | service_role | TRUNCATE | postgres | -
+table | public.sales_currencies | service_role | UPDATE | postgres | -
+table | public.sales_currency_countries | anon | SELECT | postgres | -
+table | public.sales_currency_countries | authenticated | SELECT | postgres | -
+table | public.sales_currency_countries | postgres | DELETE | postgres | -
+table | public.sales_currency_countries | postgres | INSERT | postgres | -
+table | public.sales_currency_countries | postgres | REFERENCES | postgres | -
+table | public.sales_currency_countries | postgres | SELECT | postgres | -
+table | public.sales_currency_countries | postgres | TRIGGER | postgres | -
+table | public.sales_currency_countries | postgres | TRUNCATE | postgres | -
+table | public.sales_currency_countries | postgres | UPDATE | postgres | -
+table | public.sales_currency_countries | service_role | DELETE | postgres | -
+table | public.sales_currency_countries | service_role | INSERT | postgres | -
+table | public.sales_currency_countries | service_role | REFERENCES | postgres | -
+table | public.sales_currency_countries | service_role | SELECT | postgres | -
+table | public.sales_currency_countries | service_role | TRIGGER | postgres | -
+table | public.sales_currency_countries | service_role | TRUNCATE | postgres | -
+table | public.sales_currency_countries | service_role | UPDATE | postgres | -
 table | public.seat_reservations | authenticated | SELECT | postgres | -
 table | public.seat_reservations | postgres | DELETE | postgres | -
 table | public.seat_reservations | postgres | INSERT | postgres | -
@@ -30842,7 +32425,7 @@ oto_offers | 0
 payment_disputes | 0
 payment_line_items | 0
 payment_method_config | 1
-payment_providers | 3
+payment_providers | 4
 payment_refund_events | 0
 payment_refunds | 0
 payment_transactions | 0
@@ -30860,6 +32443,9 @@ purchase_attribution | 0
 rate_limits | 0
 refund_requests | 0
 revenue_goals | 0
+sale_unit_counts | 0
+sales_currencies | 28
+sales_currency_countries | 53
 seat_reservations | 0
 seller_embed_settings | 0
 seller_license_keys | 0

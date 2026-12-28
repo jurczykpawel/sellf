@@ -10,6 +10,9 @@ import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { attributionRequestContext, storeFreeCheckoutAttribution } from '@/lib/attribution/store';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { eventRegistrationSchema } from '@/lib/services/free-event-order';
+import type { EventRegistration } from '@/lib/services/free-event-order';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
 
 const ALLOWED_KEYS = new Set([
   'redirectTo',
@@ -21,6 +24,7 @@ const ALLOWED_KEYS = new Set([
   'couponCode',
   'successUrl',
   'customFieldValues',
+  'eventOrder',
   'attribution',
   'resend',
   'paymentRef',
@@ -39,6 +43,7 @@ interface ParsedRequest {
   couponCode?: string;
   successUrl?: string;
   customFieldValues?: Record<string, string>;
+  eventOrder?: EventRegistration;
   attribution?: unknown;
   resend?: true;
 }
@@ -59,7 +64,9 @@ function parseBody(body: unknown): ParsedRequest | null {
     if (!ALLOWED_KEYS.has(key)) return null;
   }
 
-  const { email, captchaToken, flow, productSlug, couponCode, successUrl, redirectTo, locale, customFieldValues, attribution, resend, paymentRef } = record;
+  const { email, captchaToken, flow, productSlug, couponCode, successUrl, redirectTo, locale, customFieldValues, attribution, resend, paymentRef, eventOrder } = record;
+  const registration = eventOrder === undefined ? undefined : eventRegistrationSchema.safeParse(eventOrder);
+  if (registration && (flow !== 'free_product' || !registration.success)) return null;
   if (resend !== undefined && (resend !== true || flow !== 'post_checkout')) return null;
   if (redirectTo !== undefined && (typeof redirectTo !== 'string' || !getLoginReturnPath(redirectTo))) return null;
 
@@ -100,6 +107,7 @@ function parseBody(body: unknown): ParsedRequest | null {
     couponCode: parsedCouponCode,
     successUrl: parsedSuccessUrl,
     ...(customFieldValues !== undefined ? { customFieldValues: customFieldValues as Record<string, string> } : {}),
+    ...(registration?.success ? { eventOrder: registration.data } : {}),
     ...(flow === 'free_product' && attribution && typeof attribution === 'object' && !Array.isArray(attribution) ? { attribution } : {}),
     ...(resend === true ? { resend: true as const } : {}),
   };
@@ -146,6 +154,7 @@ export async function POST(request: Request) {
     couponCode: parsed.couponCode,
     successUrl: parsed.successUrl,
     customFieldValues: parsed.customFieldValues,
+    ...(parsed.eventOrder ? { eventOrder: { ...parsed.eventOrder, ip: rateLimitSource(getClientIp(request)) } } : {}),
     ...(parsed.resend ? { resend: true } : {}),
     deviceBinding: deviceBindingFromRequest(request.headers),
   });

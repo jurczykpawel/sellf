@@ -6,6 +6,7 @@
 
 import { maxLengthMessage } from '@/lib/validations/messages';
 import { validateLeadSettings } from '@/lib/leads/config';
+import { validateDeliveryConsentFields } from '@/lib/orders/delivery-consent';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
 import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
@@ -28,7 +29,7 @@ export type ContentDeliveryType = typeof CONTENT_DELIVERY_TYPES[number];
  *
  * @see supabase/migrations/20250101000000_core_schema.sql (products table)
  */
-export const PRODUCT_API_FIELDS = `id, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, archived_at, is_bundle, available_from, available_until, auto_grant_duration_days, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, payment_grace_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
+export const PRODUCT_API_FIELDS = `id, sales_mode, stripe_tax_code, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, archived_at, is_bundle, available_from, available_until, auto_grant_duration_days, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, payment_grace_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
 
 /**
  * SECURITY FIX (V13): Escape ILIKE special characters to prevent SQL pattern injection
@@ -108,6 +109,9 @@ export interface CreateProductInput {
   lead_consent_version?: string;
   lead_consent_text_pl?: string;
   lead_consent_text_en?: string;
+  delivery_consent_required?: boolean;
+  delivery_consent_text_pl?: string | null;
+  delivery_consent_text_en?: string | null;
   embed_enabled?: boolean;
   vat_exempt?: boolean;
   vat_exempt_note?: string | null;
@@ -140,6 +144,9 @@ export interface UpdateProductInput {
   lead_consent_version?: string;
   lead_consent_text_pl?: string;
   lead_consent_text_en?: string;
+  delivery_consent_required?: boolean;
+  delivery_consent_text_pl?: string | null;
+  delivery_consent_text_en?: string | null;
   embed_enabled?: boolean;
   vat_exempt?: boolean;
   vat_exempt_note?: string | null;
@@ -230,6 +237,15 @@ export const MAX_LICENSE_DURATION_DAYS = 36500;
 export function licenseDurationError(days: number | null | undefined): 'license_duration' | null {
   if (days == null) return null;
   return Number.isInteger(days) && days >= 1 && days <= MAX_LICENSE_DURATION_DAYS ? null : 'license_duration';
+}
+
+export const SALE_PRICE_TOO_HIGH = 'Sale price must be lower than the regular price';
+/** Fields that decide `salePriceTooHigh`; a PATCH touching none of them is not checked. */
+export const SALE_PRICE_RULE_FIELDS = ['price', 'sale_price', 'product_type', 'event_mode', 'allow_custom_price'] as const;
+/** A sale price must be below the price. Events, subscriptions and own amounts are not sold at either. */
+export function salePriceTooHigh(row: Partial<Record<typeof SALE_PRICE_RULE_FIELDS[number], unknown>>): boolean {
+  return Number(row.sale_price) > 0 && Number(row.sale_price) >= Number(row.price)
+    && row.product_type !== 'subscription' && !row.event_mode && !row.allow_custom_price;
 }
 
 export const WHOLE_AMOUNT_FIELDS = ['price', 'recurring_price', 'sale_price', 'custom_price_min'] as const;
@@ -678,7 +694,7 @@ export function validateCreateProduct(data: unknown): ValidationResult {
 
   if (!isValidLicenseTier(input.license_tier)) errors.push('license_tier must contain 1–80 letters, digits, hyphens or underscores');
   if (hasInvalidPricePresets(input)) errors.push('custom_price_presets must be zero (hidden) or at least the payable minimum');
-  errors.push(...validateLeadSettings(input));
+  errors.push(...validateLeadSettings(input), ...validateDeliveryConsentFields(input));
 
   if (input.embed_enabled !== undefined && typeof input.embed_enabled !== 'boolean') {
     errors.push('embed_enabled must be a boolean');
@@ -872,7 +888,7 @@ export function validateUpdateProduct(data: unknown): ValidationResult {
 
   if (!isValidLicenseTier(input.license_tier)) errors.push('license_tier must contain 1–80 letters, digits, hyphens or underscores');
   // Cross-field preset validation runs against the merged row in PATCH.
-  errors.push(...validateLeadSettings(input));
+  errors.push(...validateLeadSettings(input), ...validateDeliveryConsentFields(input));
 
   if (input.embed_enabled !== undefined && typeof input.embed_enabled !== 'boolean') {
     errors.push('embed_enabled must be a boolean');

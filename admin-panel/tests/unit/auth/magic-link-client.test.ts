@@ -49,6 +49,13 @@ describe('sendMagicLinkRequest', () => {
     expect(JSON.parse(vi.mocked(global.fetch).mock.calls[0][1]!.body as string)).toEqual({ email: 'a@b.com', captchaToken: 'tok', ...context });
   });
 
+  it('sends the chosen event date with a free registration', async () => {
+    vi.mocked(global.fetch).mockResolvedValue(new Response(JSON.stringify({ ok: true })));
+    const eventOrder = { sessionId: 'a0000000-0000-4000-8000-000000000001', quantity: 1, bumpProductIds: [], moduleValues: {}, termsAccepted: true, locale: 'pl' as const };
+    await sendMagicLinkRequest({ email: 'a@b.com', captchaToken: 'tok', flow: 'free_product', productSlug: 'workshop', eventOrder });
+    expect(JSON.parse(vi.mocked(global.fetch).mock.calls[0][1]!.body as string)).toMatchObject({ productSlug: 'workshop', eventOrder });
+  });
+
   it('returns the parsed ok:false body on a 4xx/5xx response', async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,

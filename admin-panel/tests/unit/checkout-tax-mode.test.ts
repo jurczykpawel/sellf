@@ -54,10 +54,18 @@ vi.mock('@/lib/stripe/config', () => ({
   },
 }))
 
+vi.mock('@/lib/stripe/instance-marker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/stripe/instance-marker')>()),
+  stripeInstanceMetadata: vi.fn(async () => ({})),
+  getStripeInstanceId: vi.fn(async () => 'instance-test'),
+}))
+
 vi.mock('@/lib/logger', () => ({
   sanitizeForLog: vi.fn((s: string) => s),
 }))
 
+// Since Q the one-time session also saves its pending order (@see lib/orders/checkout-order.ts).
+vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { CheckoutService } from '@/lib/services/checkout'
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config'
 import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager'
@@ -65,6 +73,10 @@ import type { CheckoutConfig } from '@/lib/stripe/checkout-config'
 import type { ProductForCheckout, CheckoutSessionOptions } from '@/types/checkout'
 
 const mockedGetCheckoutConfig = vi.mocked(getCheckoutConfig)
+
+/** Bumps as the shared order service takes them: priced product plus its order_bumps binding. */
+const asBumps = (...products: ProductForCheckout[]) =>
+  products.map(product => ({ product, price: product.price, orderBumpId: `ob_${product.id}`, accessDuration: null }))
 const mockedGetOrCreateStripeTaxRate = vi.mocked(getOrCreateStripeTaxRate)
 
 // Base checkout config for overriding
@@ -119,6 +131,7 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
     mockStripeCreate = vi.fn().mockResolvedValue({
       id: 'cs_test_123',
       client_secret: 'cs_secret_123',
+      expires_at: Math.floor(Date.now() / 1000) + 86400,
     })
 
     service = new CheckoutService()
@@ -151,6 +164,14 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
     vi.spyOn(service, 'validateTemporalAvailability').mockReturnValue()
     await service.createCheckoutSession({ productId: baseProduct.id }, 'http://localhost/return', undefined, { locale })
     expect(mockStripeCreate).toHaveBeenCalledWith(expect.objectContaining({ locale: locale ?? 'auto' }))
+  })
+
+  it('disables Stripe Adaptive Pricing on the one-time embedded session', async () => {
+    mockedGetCheckoutConfig.mockResolvedValue(baseCheckoutConfig)
+    await service.createStripeSession(buildOptions())
+    const sessionArg = mockStripeCreate.mock.calls[0][0]
+    expect(sessionArg.ui_mode).toBe('embedded_page')
+    expect(sessionArg.adaptive_pricing).toEqual({ enabled: false })
   })
 
   describe('local tax mode', () => {
@@ -248,7 +269,7 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
         price_includes_vat: false,
       }
 
-      await service.createStripeSession(buildOptions({ bumpProduct }))
+      await service.createStripeSession(buildOptions({ bumps: asBumps(bumpProduct) }))
 
       expect(mockedGetOrCreateStripeTaxRate).toHaveBeenCalledTimes(2)
       expect(mockedGetOrCreateStripeTaxRate).toHaveBeenCalledWith({
@@ -286,7 +307,7 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
         price_includes_vat: true,
       }
 
-      await service.createStripeSession(buildOptions({ bumpProduct }))
+      await service.createStripeSession(buildOptions({ bumps: asBumps(bumpProduct) }))
 
       // Only called once for main product
       expect(mockedGetOrCreateStripeTaxRate).toHaveBeenCalledTimes(1)
@@ -347,7 +368,7 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
         price_includes_vat: false,
       }
 
-      await service.createStripeSession(buildOptions({ bumpProduct }))
+      await service.createStripeSession(buildOptions({ bumps: asBumps(bumpProduct) }))
 
       expect(mockedGetOrCreateStripeTaxRate).not.toHaveBeenCalled()
 
@@ -369,10 +390,10 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
     it('should apply global percentage coupon to main product and all bumps when exclude_order_bumps is false', async () => {
       await service.createStripeSession(buildOptions({
-        bumpProducts: [
+        bumps: asBumps(
           buildBumpProduct('bump_1', 20),
           buildBumpProduct('bump_2', 30),
-        ],
+        ),
         coupon: {
           id: 'coupon_1',
           code: 'SAVE20',
@@ -391,10 +412,10 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
     it('should apply global percentage coupon only to main product when exclude_order_bumps is true', async () => {
       await service.createStripeSession(buildOptions({
-        bumpProducts: [
+        bumps: asBumps(
           buildBumpProduct('bump_1', 20),
           buildBumpProduct('bump_2', 30),
-        ],
+        ),
         coupon: {
           id: 'coupon_2',
           code: 'SAVE20MAIN',
@@ -413,10 +434,10 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
     it('should distribute global fixed coupon across eligible main and bump items when exclude_order_bumps is false', async () => {
       await service.createStripeSession(buildOptions({
-        bumpProducts: [
+        bumps: asBumps(
           buildBumpProduct('bump_1', 20),
           buildBumpProduct('bump_2', 30),
-        ],
+        ),
         coupon: {
           id: 'coupon_3',
           code: 'FLAT40',
@@ -435,10 +456,10 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
     it('should not discount bumps for product-scoped coupon unless bump ids are explicitly allowed', async () => {
       await service.createStripeSession(buildOptions({
-        bumpProducts: [
+        bumps: asBumps(
           buildBumpProduct('bump_1', 20),
           buildBumpProduct('bump_2', 30),
-        ],
+        ),
         coupon: {
           id: 'coupon_4',
           code: 'COURSE10',
@@ -457,10 +478,10 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
     it('should never discount bumps for a product-scoped coupon even if bump ids are listed', async () => {
       await service.createStripeSession(buildOptions({
-        bumpProducts: [
+        bumps: asBumps(
           buildBumpProduct('bump_1', 20),
           buildBumpProduct('bump_2', 30),
-        ],
+        ),
         coupon: {
           id: 'coupon_5',
           code: 'COURSE10PLUS',
@@ -482,7 +503,8 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
 
       await service.createStripeSession(buildOptions({
         product,
-        bumpProducts: [buildBumpProduct('bump_1', 0.4)],
+        // An add-on is offered only in the product currency (get_product_order_bumps, place_order).
+        bumps: asBumps({ ...buildBumpProduct('bump_1', 0.4), currency: 'USD' }),
         coupon: {
           id: 'coupon_6',
           code: 'FLAT40CENTS',

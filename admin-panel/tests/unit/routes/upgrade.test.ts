@@ -22,7 +22,7 @@ vi.mock('@/lib/api', () => ({
 const audit = vi.hoisted(() => ({ insert: vi.fn(), saved: vi.fn(), remove: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createPlatformClient: () => ({ from: audit.from }) }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: vi.fn().mockResolvedValue(true) }));
-vi.mock('@/lib/system/upgrade-paths', () => ({ getUpgradeLockFilePath: () => '/lock', getUpgradeLogFilePath: () => '/log', getUpgradeProgressFilePath: (token: string) => `/progress-${token}` }));
+vi.mock('@/lib/system/upgrade-paths', () => ({ getUpgradeLockFilePath: () => '/lock', getUpgradeLogFilePath: (token: string) => `/log-${token}`, getUpgradeProgressFilePath: (token: string) => `/progress-${token}` }));
 import { checkLatestUpdaterCompatibility } from '@/lib/system/updater-compatibility';
 import { getUpgradeCapability } from '@/lib/system/upgrade-runtime-server';
 import { checkRateLimit } from '@/lib/rate-limiting';
@@ -42,7 +42,10 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 describe('upgrade unit PATH', () => {
   it('passes deduplicated server PATH plus running executable directory as one argument', async () => {
     vi.stubEnv('PATH', '/usr/bin:/root/.bun/bin:/usr/bin');
-    expect((await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }))).status).toBe(202);
+    const response = await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }));
+    expect(response.status).toBe(202);
+    const { data } = await response.json();
+    expect(data.log_file).toBe(`/log-${data.token}`);
     const paths = [...new Set(['/usr/bin', '/root/.bun/bin', dirname(process.execPath)])];
     expect(spawn).toHaveBeenCalledWith('/usr/bin/systemd-run', expect.arrayContaining([`--setenv=PATH=${paths.join(':')}`]), expect.any(Object));
   });

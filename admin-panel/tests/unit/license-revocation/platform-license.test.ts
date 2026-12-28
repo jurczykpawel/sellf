@@ -10,7 +10,8 @@ import { resolveCurrentTier } from '@/lib/license/resolve';
 import { getPublicLicenseTier, refreshPublicLicenseSnapshot, stopPublicLicenseRefresh } from '@/lib/license/public-snapshot';
 import { saveIntegrationsConfig } from '@/lib/integrations/save-config';
 
-const mocks = vi.hoisted(() => ({ token: null as string | null, rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ token: null as string | null, rpc: vi.fn(), release: { keys: [] as Array<{ kid: string; alg: string; pem: string }> } }));
+vi.mock('@/lib/license/platform-jwks.json', () => ({ default: mocks.release }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => {
   const chain = { select: () => chain, eq: () => chain, single: async () => ({ data: { sellf_license: mocks.token }, error: null }) };
@@ -19,6 +20,7 @@ vi.mock('@/lib/supabase/admin', () => {
 
 const key = generateSellerKeypair();
 const keys = [{ kid: key.kid, alg: 'ES256', pem: key.publicKeyPem }];
+mocks.release.keys = keys;
 const sha = (order: string) => createHash('sha256').update(order).digest('hex');
 const token = (order: string, extra: Record<string, unknown> = {}) => signLicense({
   v: 1, kid: key.kid, product: 'sellf-pro', email: 'owner@example.com', order, tier: 'pro',
@@ -52,8 +54,7 @@ beforeEach(() => {
   Object.assign(issuer, { list: 'up', asked: [] }); issuer.revoked.clear();
   mocks.rpc.mockReset().mockResolvedValue({ data: { success: true, id: 1, updated_at: 't', changed_fields: [] }, error: null });
   vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('SITE_URL', 'https://example.com');
-  vi.stubEnv('SELLF_LICENSE_KEY', ''); vi.stubEnv('SELLF_JWKS_FALLBACK', JSON.stringify({ keys }));
-  vi.stubEnv('SELLF_PLATFORM_JWKS_URL', 'https://issuer.example.org/api/licenses/jwks?seller=seller-1');
+  vi.stubEnv('SELLF_LICENSE_KEY', '');
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
   mocks.token = token(order);
 });
@@ -95,7 +96,7 @@ describe('a revoked license', () => {
     await refreshPublicLicenseSnapshot();
     await expect(tiers()).resolves.toEqual(['free', 'free']);
     await expect(getEnvLicenseStatus(mocks.token!, 'example.com')).resolves.toMatchObject({ valid: false, reason: 'revoked', tier: null });
-    expect(issuer.asked[0].href).toBe(`https://issuer.example.org/api/licenses/revoked?seller=seller-1&prefix=${sha(order).slice(0, 4)}`);
+    expect(issuer.asked[0].href).toBe(`https://sellf.techskills.academy/api/licenses/revoked?seller=83789f79-bdd7-4918-af1f-e56325fa5070&prefix=${sha(order).slice(0, 4)}`);
   });
 
   it('is noticed within an hour of the refund, and works again within an hour of being restored', async () => {

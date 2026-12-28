@@ -32,6 +32,15 @@ never assigns the buyer transaction to the participant. Full refunds and cancell
 remove participant recording claims and the access granted from them: the claimed product, the composition the order
 recorded (`order_bundle_components`; an order without one follows the current bundle) and the participant's keys in
 `access_terms`, bundles first.
+**Free dates.** An order total of 0 (0 price tier or full-discount code) never opens a payment. `lib/services/free-event-order.ts`
+saves the request in `free_grant_contexts.event_order` (guest: magic link; signed in: `grant-access`), and the claim by the
+confirmed owner calls `place_free_event_order`: `place_order` (session lock, `sold_out`, `event_price_changed`) and
+`complete_offline_order` in one transaction, so a seat exists only after confirmation and one request gives one order.
+The order has provider `free` (kind external: no refund, invoice or affiliate accrual; participant reminders still run).
+`cancel_free_order` (admin) sets it to `cancelled`; triggers release the seat, the access and the licenses.
+`amount = 0` is allowed only for provider `free` and subscription invoices.
+Tests: `tests/unit/events/free-registration.integration.test.ts`, `tests/events-storefront.spec.ts`.
+
 Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing
 `CRON_SECRET` bearer credential. Event Stripe sessions and holds share a 30-minute expiry.
 

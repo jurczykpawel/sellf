@@ -16,6 +16,8 @@ export function mapInvoice(input: InvoiceInput): Record<string, unknown> {
   const article = input.exemption?.match(/art\.?\s*(113|43|82)\b/i)?.[1];
   return {
     kind: 'vat', oid: input.externalKey, oid_unique: 'yes', currency: input.currency,
+    // The rate date is Fakturownia's default for NBP.
+    ...(input.exchangeCurrency && { exchange_currency: input.exchangeCurrency, exchange_kind: 'nbp' }),
     issue_date: input.issuedAt, sell_date: input.issuedAt,
     ...partyFields('seller_', input.seller), ...partyFields('buyer_', input.buyer),
     ...(input.recipient && { recipients: [partyFields('', input.recipient)] }),
@@ -28,6 +30,7 @@ export function mapInvoice(input: InvoiceInput): Record<string, unknown> {
 }
 export class FakturowniaProvider implements InvoiceProvider {
   readonly id = 'fakturownia';
+  readonly exchangeCurrencies = ['PLN'];
   constructor(private domain: string, private token: string, private fetcher: typeof fetch = fetch) {}
   private async request(path: string, invoice?: Record<string, unknown>, method = 'POST'): Promise<{ data?: unknown; error?: string }> {
     if (!domainSchema.safeParse(this.domain).success) return { error: 'Invalid Fakturownia domain' };

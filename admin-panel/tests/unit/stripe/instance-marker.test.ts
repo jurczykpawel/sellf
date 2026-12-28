@@ -19,9 +19,10 @@ vi.mock('@/lib/stripe/customer', () => ({ getOrCreateStripeCustomer: vi.fn(async
 vi.mock('@/lib/stripe/product-price', () => ({ getOrCreateStripePriceForProduct: vi.fn(async () => 'price_1') }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn() }));
 
+// Since Q the one-time session also saves its pending order (@see lib/orders/checkout-order.ts).
+vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { getStripeInstanceId, isForeignStripeMarker, isOwnStripeMarker, readStripeInstanceMarker, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
-import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dynamic-price';
 import { createQuickPaySession } from '@/lib/orders/quick-pay';
 import { CheckoutService } from '@/lib/services/checkout';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -120,15 +121,6 @@ describe('creation paths carry the marker', () => {
     expect(config.subscription_data.metadata[STRIPE_INSTANCE_METADATA_KEY]).toBe(EXPECTED);
   });
 
-  it('pay-what-you-want subscription (subscriptions.create)', async () => {
-    const create = vi.fn(async () => ({ id: 'sub_1', latest_invoice: { id: 'in_1', confirmation_secret: { client_secret: 'pi_1_secret' } } }));
-    await createSubscriptionWithDynamicPrice({
-      stripe: { subscriptions: { create } } as unknown as Stripe, amount: 10, currency: 'PLN', customer: 'cus_1', stripeProductId: 'prod_1',
-      productId: PRODUCT.id, productSlug: 'course', interval: 'month', intervalCount: 1, priceIncludesVat: true, instanceId: EXPECTED,
-    });
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ [STRIPE_INSTANCE_METADATA_KEY]: EXPECTED }) }));
-  });
-
   it('online payment of a transfer order: session and its PaymentIntent', async () => {
     const rpc = vi.fn(async (name: string) => ({ data: name === 'open_order_payment_attempt' ? { id: 'att_1', reused: false, status: 'opening', expires_at: '2026-02-02T12:30:00+00:00' } : null, error: null }));
     const create = vi.fn(async () => ({ id: 'cs_q', url: 'https://checkout.stripe.com/c/pay/cs_q' }));
@@ -144,7 +136,7 @@ describe('creation paths carry the marker', () => {
     ['one-time (embedded and embed checkout)', PRODUCT],
     ['subscription (embedded and embed checkout)', SUB],
   ])('CheckoutService %s', async (_label, product) => {
-    const create = vi.fn(async () => ({ id: 'cs_1', client_secret: 'cs_1_secret' }));
+    const create = vi.fn(async () => ({ id: 'cs_1', client_secret: 'cs_1_secret', expires_at: Math.floor(Date.now() / 1000) + 86400 }));
     const service = new CheckoutService();
     (service as unknown as { stripe: unknown }).stripe = { checkout: { sessions: { create } } };
     await service.createStripeSession({ product, returnUrl: 'https://shop.example/r', email: 'b@example.com' });

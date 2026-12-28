@@ -199,11 +199,8 @@ Two independent things to update:
 - **Supabase** — follow the upstream project's own `update.sh` /
   upgrade notes for the self-hosted stack. This is entirely outside Sellf's
   release cycle.
-- **Sellf** — bump `SELLF_VERSION` in `.env` (or override it at the shell:
-  `SELLF_VERSION=2026.10.4 docker compose up -d`). First back up the database
-  and apply migrations from the target release with `bunx supabase db push
-  --db-url ...`, then `docker compose pull sellf` and `docker compose up -d
-  --force-recreate sellf`. The in-app updater applies migrations only for
+- **Sellf** — first back up the database and apply migrations from the target release with `bunx supabase db push --db-url ...`.
+  If `.env` contains `SELLF_IMAGE`, run `scripts/verify-image.sh <version>` from the `v<version>` release directory and replace the old `SELLF_IMAGE` line with the printed line. Set `SELLF_VERSION=<version>` only if `SELLF_IMAGE` is absent. In the directory with `docker-compose.yml`, check that `docker compose config --images` shows the new image address. Then run `docker compose pull sellf` and `docker compose up -d --force-recreate sellf`. The in-app updater applies migrations only for
   a ready standalone PM2 installation, not for the Docker service.
 
 ## Backup

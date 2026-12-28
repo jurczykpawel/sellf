@@ -275,7 +275,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         throw new ApiValidationError('allowed_emails cannot exceed 500 entries');
       }
       for (const email of body.allowed_emails) {
-        if (typeof email !== 'string' || !isValidEmailFormat(email)) {
+        if (typeof email !== 'string' || !isValidEmailFormat(email.trim())) {
           throw new ApiValidationError(`Invalid email format in allowed_emails: ${email}`);
         }
       }
@@ -375,7 +375,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         return apiError(
           request,
           'CONFLICT',
-          'Coupon has redemption history and cannot be deleted. Deactivate it instead.'
+          'This coupon is linked to an order, which may be unpaid. You can deactivate it but cannot delete it.',
+          { reason: ['order_linked'] }
         );
       }
       console.error('Error deleting coupon:', deleteError);

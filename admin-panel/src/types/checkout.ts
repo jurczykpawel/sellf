@@ -1,3 +1,5 @@
+import type { ValidatedProduct } from '@/lib/services/product-validation';
+import type { CheckoutOrderBump } from '@/lib/orders/checkout-order';
 // Error types for better error handling
 export enum CheckoutErrorType {
   VALIDATION_ERROR = 'VALIDATION_ERROR',
@@ -45,39 +47,7 @@ export interface CheckoutErrorResponse {
 }
 
 // Product types for checkout
-export interface ProductForCheckout {
-  checkout_profile?: unknown;
-  id: string;
-  slug: string;
-  name: string;
-  description: string | null;
-  price: number;
-  currency: string;
-  is_active: boolean;
-  available_from: string | null;
-  available_until: string | null;
-  // Pay What You Want fields
-  allow_custom_price?: boolean;
-  custom_price_min?: number;
-  // Sale price (Omnibus) — when active, this is the price actually charged
-  sale_price?: number | null;
-  sale_price_until?: string | null;
-  sale_quantity_limit?: number | null;
-  sale_quantity_sold?: number | null;
-  // VAT/Tax fields
-  vat_rate: number | null;
-  price_includes_vat: boolean;
-  vat_exempt: boolean;
-  vat_exempt_note: string | null;
-  // Subscription fields (Phase 2 — Subscriptions MVP)
-  product_type: 'one_time' | 'subscription';
-  billing_interval: 'day' | 'week' | 'month' | 'year' | null;
-  billing_interval_count: number | null;
-  recurring_price: number | null;
-  trial_days: number | null;
-  // durable Stripe Price binding
-  stripe_price_id: string | null;
-}
+export type ProductForCheckout = ValidatedProduct;
 
 // User access types
 export interface UserAccessData {
@@ -89,9 +59,8 @@ export interface UserAccessData {
 // Checkout session options
 export interface CheckoutSessionOptions {
   product: ProductForCheckout;
-  /** @deprecated Use bumpProducts instead */
-  bumpProduct?: ProductForCheckout;
-  bumpProducts?: ProductForCheckout[]; // Multiple order bump products
+  /** Order bumps offered with the product, priced from order_bumps (@see lib/orders/checkout-order.ts). */
+  bumps?: CheckoutOrderBump[];
   email?: string;
   userId?: string;
   returnUrl: string;

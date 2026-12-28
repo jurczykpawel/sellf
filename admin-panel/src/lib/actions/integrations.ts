@@ -95,6 +95,7 @@ export async function updateIntegrationsConfig(values: IntegrationsInput) {
       success: false,
       error: result.error,
       errorCode: result.code,
+      licenseError: result.licenseError,
       ...(result.details ? { details: result.details } : {}),
     }
   })

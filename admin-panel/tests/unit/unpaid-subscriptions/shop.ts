@@ -53,15 +53,14 @@ export async function checkout(product: Plan, { buyer, amount }: { buyer?: { id:
   const opened = await open({ productId: product.id, email, ...(amount === undefined ? {} : { customAmount: amount }) });
   signedIn.user = null;
   if (opened.status !== 200) throw new Error(`checkout ${opened.status}: ${opened.body.error}`);
-  const dynamic = amount === undefined ? null : fake.created.at(-1)!;
-  const session = amount === undefined ? fake.sessions.at(-1)!.params : null;
-  const price = dynamic
-    ? { id: `price_dyn_${randomUUID().slice(0, 12)}`, ...dynamic.items[0].price_data }
-    : fake.prices.get(session!.line_items[0].price)!;
-  return lifecycle(email, price, dynamic?.metadata ?? session!.subscription_data.metadata, session?.subscription_data.trial_period_days);
+  const session = fake.sessions.at(-1)!.params;
+  // Stripe makes a price of its own for a line described by `price_data`.
+  const { price: stored, price_data: chosen } = session.line_items[0];
+  const price = chosen ? { id: `price_dyn_${randomUUID().slice(0, 12)}`, ...chosen } : fake.prices.get(stored)!;
+  return lifecycle(email, price, session.subscription_data.metadata, session.subscription_data.trial_period_days, chosen?.unit_amount);
 }
 
-function lifecycle(email: string, price: unknown, metadata: Record<string, string>, trialDays?: number) {
+function lifecycle(email: string, price: unknown, metadata: Record<string, string>, trialDays?: number, paidAmount = 2000) {
   const key = randomUUID().replaceAll('-', '').slice(0, 14);
   const now = Math.floor(Date.now() / 1000);
   const state = { status: 'incomplete' as string, trialEnd: trialDays ? now + trialDays * 86_400 : null, endedAt: null as number | null };
@@ -87,14 +86,14 @@ function lifecycle(email: string, price: unknown, metadata: Record<string, strin
   }) as unknown as Stripe.Invoice;
 
   return {
-    email, state, id: `sub_${key}`,
+    email, state, id: `sub_${key}`, fieldsReference: metadata.sf_attr_ref,
     created: (status?: string) => handleSubscriptionCreated(snapshot(status), db, db, stripe),
     updated: (previous?: string, status?: string) => handleSubscriptionUpdated(snapshot(status), db, db, stripe,
       previous ? { status: previous as Stripe.Subscription.Status } : { latest_invoice: null }),
     deleted: () => { state.status = 'canceled'; state.endedAt = now; return handleSubscriptionDeleted(snapshot(), db, db, stripe); },
     failed: () => handleInvoicePaymentFailed(invoice(`in_fail_${key}`, { status: 'open', amount_due: 2000, attempt_count: 1 }), db, db, stripe),
     paid: () => {
-      const bill = invoice(`in_${key}`, { status: 'paid', amount_paid: state.trialEnd ? 0 : 2000, status_transitions: { paid_at: now } });
+      const bill = invoice(`in_${key}`, { status: 'paid', amount_paid: state.trialEnd ? 0 : paidAmount, status_transitions: { paid_at: now } });
       invoices = [bill];
       return handleInvoicePaid(bill, db, db, stripe);
     },

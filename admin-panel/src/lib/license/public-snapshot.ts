@@ -1,13 +1,13 @@
 /** Local public-render tier; refreshed independently of requests. @see instrumentation.ts */
 import 'server-only';
 import { hasFeature } from '@/lib/license/features';
-import { parseFallbackKeys, verifyPlatformLicenseToken } from '@/lib/license/resolve';
+import { verifyPlatformLicenseToken } from '@/lib/license/resolve';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
-import { platformJwksUrl, refreshPlatformRevocation } from '@/lib/license/platform-revocation';
-import bundled from '@/lib/license/platform-jwks.json';
+import { isPublicKey, offlinePlatformKeys, platformJwksUrl } from '@/lib/license/key-source';
+import { refreshPlatformRevocation } from '@/lib/license/platform-revocation';
 import type { Feature, LicenseTier } from '@/lib/license/features';
 import type { SellfPublicKey } from '@/lib/license-keys/sdk';
 
@@ -39,7 +39,7 @@ async function refreshTier(): Promise<{ unknownKey: boolean; orders: string[] }>
     if (!domain) { unknown(); return { unknownKey: false, orders }; }
     const { data, error } = await createAdminClient().from('integrations_config').select('sellf_license').eq('id', 1).single();
     if (error || !data) return { unknownKey: false, orders };
-    const keys = [...bundled.keys, ...parseFallbackKeys(), ...state.keys];
+    const keys = [...offlinePlatformKeys(), ...state.keys];
     let unknownKey = false;
     let best: { tier: LicenseTier; expiry: number | null } | undefined;
     for (const token of [data.sellf_license, process.env.SELLF_LICENSE_KEY]) {
@@ -68,8 +68,7 @@ async function refreshKeys(unknownKey: boolean): Promise<void> {
     if (!response.ok) return;
     const body = await response.json() as { keys?: unknown };
     if (!Array.isArray(body.keys) || body.keys.length > 32) return;
-    const keys = body.keys.filter((key): key is SellfPublicKey => !!key && typeof key === 'object' &&
-      typeof key.kid === 'string' && key.alg === 'ES256' && typeof key.pem === 'string' && key.pem.length <= 8192);
+    const keys = body.keys.filter(isPublicKey).filter(key => key.pem.length <= 8192);
     if (keys.length) { state.keys = keys; await refreshTier(); }
   } catch { /* Retain the last local key set during an issuer outage. */ }
 }

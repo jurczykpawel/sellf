@@ -94,7 +94,7 @@ describe('webhook state with an env key', () => {
   })
   it('gives up on a hanging Stripe after the 15 s the rest of the panel uses', async () => {
     await getWebhookRegistrationInfo()
-    expect(state.clientOptions).toMatchObject({ timeout: 15_000 })
+    expect(state.clientOptions).toMatchObject({ timeout: 15_000, maxNetworkRetries: 0 })
   })
   it('says unknown when Stripe cannot be asked', async () => {
     state.listFails = true

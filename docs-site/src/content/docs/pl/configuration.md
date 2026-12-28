@@ -211,6 +211,8 @@ To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu 
 | Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
 | Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
 
+Długie wiersze w blokach kodu zawijają się na ekranie. Przycisk **Kopiuj kod** zachowuje oryginalny podział wierszy. Szeroką tabelę przewiniesz palcem w bok lub strzałkami po przejściu do niej klawiszem Tab. Listy zadań są tylko do odczytu.
+
 Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
 zapisujesz w `content_config.content_items` z `type` `external_link`
 (`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
@@ -274,6 +276,14 @@ Kupujący logują się linkiem. Hasło działa tylko wtedy, gdy ustawi je admini
 
 Chwilowy błąd sieci lub przekroczenie limitu zapytań przy sprawdzaniu sesji w przeglądarce nie wylogowuje kupującego ani administratora. Nieprawidłowa sesja lub usunięte konto nadal wymagają ponownego zalogowania.
 
+## Cel sprzedaży
+
+Pulpit zachowuje cel w walucie, w której go zapisano. Zmiana waluty wyświetlania nie zmienia celu. Jeśli zapis się nie uda, na pulpicie zobaczysz komunikat o błędzie.
+
+## Płatności testowe
+
+Przychód, cel sprzedaży, wykresy, lejek i podsumowanie płatności domyślnie pomijają rozpoznane płatności testowe Stripe i ich zwroty. Jeśli masz takie płatności, obok filtra produktu otwórz **⋯** i zaznacz **Uwzględnij płatności testowe**. Adres pulpitu zapamięta wybór. Na liście płatności i w szczegółach zobaczysz oznaczenie **Testowa**. Zamówienia o nieznanym trybie nadal wliczamy do sprzedaży.
+
 ## Lejek porzuconych płatności
 
 Dashboard admina pokazuje zapisane próby płatności z ostatnich 7, 30 lub 90 dni
@@ -281,8 +291,9 @@ z podziałem na produkty. Obowiązuje filtr produktu z dashboardu. Okres dotyczy
 utworzenia rekordu; liczby pokazują bieżące statusy. `abandoned` oznacza rekord
 oznaczony jako porzucony po wygaśnięciu lub zamknięciu sesji. `pending` pozostaje
 osobną kategorią, także po terminie wygaśnięcia. Opłacone obejmują płatności zakończone,
-zwrócone, częściowo zwrócone i sporne; ich udział to liczba opłaconych / wszystkie
-rekordy z okresu.
+zwrócone, częściowo zwrócone i sporne; ich udział to liczba opłaconych / rozpoczęte płatności.
+
+**Nie kliknęli „Zapłać”** obejmuje otwarcia formularza sklepu bez jego zatwierdzenia, gdy zamówienie nadal oczekuje lub zostało porzucone. Pomijamy je w rozpoczętych, oczekujących i porzuconych oraz przy obliczaniu udziału opłaconych. Formularz osadzony i zamówienia sprzed wersji 2026.12.6 nie mają oznaczenia kliknięcia, więc nadal liczymy je od otwarcia. Gdy brakuje adresu gościa, lista i szczegóły pokazują **Nieznany klient**.
 
 To rekordy płatności, a nie unikalni kupujący ani pełny lejek wizyt lub sesji.
 Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne;
@@ -319,6 +330,11 @@ wypłacić, również przez ręczne korekty. Przed kolejną sprzedażą ustaw og
 okres zwrotu, jeśli prowizje mają dojrzewać; zapisane prowizje zachowują pierwotną
 politykę. Prowizje testowe są widoczne, ale nie wchodzą do rzeczywistych wypłat.
 
+Gdy Sellf obciąża kupującego w jego walucie (cena przeliczona z waluty sklepu), prowizja liczy się w walucie sklepu
+od kwoty netto pozycji przeliczonej po kursie zapisanym w zamówieniu. Partner ma więc jedno saldo i jeden próg wypłaty.
+Przykład: sprzedaż w EUR przy regule 20 zł daje prowizję 20 zł w saldzie PLN, a reguła 30% daje 30% kwoty netto
+w złotych.
+
 **Udział współtwórcy.** W **Produkt → Sprzedaż i rozliczenia → Udział współtwórcy** dajesz jednej osobie (po adresie
 e-mail jej konta) procent albo stałą kwotę z każdej sprzedaży produktu jednorazowego, z kuponem lub bez. Udział
 sumuje się z prowizją partnera, także gdy to ta sama osoba, i dotyczy tylko zakupów po zapisaniu. Opublikuj
@@ -352,6 +368,8 @@ elementu embeda. Kupujący nadal może go zmienić:
 `POST /api/embed/checkout-session` przyjmuje opcjonalne `couponCode` (litery, cyfry, `_`, `.`, `-`;
 do 64 znaków). Nieprawidłowy lub niemożliwy do użycia kod zwraca `400` z polem `error`, bez
 tworzenia sesji.
+
+Osadzony checkout pokazuje cenę w walucie produktu; Stripe nie przelicza jej na walutę kupującego (Sellf wyłącza Adaptive Pricing Stripe w sesjach osadzonych i na stronach płatności Stripe, także przy **Zapłać online** dla zamówienia). Wyjątkiem są sesje [Managed Payments](/pl/payment-mode/): Stripe nie przyjmuje tam tego ustawienia.
 
 ## Przerwa techniczna
 
@@ -395,6 +413,8 @@ Prośba o darmowy produkt jest zawsze przyjmowana; na link logowania czeka 20 pr
 Przy `DEMO_MODE=true` panel nie sprawdza żadnego klucza Stripe i nie odświeża ze Stripe listy metod płatności: login administratora demo jest publiczny. W sklepie test połączenia i sprawdzenie uprawnień w kreatorze klucza działają najwyżej 20 razy na 10 minut dla każdego administratora.
 
 ## Twoja licencja Sellf
+
+Płatne funkcje włącza tylko licencja podpisana przez wydawcę Sellfa. Sellf sprawdza ją kluczami publicznymi wydawcy, które są w każdym wydaniu i odświeżają się z `sellf.techskills.academy`, więc licencja działa także wtedy, gdy ten adres nie odpowiada.
 
 Od 2026.12.6 Sellf sprawdza też własną licencję na liście cofniętych wystawcy, w tle i najwyżej raz na godzinę. Wysyła tylko 4 pierwsze znaki skrótu numeru zamówienia licencji. Cofnięta licencja (na przykład po zwrocie) przestaje włączać płatne funkcje, a **Ustawienia → Licencja** o tym informują; ważny klucz w `SELLF_LICENSE_KEY` nadal działa. Gdy wystawca nie odpowiada, zostaje ostatni znany wynik, a licencja nigdy nie sprawdzona działa.
 

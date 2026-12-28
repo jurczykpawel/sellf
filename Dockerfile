@@ -43,7 +43,7 @@ ENV NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \
     NEXT_PUBLIC_BASE_URL=https://placeholder.example.com \
     NEXT_PUBLIC_APP_URL=https://placeholder.example.com
 
-RUN node node_modules/next/dist/bin/next build
+RUN node scripts/patch-next.mjs && node node_modules/next/dist/bin/next build
 
 # --- Production ---
 FROM node-base AS runner

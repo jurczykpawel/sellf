@@ -1,0 +1,190 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomInt, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { databaseReturnSql } from './fixtures/database-return';
+
+describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('manual database return', () => {
+  const id = randomUUID();
+  const key = id.replaceAll('-', '');
+  const email = key + '@kb2.test';
+  const first = `update public.products set price=10 where slug='${key}a'`;
+  const second = `update public.products set price=20 where slug='${key}b'`;
+  const orderNumber = randomInt(10000000, 20000000);
+  const order = (suffix: number) => `insert into public.payment_transactions(order_number,customer_email,amount,currency,session_id,provider_payment_ref)
+    values (${orderNumber + suffix},'${email}',100,'PLN','cs_${key}${suffix}','pi_${key}${suffix}')`;
+  const account = (prefix: string) => `insert into auth.users(id,email) values(gen_random_uuid(),'${prefix}${email}')`;
+  const denied = 'Data changed since preview';
+  it.each([
+    ['session refresh', '', `update auth.sessions set refreshed_at=now() where id='${id}'`, 'ok|0'],
+    ['second changed row', first, second, 'ok|0'],
+    // Both tables are already in the preview. Only the counts should veto these returns.
+    ['new order survives', order(1), order(2), denied + '|2'],
+    ['new account', account('before'), account('after'), denied + '|0'],
+    ['first product change', '', first, denied + '|0'],
+  ])('%s', (_, before, after, expected) => {
+    const db = getTestDatabaseContainer();
+    expect(db).toBe('supabase_db_sellf-kb2');
+    const result = execFileSync('docker', ['exec','-i',db,'psql','-U','postgres','-qAt','-v','ON_ERROR_STOP=1'], {
+      encoding: 'utf8', input: `
+      begin; set local search_path=''; set local request.jwt.claim.role='service_role';
+      set local client_min_messages=error;
+      insert into auth.users(id,email) values('${id}','${email}');
+      insert into auth.sessions(id,user_id) values('${id}','${id}');
+      insert into public.products(name,slug) values ('a','${key}a'),('b','${key}b');
+      ${databaseReturnSql()}
+      ${before};
+      do $check$ declare shown jsonb := public.sellf_return(true); begin
+        if shown ? 'snapshot' then raise exception 'Unexpected snapshot'; end if;
+        ${after};
+        begin perform public.sellf_return(false,shown);
+        exception when raise_exception then perform set_config('test.refusal',sqlerrm,true); end;
+      end $check$;
+      select coalesce(current_setting('test.refusal',true),'ok'),count(*) from public.payment_transactions
+        where customer_email='${email}'; rollback;`,
+    });
+    expect(result.trim().split('\n').at(-1)).toBe(expected);
+  }, 30000);
+});
+
+const source = readFileSync('scripts/upgrade.sh', 'utf8');
+const block = source.slice(source.indexOf('return_database() {'), source.indexOf('MIGRATION_UNKNOWN=""'));
+it.each([
+  ['0 500','{"code":"57014"}',false],
+  ['0 502','<html>Bad gateway</html>',true],
+  ['52 000','',true],
+  ['0 200','{}',true],
+  ['0 400','{"code":"P0001","message":"Data changed since preview"}',false],
+] as const)('settles %s against the registry', (status, body, waits) => {
+  const result = spawnSync('bash',['-c',`
+    set -eu
+    TMP_DIR=$(mktemp -d)
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    LOG_FILE=$TMP_DIR/log DB_FILE=copy DB_RETURN=true PM2_NAME=fixture PM2_BIN=true MANUAL_RETURN=true
+    pm2_status() { echo stopped; }
+    log() { :; }
+    sleep() { echo "wait $1"; }
+    restore_rpc() { return 1; }
+    pending_registry_state() { echo registry >&3; echo all; }
+    exec 3>&1
+    echo '${status}' >"$TMP_DIR/migration-response.status"
+    echo '${body}' >"$TMP_DIR/migration-response.json"
+    ${block}
+  `], { encoding:'utf8' });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe('');
+  expect(result.stdout.includes('wait 121')).toBe(waits);
+  expect(result.stdout).toContain('registry');
+  if (status === '0 400') expect(result.stdout).toContain('Run the command again');
+});
+
+it.each([['2026.12.6', true, true], ['2026.12.7', true, false], ['2026.12.6', false, false]] as const)(
+  'requires matching backup %s and server.js=%s for automatic return', (version, server, allowed) => {
+    const helpers = source.split('# database-backup:start')[1].split('# database-backup:end')[0];
+    const gate = source.slice(source.indexOf('      if [ -n "$DB_FILE$DB_EXPORT_STATE"'), source.indexOf('    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :'));
+    const result = execFileSync('bash',['-ec',`
+      ${helpers}
+      DB_SQL=$(mktemp -d)
+      trap 'rm -rf "$DB_SQL"' EXIT
+      BACKUP_DIR=$DB_SQL DB_FILE=file DB_EXPORT_STATE='' DB_RETURN=false
+      mkdir -p "$BACKUP_DIR/.next/standalone"
+      echo ${version} >"$BACKUP_DIR/version.txt"
+      ${server ? 'touch "$BACKUP_DIR/.next/standalone/server.js"' : ':'}
+      touch "$DB_SQL/20261222120000.gz"
+      APPLIED='[{"version":"20261222120000"}]'
+      PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+      with_return_point() { :; }
+      log() { :; }
+      if true; then
+      ${gate}
+      echo "$DB_RETURN"
+    `], { encoding:'utf8' });
+    expect(result.trim()).toBe(String(allowed));
+  });
+
+it('prints an unknown outcome and can then finish a committed manual return without another export', () => {
+  const script = `
+    set -eu
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    APPLIED_STATE=ok MANUAL_RETURN=true DB_FILE=copy DB_SQL=$INSTALL_DIR TMP_DIR=$INSTALL_DIR LOG_FILE=/dev/null
+    PM2_NAME=fixture PM2_BIN=true MAINTENANCE_FILE=marker EXTRACT_DIR=$INSTALL_DIR
+    mkdir -p "$INSTALL_DIR/.backup/.next/standalone"
+    touch "$INSTALL_DIR/.backup/.next/standalone/server.js"
+    echo 2026.12.6 >"$INSTALL_DIR/.backup/version.txt"
+    echo 2026.12.7 >"$INSTALL_DIR/version.txt"
+    echo '0 400' >"$INSTALL_DIR/migration-response.status"
+    restore_rpc() { return 1; }
+    pm2_status() { echo stopped; }
+    pending_registry_state() { echo unreadable; }
+    maintenance_keep() { :; }
+    write_failure() { :; }
+    rollback_code() { echo code-only; }
+    migration_rpc() { exit 7; }
+    database_backup() { exit 8; }
+    ${source.split('# database-backup:start')[1].split('# database-backup:end')[0]}
+    ( ${block} ) || :
+    APPLIED='[{"version":"20261222120000_release_2026_12_6"}]'
+    ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
+    ${block}
+  `;
+  const result = spawnSync('bash',['-c',script],{encoding:'utf8'});
+  expect(result.stdout + result.stderr).toMatch(/could not be verified/);
+  expect(result.stdout).toContain('code-only');
+  expect(result.status).toBe(0);
+});
+
+it.each([['sellf_export',18],['sellf_export',0],['apply_migration',0]] as const)(
+  'redacts %s response with curl exit %i', (endpoint, rc) => {
+    const log = execFileSync('bash',['-ec',`
+      TMP_DIR=$(mktemp -d)
+      trap 'rm -rf "$TMP_DIR"' EXIT
+      SERVICE_KEY=fixture SUPABASE_URL=http://127.0.0.1 LOG_FILE=$TMP_DIR/log
+      log() { echo "$*" >>"$LOG_FILE"; }
+      curl() {
+        echo '{"details":"Failing row contains (encrypted_password, buyer@example.test)","code":"23505","message":"duplicate key value"}' >"$TMP_DIR/migration-response.json"
+        echo 500; return ${rc}
+      }
+      ${source.match(/migration_rpc\(\) \{[\s\S]*?\n\}/)?.[0]}
+      migration_rpc ${endpoint} '{}' || :
+      cat "$LOG_FILE"
+    `],{encoding:'utf8'});
+    expect(log).not.toMatch(/encrypted_password|buyer@example/);
+    expect(log).toContain(endpoint);
+    expect(log).toContain('500');
+    expect(log).toContain('curl exit ' + rc);
+    // Support needs the database error; only a complete response is trusted, never export messages.
+    expect(log.includes('23505')).toBe(rc === 0);
+    expect(log.includes('duplicate key value')).toBe(endpoint === 'apply_migration');
+  });
+
+it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order number on manual return', () => {
+  const db = getTestDatabaseContainer();
+  expect(db).toBe('supabase_db_sellf-kb2');
+  const output = execFileSync('docker',['exec','-i',db,'psql','-U','postgres','-qAt','-v','ON_ERROR_STOP=1'],{
+    encoding:'utf8', input: `
+      begin; set local search_path=''; set local request.jwt.claim.role='service_role';
+      set local client_min_messages=error;
+      alter sequence public.payment_order_number_seq restart with 700000;
+      ${databaseReturnSql()}
+      select nextval('public.payment_order_number_seq');
+      select public.sellf_return(false,public.sellf_return(true));
+      select nextval('public.payment_order_number_seq'); rollback;`,
+  });
+  expect(output.trim().split('\n').at(-1)).toBe('700001');
+},30000);
+
+it.each([['2026.12.7', 0], ['2026.12.7-rc.2', 0], ['v2026.12.7-rc.12', 0], ['2026.12.8', 1], ['2026.12.7-beta', 1]])(
+  'manual return from installed version %s exits %i', (version, status) => {
+    const start = source.indexOf('  if [ "$APPLIED_STATE" != ok ] || ! matching_backup');
+    const guard = source.slice(start, source.indexOf('  if jq -e', start));
+    const result = spawnSync('bash', ['-c', `
+      INSTALL_DIR=$(mktemp -d); trap 'rm -rf "$INSTALL_DIR"' EXIT
+      echo ${version} >"$INSTALL_DIR/version.txt"
+      APPLIED_STATE=ok; matching_backup() { :; }
+      if true; then
+      ${guard}
+      fi`]);
+    expect(result.status).toBe(status);
+  });

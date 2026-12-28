@@ -3,6 +3,11 @@ import type { ContentDeliveryType } from '@/lib/validations/product';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
+  sales_mode?: 'direct' | 'managed';
+  /** Set when `name` shows a translation: the base name, for records and analytics. */
+  canonical_name?: string;
+  imageAlt?: string;
+  stripe_tax_code?: string | null;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];
@@ -82,6 +87,9 @@ export interface Product {
   checkout_template: string
   custom_checkout_fields: import('@/lib/validations/custom-checkout-fields').CustomFieldDefinition[]
   // Embed checkout (per-product toggle; complements env-level origin allowlist)
+  delivery_consent_required?: boolean
+  delivery_consent_text_pl?: string | null
+  delivery_consent_text_en?: string | null
   lead_consent_required?: boolean
   lead_consent_version?: string
   lead_consent_text_pl?: string

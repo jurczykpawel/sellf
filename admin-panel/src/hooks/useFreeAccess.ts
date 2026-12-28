@@ -10,6 +10,7 @@ import { submitMagicLink, magicLinkRetryAt } from '@/lib/auth/magic-link/submit'
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import type { User } from '@supabase/supabase-js';
 import type { Product } from '@/types';
+import type { EventRegistration } from '@/lib/services/free-event-order';
 
 /**
  * Hook for the "get product for free" flow used by checkout pages.
@@ -27,6 +28,9 @@ interface UseFreeAccessOptions {
   product: Product;
   collectTermsOfService: boolean;
   onAccessGranted: () => void;
+  /** The guest's address: the page's one copy, which the buyer data check reads as well. */
+  email: string;
+  onEmailChange: (email: string) => void;
   onError: (msg: string) => void;
   /** When set, this is a full-discount coupon flow. The code is attached to
    *  the grant-access request and to the magic-link redirect URL. */
@@ -37,6 +41,10 @@ interface UseFreeAccessOptions {
   customFieldValues?: Record<string, string>;
   /** Receives per-field error codes (client or server) so the form can show them next to each field. */
   onFieldErrors?: (errors: Record<string, string>) => void;
+  /** Free event date: the registration to send, or null while the form is incomplete (it shows why). */
+  eventOrder?: () => EventRegistration | null;
+  /** The server refused a registration: the date filled up or stopped being free. */
+  onEventRefused?: (code: 'sold_out' | 'event_price_changed') => void;
 }
 
 interface UseFreeAccessReturn {
@@ -56,10 +64,14 @@ export function useFreeAccess({
   product,
   collectTermsOfService,
   onAccessGranted,
+  email: pwywFreeEmail,
+  onEmailChange: setPwywFreeEmail,
   onError,
   couponCode,
   customFieldValues,
   onFieldErrors,
+  eventOrder,
+  onEventRefused,
 }: UseFreeAccessOptions): UseFreeAccessReturn {
   const locale = useLocale();
   const tAuth = useTranslations('auth');
@@ -71,13 +83,14 @@ export function useFreeAccess({
   const captcha = useCaptcha();
   const showTos = shouldShowTosCheckbox(collectTermsOfService, !user);
 
-  const [pwywFreeEmail, setPwywFreeEmail] = useState('');
   const [pwywFreeTermsAccepted, setPwywFreeTermsAccepted] = useState(false);
   const [pwywFreeLoading, setPwywFreeLoading] = useState(false);
   const [pwywFreeMessage, setPwywFreeMessage] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);
 
   const handlePwywFreeAccess = useCallback(async () => {
     if (!user) return;
+    const registration = eventOrder?.();
+    if (registration === null) return;
     setPwywFreeLoading(true);
     try {
       const hasCustomFields = !!customFieldValues && Object.keys(customFieldValues).length > 0;
@@ -87,6 +100,7 @@ export function useFreeAccess({
         body: JSON.stringify({
           ...(couponCode ? { couponCode } : {}),
           ...(hasCustomFields ? { customFieldValues } : {}),
+          ...(registration ? { eventOrder: registration } : {}),
         }),
       });
       const data = await response.json();
@@ -96,6 +110,7 @@ export function useFreeAccess({
           onAccessGranted();
           return;
         }
+        if (registration && (data.error === 'sold_out' || data.error === 'event_price_changed')) { onEventRefused?.(data.error); return; }
         onError(data.error || t('failedToGetAccess'));
         return;
       }
@@ -103,7 +118,7 @@ export function useFreeAccess({
       void track('generate_lead', {
         value: 0,
         currency: product.currency,
-        items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
+        items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: 0, quantity: 1 }],
         userEmail: user.email || undefined,
       }).catch(() => {});
       onAccessGranted();
@@ -112,7 +127,7 @@ export function useFreeAccess({
     } finally {
       setPwywFreeLoading(false);
     }
-  }, [user, product, couponCode, customFieldValues, track, onAccessGranted, onError, onFieldErrors, t]);
+  }, [user, product, couponCode, customFieldValues, track, onAccessGranted, onError, onFieldErrors, eventOrder, onEventRefused, t]);
 
   const handlePwywFreeMagicLink = useCallback(async () => {
     if (!pwywFreeEmail) {
@@ -134,6 +149,8 @@ export function useFreeAccess({
       setPwywFreeMessage({ type: 'error', text: t('profile.fixFields') }); captcha.reset(); return;
     }
 
+    const registration = eventOrder?.();
+    if (registration === null) { captcha.reset(); return; }
     setPwywFreeLoading(true);
     setPwywFreeMessage({ type: 'info', text: t('sendingMagicLink') });
     try {
@@ -147,6 +164,7 @@ export function useFreeAccess({
         couponCode,
         successUrl,
         customFieldValues,
+        ...(registration ? { eventOrder: registration } : {}),
       });
       if (!result.ok) {
         if (result.fieldErrors) onFieldErrors?.(result.fieldErrors);
@@ -170,16 +188,16 @@ export function useFreeAccess({
       await track('generate_lead', {
         value: 0,
         currency: product.currency,
-        items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
+        items: [{ item_id: product.id, item_name: product.canonical_name ?? product.name, price: 0, quantity: 1 }],
         userEmail: pwywFreeEmail,
       });
-      setPwywFreeMessage({ type: 'success', text: t('checkEmailForMagicLink') });
+      setPwywFreeMessage({ type: 'success', text: t(registration ? 'checkEmailForEventLink' : 'checkEmailForMagicLink') });
     } catch {
       setPwywFreeMessage({ type: 'error', text: t('unexpectedError') });
     } finally {
       setPwywFreeLoading(false);
     }
-  }, [customFieldValues, onFieldErrors, pwywFreeEmail, pwywFreeTermsAccepted, showTos, captcha, product, couponCode, searchParams, t, tCompliance, tDemo, tAuth, track, locale]);
+  }, [customFieldValues, onFieldErrors, pwywFreeEmail, pwywFreeTermsAccepted, showTos, captcha, product, couponCode, searchParams, eventOrder, t, tCompliance, tDemo, tAuth, track, locale]);
 
   return {
     pwywFreeEmail,

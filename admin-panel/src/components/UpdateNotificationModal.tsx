@@ -9,6 +9,7 @@
  * @see /hooks/useUpdateCheck.ts
  */
 
+import { PM2_SAVE_WARNING } from '@/lib/system/update-failure';
 import { useLocale, useTranslations } from 'next-intl';
 import UpgradeInstructions from '@/components/UpgradeInstructions';
 import UpdateFailureLines from '@/components/UpdateFailureLines';
@@ -27,6 +28,7 @@ const UPGRADE_STEPS = [
   { key: 'downloading', label: 'steps.downloading' },
   { key: 'backing_up', label: 'steps.backingUp' },
   { key: 'extracting', label: 'steps.extracting' },
+  { key: 'startup_check', label: 'steps.startupCheck' },
   { key: 'migrating', label: 'steps.migrating' },
   { key: 'restarting', label: 'steps.restarting' },
 ];
@@ -198,6 +200,12 @@ export default function UpdateNotificationModal({
             {isDone && (
               <div className="mb-4 p-3 bg-sf-success-soft border border-sf-success/20">
                 <p className="text-sm text-sf-success">{upgradeProgress?.message}</p>
+                {upgradeProgress.details?.cause && (
+                  <p className="mt-2 text-sm text-sf-warning">{t('progress.backupSkipped', { state: upgradeProgress.details.cause })}</p>
+                )}
+                {upgradeProgress.code === PM2_SAVE_WARNING && (
+                  <p className="mt-2 text-sm text-sf-warning">{t('progress.pm2SaveFailed')}</p>
+                )}
               </div>
             )}
 

@@ -10,6 +10,7 @@ import { verifyCaptchaToken } from '@/lib/captcha/verify';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { isMaintenanceActive, maintenanceErrorBody } from '@/lib/maintenance/guard';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 
 export async function POST(request: Request) {
   try {
@@ -88,13 +89,15 @@ export async function POST(request: Request) {
     }
 
     // Fetch product details
-    const { data: product, error: productError } = await supabase
+    const { data: visible } = await supabase
       .from('products')
       .select('id, name, slug, price, currency, icon, enable_waitlist')
       .eq('id', productId)
-      .single();
+      .maybeSingle();
+    // Before the sale starts and after it ends the visitor's session does not see the product.
+    const product = visible ?? await findWaitlistProduct({ id: productId });
 
-    if (productError || !product) {
+    if (!product) {
       return NextResponse.json(
         { error: 'Product not found' },
         { status: 404 }

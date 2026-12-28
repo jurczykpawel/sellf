@@ -89,6 +89,21 @@ describe('the mail with a new license key', () => {
     expect(mail.HTML).toContain('Poprzedni klucz licencyjny przestał działać');
   });
 
+  it('writes in the language of the order when the license itself has none', async () => {
+    const email = shop.buyer();
+    const id = randomUUID();
+    await shop.client.from('payment_transactions').insert({ id, session_id: `cs_${id.replaceAll('-', '')}`, product_id: shop.first.id,
+      customer_email: email, amount: 3000, currency: 'PLN', status: 'completed', metadata: { locale: 'pl' } }).throwOnError();
+    try {
+      const [license] = await leakAndReissue(() => [shop.issue({ email, orderId: id, source: 'purchase' })]);
+      expect((await shop.row(license.id)).customer_locale).toBeNull();
+      const [mail] = await mails(email);
+      expect(mail.HTML).toContain('Poprzedni klucz licencyjny przestał działać');
+    } finally {
+      await shop.client.from('payment_transactions').delete().eq('id', id).throwOnError();
+    }
+  });
+
   it('keeps the sentence out of an ordinary license mail', async () => {
     const email = shop.buyer();
     await shop.ownKey();

@@ -13,6 +13,8 @@ import {
 } from '@/lib/auth/magic-link-redirect';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { localizedProductName } from '@/lib/products/localized-read';
+import type { EventRegistration } from '@/lib/services/free-event-order';
 import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 
 import { allowMailToAddress, allowOrderMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
@@ -38,6 +40,8 @@ export interface MagicLinkRequestInput {
   couponCode?: string;
   successUrl?: string;
   customFieldValues?: Record<string, string>;
+  /** free_product: a registration for a free event date (@see lib/services/free-event-order.ts). */
+  eventOrder?: EventRegistration & { ip: string };
   /** post_checkout: the buyer clicked "Resend login link" (not the page's automatic send). */
   resend?: boolean;
   /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click.
@@ -48,7 +52,7 @@ export interface MagicLinkRequestInput {
 export interface SendTrustedMagicLinkInput {
   transactionalOnly?: boolean;
   paidTransferAccess?: true;
-  freeGrant?: { productSlug: string; locale?: string; couponCode?: string; successUrl?: string; customFieldValues?: Record<string, string> };
+  freeGrant?: { productSlug: string; locale?: string; couponCode?: string; successUrl?: string; customFieldValues?: Record<string, string>; eventOrder?: EventRegistration & { ip: string } };
   email: string;
   redirectTo: string;
   data?: Record<string, string | Record<string, string>>;
@@ -125,11 +129,14 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   let data = input.data;
   let grantRequestId: string | undefined;
   if (input.freeGrant) {
-    const prepared = await prepareFreeGrantRequest(createAdminClient(), normalizedEmail, input.freeGrant.productSlug, input.freeGrant.customFieldValues);
+    const prepared = input.freeGrant.eventOrder
+      ? await prepareEventRequest(normalizedEmail, input.freeGrant, input.freeGrant.eventOrder)
+      : await prepareFreeGrantRequest(createAdminClient(), normalizedEmail, input.freeGrant.productSlug, input.freeGrant.customFieldValues);
     if (!prepared.ok) return { ok: false, code: prepared.code, ...(prepared.fieldErrors ? { fieldErrors: prepared.fieldErrors } : {}) };
     grantRequestId = prepared.requestId;
-    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId });
-    data = { ...data, purchase_product: prepared.productName };
+    const link = { ...input.freeGrant, eventOrder: undefined };
+    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...link, grantRequestId });
+    data = { ...data, purchase_product: await localizedProductName(createAdminClient(), input.freeGrant.productSlug, input.freeGrant.locale ?? 'en', prepared.productName) };
   }
   const result = await deliverMagicLink({
     email: normalizedEmail,
@@ -186,7 +193,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   if (input.flow === 'free_product') {
     return sendTrustedMagicLink({
       visitorRequest: true,
-      freeGrant: { productSlug: input.productSlug, locale: input.locale, couponCode: input.couponCode, successUrl: input.successUrl, customFieldValues: input.customFieldValues },
+      freeGrant: { productSlug: input.productSlug, locale: input.locale, couponCode: input.couponCode, successUrl: input.successUrl, customFieldValues: input.customFieldValues, eventOrder: input.eventOrder },
       email,
       redirectTo: buildFreeProductMagicLinkRedirect({
         origin,
@@ -226,4 +233,15 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
     redirectTo,
     deviceBinding: buyer ? buyer.deviceBinding : input.deviceBinding,
   });
+}
+
+/** The registration is priced and checked before its link goes out (imported lazily: the module sends mail itself). */
+async function prepareEventRequest(email: string, grant: NonNullable<SendTrustedMagicLinkInput['freeGrant']>, order: EventRegistration & { ip: string }) {
+  const { saveEventRegistration } = await import('@/lib/services/free-event-order');
+  const { ip, ...registration } = order;
+  const saved = await saveEventRegistration(createAdminClient(), { email, slug: grant.productSlug, registration, ip,
+    couponCode: grant.couponCode, customFieldValues: grant.customFieldValues });
+  if (saved.ok) return { ok: true as const, requestId: saved.requestId, productName: saved.productName, fieldErrors: undefined };
+  const code = saved.error === 'maintenance' ? 'maintenance' as const : saved.error === 'send_failed' ? 'send_failed' as const : 'invalid_request' as const;
+  return { ok: false as const, code, fieldErrors: saved.fieldErrors };
 }

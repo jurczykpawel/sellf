@@ -342,6 +342,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'CONFLICT', 'The refund of this request is still in progress; repeat the request in a moment.',
         { reason: ['request_in_progress'] });
     }
+    // Stripe may have taken the refund: reopening the request could pay the buyer twice.
+    if (!result.ok && result.error === 'outcome_unknown') {
+      return apiError(request, 'INTERNAL_ERROR', 'Stripe did not confirm the refund. The request stays approved; check the payment before refunding again.',
+        { reason: ['refund_outcome_unknown'] });
+    }
     if (!result.ok) {
       if (result.refundExists) {
         return apiError(request, 'CONFLICT', 'This request already has a refund; it stays approved.', { reason: ['request_not_open'] });

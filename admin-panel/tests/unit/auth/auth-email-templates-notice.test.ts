@@ -57,7 +57,7 @@ describe('Auth mail templates of this release', () => {
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(readFileSync(join(root, 'supabase/templates', template.file)));
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(`subject = '${template.subject}'`);
     expect({ version: AUTH_EMAIL_TEMPLATES_VERSION, sha256: hash.digest('hex') }).toEqual({
-      version: '2026.12.6', sha256: 'ec3cf172345ee88b08b8d3545d1ebaae23ad73b73481de5efd265f9a1b256982',
+      version: '2026.12.7', sha256: '1e7f48a82e600ac4c83e37fd1c1dbc150de71818d951d69615dcc20fd5531b5d',
     });
   });
 
@@ -69,7 +69,7 @@ describe('Auth mail templates of this release', () => {
 
 function show(locale: 'en' | 'pl') {
   return render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en },
-    React.createElement(AuthEmailTemplatesNotice)));
+    React.createElement('main', { id: 'main-content', tabIndex: -1 }, React.createElement(AuthEmailTemplatesNotice))));
 }
 
 describe('dashboard notice', () => {
@@ -111,6 +111,7 @@ describe('dashboard notice', () => {
     show(locale);
     fireEvent.click(screen.getByRole('button', { name: messages.authEmailTemplates.confirm }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith(messages.authEmailTemplates.confirmed));
+    expect(document.activeElement?.id).toBe('main-content');
     expect(messages.authEmailTemplates.confirmed).toBeTruthy();
   });
 });

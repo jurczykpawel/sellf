@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({
     from: (table: string) => {
       const maybeSingle = table === 'payment_transactions' ? transactionMaybeSingle : configMaybeSingle;
-      const builder = { select: () => builder, eq: () => builder, limit: () => builder,
+      const builder = { select: () => builder, eq: () => builder, in: () => builder, limit: () => builder,
         maybeSingle: table === 'tracking_logs' ? async () => ({ data: null }) : maybeSingle };
       return builder;
     },
@@ -158,6 +158,16 @@ describe('POST /api/tracking/fb-capi', () => {
     const json = await res.json();
     expect(json.skipped).toBe(true);
     expect(dispatchMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the stored session for a Purchase submitted by PaymentIntent', async () => {
+    const session = 'cs_' + crypto.randomUUID();
+    transactionMaybeSingle.mockResolvedValueOnce({ data: null })
+      .mockResolvedValueOnce({ data: { session_id: session, amount: 8000, currency: 'pln' } });
+    await POST(makeRequest({ origin: SITE_URL, body: {
+      event_name: 'Purchase', event_id: 'ignored', order_id: 'pi_' + crypto.randomUUID(), has_consent: true,
+    } }));
+    expect(dispatchMock.mock.calls[0][0]).toMatchObject({ orderId: session, eventId: 'purchase_' + session });
   });
 
   it('forwards a Purchase event whose order id matches a completed transaction', async () => {

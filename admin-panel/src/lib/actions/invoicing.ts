@@ -4,8 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { withAdminClient } from '@/lib/actions/admin-auth';
 import { configuredProvider, invoiceTokenUpdate, readInvoiceConfig, redactInvoiceConfig, settingsSchema } from '@/lib/invoicing/config';
-import { issueInvoiceForTransaction } from '@/lib/invoicing/service';
-import { recordAuditEntry } from '@/lib/audit/audit-entry';
+import { requestInvoice } from '@/lib/invoicing/request';
 
 export async function getInvoiceSettings() {
   return withAdminClient(async ({ dataClient }) => {
@@ -49,18 +48,8 @@ export async function mutateInvoice(transactionId: string, action: 'issue' | 'co
       const { data, error } = await dataClient.rpc('record_invoice_correction', { p_transaction: transactionId, p_actor: user.id });
       if (error || !data) return { success: false, error: 'Invoice not updated' };
     } else {
-      // Issuing happens at the invoice provider, outside the database, so no transaction can cover it.
-      // The entry records the admin's REQUEST before anything is sent (a refused entry issues
-      // nothing); it is not proof that an invoice exists — the invoices row is. A failure adds an
-      // outcome entry instead of deleting the request.
-      const audit = await recordAuditEntry(dataClient, { table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action: 'issue_requested' } });
-      if (!audit.ok) return { success: false, error: 'Invoice not updated' };
-      const result = await issueInvoiceForTransaction(transactionId, { client: dataClient, manual: true });
-      if (!result?.success) {
-        const outcome = await recordAuditEntry(dataClient, { table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action: 'issue_failed', request_audit_id: audit.id } });
-        if (!outcome.ok) console.error('[mutateInvoice] Outcome entry refused:', outcome.error);
-        return { success: false, error: result?.error ?? 'Invoice unavailable' };
-      }
+      const result = await requestInvoice(dataClient, user.id, transactionId);
+      if (!result.success) return { success: false, errorCode: result.code, error: result.error ?? 'Invoice unavailable' };
     }
     revalidatePath('/dashboard/payments');
     return { success: true };

@@ -1,5 +1,6 @@
 'use client';
 
+import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Product } from '@/types';
@@ -28,6 +29,7 @@ import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import ProductShowcase from './ProductShowcase';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { BundleContents } from './BundleContentsPreview';
 import FunnelTestBanner from './FunnelTestBanner';
@@ -53,6 +55,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
   const tCompliance = useTranslations('compliance');
   const locale = useLocale();
   const { user, isAdmin } = useAuth();
+  useReloadAfterSignOut();
   const { oauthProviders, siteUrl } = useConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -109,7 +112,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: 0,
         quantity: 1,
       }],
@@ -159,7 +162,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           currency: product.currency,
           items: [{
             item_id: product.id,
-            item_name: product.name,
+            item_name: product.canonical_name ?? product.name,
             price: 0,
             quantity: 1,
           }],
@@ -252,7 +255,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         currency: product.currency,
         items: [{
           item_id: product.id,
-          item_name: product.name,
+          item_name: product.canonical_name ?? product.name,
           price: 0,
           quantity: 1,
         }],
@@ -319,12 +322,18 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           {user ? t('getYourFreeProduct') : t('getInstantAccess')}
         </h2>
         
-        {message.type && (
-          <div className={`mb-4 p-3 rounded-lg text-sm ${
-            message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
-            message.type === 'error' ? 'bg-sf-danger-soft border border-sf-danger/20 text-sf-danger' :
-            'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
-          }`}>
+        <div role="status">
+          {message.type && message.type !== 'error' && (
+            <div className={`mb-4 p-3 rounded-lg text-sm ${
+              message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
+              'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
+            }`}>
+              {message.text}
+            </div>
+          )}
+        </div>
+        {message.type === 'error' && (
+          <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-sf-danger-soft border border-sf-danger/20 text-sf-danger">
             {message.text}
           </div>
         )}
@@ -437,6 +446,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           )}
         </form>
       </div>
+      {!hasAccess && <OtoDeclineButton />}
     </div>
   );
 

@@ -6,6 +6,7 @@ import Confetti from 'react-confetti';
 import { useTranslations } from 'next-intl';
 import { usePaymentStatus } from '../hooks';
 import { PaymentStatusViewProps } from '../types';
+import ManagedSaleNote from './ManagedSaleNote';
 import { getStatusInfo } from '../utils/helpers';
 import { useTracking } from '@/hooks/useTracking';
 import { generatePurchaseEventId } from '@/lib/tracking/types';
@@ -24,9 +25,11 @@ export default function PaymentStatusView({
   paymentStatus,
   customerEmail,
   customerEmailMasked = false,
+  managedSale = false,
   sessionId,
   paymentIntentId,
   redirectUrl,
+  purchase,
   autoSendMagicLink,
   autoRefresh = false,
 }: PaymentStatusViewProps) {
@@ -74,29 +77,30 @@ export default function PaymentStatusView({
       (paymentStatus === 'completed' && accessGranted) ||
       paymentStatus === 'magic_link_sent';
 
-    if (!isSuccessfulPurchase) return;
+    // An amount that cannot be read is not replaced by the list price; the server event carries it.
+    if (!isSuccessfulPurchase || !purchase) return;
 
     purchaseTracked.current = true;
 
     // Deterministic event ID for Facebook dedup with server-side (Stripe webhook)
-    const stripeId = sessionId || paymentIntentId;
+    const stripeId = purchase.eventRef || sessionId || paymentIntentId;
     const transactionId = stripeId || `txn_${Date.now()}`;
     const purchaseEventId = stripeId ? generatePurchaseEventId(stripeId) : undefined;
 
     track('purchase', {
       transactionId,
-      value: product.price,
-      currency: product.currency,
+      value: purchase.value,
+      currency: purchase.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
-        price: product.price,
+        item_name: product.canonical_name ?? product.name,
+        price: purchase.value,
         quantity: 1,
       }],
       // A masked address is for display only; the server-side purchase event carries the real one.
       userEmail: customerEmailMasked ? undefined : customerEmail || undefined,
     }, purchaseEventId);
-  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
+  }, [paymentStatus, accessGranted, product, purchase, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
 
   if (paymentStatus === 'account_mismatch') {
     return <PaymentStatusLayout product={product} statusInfo={statusInfo}>
@@ -178,6 +182,7 @@ export default function PaymentStatusView({
             countdown={countdown}
             redirecting={!!redirectUrl}
           />
+          {managedSale && <ManagedSaleNote />}
         </PaymentStatusLayout>
       </>
     );
@@ -211,6 +216,7 @@ export default function PaymentStatusView({
             product={product}
             customerEmail={customerEmail}
             magicLinkSent={magicLink.sent}
+            resendQueued={magicLink.resendQueued}
             linkDeferred={magicLink.deferred}
             termsAccepted={terms.accepted}
             captchaToken={turnstile.token}
@@ -230,6 +236,7 @@ export default function PaymentStatusView({
             redirectUrl={redirectUrl}
             countdown={countdown}
           />
+          {managedSale && <ManagedSaleNote />}
         </PaymentStatusLayout>
       </>
     );

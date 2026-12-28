@@ -4,8 +4,12 @@
 only service_role can call it. Stripe orders start pending; bank transfers start
 awaiting_payment with local tax snapshots and redeem a reserved coupon immediately.
 `cancel_unpaid_order(uuid,text)` cancels unpaid transfers, returns the coupon once,
-and records the reason through `log_admin_action`. The one-time Elements checkout uses the typed `placeOrder` wrapper and shared snapshot
-builder; embedded checkout retains the legacy Stripe path. List prices remain in `total_price`; `discounted_total` stores
+and records the reason through `log_admin_action`. Every one-time Stripe checkout prices and places its order through one service,
+`lib/orders/checkout-order.ts` (Q, 2026.12.6): the product page (`elements` for direct, `embedded_page` for managed) and the embedded
+checkout (`ui_mode: 'embedded_page'`) build the same lines (`priceCheckoutOrder`), create the session and save the
+pending order with its pricing snapshot (`placeOrder`) before any client secret leaves; a failed save expires the
+session. Entry-only checks stay in the routes (captcha, CORS and allowed domains; W219, profile, buyer data).
+Embedded sessions opened before Q have no pending row and still complete through the legacy branch. List prices remain in `total_price`; `discounted_total` stores
 major units after coupon. Guest purchases additionally support `transaction_id`.
 `_order_grant_and_record` shares access grants, bundle components, saved bump durations,
 guest recording, quantity counters and explicit coupon modes. Stripe completion uses
@@ -18,12 +22,219 @@ Paid-order fulfillment accepts a Stripe or offline provider context. Stripe call
 use `fulfillStripeOrder`; offline uses saved line tax and the transaction UUID for
 license orders and delivery, adding `orderId` and `orderNumber` to its payload.
 The affiliate worker uses offline creation time and mode from the transaction.
+**Second event for one payment.** `checkout.session.completed`, `payment_intent.succeeded` and the
+confirmation page arrive almost together. `claim_order_fulfillment` lets one attempt deliver; the others
+get `55P03` and `fulfillPaidOrder` rereads the order every 250 ms for up to 8 s (`CLAIM_WAIT_MS`):
+- the owner closed the order → return without further effects (webhook 200, the page shows the result);
+- the owner failed and released the claim → the waiting attempt claims the order and finishes it;
+- still claimed after 8 s → error: the webhook answers 500 and Stripe redelivers, the page shows `received`
+  and refreshes every three seconds.
+Stripe Checkout holds the buyer's redirect for up to 10 s until `checkout.session.completed` is answered;
+8 s leaves time for the steps before the wait. Any other claim error fails at once.
 Subscription checkout keeps buyer metadata on Stripe when no pending payment row
-exists; one-time checkout still requires its pending row. Dynamic subscription
-intents carry server-written product, user and subscription metadata. Invoice
+exists; one-time checkout still requires its pending row. Every subscription, also "pay what you
+want", opens a `mode: subscription` Checkout Session (`lib/stripe/subscription-checkout.ts`): a fixed price uses the
+stored Stripe Price, a chosen amount an inline `price_data` on the product's one Stripe Product
+(`ensureStripeProduct`), which the webhook binds by. A guest needs no address to open it. "Pay what you want" has no
+trial, and coupons, add-ons and currency choice stay off for subscriptions. Invoice
 completion fills missing order buyer details from the subscription's Checkout
-Session or PaymentIntent, without blocking fulfillment on enrichment errors.
+Session or PaymentIntent. A failed Stripe lookup or metadata mirror remains optional.
+A transient failure of `set_payment_order_buyer` leaves fulfillment pending for redelivery,
+including for `invoice.paid`. Missing buyer data leaves fulfillment unblocked. After a length
+limit splits an emoji, `sanitizeMetadataField` replaces the incomplete character with U+FFFD.
+Log SQLSTATE classes 22, 23 and 54, P0001 and PGRST1xx and continue fulfillment. Retry other
+storage errors, including missing permissions or functions and failures without a code.
+An existing buyer always wins.
 Only buyer fields are mirrored to subscription metadata for later invoices.
+
+Converted orders (currency model, 2026.12.6): `p_order.fx` carries seven fields (`base_currency`, `base_amount` in base
+minor units, `fx_rate`, `fx_rate_mid`, `fx_margin_bps`, `fx_source`, `fx_rate_at`); `_order_fx` validates them (rate = mid
+plus margin) and the order is refused unless it is a Stripe order, `shop_config.foreign_sales_mode = 'convert'`, the order
+currency is the shop currency or an enabled `sales_currencies` row, and the product is not an event (sessions sell in the
+product currency). Each line then needs `base_discounted_total` (major units of the product currency) and the base
+amounts must agree with the charge within one base minor unit; without `fx` they must be absent and nothing changes.
+`begin_pending_order_update` keeps the rate frozen (another rate means a new session) and moves `base_amount` with the cart
+version. `_reserve_coupon(..., base_currency_param)` accepts an amount coupon in the base currency on a converted order.
+Settings are written only by the RPC `admin_update_foreign_sales_settings(jsonb)` (admin, one `audit_log` entry).
+
+After payment: the trigger `payment_base_amount_paid` rewrites `base_amount` from the charged amount and the frozen
+rate when the order turns `completed` (Stripe Tax may have added VAT), once, for webhook, redelivery and
+`verify-payment` alike. Revenue RPCs count converted orders in `base_currency` through `report_kept` / `report_returned`
+(SQL) — the same cumulative rounding as `baseShare` in `lib/fx/base.ts`. `exchangeFields` feeds webhooks, API v1 and
+the panel (`PaymentExchangeSection`). Tests: `orders/after-payment-currency.integration.test.ts`,
+`converted-order-panel.spec.ts`.
+
+Market rates must be less than 144 hours old and at most five minutes in the future. Keep
+`lib/fx/rates.ts` and `_place_order_without_event` in sync. Fixed rates do not expire. Requests
+for the same provider and base currency share one fetch (three-second timeout, 60-second
+backoff on failure). Saving the settings invalidates both caches for `shop-config`.
+
+### Prices on an open checkout
+
+Only the current cart uses the order returned by `create-payment-intent`. In either currency, including the Managed
+Payments step, the summary and Pay use the saved amounts. A changed price is announced before payment. The main
+line's list amount divided by quantity replaces an outdated unit price and removes the previous promotion and counter.
+Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
+For transfers the form sends `shownUnitPrice`. A changed non-event price returns 409 and the new price before placement.
+
+### Buyer currency
+
+The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurrency` only when the shop converts and
+`canConvert` allows the product (one-time, paid, direct, no event); otherwise the page renders and requests as before.
+`hooks/useBuyerCurrency.ts` then reads `GET /api/public/products/:slug/currency` (uncached, rate limited): the currency, its
+reason (saved choice, country, product) and each offered currency with its applied rate, price-endings flag and
+date. Margin and provider stay on the server. The form waits for this answer (4 s, then the product currency),
+converts product, add-ons, bundle and coupon once with `lib/fx/buyer.ts`, the module the server prices with, and
+always sends the currency. The regular price follows a price ending only while the sale is active. The rate note
+promises a final amount unless Stripe Tax adds tax to a net line. The `sellf_currency` cookie is written only by a click on the choice.
+
+`POST /api/create-payment-intent` accepts an optional three-letter `currency` (normalized to uppercase).
+Omitting it or naming the product currency keeps the original checkout, irrespective of country or cookie.
+Only the server resolves a quote. The shop currency is always offered at the automatic rate, also without a settings
+row. A disabled shop, unavailable currency or missing fresh rate returns HTTP 400 `CURRENCY_UNAVAILABLE`. Events,
+subscriptions, traditional bank transfers and managed products require the product currency (400
+`PRODUCT_CURRENCY_REQUIRED`). The embedded route does not accept a currency yet.
+
+Both answers (new and updated session) carry `currency`, `amount`, `items`, `discount`, `minimumApplied` and, when
+converted, `fxRate`, `fxRateAt`, `fxRounding`. The page shows these amounts, not its own, once the order is open.
+After `CURRENCY_UNAVAILABLE`, `PRODUCT_CURRENCY_REQUIRED` or `AMOUNT_BELOW_MINIMUM` it returns to the product currency
+with one sentence and a new session; after `INVALID_CUSTOM_AMOUNT` it reads the rates again and asks for the amount.
+The browser purchase event of the status page reports what the server event reports: the paid amount and currency of
+the stored order as one item of the main product (quantity 1), with the event ID of the order session
+(`lib/payment/paid-purchase.ts`). Before an order is stored (subscriptions) it takes the amount Stripe reported; free
+access reports 0; an amount that cannot be read sends no browser purchase event. The amount and order session reach only
+the buyer's browser (the rule of `forwardBuyerDetails` on the page); `/api/tracking/fb-capi` names the event after the
+stored order session and skips an order the webhook already sent.
+
+`priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
+coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a
+fixed discount without price endings; it covers the cart exactly when it does so in the product currency. A
+percentage below 100 never zeroes the eligible lines, in any currency (`allocateCouponDiscount`). PWYW amounts are already in the buyer currency. Round their
+converted minimum up to a minor unit (400 `INVALID_CUSTOM_AMOUNT`), and apply the Stripe minimum in
+the buyer currency (422 `AMOUNT_BELOW_MINIMUM`). Converted sessions explicitly disable Adaptive Pricing.
+Each base line is its discounted total divided by the applied rate. Compute the order base amount separately
+from the payable charge including local exclusive tax, rounding once in the product currency.
+
+For a bound, reusable session in the same currency, `lib/fx/checkout.ts` reads the pending order's saved
+quote including margin, source and timestamp, and price endings from `metadata.fx_rounding`. A session without a
+saved quote is replaced by a freshly priced one. `begin_pending_order_update` checks this against the locked
+row. Changes to live rates or margins do not affect that cart. A currency change or unsuccessful session
+update requires a new session and a fresh quote checked by `place_order`. Completion requires the saved
+pricing snapshot for a converted payment. A legacy currency mismatch grants no access.
+
+## Tryb płatności
+
+`products.sales_mode` stores `direct` (default) or `managed`. Only the creation form may suggest
+`shop_config.default_sales_mode`. A transition to managed requires `shop_config.managed_payments_enabled`
+(initially false), checked by `guard_product_sales_mode`. Product checks require `stripe_tax_code`
+(`txcd_` + eight digits) for managed and exclude events, custom prices, subscriptions and a buyer module
+with nonempty `bank_transfer_for`. The product trigger and `guard_bump_sales_mode` on `order_bumps`
+require matching modes in both directions. OTO is a separate purchase.
+Admin RPCs `admin_update_sales_mode_settings` and `admin_update_product_sales_mode` audit both values.
+API v1 and MCP keep the audited product mutation. Checkout ignores buyer-supplied mode and code
+on the product page and metadata update. Embed rejects unknown fields with HTTP 400.
+
+**Checkout decision.** `lib/orders/payment-mode.ts` reads the mode and code from the server's product
+and each selected add-on. Missing or NULL mode means `direct`. The product route and
+`CheckoutService.createStripeSession` call `paymentModeProblem` before coupon reservation and Stripe.
+`lib/services/product-validation.ts` selects both private fields through the service client for the
+active, unarchived embedded product. Buyer access checks still use the buyer client.
+The embed obtains the Stripe client before reserving a coupon. For managed session errors,
+only the server log receives Stripe's type, code, parameter and message.
+
+- A mixed cart returns `BUMP_SALES_MODE_MISMATCH`. Managed requires the live shop switch and a
+  [Stripe-eligible tax code](https://docs.stripe.com/payments/managed-payments/eligibility#eligible-tax-codes)
+  on every line. Keep the local list in `lib/stripe/managed-tax-codes.ts` current.
+- Refuse subscriptions, custom prices, events (including bundle components), nonzero VAT on a net price,
+  bank transfers (including the buyer profile option) and quick pay from a transfer link. Check add-ons too.
+- An embed requiring terms returns HTTP 422 `STANDARD_CHECKOUT_REQUIRED` with `productUrl`.
+  Collect the consent on the product page before displaying payment. Refusals use `managedCheckout`
+  messages in `src/messages/{en,pl}.json`. A Stripe failure allows retry in the same mode only.
+
+**Embed (`/embed/v1/checkout.js`).** A simple managed product is placed and opened like any embedded sale
+(origins, captcha, limits, language, attribution, return URL, coupons with their holds and minimum). The mode
+refusal comes before the coupon is reserved. The embed collects no fields, so the route answers
+`STANDARD_CHECKOUT_REQUIRED` before captcha for a managed product with a required custom field or a required phone
+(`managedNeedsProductPage`); a direct sale is unchanged. The loader (modal and inline) says "cannot be purchased,
+contact the seller" for `MANAGED_*` / `BUMP_SALES_MODE_MISMATCH`, "try again" for `MANAGED_SESSION_FAILED`, and never
+retries a refused session without the buyer's coupon. A `buyer` profile module does not redirect: Stripe collects the
+buyer, so the paid order can be `completed` with `order_details.details_missing` (measured on the sandbox).
+
+**One-time offer.** The offer is a new order in the target product's own mode, with the offer's coupon and deadline,
+in both directions and after a bundle. Tests: `tests/unit/orders/managed-embed.integration.test.ts`,
+`tests/managed-embed.spec.ts` (Stripe page cases need `MANAGED_SANDBOX=1`).
+Every checkout opened with `oto=1` shows the decline link (`OtoDeclineButton`, rendered by the checkout forms, not by a
+template) until the buyer has access: to the downsell when the address carries one, else back to the purchase.
+Test: `tests/offer-decline.spec.ts`.
+
+**Panel and switch.** `MANAGED_PAYMENTS_UI_ENABLED` (on since 2026.12.7) shows the shop switch and the product
+choice; a shop starts with `managed_payments_enabled = false` and `default_sales_mode = direct`. Turning the switch
+off refuses new sessions only: a session opened or paid before it still settles by webhook or status page, and refunds
+and disputes are applied as before (`tests/unit/orders/managed-switch-off.integration.test.ts`,
+`managed-events.integration.test.ts`, `tests/managed-switch-off.spec.ts`). While off, the settings section lists the
+non-archived managed products (`listManagedProducts`). Seller guide: docs-site `payment-mode.md`.
+
+**Session contract.** `lib/orders/checkout-order.ts` builds managed sessions separately in
+`buildCheckoutSessionParams`. Both entries send `managed_payments.enabled=true`, `mode=payment`,
+`ui_mode=embedded_page`, `redirect_on_completion=always`, `return_url`, `locale`, `customer_email`,
+`client_reference_id`, `metadata`, `expires_at`, `payment_intent_data.metadata` (installation marker only)
+and `line_items`. The product route returns `uiMode` to select the form. The pending order uses the Stripe expiry.
+`lib/services/checkout-line-items.ts` prices each discounted line once in the product currency, always
+`inclusive`, with its own `price_data.product_data.tax_code` and product metadata (`product_id`, `is_bump` on add-ons).
+Omit local tax rates, automatic tax, tax ID and billing settings, invoices, Customer creation, receipt email,
+statement descriptors, Adaptive Pricing, custom text, consent and payment method settings.
+
+**Order and cart.** `pendingCheckoutOrder` supplies `sales_mode` to `place_order`. Its helper
+`_place_order_without_event` checks the mode against the locked products, refuses managed with `fx` or
+a transfer, and returns the existing managed order for a matching session retry. Read NULL on old orders
+as direct. Managed cart changes always open a new session. `lib/stripe/checkout-session-update.ts`
+declines reuse and the route calls `expireBoundCheckoutSession`. An older paid session settles once
+against its own saved lines. Store `presentment_amount` and `presentment_currency` together, with
+`tax_liability` independently nullable (`stripe`, `shop` or `review`).
+
+**Panel and product page (MP5).** `MANAGED_PAYMENTS_UI_ENABLED` in `lib/orders/payment-mode.ts` (`false` until the
+release guide package) hides the shop setting (`ManagedPaymentsSettings`, action `lib/actions/sales-mode.ts`) and the
+product form's choice (`PaymentModeSection`); a hidden choice saves no mode. The form and the server share
+`managedProductProblem` (API v1 create, and any PATCH touching a field the rule reads, via
+`lib/api/managed-product-guard.ts`); `ProductFormModal/sales-mode.ts` adds bundle events and add-ons of the other mode. The add-on
+editor offers the main product's mode only. The product page follows the data, not the flag: `ProductPurchasePage` marks
+a managed product and `ManagedCheckout` shows e-mail (guest with a code), own profile modules (phone, participants;
+buyer and recipient are Stripe's), custom fields and terms. One `POST /api/create-payment-intent` checks them all
+(required custom fields; terms for a guest, `MANAGED_TERMS_REQUIRED`), saves them with the order, holds a limited code
+or sale unit for the new session and only then returns `clientSecret`. The session is remembered in local storage per
+product, so another tab of the same browser closes it before opening its own; "Change the order" expires it. With
+`tax_mode='stripe_tax'` a net price is refused unless its rate is an explicit 0. A transfer order of a product moved to
+Managed Payments has no online-payment button. The status page reads the mode saved on the order.
+
+### Managed Payments settlement
+
+For a paid one-time session, `lib/payment/managed-order.ts` reads the order by session ID. The saved
+`sales_mode` survives product edits and disabling MP. A managed session needs its placed order.
+Use the saved product and coupon, and the saved user ID and email for an account purchase. A guest
+uses `customer_details.email` from the paid session. An account buyer returning signed out needs a
+login link whether verification or the webhook completes the payment first. The public verification
+response for a signed-out visitor contains only status and flow fields. A different signed-in account
+cannot claim the guest order or read its details. Keep the existing instance checks, completion
+RPC, license key per order and product, mail receipt and webhook delivery key.
+
+A managed PaymentIntent normally carries only `sellf_instance`. Resolve its session with
+`checkout.sessions.list({ payment_intent })` and check its marker and saved order. An own intent
+whose session is missing or still unpaid needs redelivery. A paid managed session uses the same
+completion path as `checkout.session.completed`. Verification accepts either Stripe reference.
+A one-time Link invoice has no subscription and its early `invoice.paid` is acknowledged.
+
+`fulfillPaidOrder` reads the order mode and `tax-snapshot.ts` records Stripe's totals, line taxes,
+rates and reasons even when automatic tax is absent. Amounts are minor units in the session currency.
+Store any `presentment_details` separately in minor units with an uppercase currency. A failed
+Stripe request or database write keeps fulfillment pending for retry. A successful response with
+missing totals (`unavailable`), unmatched lines or missing line amounts (`partial`) sets liability to
+`review` and logs the reason without buyer data. Keep known amounts, leave unknown net amounts null,
+and deliver the license, mail and purchase webhook with the recorded tax status. Missing country or any missing tax
+reason gives `review`. With complete reasons, use [Stripe coverage](https://docs.stripe.com/payments/managed-payments/tax-compliance)
+for the destination, including zero-tax sales. For JP and SG, read `shop_config.country` only for those
+destinations. A known foreign shop gives `stripe`. A domestic shop or missing shop country gives
+`review`, as does RS because registration is unknown. Only the server writes the four
+order fields. See `tests/unit/payment/managed-settlement.integration.test.ts` and `managed-tax.test.ts`.
 
 # Product checkout profiles
 
@@ -46,6 +257,7 @@ access and payment completion continue normally.
 
 - `_apply_cart_version`: a main-line quantity different from `order_details.quantity` overwrites it and removes `participants`. `submit_order_participants`, its route and page count people from the `main_product` line (`orderSeats`).
 - Claimed order-bump guest rows and the 100% coupon branch pass the bump's `access_duration_override`.
+- The dashboard counts pending and abandoned orders with `checkout_holds` but no `form_confirmed` as opened only. The status and `order.abandoned` delivery are unchanged.
 - `set_payment_order_details` / `set_payment_order_buyer` (not `p_only_if_missing`) set `metadata.form_confirmed`; `mark_checkout_details_missing` adds `missing_modules: form` to a `checkout_holds` order without it. `custom_field_values` change only while pending.
 - `POST /api/orders/participants` (without a valid token) and `grant-access` accept the cookie only for `isOwnPageWrite` requests.
 - A failed participant reminder sets `participants_mail_retry_at` (+6 h); the queue skips it until then.
@@ -80,13 +292,23 @@ in the same transaction. Sellers see waiting orders in the payments page panel (
 
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
+### Coupon email restrictions
+
+The normalize_coupon_emails trigger trims, lowercases and deduplicates allowed_emails in first-seen order for all writers. API validation checks trimmed input before insertion. During the 12.7 upgrade, older free OTO codes colliding after normalization keep their IDs and roles. Only those older copies (legacy_oto_duplicate) are outside the unique index. New inserts always participate when eligible.
+
 ### Set-price coupons and cart tracking
+
+On the paid checkout, wait for account lookup before checking a URL coupon. Use the account address for a signed-in buyer. A rejected code stays editable with a localized message and the regular total. Do not substitute an automatic coupon.
 
 `set_price` coupons use a currency-matched final unit price for the main line only.
 Shared coupon allocation receives line quantity; bumps retain their price. Saved
 order lines retain list and discounted totals separately. Zero uses existing free
 access. Native checkout emits `add_to_cart` once on entry to payment through the
 existing analytics-consent gate; its payload includes quantity and selected bumps.
+
+### What the buyer reads
+
+`localizeProduct()` (`lib/products/localized-read.ts`) puts the `content_config.localized.<locale>` text into `name` / `description` and keeps the base in `canonical_name`. Pages, the Stripe line (`buildStripeLineItems` `texts`, main product only) and purchase mails use the translation; order lines, webhooks and analytics events use the base name. `useReloadAfterSignOut()` reloads checkout and product pages of a buyer who signed out in another tab, never during a payment. Tests: `tests/buyer-view.spec.ts`, `tests/unit/buyer-view.test.ts`, `tests/unit/localized-purchase-name.integration.test.ts`.
 
 ### Data Flow Patterns
 
@@ -98,9 +320,11 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 5. Guest payments land in `guest_purchases`; authenticated buyers get a row in `user_product_access`
 6. Buyer redirected with `session_id` → `/api/verify-payment` confirms access
 
-**On-site checkout cart changes (W219):** `/api/create-payment-intent` (Checkout Session, `ui_mode: 'elements'`) updates the buyer's open session on a quantity / add-on / coupon / amount change instead of creating another one. Invariant: a paid payment always settles, whatever the order of cart change, Stripe update and payment (W219b). `begin_pending_order_update` stores the new cart as the next row of `checkout_cart_versions` (version 1 = the placed cart) and locks the session (a second update within 60 s → HTTP 409 `CHECKOUT_UPDATE_IN_PROGRESS`, the browser retries); `checkout.sessions.update` replaces `line_items` + metadata (also `payment_intent_data.metadata`) incl. `sellf_cart_version`; `finish_pending_order_update` makes the version the saved order only when Stripe's answer carries that version and the cart's subtotal (then the reservation of a dropped coupon is released). Failure, timeout or unclear answer: every version stays, the old session is expired and a new one created as before. The webhook / verify-payment pass `cart_version_param` (from session metadata) to `process_stripe_payment_completion_with_bump`, which applies that version before the amount checks. A new session (old one expired, row `abandoned`) also when Stripe cannot change it: other email/language/return URL, event seats, subscription, payment in progress. Sessions with another installation's marker are never updated nor expired. Coupons are priced into line amounts, never Stripe discounts. @see `admin-panel/src/lib/stripe/checkout-session-update.ts`.
+**Direct on-site checkout cart changes (W219):** `/api/create-payment-intent` (Checkout Session, `ui_mode: 'elements'`) updates the buyer's open session on a quantity / add-on / coupon / amount change instead of creating another one. Invariant: a paid payment always settles, whatever the order of cart change, Stripe update and payment (W219b). `begin_pending_order_update` stores the new cart as the next row of `checkout_cart_versions` (version 1 = the placed cart) and locks the session (a second update within 60 s → HTTP 409 `CHECKOUT_UPDATE_IN_PROGRESS`, the browser retries); `checkout.sessions.update` replaces `line_items` + metadata (also `payment_intent_data.metadata`) incl. `sellf_cart_version`; `finish_pending_order_update` makes the version the saved order only when Stripe's answer carries that version and the cart's subtotal (then the reservation of a dropped coupon is released). Failure, timeout or unclear answer: every version stays, the old session is expired and a new one created as before. The webhook / verify-payment pass `cart_version_param` (from session metadata) to `process_stripe_payment_completion_with_bump`, which applies that version before the amount checks. A new session (old one expired, row `abandoned`) also when Stripe cannot change it: other email/language/return URL, event seats, subscription, payment in progress. Sessions with another installation's marker are never updated nor expired. Coupons are priced into line amounts, never Stripe discounts. @see `admin-panel/src/lib/stripe/checkout-session-update.ts`.
 
-**Buyer fields outlive a Stripe session (W456):** a new session can arrive at any moment while the buyer types. `CustomPaymentForm` (e-mail, name, consents, invoice, custom fields) is mounted once and never carries a session key; only `StripeFields` (Payment Element and `useCheckoutElements()`) sits in the keyed `CheckoutElementsProvider` passed as `renderInSession`, and reports its state up. A new buyer field goes into the form, never into the provider; messages and expiry reset with `clientSecret`. `useInvoiceData` loads a saved profile only for a signed-in account, so a guest's name field is never locked. @see `admin-panel/tests/checkout-guest-email-typing.spec.ts` (@W456).
+**Returning to card payment.** When the payment form leaves the page (free selection, existing access, error), `PaidProductForm` also forgets the closed session, even while Stripe is initializing; returning to payment opens a fresh session with the current buyer email. An invalid quantity or amount closes the session but keeps the form mounted with **Pay** disabled, so retyping a quantity during a cart update keeps the entered card. While a payment is processing the form holds the coupon it started with; a late automatic or offer coupon applies once the attempt ends. Only updates to a live paid cart wait for Stripe's update handler. Switching to a bank transfer pauses the queue and keeps the card fields mounted. Tests in `tests/checkout-session-recovery.spec.ts`, `tests/checkout-profile.spec.ts`, `tests/cart-regressions.spec.ts` and `tests/unit/checkout/cart-form-preservation.test.ts`.
+
+**Buyer fields outlive a Stripe session (W456):** a new session can arrive at any moment while the buyer types. `PaidProductForm` owns the buyer fields, including the standard invoice and supporter consent through `usePaymentDetails`, even when expiry temporarily removes `CustomPaymentForm`. The latter carries no session key; only `StripeFields` (Payment Element and `useCheckoutElements()`) sits in the keyed `CheckoutElementsProvider` passed as `renderInSession`, and reports its state up. During payment the provider keeps its theme and key until processing ends. A new buyer field goes into the form, never into the provider; messages and expiry reset with `clientSecret`. `useInvoiceData` loads a saved profile only for a signed-in account, so a guest's name field is never locked. @see `admin-panel/tests/checkout-guest-email-typing.spec.ts` (@W456).
 
 **Buyer address check (N1, 2026.12.2):** the server that places or changes the order decides whether the buyer address is accepted: `create-payment-intent` (address known at creation), `update-payment-metadata` (every save before `checkout.confirm()`; `buyerEmailProblem()` in `lib/checkout/buyer-email.ts`, signed-in buyers checked by their account address, 400 `code: "invalid_email"` + `detail`), bank transfer and free orders. The card payment path has no per-address limit; bank transfer orders (`bank_transfer_identity`, 10 per hour per e-mail or NIP) and free orders (the sign-in mail limit, 5 per day per inbox) do. The on-site checkout never calls the public `/api/validate-email`, whose per-address hourly limit only slows address enumeration there. @see `admin-panel/tests/unit/checkout/payment-form-feedback.test.ts` (@N1).
 
@@ -113,9 +337,20 @@ on its `www` address, and clients that are not browsers. The other routes that n
 
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
-2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated)
-3. Stripe Embedded Checkout renders inline; payment hits the same webhook path
-4. Free products go through `/api/embed/free-access` (captcha + magic link)
+2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated).
+   Paid events require a session selection on the product page (`422 STANDARD_CHECKOUT_REQUIRED`).
+   The embed sells one unit. If the profile requires more, the loader links to the product page.
+3. `CheckoutService` validates the product, coupon (`verify_coupon` reserves it for 15 minutes when the email is
+   known) and amount, then `createCheckoutOrder` (`embedded_page`) creates the session and saves the pending order:
+   `pricing_snapshot_version`, lines, `coupon_id`, `embed_session_id`/`sf_attr_ref` in metadata, `pending@sellf.app`
+   for a guest whose email Stripe collects, expiry = session expiry. Completion reports `pricing_source = 'snapshot'`;
+   an unpaid session becomes `abandoned` (funnel, abandoned carts, `order.abandoned`), as on the product page.
+4. In direct mode the embedded PaymentIntent carries only the installation marker. Its success event leaves the order pending
+   for `checkout.session.completed` or `verify-payment`, which backfill buyer details from the session before
+   fulfillment can issue an invoice. Elements keeps full PaymentIntent metadata. When that intent completes an
+   order, both verification and the webhook backfill from its Checkout Session, falling back to
+   the intent metadata for standalone payments. See `tests/unit/payment/buyer-save.integration.test.ts`.
+5. Free products go through `/api/embed/free-access` (captcha + magic link)
 
 ### Free checkout field context
 
@@ -144,6 +379,18 @@ Manual license domains follow the product's `_sellf_license_domain` definition; 
 
 Tests: `tests/unit/free-rule.integration.test.ts`, `tests/free-and-minimum.spec.ts`.
 
+**Add-on countdown.** A bump price below the regular one with `urgency_duration_minutes` is a counted offer
+(`lib/orders/bump-offer.ts`). `GET /api/order-bumps` starts it and keeps the deadline in a signed httpOnly cookie per
+add-on (`sf_bump_offer_<id>`). Only that signature, unexpired, gives the special price (`loadCheckoutBumps`, transfer
+route); anything else pays `original_price`. The answer of `create-payment-intent` names `endedBumpOffers` so the page
+shows the new price before "Pay"; a transfer form sends `shownBumpOffers` and gets 409 `BUMP_OFFER_ENDED`. The saved
+order lines keep the charged price; converted orders also save `base_bump_prices` for the sale counter. Tests:
+`tests/unit/orders/bump-offer.test.ts`.
+
+**Waitlist outside the sale window.** RLS hides such a product from visitors. The product page, checkout page and
+waitlist signup read it through `findWaitlistProduct` (service role, public columns, active + waitlist + outside the
+window); nothing else does. Tests: `tests/unit/waitlist-out-of-window.integration.test.ts`, `tests/waitlist.spec.ts`.
+
 ## Bundle components: one grant path
 
 `grant_bundle_components(user, bundle, transaction)` is the only code that gives a bundle's components. Callers:
@@ -158,7 +405,14 @@ permanent one stays permanent, `grant_source = 'bundle'`, and the access trigger
 block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
 for a bundle access with `grant_source = 'free'`, only when one is missing, within its own limit `bundle_component_retry` of 20 an hour, so a
 component that keeps failing cannot fill `admin_actions` and the retries do not spend the buyer's claim limit; over
-the limit the claim is refused). History import does not expand bundles.
+the limit the claim is refused), and only while the bundle is open to a free claim now (`is_free_grantable_now`: one-time,
+inside its window). The shop takes the same path as the API: `grantFreeProductAccess` calls `grant_free_product_access`
+also when the buyer already holds the product (answer not read; skipped in maintenance), so a repeat claim retries the
+missing components and records a claim made during a bundle granted by hand as a source of its own. `grant_free_with_context`
+marks the saved request as used only when the buyer ends with a source of their own. A bundle component must stay one-time:
+`guard_bundle_component_shape` (trigger on `products`, `bundle_component_in_use`) refuses turning a component into a
+subscription or a bundle; panel, API and MCP all save through `mutate_product_as`, so that is the one place of the rule.
+History import does not expand bundles.
 
 ### A bundle granted by hand
 
@@ -197,7 +451,10 @@ Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-
 the holds of `p_session_id` never count against it, and it stores only with `p_store`. "Pay" (`update-payment-metadata`)
 holds; the embed holds when the session opens and first takes over the buyer's own hold (`takeOverHolds`: same e-mail,
 network, product; the old session is expired first, a paid one keeps its hold); opening the on-site checkout and the transfer
-form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). The hold takes
+form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). After a successful check without a unit hold, `holdCheckout` reads the product again. A sold-out sale has no active
+unit count. For a non-event at the sale price (before coupons, in the product currency), sold plus requested above
+the limit still means 409 with zero left. A coupon alone can set `limited`. A date ending alone keeps the saved price.
+The hold takes
 the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
 session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
 closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own
@@ -210,3 +467,34 @@ taken units (`sale_units_left`), checked at placement by the `check_transfer_sal
 `payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. A coupon is checked at "Pay" for the address
 the session was opened with when there is one (Stripe keeps it); a session opened without an address takes the one the
 buyer types, and completion counts the per-person limit for the address that paid (over it: held for the seller). Tests: `tests/unit/holds/`.
+
+## A grant that fails
+
+`grant_product_and_bundle_components` answers `success: false` when the main product gets no access (a disabled
+product keeps answering success). A paid order is still recorded; a guest purchase (also its add-ons) stays
+unclaimed, with the other grants of that claim undone, so the next claim finishes it.
+Test: `tests/unit/rare-order-outcomes.integration.test.ts`.
+
+## Consent to immediate delivery (2026.12.7)
+
+`lib/orders/delivery-consent.ts` (groups by text; an accepted entry is `{text, productIds}` with the same set) and `-server.ts`
+(products from `payment_line_items`, snapshot). `update-payment-metadata` and `orders/bank-transfer` refuse with
+`DELIVERY_CONSENT_REQUIRED` and the current groups. The record is `payment_transactions.delivery_consent` (transfers: passed in
+order metadata and moved by trigger `take_order_delivery_consent`; subscriptions: `subscription_checkout_fields`, copied on the
+first invoice). A confirmed W219 cart change clears it. A taken payment always settles: a client that confirms in Stripe
+without our "Pay" leaves no record. No field for free and Managed Payments; `requiresStandardCheckout` keeps such products
+out of the embed. Tests: `tests/unit/delivery-consent/`, `tests/delivery-consent.spec.ts`.
+
+The payment status page uses the same reference for transaction_id and the purchase event ID.
+Use the stored or verified Checkout Session, the intent for a verified sessionless payment,
+or the invoice for subscriptions. Skip tracking if the reference is uncertain.
+The subscription invoice handler emits invoice.paid without a separate server Meta Purchase.
+
+Card checkout uses the signed-in account email even after late sign-in or a different email in the link. It localizes invalid_email responses and focuses the account address text or the editable guest field. Disposable addresses have their own explanation.
+Free checkout announces sending and confirmation in a persistent status region and failures as alerts.
+
+ProductPurchaseView owns the main landmark across templates, including embedded layout. PaymentStatusLayout and the variant selector each provide their own main-content target.
+
+When saving payment details or a Stripe payment step fails, CustomPaymentForm uses refuse() to focus the first invalid field or the payment error.
+
+Company name, street address and city share single-line normalization before invoice validation and storage in both checkout profiles and standard checkout.

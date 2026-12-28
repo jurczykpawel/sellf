@@ -19,9 +19,10 @@ export const ORDER_TYPES: readonly OrderType[] = ['paid', 'transfer', 'import', 
 const TYPE_BY_PROVIDER_KIND: Record<PaymentProviderKind, OrderType> = { gateway: 'paid', offline: 'transfer', external: 'import' };
 /** Providers listed under a payment order type (a row read without its provider has the column default, stripe). */
 export function providersOfOrderType(type: OrderType): string[] {
-  return Object.entries(PAYMENT_PROVIDERS).filter(([, { kind }]) => TYPE_BY_PROVIDER_KIND[kind] === type).map(([id]) => id);
+  return Object.keys(PAYMENT_PROVIDERS).filter(id => paymentOrderType(id) === type);
 }
 function paymentOrderType(provider: string | null): OrderType {
+  if (provider === 'free') return 'free';
   const kind = providerKind(provider ?? 'stripe');
   return kind ? TYPE_BY_PROVIDER_KIND[kind] : 'other';
 }
@@ -30,13 +31,11 @@ function paymentOrderType(provider: string | null): OrderType {
 export const PAYMENT_GRANT_SOURCES = ['purchase', 'bundle', 'bank_transfer'] as const;
 /**
  * Grant sources listed as their own orders, per order type. Imported access is listed only when the previous
- * shop granted it without an order (`independent_access` set); an imported order's access is that order.
+ * shop granted it without an order; an imported order's access is that order.
  */
 export const ACCESS_SOURCES_BY_TYPE: Partial<Record<OrderType, string[]>> = {
   free: ['free'], manual: ['manual'], subscription: ['subscription'], import: ['import'], other: ['unknown'],
 };
-/** Row filter (PostgREST `or`) dropping an imported order's access, which its imported order already represents. */
-export const IMPORTED_ORDER_ACCESS_EXCLUSION = 'grant_source.neq.import,independent_access.not.is.null';
 const TYPE_BY_SOURCE: Record<string, OrderType> = { free: 'free', manual: 'manual', subscription: 'subscription', import: 'import', purchase: 'paid', bundle: 'paid', bank_transfer: 'transfer' };
 
 export interface OrderTransactionRow {

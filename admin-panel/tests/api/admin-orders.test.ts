@@ -98,12 +98,20 @@ describe('GET /api/admin/orders', () => {
     // access the previous shop granted without an order is listed by itself under imports.
     const importedUserId = await user('imported');
     const importAccessUserId = await user('importaccess');
-    const { error: importAccessError } = await supabase.from('user_product_access').insert([
+    const { data: importedAccess, error: importAccessError } = await supabase.from('user_product_access').insert([
       { user_id: importedUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(0), independent_access: null },
       { user_id: importAccessUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(1),
         independent_access: { kind: 'add', version: 0, grantedAt: importGranted(1), expiresAt: null } },
-    ]);
+    ]).select('id, user_id');
     if (importAccessError) throw importAccessError;
+    // An import records every row it creates (import_history_item); the list tells an order's access from access without an order by it.
+    const accessOf = (userId: string) => importedAccess.find(a => a.user_id === userId)!.id;
+    const { error: itemsError } = await supabase.from('import_items').insert([
+      { batch_id: batchId, source_system: 'orderstest', kind: 'order', source_ref: importRef, outcome: 'created', target_id: imported.id,
+        target_state: { status: 'completed', refunded_amount: 0, access: [accessOf(importedUserId)] } },
+      { batch_id: batchId, source_system: 'orderstest', kind: 'access', source_ref: `access-${r}`, outcome: 'created', target_id: accessOf(importAccessUserId), target_state: null },
+    ]);
+    if (itemsError) throw itemsError;
     const { error: accessError } = await supabase.from('user_product_access').insert([
       { user_id: buyerId, product_id: paidId, grant_source: 'purchase' },
       { user_id: freeUserId, product_id: freeId, grant_source: 'free' },
@@ -124,6 +132,7 @@ describe('GET /api/admin/orders', () => {
     await supabase.from('lead_submissions').delete().in('id', created.leads);
     await supabase.from('user_product_access').delete().in('user_id', created.users);
     await supabase.from('payment_transactions').delete().in('id', created.tx);
+    await supabase.from('import_items').delete().in('batch_id', created.batches);
     await supabase.from('import_batches').delete().in('id', created.batches);
     await supabase.from('products').delete().in('id', created.products);
     for (const id of created.users) await supabase.auth.admin.deleteUser(id);

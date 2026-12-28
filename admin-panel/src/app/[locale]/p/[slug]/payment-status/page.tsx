@@ -1,3 +1,4 @@
+import { localizeProduct } from '@/lib/products/localized-read';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -6,6 +7,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import PaymentStatusView from './components/PaymentStatusView';
 import { verifyPaymentSession, verifyPaymentIntent, OtoInfo, mapVerifiedPaymentToStatus } from '@/lib/payment/verify-payment';
+import { paidPurchase } from '@/lib/payment/paid-purchase';
 import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '@/lib/payment/oto-redirect';
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
@@ -215,6 +217,11 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     ? await createAdminClient().from('payment_transactions').select('created_at')
       .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
     : { data: null };
+  // The mode saved with the order, not the product's current one, decides what the buyer is told.
+  const { data: paid } = isStripePayment
+    ? await createAdminClient().from('payment_transactions').select('sales_mode')
+      .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
+    : { data: null };
   const orderedAt = order?.created_at ? new Date(order.created_at) : paidAt;
   const binding = orderDeviceBinding(verification?.metadata);
   const isFirstReturn = async () => !!paidAt && !!orderedAt && Date.now() - orderedAt.getTime() <= FIRST_RETURN_MS
@@ -227,10 +234,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Calculate Funnel/OTO Redirect URL.
   // OTO flow: when an active offer is present and the buyer doesn't already
   // own the upsell product, we ALWAYS redirect server-side to the OTO
-  // checkout. The legacy interstitial offer card has been removed — the new
-  // 'oto' checkout template puts the countdown and the decline button on the
-  // upsell checkout page itself, so the buyer never sees a separate offer
-  // page (one fewer click + one fewer URL hop).
+  // checkout. The offer checkout itself carries the
+  // countdown and the decline button, so the buyer never sees a separate
+  // offer page (one fewer click + one fewer URL hop).
   let finalRedirectUrl: string | undefined = undefined;
 
   if (resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {
@@ -383,18 +389,26 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     }
   }
 
+  // The amount and the stored session go to the buyer's own browser only. Without a payment nothing was charged.
+  const purchase = !isSuccessfulPayment || !forwardBuyerDetails ? undefined : isStripePayment
+    ? await paidPurchase(createAdminClient(), { sessionId: session_id, paymentIntentId: payment_intent },
+      (verification ?? {}) as Parameters<typeof paidPurchase>[2])
+    : { value: 0, currency: product.currency };
+
   return (
     <PaymentStatusView
-      product={{ ...product, description: product.description ?? '', icon: product.icon ?? '' }}
+      product={await localizeProduct({ ...product, description: product.description ?? '', icon: product.icon ?? '' }, resolvedParams.locale)}
       accessGranted={accessGranted}
       paymentStatus={paymentStatus}
       errorMessage={errorMessage}
       customerEmail={maskShownEmail ? maskEmail(customerEmail) : customerEmail}
       customerEmailMasked={maskShownEmail}
+      managedSale={paid?.sales_mode === 'managed'}
       autoSendMagicLink={autoSend}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}
+      purchase={purchase}
     />
   );
 }

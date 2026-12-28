@@ -12,6 +12,7 @@ import type {
 import { currentConsentCategories, isExternalConsentMode } from '@/lib/consent/browser';
 import { settleExternalConsent } from '@/lib/consent/external';
 import { trackedUrl } from './tracked-url';
+import { isTrackingStarted, trackingStarted } from './consent-ready';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -170,15 +171,14 @@ export async function trackEvent(
   const gtmConsent = hasGTMConsent();
   const fbConsent = hasFacebookConsent();
 
-  // 1. Push to GTM dataLayer - only if user consented
-  if (config.gtmEnabled && gtmConsent) {
-    pushToDataLayer(eventName, data, eventId);
-  }
-
-  // 2. Track Facebook Pixel (client-side) - only if user consented
-  if (config.fbPixelEnabled && fbConsent && fbEventName) {
-    trackFBPixel(fbEventName, data, eventId);
-  }
+  // 1 and 2. GTM dataLayer and Meta Pixel, only with the consent given at the time of the event. A page can
+  // report before tracking has started (full load): the event then waits, and is not awaited, so no page hangs.
+  const inBrowser = () => {
+    if (config.gtmEnabled && gtmConsent) pushToDataLayer(eventName, data, eventId);
+    if (config.fbPixelEnabled && fbConsent && fbEventName) trackFBPixel(fbEventName, data, eventId);
+  };
+  if (isTrackingStarted()) inBrowser();
+  else void trackingStarted.then(inBrowser);
 
   // 3. Send to Facebook CAPI (server-side)
   // Always send request - server decides based on consent + config

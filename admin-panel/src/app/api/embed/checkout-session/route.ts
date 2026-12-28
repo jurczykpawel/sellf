@@ -1,3 +1,4 @@
+import { limitEmbedRequest } from '@/lib/embed/request-limit';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 
@@ -14,6 +15,7 @@ import {
 } from '@/lib/embed/checkout-embed';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { belowSellerMinimum } from '@/lib/payment/custom-amount';
+import { managedNeedsProductPage } from '@/lib/orders/payment-mode';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { takeOverHolds } from '@/lib/checkout/holds';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -27,7 +29,7 @@ import { attributionRequestContext, storeCheckoutAttribution } from '@/lib/attri
 import { isBelowMinimumCharge, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase' as const;
+  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, sales_mode, custom_checkout_fields, delivery_consent_required' as const;
 
 type EmbedProduct = {
   id: string;
@@ -42,15 +44,20 @@ type EmbedProduct = {
   embed_enabled: boolean;
   seller_id: string | null;
   checkout_profile?: unknown;
+  delivery_consent_required?: boolean;
   event_mode?: boolean;
   checkout_template?: string;
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
+  sales_mode?: string;
+  custom_checkout_fields?: unknown;
   allow_custom_price?: boolean;
   custom_price_min?: number | null;
 };
 
 export async function OPTIONS(request: NextRequest) {
+  const limited = await limitEmbedRequest('embed_request');
+  if (limited) return limited;
   const adminClient = createAdminClient();
   const productSlug = request.nextUrl.searchParams.get('productSlug');
   const { allowedOrigins } = productSlug
@@ -69,6 +76,8 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
+  const limited = await limitEmbedRequest('embed_request');
+  if (limited) return limited;
   const origin = request.headers.get('origin');
   const adminClient = createAdminClient();
 
@@ -125,13 +134,13 @@ export async function POST(request: Request) {
     return embedJson({ error: 'Product is not available' }, 404, origin, allowedOrigins);
   }
 
-  const standardCheckoutRequired = async () => {
+  const standardCheckoutRequired = async (error = 'This product requires the standard checkout. Open the product page to continue.') => {
     await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'standard_checkout_required' });
-    return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error: 'This product requires the standard checkout. Open the product page to continue.', code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
+    return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error, code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
   };
   // The embed sells neither a seat at an event nor a price under the seller's minimum.
   if (requiresStandardCheckout(product.checkout_profile, product) || product.event_mode
-    || belowSellerMinimum(product.price, product)) return standardCheckoutRequired();
+    || belowSellerMinimum(product.price, product) || managedNeedsProductPage(product)) return standardCheckoutRequired();
 
   // W146 B6: legacy products priced under Stripe's minimum exist in seller databases;
   // answer with a code the loader translates instead of a Stripe 500.
@@ -265,7 +274,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     if (error instanceof CheckoutError) {
-      if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired();
+      if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired(error.message);
       // Same rule as the shop checkout: only a rejected code spends the budget.
       // Reached after the captcha, so it cannot be probed anonymously.
       if (error.code === COUPON_REJECTED_CODE && parsed.value.couponCode

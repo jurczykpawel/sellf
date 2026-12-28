@@ -105,6 +105,11 @@ describe('Security headers', () => {
       expect(resolved.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
     });
 
+    it('lets a mail client on another domain load the logo of account mails', async () => {
+      const resolved = resolveHeaders(await nextConfig.headers!() as never, '/auth-email-logo.png');
+      expect(resolved.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    });
+
     it('keeps revocations current', async () => {
       const rules = await nextConfig.headers!();
       expect(resolveHeaders(rules as never, '/api/licenses/revoked').get('Cache-Control')).toBe('no-store');

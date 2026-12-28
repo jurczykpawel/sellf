@@ -60,17 +60,13 @@ const cleanupIds = {
   guestPurchases: [] as string[],
 };
 
+const productId = crypto.randomUUID();
 async function getTestProduct() {
-  const { data } = await supabaseAdmin
-    .from('products')
+  const { data } = await supabaseAdmin.from('products')
+    .insert({ id: productId, slug: `payment-${productId}`, name: 'Payment fixture', price: 100, currency: 'USD', is_active: true, is_refundable: true, refund_period_days: 14 })
     .select('id, name, price, currency, slug, icon, is_refundable, refund_period_days')
-    .eq('is_active', true)
-    .not('price', 'is', null)
-    .gt('price', 0)
-    .limit(1)
-    .single();
-  if (!data) throw new Error('No active product with price found for testing');
-  return data;
+    .single().throwOnError();
+  return data!;
 }
 
 function uniqueId() {
@@ -255,6 +251,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanup();
+  await supabaseAdmin.from('products').delete().eq('id', productId).throwOnError();
 });
 
 afterEach(async () => {
@@ -353,7 +350,7 @@ describe('get_user_payment_history RPC', () => {
     expect(serviceData.length).toBeGreaterThanOrEqual(1);
 
     // userB tries to view userA's payments — function raises authorization exception
-    const { data, error } = await userB.client.rpc('get_user_payment_history', {
+    const { error } = await userB.client.rpc('get_user_payment_history', {
       user_id_param: userA.userId,
     });
 

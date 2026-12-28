@@ -277,7 +277,7 @@ export async function POST(request: NextRequest) {
         throw new ApiValidationError('allowed_emails cannot exceed 500 entries');
       }
       for (const email of body.allowed_emails) {
-        if (typeof email !== 'string' || !isValidEmailFormat(email)) {
+        if (typeof email !== 'string' || !isValidEmailFormat(email.trim())) {
           throw new ApiValidationError(`Invalid email format in allowed_emails: ${email}`);
         }
       }

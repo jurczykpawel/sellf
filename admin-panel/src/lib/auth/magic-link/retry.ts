@@ -87,7 +87,7 @@ export async function deferForAddressLimit(db: SupabaseClient, id: string, attem
   return !error;
 }
 
-function postCheckoutRedirect(productSlug: string, locale: 'pl' | 'en'): string {
+export function postCheckoutRedirect(productSlug: string, locale: 'pl' | 'en'): string {
   return buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug, locale, sessionId: undefined, paymentIntentId: undefined });
 }
 
@@ -179,6 +179,26 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
   }
   let processed = 0, errors = 0;
   for (const row of (claimed ?? []) as Array<{ id: string; email: string; redirect_to: string; data: Record<string, string | Record<string, string>>; attempts: number; kind: string; created_at: string }>) {
+    const recordFailure = async (code: AuthMailRetryCode) => {
+      const giveUp = row.attempts >= AUTH_MAIL_MAX_ATTEMPTS;
+      const wait = BACKOFF_MINUTES[Math.min(row.attempts - 1, BACKOFF_MINUTES.length - 1)];
+      await db.from('auth_mail_retries').update({
+        last_error: code,
+        ...(giveUp ? { given_up_at: new Date().toISOString() } : { next_attempt_at: new Date(Date.now() + wait * 60_000).toISOString() }),
+      }).eq('id', row.id);
+      if (giveUp) console.error(`[auth-mail-retry] Gave up after ${row.attempts} attempts: ${code}`);
+    };
+    if (row.kind === 'license' && typeof row.data.restored_order === 'string') {
+      const { retryRestoredOrder } = await import('@/lib/license-keys/restored-mail');
+      if (await retryRestoredOrder(db, row.data.restored_order, row.email).catch(() => false)) {
+        await db.from('auth_mail_retries').delete().eq('id', row.id);
+        processed++;
+      } else {
+        await recordFailure('send_failed');
+        errors++;
+      }
+      continue;
+    }
     let purchaseReady = true;
     let deliveryCode: AuthMailRetryCode = 'send_failed';
     if (row.kind === 'post_checkout') {
@@ -194,7 +214,7 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         const purchaseExpected = row.data[ACCESS_FALLBACK_FLAG] === 'true' || row.data.purchase_mail_pending === 'true' || Boolean(row.data.purchase_product);
         const purchaseGone = purchaseExpected && !context.purchase_product && context.purchase_mail_pending !== 'true';
         const link = separateLicenseLink(context, hasResendIntent(row.data));
-        if (purchaseGone || (link.leftToLicenseMail && await readBuyerEmailPolicy(db) === true)) {
+        if (purchaseGone || (link.leftToLicenseMail && !row.data.delivery_consent && await readBuyerEmailPolicy(db) === true)) {
           await db.from('auth_mail_retries').delete().eq('id', row.id);
           processed++;
           continue;
@@ -206,7 +226,8 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         }
         if (context.purchase_mail_pending === 'true') { purchaseReady = false; deliveryCode = PURCHASE_PENDING_CODE; }
         // Purchase and event details are re-read at delivery; values parked earlier may be stale.
-        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...link.data };
+        const consent = row.data.delivery_consent;
+        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...link.data, ...(consent ? { delivery_consent: consent } : {}) };
       }
     }
     // Internal marks never reach the rendered mail; the stored row keeps them for a later attempt.
@@ -215,9 +236,10 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       ? Object.values(row.data.license_keys) : row.data.license_key ? [row.data.license_key] : [];
     if (keys.length) {
       const current = await db.rpc('license_mail_is_current', { p_email: row.email, p_keys: keys });
-      if (current.error) { errors++; continue; }
+      if (current.error) { await recordFailure('send_failed'); errors++; continue; }
       if (current.data !== true) {
-        await db.from('auth_mail_retries').delete().eq('id', row.id);
+        const discarded = await db.rpc('finish_license_mail', { p_retry_id: row.id, p_completed: true, p_error: 'stale' });
+        if (discarded.error) { await recordFailure('send_failed'); errors++; continue; }
         processed++;
         continue;
       }
@@ -232,7 +254,14 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       // A delivered post-payment link stays as a sent marker (with its order key) so neither a link in
       // the other page language nor a redelivered payment sends the buyer a second one (W336).
       if (row.kind !== 'post_checkout' || !await markPostCheckoutMailSent(row.email, row.redirect_to, db)) {
-        await db.from('auth_mail_retries').delete().eq('id', row.id);
+        const deleted = await db.from('auth_mail_retries').delete().eq('id', row.id);
+        if (deleted.error) {
+          // Keep the receipt when the worker purges this terminal marker.
+          const marked = await db.from('auth_mail_retries').update({
+            given_up_at: new Date().toISOString(), last_error: 'sent', license_mail_key: null, data: {},
+          }).eq('id', row.id);
+          if (marked.error) errors++;
+        }
       }
       processed++;
       continue;
@@ -248,13 +277,7 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       continue;
     }
     errors++;
-    const giveUp = row.attempts >= AUTH_MAIL_MAX_ATTEMPTS;
-    const wait = BACKOFF_MINUTES[Math.min(row.attempts - 1, BACKOFF_MINUTES.length - 1)];
-    await db.from('auth_mail_retries').update({
-      last_error: result.code,
-      ...(giveUp ? { given_up_at: new Date().toISOString() } : { next_attempt_at: new Date(Date.now() + wait * 60_000).toISOString() }),
-    }).eq('id', row.id);
-    if (giveUp) console.error(`[auth-mail-retry] Gave up after ${row.attempts} attempts: ${result.code}`);
+    await recordFailure(result.code);
   }
   return { processed, errors };
 }

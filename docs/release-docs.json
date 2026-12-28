@@ -1,4 +1,60 @@
 {
+  "0f14cb9ba2825a1fb9f77eabcd0f30011a1dfd3b": ["custom-checkout.md"],
+  "0ba7867e7e55e184f3df02a384d0e192b1fb3f01": ["custom-checkout.md"],
+  "9df65c6ba51de8747fc11be8baa2699d6aa4b916": ["custom-checkout.md"],
+  "a96e973af23b9ad9a37a67d0a39d942c54d35fb9": ["ui-upgrades.md"],
+  "147a8a0b50fbdbf7b44f6d65ee3d4bc69bb07283": ["ui-upgrades.md"],
+  "6f3f877a28e8539fa68acc606b6f086e7d5c83a5": ["ui-upgrades.md"],
+  "71cc74bb0cc0ba3d7cdd55a657416a816fe72476": ["ui-upgrades.md"],
+  "b26b7c85b064574d3a183c71645391d1ce73e1e1": ["ui-upgrades.md"],
+  "061176b43c4921055651da512c08924d16a94a73": ["ui-upgrades.md"],
+  "30595ec6e825292c491acc1deb76bfe97a3a352a": ["api.md"],
+  "48f8ebc9034da7bf583cecb3665bd594872cf01c": ["email-setup.md"],
+  "f6cef460e3df60d13965565edbf4b5bf19fd94b4": ["ui-upgrades.md"],
+  "e430d0823ce70ea7de8f75770920a4aa1c9ba36f": ["none — corrects a missing guard inside the statistics change of this release, no change for the seller"],
+  "d3222baaa7af256f1cda15d2d31501860b7c2857": ["configuration.md"],
+  "a45d693336fbbfe47ead3fe0e362db0a3556c88a": ["configuration.md"],
+  "33b15f704dbb083f36946f632600bf878e07c4ee": ["none — restores how the route worked before this release's changes"],
+  "e49347c5aebf06cadc55dacbff871c47d40eb513": ["api.md"],
+  "5e2fc84a0685f6b136f76c3a63164c041f18cb31": ["api.md"],
+  "777405d0e60e6cede3c62405ea75a6e9903abddd": ["none — spacing cleanup in pasted company details, the form and required fields are unchanged"],
+  "1f0a269f3a8ebda542feeaed35f55213b38f7b1e": ["none — text contrast only, checkout steps are unchanged"],
+  "05ac6cf82d10187c433858bc86b2e56b6ce54d27": ["none — Stripe fields stay in place when the theme changes, payment steps are unchanged"],
+  "cb0ce74a1a8f9dd08052f48e3e532c53efc47007": ["custom-checkout.md"],
+  "05150a5e7d7026a6858a8153e94bfedff7c0ec6f": ["none — translation of existing Stripe errors, setup steps are unchanged"],
+  "a3a5934d1ffe568fce22b80e3d4c65f52b06799e": ["none — badge contrast only, dispute handling is unchanged"],
+  "ce1a56bf56f587018ce4da3f64c3688de116fa18": ["payment-mode.md"],
+  "2f7f8f1a8c6ac82f107a98b7ff616100cea7f900": ["none — documentation does not describe keyboard focus after refund decisions"],
+  "02de5806a6fc635601cfe03386d9a5f39bca3531": ["none — documentation does not describe keyboard focus after dashboard template confirmation"],
+  "b9fa7722eabdaa138738e42417aaf010bdc2cbea": ["none — documentation does not describe keyboard focus after checkout errors"],
+  "cf8d889e6ea93b002fc5c4695cda84dbdb476a76": ["import-history.md"],
+  "04575a9bb6dd4bd9826040ce4457e3d9ddc0ff54": ["webhooks.md"],
+  "22c7f5833d30e1fb4773cd4645d688ffe32de423": ["webhooks.md"],
+  "41f1434cfdd7e04ea75c44967c110d539e38f167": ["api.md"],
+  "05fec1494bc64aa8fdca780d4d180c0fef76f695": ["none — concurrent settlement uses the existing refund and access rules without changing seller instructions"],
+  "45961e0017e3c7d62aa011718ea47284adfc54b3": ["api.md"],
+  "eb51d3418206c9848229734176c080588bf2277f": [
+    "ui-upgrades.md"
+  ],
+  "c9c022a458089557ff526b80f8950fab229f1f0d": ["license-integration.md"],
+  "369acf024784a3fdb6651cc2aaf2b6a4964a34af": [
+    "buyer-emails.md",
+    "license-integration.md"
+  ],
+  "7ee299f7725dc1d036f7085015889f700d42b2cd": ["cookie-consent.md"],
+  "8cd006a9a5477de53b8a8c59f3f248b720dcaafa": [
+    "buyer-emails.md"
+  ],
+  "e40d3eed82561e18f9aaeeb6382f1dbf793d010a": [
+    "buyer-emails.md"
+  ],
+  "b244fde10ec76522e4865ca9d39c5d3d80f35b19": [
+    "configuration.md"
+  ],
+  "83db20135dd1963fe1dccb46bd1e26eb0a9621ef": [
+    "webhooks.md",
+    "license-integration.md"
+  ],
   "04377cb935a59ac4f469d27e7835259c16f8476a": [
     "bank-transfers.md"
   ],
@@ -2101,6 +2157,102 @@
   "112df3e7e9b9fe4fec345ec52c965b807d121fcb": [
     "none — test-only change: the payment-page consent withdraw E2E waits for the Pixel on that page; no product behaviour changes"
   ],
+  "db59980ed91bc10e94884ff5fcc57095af189dd9": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "49496b7f0a025ff7ecb6213f91cb379ea17c5fcd": [
+    "none — follow-up of the duplicate-slug fix of this package: a failed lookup of taken addresses no longer blocks opening the copy; no documented behaviour changes"
+  ],
+  "ea4ac82bec54d14dc38487ad48cae5f66aad821f": [
+    "none — follow-up of the licenses bundle fixes of this package: the component guard reacts to a type change only, the refusal shows at the type field, duplicate addresses are normalized; no documented behaviour changes"
+  ],
+  "469e8e50125de0df22cea9eb413bc7d9b74c1fe4": [
+    "api.md"
+  ],
+  "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
+    "api.md",
+    "bank-transfers.md"
+  ],
+  "b05fce9b9d91d57474c4d11399e214f818431447": [
+    "none — database model only; behaviour reaches buyers with the currency checkout packages"
+  ],
+  "620dbc8b0b5df005929fbfd0eef07f64d38a053e": [
+    "none — database guards of the unreleased currency model; no documented behaviour changes"
+  ],
+  "a4676f702dbb01af63e8d5cafb0d0bde9cf73beb": [
+    "configuration.md"
+  ],
+  "043f1a484cedc1c0d6a5178ce9735f2c6cba948a": [
+    "webhooks.md"
+  ],
+  "50844b00b575735832050b08733181efc30579a3": [
+    "custom-checkout.md"
+  ],
+  "4954c3a759ba92d18b9f7fb2783f5649b7bf5d8f": [
+    "custom-checkout.md"
+  ],
+  "4c95796aab4a23cfd788114cf85256cf3fe71362": [
+    "api.md"
+  ],
+  "5a1d7a514a9b8c449707f2abeccaae2eee407919": [
+    "foreign-sales.md"
+  ],
+  "4f0613ff5b7cac69590050a80eb7a15b0033b226": [
+    "payment-mode.md"
+  ],
+  "fdbb4f4ff94bb87ba91c03034c6a26a5118fc2ff": [
+    "foreign-sales.md"
+  ],
+  "4a5092b9d4cdf5c4d5c04a1420ab656a9e710a3d": [
+    "none — managed session diagnostics and embedded coupon reservation order only"
+  ],
+  "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
+    "foreign-sales.md"
+  ],
+  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": ["payment-mode.md"],
+  "30eca91bdaeaadc1005b7a0e0c41110c35135a06": ["payment-mode.md"],
+  "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "ebaf973e12cfb8345b07fa95053652c448b7dedc": [
+    "none — reapplying the same unreleased migration preserves its function definition without changing the API or shop settings"
+  ],
+  "69b1017dce8ecaeebde5b54c6b48c2bead20befa": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "7c36ddfe730b249e7363d6a3ae69fa75f5d8451e": [
+    "webhooks.md"
+  ],
+  "2dd82f6ac290bb0c3bf19250f8a954638a51fe17": [
+    "webhooks.md"
+  ],
+  "382d19ac8dd239ad9f5f622f591ed9743058cb6f": [
+    "webhooks.md"
+  ],
+  "5879717fd172ebaf597c1c0085a28471fb5106c8": [
+    "webhooks.md"
+  ],
+  "3836254b40b6035701fee8fec3d1cf4a9a4b553a": [
+    "cookie-consent.md"
+  ],
+  "b671da4ad4d8361b5dc97a5b98983a3a640149c7": [
+    "invoicing.md"
+  ],
+  "775d948e72a3ae9888475a3f015175074b55e448": [
+    "invoicing.md"
+  ],
+  "00424ca06c3c8b447dbf2112e4f46017b429dda4": [
+    "none — Checkout feedback fixes only. Transfer rules, coupon eligibility and mail delivery schedules are unchanged."
+  ],
+  "58655ea8bd29e81f5f0cabaa98b9e6d50439f539": [
+    "none — Restores the existing Escape action after a backdrop click. No editor workflow changes."
+  ],
+  "4618eba51c6aefaa2da9620768c17cca835d61e9": [
+    "none — Restores existing order links and explains the existing search limit and manual license email. No new seller steps."
+  ],
   "b41a493f9c45cc5237b7b3a11f11b1b334affc7c": [
     "configuration.md"
   ],
@@ -2416,9 +2568,187 @@
   "f6875a3586cab0beab268553b2b746d044cf3c89": ["none — corrects a statement of the unreleased 2026.12.6 migration; the result is the same"],
   "dfbc831624dee8bebc3895efe6ff46ecb40a3c84": ["buyer-emails.md"],
   "3109c548d195975aff00cd8a6dfd3c3d8fd99e8c": ["none — the fields are locked for the moment of saving; the settings work as described"],
+  "95f2353507cc2037b3f4aacf6c39a63c7414c2f2": [
+    "none — a second Stripe event for one payment is accepted as in released versions; only the unreleased order claim answered it with an error"
+  ],
+  "4990927dae3967937e3beef9ac346e70e8438f56": [
+    "webhooks.md"
+  ],
+  "3bc7cb75a479767d70d003a58b847b04ef98142a": [
+    "webhooks.md"
+  ],
+  "b6c17a0f73e4b1b789d9604cec6598bb839832a9": ["api.md"],
+  "fd43d8d132a8e0a47f79337d4bad0674d68a592d": [
+    "none — limits the wait for Stripe and keeps the documented rate of invoices without tax"
+  ],
+  "50fecf12f4808a98d25da5b64320f26ac79b5164": [
+    "foreign-sales.md"
+  ],
+  "c86cfb9f5311c8dba439291d9f3750c1caf4343c": [
+    "foreign-sales.md"
+  ],
+  "7c636ab17352e7efb00378b8844bbd9edf99d0d0": [
+    "foreign-sales.md",
+    "cookie-consent.md"
+  ],
+  "338332a2d55a2d2200775260579a86407e3a7cce": [
+    "foreign-sales.md"
+  ],
+  "286fc3ab7f575ebdb3bef79d56d5f596aff25636": [
+    "foreign-sales.md"
+  ],
+  "74faeaca5167f5575ae969f534d2af3b824d7e1d": [
+    "none — spacing between a note and the form of the unreleased buyer currency page"
+  ],
+  "44fcf9459e33e1641ca428d03ac29d1cf69f2e80": [
+    "foreign-sales.md"
+  ],
+  "b8eeb98c0447597ade8a91ee0aaef5a89beaf212": [
+    "foreign-sales.md"
+  ],
+  "3e10abc4ef92f4b60229e427da7b51098cb538d2": [
+    "foreign-sales.md",
+    "webhooks.md",
+    "api.md",
+    "invoicing.md"
+  ],
+  "73d7afe1fe8c819d1d9e7de347def0d453e827bc": [
+    "none — explicit grants of an unchanged revenue function in the unreleased migration"
+  ],
+  "23d7276e313f2e8d139552d228b8e1b2e8928478": [
+    "none — keeps the repeat claim of a free bundle working with the server-only grant in the unreleased release"
+  ],
+  "0e27c9dfa32afe43139fd6787af1582665dd78e1": ["none — corrects the unreleased currency migration; documented behaviour is unchanged"],
+  "5bb90e3541f472e92e076d484cb8a93a40f57f77": ["none — restores the documented license binding for a free bundle claimed again"],
+  "fd37446095a9621242c13d32ac3018b03f5bb7cd": ["none — corrects a button label of the unreleased buyer currency page"],
+  "7b66c0748a342d0d066dbbca65fa7518919804d7": ["payment-mode.md"],
+  "50a76e08e86de84b439576971a18c29e31316114": ["payment-mode.md"],
+  "812c4dd8e3e53f2cd165d6308d7930d2cfe43e60": ["payment-mode.md"],
+  "d2d2e8eb8426e31cbe43cb35122400ca495e7467": ["payment-mode.md"],
+  "62b62ec52a2430e42a2a7e103b79255e65b3545f": ["payment-mode.md"],
+  "9201609af9423ce14f81df696a6c8f3275614df7": ["none — layout only: the checkout window message keeps clear of the close cross"],
+  "4a9f4b9e5e0f8d6e68714b9aa325373e3a97928c": ["payment-mode.md"],
+  "aa0f7144ea741c90c1c4facd10f79022b1e69297": ["payment-mode.md", "taxes.md", "invoicing.md", "foreign-sales.md"],
+  "2d634e84465726ec75dd471570d29395ba4347d0": ["buyer-emails.md"],
+  "19cd51677fda08f7c5b31ba4dcce9780964f01c8": ["custom-checkout.md"],
+  "d157082802d0fc67922abd23caffb9b632f83f28": ["license-integration.md"],
+  "ac42f67d116f75e2f4cccc3f23c3efe92fe2e328": ["none — gives a signed-out account buyer the sign-in prompt the payment page already shows when the webhook finishes first"],
+  "ce35cd63780a8bd2f0cf08edcabb3c4698a64259": ["cookie-consent.md"],
+  "fff796be20056c4bc87b0ab6f2571bdd444aa247": ["foreign-sales.md"],
+  "ed78ba0635a4e02931584ce891057758ba8eaca7": ["license-integration.md", "api.md"],
+  "75aca633c6486364bb9aac6f6f0465fadb692ef3": ["none — layout only: tall windows scroll inside their own background"],
+  "1aafb57202178f04c75a532a5d1691af8a948667": ["none — on-screen text only: two instructions render their literal tag"],
+  "2085bbbaab724533491e1fe3e4911537d42a652d": ["none — wording of the demo on the about page only"],
+  "195fe6032200417903c5bf5bd8ebb66dbed7a9d6": ["none — form fields wait for the saved values and an empty bank name has no label; settings work as documented"],
+  "0d80deb94719b2a5f882b1eb7d6f5c5769235d61": ["none — the prefilled add-on title follows the price the form already shows"],
+  "2bc0116ecb86c39d7f8b3e3b43606585d8fecae5": ["buyer-emails.md"],
+  "4ace34e11ea9780ef397a8f39857e1f54785a3ab": ["none — internal: the decline link reads the page language from the same source as the checkout forms; its address is unchanged"],
+  "571c53e3eccbc8778016ea729f4f8a38d840fd75": ["none — corrects the Polish plural form of the sale counter"],
+  "42b8a74d490d1c9126f60b5c18a60231d40438ef": ["custom-checkout.md"],
+  "cbff9fab997180a9035496892939a322b9e53af9": ["custom-checkout.md"],
+  "c80cf8c35d04c927db0032dd46290f91010d8a9f": ["custom-checkout.md"],
+  "3a6d09b8a15d842dcd8749fb73bfbce72cf6ce98": ["custom-checkout.md"],
+  "f03fc319fed85b540c4ebd024f7ec3f66d35e05a": ["buyer-emails.md", "email-setup.md"],
+  "39455c72b56cebdde1d3374e29993651a9dd89d0": ["custom-checkout.md"],
+  "2825c822d96ae05ca6904c83823a369b1d0d28ba": ["custom-checkout.md"],
+  "efe6158c9ebc238260881c9c0ffcaa8abc26de38": ["cookie-consent.md"],
+  "fe77ecdfcf9a1b83c6a4088418bb69a56fc5d413": ["none — restores the zero counter shown when the supporter count cannot be read"],
+  "4720548644233a49cd8ebaf2c9f1ae031fb428f3": ["configuration.md"],
+  "43cf4d4234cfaf5d8ecbdbbec7afddf0c44e7680": ["cookie-consent.md"],
+  "b468d6f8f1e6a83f3658276c1477b72a2c37e483": ["none — the sign-in link goes to the order address, as the documentation already states"],
+  "6e52429be4bd06b312c4d00bcdee9f77bf7078f7": ["license-integration.md"],
+  "dd59551e0ed6c9c862bfc5d7854fea5290e6085c": ["buyer-emails.md"],
+  "736254ca62f1f7fd3345f74f7e3c0a7d2ce55748": ["cookie-consent.md"],
+  "e48919f507009140d34c97be25f5ad7ba68636e5": ["custom-checkout.md"],
+  "50941760771be96c0a9010739a1d12af0c6d8d52": ["custom-checkout.md"],
+  "556abf6a6cf54975e4e20e7f86656380f5b531aa": ["buyer-emails.md", "api.md"],
+  "4cca44874fb0604fc242ff141b22e01692a6df9f": ["custom-checkout.md"],
+  "63a532e13c0a7cc878dbcce99f1fac6cebf7bca0": ["webhooks.md"],
+  "075b0088e1b433c14fb4be3e5d70dedd1c420fa4": ["webhooks.md"],
+  "4e8abbb3dc6ad1c9bb312bd7d1953145db468cf4": ["api.md"],
+  "09cbd61c61fb68474d9a98b47b7444fa949ae90d": ["none — a redelivered Stripe event no longer repeats a notification; the documented events and fields are unchanged"],
+  "a5439d3eb6ea10ecdfb65dfccf74cb3aa98d1cbc": ["none — the only page about it, pm2-vps.md, is updated in the commit and has no Polish version"],
+  "fbdd85a4f4f0cda1edd358fc7cb231acf09a5f46": ["none — error handling of sign-out; the sign-in page explains itself"],
+  "979f2b57a103c26c9482b074ea30113319bc6614": ["none — internal panel endpoint, not part of the documented API"],
+  "da95b3a7f6951f8e004417c7e587995240b3b6f0": ["none — an address with a wildcard host is not a working analytics address"],
+  "92316e272df704e48b2c8d1d1a84b6284fb6990d": ["none — a technical limit on sign-in links, shown with the existing message"],
+  "40e0e3320cb14ec5dc3695e5c689d7d26b629563": ["events.md"],
+  "f6e0eba07415082bb42e5d95c171be8cada60ec3": ["none — a missing message in the refund window, the documented behaviour is unchanged"],
+  "1537c79b938d7b4a8cad96ada0646b53449e351a": ["api.md"],
   "64f43bdf90bc58afe77945ca586b779b8e1276e1": ["none — the message beside the field was already meant to stay until the buyer edits it"],
   "f7c08d713d81ce332dfccc37dea1547411c5d54d": ["license-integration.md"],
+  "48d0a68e90948ff7c0d220031c80239f8deadc0c": ["custom-checkout.md"],
+  "a91429aa3ef83c9a84aeeda868c1afa99565676e": ["custom-checkout.md", "buyer-emails.md"],
+  "a43955c8d08162d233b5bb7a5da9c83c364b01cc": ["custom-checkout.md"],
+  "5e74ba9f0817a456af214f2d205fc76676946247": ["custom-checkout.md"],
+  "62dd89f9b5a701de9cdc12eea7fa5c6eaa6964b5": ["custom-checkout.md", "webhooks.md"],
+  "3eb7183c2db50c12190a4810f3b1777359afb4d2": ["none — field position and quotation marks only"],
+  "1c09d9687d5406b85c30ea0175e58424be07f9fa": ["events.md"],
+  "9c7c31bbc2116dc7d5865b3ab1c1223b65e0edc6": ["custom-checkout.md"],
+  "a936757d1570e0ad55b0dd833041549a7c2f70e0": ["api.md"],
+  "6e5eb39f8c118ddca7ebaea9b7e32ecc0ef341f1": ["events.md"],
+  "828f6e007f5a5cc2ab8b01b4f0e17be456a3fcea": ["none — spacing of the existing countdown only"],
+  "1bcde9d27c45f7b065e1eea26320d7abdadd8847": ["none — line breaking of the existing price only"],
+  "508aa8cf69b376430c5d2c9ab00b049ae0db3fb0": ["ui-upgrades.md"],
+  "a7c68368cafcb85e53f1feb736fd6c32381410e6": ["api.md"],
+  "df91eaab610e53260ab537819c83b99623e03987": ["none — a browser console error only; the form and its messages are unchanged"],
+  "470ffd4ed153f3164b98baa9d49c38d06212f8e5": ["webhooks.md"],
+  "4adc538dbacdd3a02e55373ae771a99599d641e8": ["none — wizard wording only; the English-only stripe-testing-guide.md names the same button"],
+  "2c76d307b42461ba2f37e77c75a9d24bbb278014": ["ui-upgrades.md", "deployment-coolify.md"],
+  "58604716644637063636a53026acad505c67da51": ["configuration.md"],
+  "3c8e77f8236da5f6a72ca18ce31888b64c90e0bd": ["ui-upgrades.md"],
+  "e31e2b969e87c53bf197d45d5f8a9a1289282c73": ["ui-upgrades.md"],
+  "3868a0d023ed7685307b4fc352f349992a0f1b9a": ["ui-upgrades.md"],
+  "0056730778ec14a9dad6254a29a3959e5169a04f": ["api.md"],
+  "7b6906c28405eb1b6a47a8cd11ae3f9ce103dfe9": ["license-integration.md"],
+  "63c737a78b7214a887f6efd09e7611cd3dc33528": ["foreign-sales.md"],
+  "148c372b146c4a499d046d858db13335b20f4636": ["api.md"],
+  "7e1fe47a9de7b2c2e334a60504a7fe32c411f268": ["none — Field feedback localization only, no change to address acceptance."],
+  "78e57b9d76fd8cb746d85488b2ad020023582384": ["none — Screen reader announcements only, free claim steps are unchanged."],
+  "31d358c6dba6b91c8f1f3f6f31ed53a1d68b49cb": ["api.md"],
+  "2c56efa2462a2b8c2221ebf6eb36d5dc93f86220": ["none — Semantic landmarks and keyboard navigation only, no change to purchase steps."],
+  "f5c40980c962b14cabfc904c8987a805376a44b0": ["none — Pending button and confirmation wording only, revocation steps unchanged."],
+  "2aa8e985ed7ea3263bb61cd42d4ab859ac082c5c": ["webhooks.md"],
+  "2c3714eb3737f1d57f7645f71bb3a0ee5ae08eea": ["none — Window corners and spacing only, payment details and refund steps are unchanged."],
+  "9a7cc77e6c67057607dd5e65102982271ffd4f07": ["api.md"],
+  "aba61b98f86e49d60387f8fe2858327e11d9877c": ["webhooks.md"],
+  "f8cb875e3b6901e0b4df392852d2e2483507dba5": ["none — The consent text is unused until the seller turns the consent on, documented steps are unchanged."],
+  "44285e3871a9f808665fb987529dc79f9a961fa3": ["custom-checkout.md"],
+  "8200219a68d6f45886df4c0d63a3c6e6b2f95053": ["none — Feature list text only, the documented customer portal is unchanged."],
   "4485e5a114de914a3cbb1b948185ad09dce042dd": ["api.md"],
   "c85d4a77ab38ef3533fcd1472ce53621187530d6": ["ui-upgrades.md"],
-  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"]
+  "523d3ae6cfedbc487e9c9826501fd5c3684a6fcf": ["none — the refund itself already worked as documented; its answer no longer turns into an error"],
+  "e051b9358018fd2f7bfdfdecdce5453c8eb75a89": ["none — the suggested address of a new category, tag or variant group; the seller can still type any address"],
+  "59386e8f0085663b7a3f745c1ed4851bb507d25e": ["none — line breaking of the existing amount buttons only"],
+  "4ce886a7126cbbca7c557354da10ccc5fc858247": ["ui-upgrades.md"],
+  "a3e232b2c599418e4922ca7efa9a0ae03c976af0": ["ui-upgrades.md"],
+  "95b73eefdf0073ac6f4d5254444023bfdf012065": ["ui-upgrades.md"],
+  "493753c9c1419b31e30fe95bd9300334e14b2b0e": ["ui-upgrades.md"],
+  "dd704578a4a24932a4265004528275b9cf9fe596": ["none — focus stays in the edited checkout field; the documented fields, steps and messages are unchanged"],
+  "889ef1f7cbbf779c2323e72ab67e4068f6fa89f5": ["none — the documented database backup and return now also finish on larger shops; steps and messages are unchanged"],
+  "3288569c596752542bdbb5431067b02aff334a87": ["none — pages load again with HOSTNAME=127.0.0.1, as the deployment pages already describe"],
+  "9ab945ee064047e00f55d115155f21121b3dfcb5": ["ui-upgrades.md"],
+  "ae5608e501f60724f5add9380bd8700c18066d44": ["api.md"],
+  "13f3aa17aa9aead69e58f0688947ef43e1941425": ["none — an emptied amount field no longer shows an error before the buyer types; checkout steps are unchanged"],
+  "5bf65cfe4c8cc60763abc7dfd3d1cbb36fe103bb": ["ui-upgrades.md"],
+  "7e56f1be2eab9afafc61b65e56f36a2e36f2b8bb": ["ui-upgrades.md"],
+  "b0a01005269aa586489cb444272383b676d31fb3": ["api.md", "custom-checkout.md"],
+  "cd6549909d66d7483c79a1c2e8fd832c65d7410f": ["custom-checkout.md"],
+  "e0ed988f528382a04191130fe1ea7e422cfb5453": ["none — the add-on card no longer scrolls sideways on a phone; checkout steps are unchanged"],
+  "913829bfc05f586a9ed2cafa4955293d45ffad6d": ["license-integration.md"],
+  "4c16065bca98baca08b3ec8c2da2c59af044cd4f": ["none — a refused Sellf license key is now explained in the panel language; steps and the API answer are unchanged"],
+  "305b8841ade72b2f8b0f13c430811ac945ea4cbf": ["none — text that is not a Sellf license key is now explained in the panel language; steps are unchanged"],
+  "e8cf411a06ff1c5e2b406cd3302f6013580d2321": ["email-setup.md"],
+  "b3a6bf50e7a5faaa7effd9b0e9b6c885547f067e": ["none — screen readers now read the hints as part of the same term; texts and steps are unchanged"],
+  "213e457b401f808c1231637fdada8cd7e69d97da": ["none — a refused tracking ID or address is now explained in the panel language; formats and the API answer are unchanged"],
+  "3ed5327ff8a740d1b09f78239048288c429f9da7": ["none — data-email was already documented for embeds; it now also fills the free product form"],
+  "49f59d8c0f6d5c8cf48ff2ca4c1438eb77a27181": ["none — a guest can register for a free date when buyer details are collected, as the events page already describes"],
+  "5591b58b11d19d63be1b7f4178fc4d046d56c26a": ["none — when the sale units run out, only the price message is shown; steps and the price are unchanged"],
+  "8f59b439ceaa1fde718e4b2f8e12d9a5323da469": ["none — the open checkout now matches what it shows after a refresh"],
+  "982d6d8936eeef8260564e2518f7f7ae446c47e2": ["none — the sign-in button now reaches the page the buyer came from, as buyer-emails.md already describes"],
+  "c30b63d1aa2c332646ce3423272f0c6970ae2334": ["none — clearer wording of an existing API refusal; status and response shape are unchanged"],
+  "d7e5a2304b4a0adc5e27d5c338c1db2164a77e75": ["custom-checkout.md"],
+  "19032663d004e811f19bd00716e4ca518f8b626d": ["none — the open checkout now matches what it shows after a refresh; the price and steps are unchanged"],
+  "f8524f283e662d3f881cf75fa8417c652ae5b87a": ["none — the payment form stays visible with Pay disabled while the quantity is invalid, as before this release; steps are unchanged"],
+  "69474ce006d98f6d0230b58164d76bfd54cf0582": ["none — an automatic coupon that arrives after Pay is clicked waits for the payment result; coupon settings and steps are unchanged"]
 }

@@ -42,7 +42,9 @@ const paymentIntentRoutePath = resolve(
   __dirname,
   '../../src/app/api/create-payment-intent/route.ts'
 );
-const paymentIntentRouteSource = readFileSync(paymentIntentRoutePath, 'utf-8');
+// Since Q the route prices and places the order through the shared service; both sources are checked.
+const paymentIntentRouteSource = readFileSync(paymentIntentRoutePath, 'utf-8') + '\n'
+  + readFileSync(resolve(__dirname, '../../src/lib/orders/checkout-order.ts'), 'utf-8');
 
 const customPaymentFormPath = resolve(
   __dirname,
@@ -274,7 +276,7 @@ describe('custom checkout form source verification', () => {
     expect(customPaymentFormSource).toContain('paymentMethodOrder && paymentMethodOrder.length > 0');
     expect(customPaymentFormSource).not.toContain("product.currency === 'PLN'");
     expect(checkoutPageSource).toContain("import ProductPurchasePage from '@/components/ProductPurchasePage'");
-    expect(checkoutPageSource).toContain('<ProductPurchasePage product={product} />');
+    expect(checkoutPageSource).toContain('<ProductPurchasePage product={product} locale={locale} />');
     expect(purchasePageSource).toMatch(
       /const paymentMethodOrder = paymentConfig\?\.config_mode === 'custom'\s*\? getEffectivePaymentMethodOrder\(paymentConfig, product\.currency\)\s*: undefined;/,
     );

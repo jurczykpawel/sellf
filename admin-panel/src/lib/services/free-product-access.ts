@@ -1,5 +1,5 @@
 import { prepareFreeGrantRequest, validateFreeGrantFields } from '@/lib/services/free-grant-context';
-import { emitFreeAccessLead } from '@/lib/services/free-access-events';
+import { emitFreeAccessLead, sendAddedBundleLicenses } from '@/lib/services/free-access-events';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -49,7 +49,7 @@ export interface FreeProductAccessResult {
  * grant_free_for_user, service role only) handles eligibility
  * across all three paths (price=0 / PWYW-free / full-discount coupon) in a
  * single atomic transaction, so the service stays thin: detect "already had
- * access", call the RPC, generate OTO.
+ * access", call the RPC (also for a repeat claim), generate OTO.
  *
  * Called from:
  *   - /api/public/products/[slug]/grant-access  (FreeProductForm + coupon redeem)
@@ -137,6 +137,18 @@ export async function grantFreeProductAccess(
         error: 'Failed to grant access - product may not be free or the coupon is invalid',
       };
     }
+  }
+
+  // A buyer who already holds the product still goes through the same database path as a direct API claim:
+  // it gives the components of a free bundle an earlier failure left out, and records a claim of the product as a
+  // source of its own while a bundle granted by hand gives it. It changes nothing the buyer sees; added bundle
+  // licenses go out only when the database accepts the claim. During maintenance nothing is claimed (the database refuses every non-saved claim then).
+  if (alreadyHadAccess && !(await isMaintenanceActive())) {
+    const { data: accepted, error: repeatError } = await adminClient.rpc('grant_free_for_user', {
+      p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: null,
+    });
+    if (repeatError && repeatError.code !== MAINTENANCE_SQLSTATE) console.error('[grantFreeProductAccess] repeat claim RPC error:', repeatError);
+    else if (accepted === true) await sendAddedBundleLicenses(adminClient, { product, user, locale });
   }
 
   if (!alreadyHadAccess && !deferLeadEvent) await emitFreeAccessLead(adminClient, { product, user, customFieldValues, locale });

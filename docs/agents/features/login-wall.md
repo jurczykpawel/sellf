@@ -34,7 +34,9 @@ window) answer 503 to a 429, never 403.
    with the token appended to the URL **fragment** as `#_sf_token=<HMAC>`. Fragments
    are never sent in `Referer` headers and never reach server logs, so the token
    does not leak to third-party assets (fonts, analytics, embeds) that load during
-   the seller page's initial render.
+   the seller page's initial render. A visitor who signs in with the button of an email link gets
+   here through a page that refreshes to this route, not a redirect from the form's `POST`: CSP
+   `form-action 'self'` would block the 307 to the seller's domain.
 4. The deferred loader at `/api/loginwall/login.js` runs after the inline script,
    reads the token from `location.hash`, marks the page as visited
    (`window._SF_LW_<hash> = true` so the inline fallback no-ops), and strips the token

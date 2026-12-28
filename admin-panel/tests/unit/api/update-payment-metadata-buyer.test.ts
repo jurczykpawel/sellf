@@ -31,7 +31,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? Promise.resolve({ error: null }) : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -99,6 +99,14 @@ beforeEach(() => {
 });
 
 describe('POST /api/update-payment-metadata — buyer details on the pending row', () => {
+  it('ignores payment mode and tax code when saving buyer details', async () => {
+    const res = await POST(makeRequest(SESSION_ID, { sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' }));
+    expect(res.status).toBe(200);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify([mocks.adminRpc.mock.calls, mocks.sessionsUpdate.mock.calls, mocks.piUpdate.mock.calls]))
+      .not.toMatch(/managed|txcd_20060158/);
+  });
+
   it('stores order_details.buyer for a checkout session', async () => {
     const res = await POST(makeRequest(SESSION_ID));
 
@@ -582,4 +590,33 @@ it('refuses a shared domain ending as the license domain before the payment is c
   const response = await POST(makeRequest(SESSION_ID, { customFieldValues: { _sellf_license_domain: 'co.uk' } }));
   expect(response.status).toBe(400);
   expect((await response.json()).details).toEqual({ _sellf_license_domain: 'shared_domain' });
+});
+
+it('starts the funnel on Pay even without extra checkout fields', async () => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const pid = crypto.randomUUID();
+  const id = 'cs_test_' + pid.replaceAll('-', '');
+  const email = pid + '@example.com';
+  mocks.sessionsRetrieve.mockResolvedValue({ id, status: 'open', metadata: { product_id: pid }, customer: null });
+  mocks.adminRpc.mockImplementation((name, args) => name === 'refresh_checkout_consent' ? { data: 1, error: null } : db.rpc(name, args));
+  const counts = async () => (await db.rpc('get_checkout_funnel', {
+    p_product_id: pid, p_include_test: true,
+  }).throwOnError()).data.totals;
+  await db.from('products').insert({ id: pid, slug: 'pay-' + pid, name: 'Pay', price: 10, currency: 'PLN' }).throwOnError();
+  try {
+    await db.from('payment_transactions').insert({
+      product_id: pid, session_id: id, amount: 1000, currency: 'PLN', customer_email: email,
+      status: 'pending', metadata: { checkout_holds: true },
+    }).throwOnError();
+    const before = await counts();
+    const response = await POST(makeRequest(id, { productId: pid, email, needsInvoice: false, nip: '', companyName: '' }));
+    expect(response.status).toBe(200);
+    const order = await db.from('payment_transactions').select('metadata').eq('session_id', id).single().throwOnError();
+    expect(order.data?.metadata.form_confirmed).toBe(true);
+    expect(before).toMatchObject({ opened: 1, started: 0, pending: 0 });
+    expect(await counts()).toMatchObject({ opened: 0, started: 1, pending: 1 });
+  } finally {
+    await db.from('payment_transactions').delete().eq('product_id', pid).throwOnError();
+    await db.from('products').delete().eq('id', pid).throwOnError();
+  }
 });

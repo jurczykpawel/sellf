@@ -13,6 +13,8 @@ Gość, który zapłaci i zamknie kartę płatności, zanim wczyta się strona p
 
 W **Ustawienia → Sklep → Maile do kupujących** włącz **Wysyłaj maile do kupujących przez Supabase**, aby korzystać z dotychczasowych szablonów Sellfa. Ta opcja szybciej zużywa darmowy limit maili Supabase i może wymagać płatnego planu. Sellf nie konfiguruje osobnego SMTP. Aktualizacja pozostawia opcję włączoną w istniejących instalacjach, aby kupujący nie stracili powiadomień bez ostrzeżenia. W nowych instalacjach jest wyłączona. Wyłącz ją po podłączeniu i sprawdzeniu odbiorcy webhooków. Oczekujące ponowienia uwzględniają bieżące ustawienie: zakupowe linki dostępu stają się zwykłymi linkami logowania, a same powiadomienia są pomijane.
 
+Jeśli spór rozpocznie się przed wysłaniem kluczy licencyjnych, Sellf wstrzyma wysyłkę do czasu wygranej. Gdy masz włączone maile do kupujących przez Supabase, zarówno gość, jak i kupujący z kontem otrzyma jeden mail z linkiem do logowania i wszystkimi przywróconymi kluczami, w tym do składników pakietu i dodatków z koszyka. Sellf czeka na komplet kluczy, nawet jeśli minęło już 10 minut, najdłużej 3 dni od płatności (tyle Stripe ponawia powiadomienie o niedokończonej płatności); potem wysyła klucze, które istnieją. Po kolejnej wygranej Sellf nie wysyła ponownie kluczy, które już wysłał mailem. W przypadku zamówień z wersji sprzed 2026.11.0 Sellf może po wygranej po raz pierwszy wysłać klucz mailem, nawet jeśli wcześniej wysłała go Twoja integracja.
+
 Strona potwierdzenia czeka do około 8 sekund na zapis płatności, więc pierwszy mail z dostępem zwykle wychodzi od razu, z produktem, dodatkami wybranymi w koszyku i kwotą, która je obejmuje. Jeżeli realizacja zapisanej płatności nie zakończy się w tym czasie, pierwszy mail z dostępem trafia do kolejki ponowień, a strona potwierdzenia pisze, że zakup jest opłacony, a link logowania przyjdzie, gdy tylko zakup się zapisze, zwykle w ciągu minuty (bramka odpowiada `{ ok: true, deferred: true }`), zamiast podawać link jako wysłany. Po zakończeniu realizacji wysyłka odczytuje aktualne dane zakupu i dołącza produkt oraz zapłaconą kwotę, gdy maile do kupujących są włączone. Dotyczy to subskrypcji i zakupów jednorazowych, także pierwszego potwierdzenia adresu kupującego. Dopóki zakup się zapisuje, mail z kolejki jest sprawdzany ponownie mniej więcej co 20 sekund (wbudowany proces robi to na czas, a takie sprawdzenia nie zużywają prób wysyłki), najdłużej przez 30 minut; inne odrzucone wysyłki są ponawiane po raz pierwszy po dwóch minutach. Jeśli przed wysłaniem maila z kolejki zakup zostanie w całości zwrócony albo przegra spór, mail nie wychodzi, zamiast zapraszać do zakupionych produktów; częściowy zwrot go nie wstrzymuje. Zapewnij działanie procesu ponowień opisanego poniżej.
 
 ## Przykład z Mailstackiem
@@ -61,9 +63,11 @@ Przy wstrzymanej ofercie biblioteka zachowuje zakup i zapisany dostęp, ale zami
 
 Strona po płatności sama wysyła link logowania tylko przez 7 dni od płatności. Później kupujący klika **Wyślij link ponownie**.
 
-Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia kupującego. Przeglądarka kupującego dostaje je w krótkim ciasteczku, więc u niego pole jest wypełnione, a po otwarciu skopiowanego linku puste. Przeglądarka bez ciasteczek pokazuje ofertę z pustym polem e-mail. Oferta jest przypisana do adresu, z którego opłacono zakup; wielkie i małe litery oznaczają ten sam adres.
+Adres jednorazowej oferty po zakupie zawiera kod rabatowy, bez e-maila i imienia kupującego. Przeglądarka kupującego dostaje je w krótkim ciasteczku, więc u niego pole jest wypełnione, a po otwarciu skopiowanego linku puste. Przeglądarka bez ciasteczek pokazuje ofertę z pustym polem e-mail. Oferta jest przypisana do adresu, z którego opłacono zakup; wielkie i małe litery oznaczają ten sam adres. Każda kasa z ofertą ma link **Nie, dziękuję**, niezależnie od szablonu kasy produktu: prowadzi do tańszej oferty, gdy jest ustawiona, a bez niej wraca do zakupu.
 
 ## Decyzje o zwrotach
+
+Wiadomość wpisaną przy zatwierdzeniu lub odrzuceniu prośby (w panelu albo jako `admin_response` w API) kupujący widzi w **Moich zakupach** pod statusem. Wiadomości z decyzji sprzed 2026.12.7 zostają prywatne. Cofnięcie decyzji ukrywa wiadomość.
 
 Kupujący sprawdza status prośby o zwrot w **Moich zakupach**. Sellf nie wysyła natywnego maila Supabase o zatwierdzeniu ani odrzuceniu. Opcjonalne maile o decyzji zależą od odbiorcy webhooków sprzedawcy: `refund.request_approved` i `refund.request_rejected` opisują decyzję, a `refund.issued` opisuje zwrot u operatora płatności. Samo włączenie maili do kupujących przez Supabase nie uruchamia powiadomień o decyzji. Modal prośby nie obiecuje więc odpowiedzi e-mailem.
 
@@ -90,3 +94,7 @@ Nazwa produktu, kwota, dane do przelewu, linki do zamówienia i klucze licencyjn
 ## Szablony maili konta po aktualizacji
 
 Szablony **zmiany adresu e-mail**, **resetu hasła** i **zaproszenia** zmieniły się w 2026.12.6: przycisk otwiera `/auth/callback` sklepu, gdzie potwierdza się przyciskiem, więc skaner poczty nie zużyje linku. Sellf nie może podmienić szablonów w Twoim projekcie Supabase. Po aktualizacji wgraj ponownie `email-change.html`, `recovery.html` i `invite.html` (patrz [E-maile](/pl/email-setup/)) i sprawdź, że **Site URL** to adres sklepu. Własne szablony z `{{ .ConfirmationURL }}` działają po staremu.
+
+2026.12.7 zmienia `confirmation.html` i jego temat: pierwszy mail nowego kupującego mówi o zakupie lub zamówieniu, podaje nazwę sklepu i ma przycisk **Otwórz zakup**. Wgraj oba ponownie. Produkt i sklep pojawiają się w mailu tylko przy włączonych **mailach Supabase dla kupujących**.
+
+Potwierdzenie zgody na natychmiastową dostawę wychodzi raz na zamówienie także przy wyłączonych mailach do kupujących. Zobacz [Własna kasa](../custom-checkout/#zgoda-na-natychmiastową-dostawę).

@@ -110,7 +110,7 @@ Open **Authentication → Emails → Templates** ([menu layout](https://github.c
 
 Since 2026.12.0 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste these two HTML files (`confirmation.html`, `magic-link.html`) again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Subjects from 2026.12.0 show the product name from `.Data.purchase_product_subject`: Supabase Auth would write `& + ' " < >` in a subject as HTML entities (`A&#43;B`), so Sellf sends that name with look-alike characters (`＆ ＋ ‹ ›`, and quotes as a typographic pair: `'C'` → `‘C’`, `"D"` → `“D”`); the mail body keeps the exact name.
 
-Sellf cannot read your Supabase Auth templates, so after an update that changed them (2026.12.6 changes them again) the admin **Dashboard** shows **Update the Supabase Auth mail templates**: links to the five HTML files served by your shop (`/auth-email-templates/<file>`, the names are in the table below), their subjects with a copy button and a link to this guide. After pasting them, click **I have updated the templates**; the panel confirms the save and the notice disappears until a later release changes the templates again, and the confirmation is recorded in the audit log.
+Sellf cannot read your Supabase Auth templates, so after an update that changed them (2026.12.7 changes them again) the admin **Dashboard** shows **Update the Supabase Auth mail templates**: links to the five HTML files served by your shop (`/auth-email-templates/<file>`, the names are in the table below), their subjects with a copy button and a link to this guide. After pasting them, click **I have updated the templates**; the panel confirms the save and the notice disappears until a later release changes the templates again, and the confirmation is recorded in the audit log.
 
 | File | Authentication template | Management API field |
 |---|---|---|
@@ -151,7 +151,7 @@ Sellf serves these files. If a URL is unreachable or invalid, GoTrue falls back 
 
 ### Customise the appearance safely
 
-Change colours, visible text, subjects, and the logo; use an absolute HTTPS URL for a replacement image. Preserve template variables and authentication links exactly as supplied.
+Change colours, visible text, subjects, and the logo; use an absolute HTTPS URL for a replacement image. The supplied logo is `/auth-email-logo.png` in your shop: mail apps load it from the **Site URL** set in Supabase. Preserve template variables and authentication links exactly as supplied.
 
 Sellf's **magic-link and confirmation** templates use `{{ .RedirectTo }}` and `{{ .TokenHash }}`. Keep their spelling, case, braces, `token_hash`, `type`, and `&` separators unchanged. `RedirectTo` already includes the callback path and a query string supplied by Sellf. Do not substitute `{{ .SiteURL }}` or the stock `{{ .ConfirmationURL }}` for these links.
 

@@ -4,10 +4,12 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn() }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ tax_mode: 'local', expires_hours: 24, paymentMethodMode: 'automatic', automatic_tax: { enabled: false }, tax_id_collection: { enabled: false }, billing_address_collection: 'auto' }) }));
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: vi.fn(), resolveLocalSubscriptionTaxRateId: vi.fn() }));
+// Since Q the one-time session also saves its pending order (@see lib/orders/checkout-order.ts).
+vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { CheckoutService } from '@/lib/services/checkout';
 import { buildEmbedReturnUrl } from '@/lib/embed/checkout-embed';
 import type { CheckoutSessionOptions } from '@/types/checkout';
-beforeEach(() => { create.mockReset(); create.mockResolvedValue({ id: 'cs_test', client_secret: 'secret' }); });
+beforeEach(() => { create.mockReset(); create.mockResolvedValue({ id: 'cs_test', client_secret: 'secret', expires_at: Math.floor(Date.now() / 1000) + 86400 }); });
 it.each(['pl', 'en'] as const)('keeps %s on the return page and in fulfillment metadata', async locale => {
   process.env.SITE_URL = 'https://sellf.example.com';
   const service = new CheckoutService();

@@ -6,6 +6,10 @@ end, or JSON `code: "MAINTENANCE"`, always `Retry-After`). The admin panel, sign
 API v1, cron, health, payment return pages and Stripe webhooks keep working, so purchases already
 paid complete. Products and settings never change.
 
+While PM2 is stopped, the standalone updater checks the new version on a separate
+loopback port. The shop remains unavailable and Stripe retries deliveries later.
+SELLF_STARTUP_PROBE=1 limits instrumentation to configuration and network setup.
+
 **Two sources (like WordPress `.maintenance`), on when either is on, the server source wins:**
 - **Server:** the file `<install>/MAINTENANCE` (next to `.env.local`) or `SELLF_MAINTENANCE=true`.
   Path rule shared by the app (`file.ts`) and `upgrade.sh` (`maintenance_file_path`): env

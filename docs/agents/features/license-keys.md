@@ -10,8 +10,26 @@ calls `verifyLicense` in `src/lib/license-keys/format.ts`.
 calls `issueLicense`, which signs a token (`payloadB64url.sigB64url`, claims
 `{v,kid,product,email,order,tier,iat,exp}`) and records it in `issued_licenses`
 (idempotent per order). The token rides on the `purchase.completed` webhook payload
-(`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. Buyers verify it against
+(`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. At send time `license.issued` and
+`license.updated` take `licenseKey` and `license.expiresAt` from the same current row (`enrichBuyerWebhook`). Buyers verify it against
 the seller's public keys from `GET /api/licenses/jwks?seller=<id>`.
+
+**Free bundles:** On a new grant (zero price or full discount), `emitFreeAccessLead` resolves
+bundle components and calls `issueLicensesForOrder`: the bundle's key under `free_<user>_<bundle>`, each component's key under its own claim number `free_<user>_<component>` (`claimLicenseOrder`), marked `issued_licenses.claimed_bundle_id`. Claims before 2026.12.7 keep every key under the bundle's number; a repeat claim issues no second one. Only free grants
+log and skip individual issuance failures. Paid orders still propagate errors for retry.
+`lead.captured.licenses[]` lists successful keys in purchase format, while `license` refers only
+to the claimed product. Single products keep their original payload. `mailOrderLicenses` sends
+one mail unless suppressed by the caller or buyer email policy. A repeat claim with active
+access skips lead emission; for a bundle held by a free claim `sendAddedBundleLicenses` issues and mails only the
+licenses of components that have none and whose access runs, and only when the database accepts the repeat claim. New keys awaiting mail carry the bundle ID in `issued_licenses.bundle_mail_batch`. A single update freezes them under a shared unique batch ID. An accepted repeat claim resumes unfinished batches with that same mail receipt until the channel accepts them, then clears the marker. A key revoked
+while the access stayed is never sent or put on `lead.captured` again.
+Opening a product-page form link (`free_grant`) with active access to an active product runs the same repeat claim in
+`auth/product-access`; the redirect stays the same, also when the claim fails.
+
+**Revoking a free bundle:** `mutate_access` with `revoke_license` on a component takes its own key only. On the
+bundle, when the bundle's own license is revoked, it also revokes the keys marked with a bundle claim, except
+those of components another bundle held by a free claim contains; a key from a separate claim is unmarked and stays.
+Tests: `tests/unit/license-keys/free-bundle-component-keys.integration.test.ts`.
 
 **Planned key change:** generating or uploading a new key retires the previous one
 (`is_active = false`) instead of hiding it. `storeSellerKey` encrypts the private key first, then
@@ -88,19 +106,28 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   widen the bucket). No full-dump mode, so the revocation count can't be scraped and the server
   never sees the full hash. Never exposes tokens/PII. Consumer side lives in the unified
   ReplyStack/PostStack repo (`src/lib/license/revocation.ts` + `gate.ts`).
-- **Revoking one license revokes the whole order (#137)** — the token carries `order`, not the license id, so
-  the CRL cannot tell licenses of one order apart. `GET /api/admin/licenses` returns
-  `other_licenses_of_order` (`otherActiveLicensesOfOrder`, `license-keys/order-siblings.ts`) and the Licenses
-  screen asks for a stronger confirmation (`confirmRevokeOrder`) when it is above 0. Backlog: carry the license id
-  in the token.
+- **Revoking one license revokes the whole order (#137)** — component keys of a free bundle are separate orders
+  (see Free bundles); the token carries `order`, not the license id, so
+  the CRL cannot tell licenses of one order apart (the format stays: it is a contract for outside verifiers).
+  So a revoke decided by a person (`revoke_issued_licenses` with `p_actor`: panel `DELETE /api/admin/licenses/:id`,
+  API v1 `DELETE /licenses/:id`) revokes **every license of that order** (same `order_id` and original seller) in the
+  same transaction: each gets `revoked_at`, its own `audit_log` entry and, through the status trigger, its own
+  `license.revoked`. Both routes return the changed ids (`revoked_licenses` / `revokedLicenses`). Automatic paths
+  (`p_actor` NULL: refund, subscription end, renewal of one grant) act only on the licenses they name.
+  `GET /api/admin/licenses` returns `other_licenses_of_order` and `order_products`
+  (`license-keys/order-siblings.ts`); the Licenses screen names those products in its confirmation
+  (`confirmRevokeOrder`) before it calls the API. Backlog: carry the license id in the token.
+  The panel disables only the pending row’s revoke button and restores it on HTTP or network failure.
 - **`license.revoked` / `license.restored` webhooks** — a license status trigger records both
   events in `business_events` with the same transaction as the license update. The worker
   projects metadata through `license-revoke-webhook-payload.ts`; signed tokens never enter
   the event payload. Subscription and dispatch both require the existing Pro
   `license-revoked-webhook` feature through `EVENT_FEATURE_REQUIREMENTS`.
+- **Guest license mail** — a card order has one unclaimed guest purchase. For that same paid order
+  `license_mail_is_current` accepts its main product, payment lines and `order_granted_components`.
 - **Dispute restoration** — `payment_disputes.revoked_license_ids` records the licenses changed
   by the dispute. `issued_licenses.revoked_by_dispute_id` identifies the current revocation
-  owner. `apply_payment_dispute` clears only its own revocations after won or a closed inquiry, atomically with
+  owner. `apply_payment_dispute` clears matching revocations across the order once all disputes are won or closed inquiries, atomically with
   access; manual and refund decisions clear ownership even when already revoked. The manual
   revoke RPC records the seller's intent and audit in the same transaction. Older untracked
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status
@@ -113,7 +140,15 @@ buyer's browser). The check runs before payment; a paid order saved before the r
 `domainMatches` accepts only the exact address for a license already bound to such a suffix.
 
 **Free claims.** Removing access with `revoke_license` also revokes `free_<user>_<product>`. A claim made after
-that revocation (the access row is younger than `revoked_at`) gets a new license bound to the new grant
-(`access_<id>`, `license_requested = true`); a license revoked on its own, with the access kept, stays revoked.
+that revocation (the access was granted after `revoked_at`, for a component also the bundle access of a bundle
+claimed anew) gets a new license bound to the access row (`access_<id>`, then `.n`; `license_requested = true`),
+for single products, bundles and components alike; a license revoked on its own, with the access kept, stays revoked.
 An ended subscription stays on the list after its product is deleted (`product_id IS NOT DISTINCT FROM`).
 Tests: `tests/unit/license-revocation/`.
+
+For a deleted Stripe customer, subscription deletion and terminal updates resolve the buyer email
+from the Auth account bound by subscriptions.user_id, falling back to the latest paid order with an email
+for that subscription, then an empty email if neither has one. Unknown subscriptions are acknowledged without
+creating an account. The normal paid-period, license and notification rules still apply on replay.
+If the buyer also deleted their Sellf account while unpaid or paused, access is already gone and the
+unbound subscription keeps its status without a subscription.canceled notification.

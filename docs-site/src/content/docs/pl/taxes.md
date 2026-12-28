@@ -3,6 +3,8 @@ title: Podatki
 description: Stałe stawki, Stripe Tax i sprzedaż B2B za granicę.
 ---
 
+Dla produktów w trybie Managed Payments podatek od sprzedaży rozlicza Stripe w krajach objętych usługą. Zobacz [Tryb płatności](/pl/payment-mode/).
+
 ## Sprzedaż B2B za granicę
 
 Sellf zapisuje kraj i NIP / numer VAT nabywcy w zamówieniu. Inny odbiorca nie

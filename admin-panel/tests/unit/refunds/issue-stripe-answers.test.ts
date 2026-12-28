@@ -136,3 +136,25 @@ describe('a repeat found among the Stripe refunds answers what that refund left,
     } finally { Object.assign(mocks.order, saved); }
   });
 });
+
+describe('a refund that does not go through says whether Stripe may have it', () => {
+  const approval = () => issueRefund({ db: db(), transactionId: 'tx-1', source: 'refund_request', refundRequestId: 'rr-1',
+    adminId: 'admin', actor: { type: 'user', id: 'admin' } });
+
+  it.each([
+    ['the earlier refunds cannot be read', () => mocks.stripe.refunds.list.mockRejectedValue(new Error('network'))],
+    ['Stripe refuses the refund', () => mocks.stripe.refunds.create.mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({ type: 'invalid_request_error', message: 'no' }))],
+  ])('%s: nothing was refunded', async (_, arrange) => {
+    arrange();
+    expect(await approval()).toEqual({ ok: false, error: 'provider_failed' });
+  });
+
+  it.each([
+    ['the connection breaks', new Stripe.errors.StripeConnectionError({ type: 'api_error', message: 'socket hang up' })],
+    ['Stripe fails while answering', new Stripe.errors.StripeAPIError({ type: 'api_error', message: 'oops' })],
+  ])('%s: the outcome is unknown', async (_, error) => {
+    mocks.stripe.refunds.create.mockRejectedValue(error);
+    expect(await approval()).toEqual({ ok: false, error: 'outcome_unknown' });
+  });
+});

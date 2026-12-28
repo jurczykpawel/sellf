@@ -1,5 +1,5 @@
-import { useSupabaseBuyerEmails } from './helpers/buyer-email-setting-playwright';
-useSupabaseBuyerEmails();
+import { useSupabaseBuyerEmails as registerBuyerEmails } from './helpers/buyer-email-setting-playwright';
+registerBuyerEmails();
 /** Traditional transfer buyer and administrator acceptance. */
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import pl from '@/messages/pl.json';
@@ -11,8 +11,9 @@ import { acceptAllCookies } from './helpers/consent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { transferPlacement } from './helpers/transfer-placement';
+import { clickPaymentAction } from './helpers/payment-action';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
 let bankConfig: unknown, invoiceConfig: unknown, shop: { id: string; tax_mode: string | null };
 const email = `transfer-${randomUUID()}@example.com`, cancelledEmail = `cancel-${randomUUID()}@example.com`;
@@ -21,11 +22,6 @@ let savedTerms: boolean | null | undefined;
 const settingsAdmin = { email: 'demo@sellf.app', password: 'demo123' };
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
 test.describe.configure({ mode: 'serial' });
-/** Click and wait for the payment action's own API response, armed first; a failure names the status and body (W448). */
-async function clickPaymentAction(page: Page, button: Locator, action: 'cancel' | 'mark-paid') {
-  const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && new RegExp(`/api/v1/payments/[^/]+/${action}$`).test(new URL(r.url()).pathname)), button.click()]);
-  if (response.status() !== 200) throw new Error(`${action} answered ${response.status()}: ${(await response.text()).slice(0, 300)}`);
-}
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
 test.beforeAll(async () => {
   savedTerms = await readCheckoutTerms();
@@ -54,7 +50,7 @@ test.afterAll(async ({ browser }) => {
       const users = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users;
       for (const user of users.filter(u => u.email === buyerEmail)) await db.auth.admin.deleteUser(user.id);
     }
-    if (shop) {
+    if (shop && shop.tax_mode !== 'stripe_tax') {
       const page = await browser.newPage();
       try {
         await loginAsAdmin(page, 'demo@sellf.app', 'demo123'); await page.goto('/pl/dashboard/settings');
@@ -63,6 +59,7 @@ test.afterAll(async ({ browser }) => {
           page.getByRole('button', { name: 'Stała stawka', exact: true }).click()]);
       } finally { await restoreBaselineTaxMode(db); await page.close(); }
     }
+    if (shop?.tax_mode === 'stripe_tax') await db.from('shop_config').update({ tax_mode: shop.tax_mode }).eq('id', shop.id).throwOnError();
     if (bankConfig) await db.from('bank_transfer_config').upsert(bankConfig as never);
     if (invoiceConfig) await db.from('invoicing_config').upsert(invoiceConfig as never);
   } finally { if (savedTerms !== undefined) await restoreCheckoutTerms(browser, settingsAdmin, savedTerms); }

@@ -5,6 +5,8 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { createPublicClient } from '@/lib/supabase/server';
 import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
+import { localizeProduct } from '@/lib/products/localized-read';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 import ProductPurchasePage from '@/components/ProductPurchasePage';
 import type { Metadata } from 'next';
 import type { Product } from '@/types';
@@ -21,18 +23,18 @@ export const revalidate = 60;
 const getCheckoutProduct = cache(async (slug: string) => {
   const supabase = createPublicClient();
   // Don't filter by is_active - we might show waitlist for inactive products
-  const { data: product, error } = await supabase
+  const { data: product } = await supabase
     .from('products')
     .select(PRODUCT_PUBLIC_COLUMNS_CSV)
     .eq('slug', slug)
     .single();
 
-  return { product: product as unknown as Product | null, error };
+  return { product: (product as unknown as Product | null) ?? await findWaitlistProduct({ slug }) };
 });
 
 // Generate metadata for the checkout page
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
+  const { slug, locale } = await params;
   const { product } = await getCheckoutProduct(slug); // DEDUPED
 
   // Only show 404 if product doesn't exist at all, or is inactive WITHOUT waitlist
@@ -42,18 +44,19 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
+  const shown = await localizeProduct(product, locale);
   return {
-    title: `Checkout - ${product.name}`,
-    description: `Purchase ${product.name} - ${product.description}`,
+    title: `Checkout - ${shown.name}`,
+    description: `Purchase ${shown.name} - ${shown.description}`,
     robots: 'noindex, nofollow', // Prevent indexing of checkout pages
   };
 }
 
 export default async function CheckoutPage({ params }: PageProps) {
-  const { slug } = await params;
-  const { product, error } = await getCheckoutProduct(slug); // DEDUPED - same request as generateMetadata()
+  const { slug, locale } = await params;
+  const { product } = await getCheckoutProduct(slug); // DEDUPED - same request as generateMetadata()
 
-  if (error || !product) {
+  if (!product) {
     return notFound();
   }
 
@@ -77,7 +80,7 @@ export default async function CheckoutPage({ params }: PageProps) {
 
   return (
     <OfferPrefillProvider value={prefill}>
-      <ProductPurchasePage product={product} />
+      <ProductPurchasePage product={product} locale={locale} />
     </OfferPrefillProvider>
   );
 }

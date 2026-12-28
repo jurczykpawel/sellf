@@ -51,6 +51,7 @@ function fieldMatchesSearch(value: unknown, searchLower: string): boolean {
 export default function PaymentsDashboard() {
   const t = useTranslations('admin.payments');
   const searchParams = useSearchParams();
+  const includeTest = searchParams?.get('includeTest') === '1' ? '1' : undefined;
   // `?order=1300` (or `#1300`, or the transaction id) deep-links to one order: it seeds the search and opens its details.
   const unpaidRequested = searchParams?.get('tutorial') === 'unpaid-orders';
   // Bounded by the server's search limit; a transaction id (36 characters) must survive intact.
@@ -109,7 +110,7 @@ export default function PaymentsDashboard() {
           dateRange: filters.dateRange,
         }),
         fetch('/api/admin/payments/sessions'), // sessions still use old API - no dedicated v1 endpoint
-        api.getCustom<PaymentStatsResponse>('payments/stats'),
+        api.getCustom<PaymentStatsResponse>('payments/stats', { includeTest }),
       ]);
 
       if (request !== latestRequest.current) return;
@@ -142,7 +143,7 @@ export default function PaymentsDashboard() {
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
-  }, [filters.status, filters.searchTerm, filters.dateRange, t]);
+  }, [filters.status, filters.searchTerm, filters.dateRange, includeTest, t]);
 
   const requestKey = JSON.stringify(filters);
   const [previousKey, setPreviousKey] = useState(requestKey);
@@ -226,7 +227,7 @@ export default function PaymentsDashboard() {
     && filters.searchTerm === orderParam && !deepLinkTransactionId;
 
   // Mirror the open order in the URL so the seller can copy a link straight to it.
-  const handleDetailsChange = useCallback((transaction: PaymentTransaction | null) => {
+  const handleDetailsChange = useCallback((transaction: Pick<PaymentTransaction, 'order_number'> | null) => {
     const params = new URLSearchParams(window.location.search);
     if (transaction?.order_number) params.set('order', String(transaction.order_number));
     else params.delete('order');
@@ -238,10 +239,11 @@ export default function PaymentsDashboard() {
 
   const handleOpenOrder = useCallback((order: OrderRow) => {
     const key = order.orderNumber ? String(order.orderNumber) : order.transactionId ?? '';
+    handleDetailsChange({ order_number: order.orderNumber });
     setDeepLinkOrder(key);
     setFilters(current => ({ ...current, status: 'all', searchTerm: order.orderNumber ? key : current.searchTerm }));
     setActiveTab('transactions');
-  }, []);
+  }, [handleDetailsChange]);
 
   if (loading && !stats) {
     return (

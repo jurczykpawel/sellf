@@ -18,13 +18,18 @@ export default function RecordLoadingOverlay({ onCancel }: RecordLoadingOverlayP
   const t = useTranslations('common');
   const cancelRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { cancelRef.current?.focus(); }, []);
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') onCancel(); };
+    document.addEventListener('keydown', cancel);
+    return () => document.removeEventListener('keydown', cancel);
+  }, [onCancel]);
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+      onMouseDown={event => event.preventDefault()}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
         if (event.key === 'Tab') { event.preventDefault(); cancelRef.current?.focus(); }
       }}
     >

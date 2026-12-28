@@ -10,13 +10,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { issueLicense } from '@/lib/license-keys/issue';
+import { updateGrantAccess } from '@/lib/license-keys/access';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { emitFreeAccessLead } from '@/lib/services/free-access-events';
+import { emitFreeAccessLead, sendAddedBundleLicenses } from '@/lib/services/free-access-events';
 import { DELETE, GET } from '@/app/api/users/[id]/access/route';
 
 const caller = vi.hoisted(() => ({ admin: '', scopes: [] as string[] }));
 const sent = vi.hoisted(() => ({ mails: [] as string[], webhooks: [] as string[] }));
-vi.mock('@/lib/license-keys/license-mail', () => ({ sendLicenseMail: async (_: unknown, mail: { token: string }) => { sent.mails.push(mail.token); return 'sent'; } }));
+vi.mock('@/lib/license-keys/license-mail', () => ({ sendLicenseMail: async (_: unknown, mail: { token: string }) => { sent.mails.push(mail.token); return 'sent'; },
+  mailOrderLicenses: async () => {}, licenseMailKey: (email: string, order: string) => `${email}:${order}` }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: async (_: string, payload: { license?: { token: string } }) => { sent.webhooks.push(payload.license?.token ?? ''); } } }));
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
@@ -44,7 +46,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   const ids = products.map(id => `'${id}'`).join(',');
-  sql(`DELETE FROM public.issued_licenses WHERE product_id IN (${ids}); DELETE FROM public.products WHERE id IN (${ids});
+  sql(`DELETE FROM public.issued_licenses WHERE product_id IN (${ids}); DELETE FROM public.bundle_items WHERE component_product_id IN (${ids}); DELETE FROM public.products WHERE id IN (${ids});
     DELETE FROM public.seller_license_keys WHERE original_seller_id='${caller.admin}';`);
   for (const id of users) await db.auth.admin.deleteUser(id);
 });
@@ -147,8 +149,64 @@ describe('claiming a free product again', () => {
 
   it('keeps a license revoked on its own revoked while the access stays', async () => {
     const c = await claimed();
-    const first = await claim(c);
+    await claim(c);
     sql(`UPDATE public.issued_licenses SET revoked_at=now() WHERE order_id='${c.free}';`);
-    expect(await claim(c)).toBe(first);
+    sent.mails.length = sent.webhooks.length = 0;
+    const email = (await db.auth.admin.getUserById(c.buyer)).data.user!.email!;
+    expect(await emitFreeAccessLead(db, { product: { id: c.product }, user: { id: c.buyer, email } } as Parameters<typeof emitFreeAccessLead>[1])).toBe(true);
+    // The lead is reported without the revoked key, no mail goes out and no new key is issued.
+    expect([sent.mails, sent.webhooks]).toEqual([[], ['']]);
+    expect(revoked(c.free)).toBe(true);
+    expect(sql(`SELECT count(*) FROM public.issued_licenses WHERE product_id='${c.product}';`)).toBe('2');
+  });
+});
+
+describe('claiming a free bundle again', () => {
+  it('binds the bundle license to the new grant, so a shorter access shortens it', async () => {
+    const c = await claimed();
+    const component = randomUUID(); products.push(component);
+    sql(`INSERT INTO public.products(id,name,slug,price,currency,seller_id,issue_license_on_purchase) VALUES('${component}','Part','p8a-${component}',0,'PLN','${caller.admin}',true);
+      UPDATE public.products SET is_bundle=true WHERE id='${c.product}';
+      INSERT INTO public.bundle_items(bundle_product_id,component_product_id) VALUES('${c.product}','${component}');`);
+    const email = (await db.auth.admin.getUserById(c.buyer)).data.user!.email!;
+    const input = { product: { id: c.product }, user: { id: c.buyer, email } } as Parameters<typeof emitFreeAccessLead>[1];
+    expect((await panelRemove(c, true)).status).toBe(200);
+    sql(`INSERT INTO public.user_product_access(user_id,product_id) VALUES('${c.buyer}','${c.product}') ON CONFLICT DO NOTHING;`);
+    expect(await emitFreeAccessLead(db, input)).toBe(true);
+
+    const grant = sql(`SELECT id FROM public.user_product_access WHERE user_id='${c.buyer}' AND product_id='${c.product}';`);
+    const active = (product: string) => sql(`SELECT coalesce(access_grant_id::text,'none') FROM public.issued_licenses WHERE product_id='${product}' AND order_id='access_${grant}' AND revoked_at IS NULL;`);
+    expect(active(c.product)).toBe(grant);
+    // The component's key goes under the component's own claim number.
+    expect(sql(`SELECT order_id FROM public.issued_licenses WHERE product_id='${component}' AND revoked_at IS NULL;`)).toBe(`free_${c.buyer}_${component}`);
+
+    const end = new Date(Date.now() + 86_400_000).toISOString();
+    expect((await updateGrantAccess(db, { userId: c.buyer, accessId: grant, values: { access_expires_at: end }, actor: { type: 'user', id: caller.admin } })).error).toBeNull();
+    const expires = sql(`SELECT extract(epoch FROM expires_at)::bigint FROM public.issued_licenses WHERE access_grant_id='${grant}' AND revoked_at IS NULL;`);
+    expect(Number(expires)).toBe(Math.floor(Date.parse(end) / 1000));
+  });
+});
+
+describe('a free bundle component claimed again', () => {
+  it('shows no waiting key in the panel once its new key went out with the bundle mail', async () => {
+    const bundle = randomUUID(), component = randomUUID(); products.push(bundle, component);
+    sql(`INSERT INTO public.products(id,name,slug,price,currency,seller_id,issue_license_on_purchase) VALUES
+      ('${component}','Part','p8a-${component}',0,'PLN','${caller.admin}',true),('${bundle}','Set','p8a-${bundle}',0,'PLN','${caller.admin}',true);
+      UPDATE public.products SET is_bundle=true WHERE id='${bundle}';
+      INSERT INTO public.bundle_items(bundle_product_id,component_product_id) VALUES('${bundle}','${component}');`);
+    const buyer = await account();
+    const input = { product: { id: bundle }, user: { id: buyer.id, email: buyer.email! } } as Parameters<typeof emitFreeAccessLead>[1];
+    const c = { buyer: buyer.id, product: component } as Claim;
+    const grant = (product: string) => sql(`INSERT INTO public.user_product_access(user_id,product_id) VALUES('${buyer.id}','${product}');`);
+    sql(`INSERT INTO public.user_product_access(user_id,product_id,grant_source) VALUES('${buyer.id}','${bundle}','free');`); grant(component);
+    expect(await emitFreeAccessLead(db, input)).toBe(true);
+    expect((await panelRemove(c, true)).status).toBe(200);
+    grant(component);
+    await sendAddedBundleLicenses(db, input);
+
+    expect(sql(`SELECT count(*) FROM public.issued_licenses WHERE product_id='${component}' AND access_grant_id IS NOT NULL AND revoked_at IS NULL;`)).toBe('1');
+    const response = await GET(new NextRequest(`http://localhost/api/users/${buyer.id}/access`), context(c));
+    const { access } = await response.json() as { access: { license_pending: boolean }[] };
+    expect(access.map(row => row.license_pending)).toEqual([false, false]);
   });
 });

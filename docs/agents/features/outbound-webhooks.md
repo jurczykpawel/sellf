@@ -12,6 +12,16 @@ once; an accepted request can be retried after an interrupted sender.
 directly inserted completed orders count as fulfilled. Payment completion sets it
 to true atomically; successful license issuance and durable delivery preparation
 clear it independently of access granting.
+One-time Stripe events, payment verification and bank transfers share the service-only
+`claim_order_fulfillment` update. It leaves `fulfillment_pending` true during delivery.
+Only the matching `fulfillment_claimed_at` can release or finish the attempt. Errors release it
+immediately. After a crash it can be reclaimed after two minutes, matching transfer recovery.
+Every path that finds the order claimed waits for it, see "Second event for one payment" in
+[order-placement-and-checkout.md](order-placement-and-checkout.md). Retries reuse license, mail, delivery and invoice keys. Only the attempt that closes the
+order sends the server Purchase, including when confirmation wins. It uses the stored marketing
+consent and the same session ID (transaction ID for transfers) as before.
+See `tests/unit/payment/single-fulfillment.integration.test.ts`.
+
 All paid-order completion paths resume unfinished fulfillment. Invoice retries
 also recover missing access and delivery. Endpoint customization cannot replace
 or remove the envelope `id`. The retry worker leases rows through the existing
@@ -38,7 +48,18 @@ dispatcher signs readable values until then; an unreadable `enc:v1:` value fails
 the attempt with `Signing secret decryption failed` and sends nothing. Test
 fixtures may insert readable secrets directly.
 
+`invoice.paid` `vatRate`: `captureAndPersistInvoiceTax` reads the single tax rate from Stripe
+(`effective_percentage`, else `percentage`); the amounts give the rate only when that read gives nothing.
+
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
+
+### Managed Payments
+
+Use `lib/payments/sales-fields.ts` for the stored order's `salesMode`, `documentIssuer`, `taxLiability`,
+`presentmentAmount` and `presentmentCurrency`. They appear in `purchase.completed` under `order` and in
+`refund.issued`, `refund.updated`, `dispute.created` and `dispute.closed` under `payment`. A NULL mode
+reads as direct. Only issue a shop invoice when `documentIssuer` is `shop`, even if the shop owes tax.
+Buyer amounts are informational minor units. Keep the original order and refund amounts and delivery IDs.
 
 ### Integrations: webhooks, not direct integrations
 
@@ -86,11 +107,20 @@ History import (`import_history_items`) sets the transaction-local `sellf.import
 
 ### Address check and test sends
 
+The test dialog starts on `test.event` on each opening or endpoint switch, regardless of subscriptions.
+
 `WebhookDispatcher` starts its 5 s clock before `validateWebhookUrlAsync`, so a silent name server fails the attempt (408) instead of holding the queue. The validator logs a private address and never returns it. API keys get one shared reason for name lookup refusals: `urlRefusalFor` (save routes) and `deliveryErrorFor` (test and log routes); administrators see the distinct reasons. `testEndpoint` asks for `webhook-payload-customization` like `trigger()`: without it the plain envelope is sent with `omitCustomHeaders`.
 
-`invoice.payment_failed` delivery identity: invoice id, attempt count and subscription status.
+`invoice.payment_failed` delivery identity: invoice id, attempt count and subscription status. `subscription.updated`,
+`canceled`, `trial_ending` and `renewal_upcoming`: the Stripe event id, so a redelivery sends nothing twice.
 
 `subscription.created` is sent when a Stripe event carries `active`/`trialing` (`customer.subscription.created`, or `updated` with
 `previous_attributes.status = incomplete`), keyed by the subscription id. A guest subscription that never started
 (`neverStartedGuestSubscription` in `subscription-handlers.ts`) creates no account, row or event; `invoice.paid` is not gated by it.
 Tests: `tests/unit/unpaid-subscriptions/`.
+
+## Converted orders
+
+`webhookSalesFields` adds the exchange fields (`baseAmount` … `exchangeRateAt`, `lib/fx/base.ts`) to purchase, refund
+and dispute events; they are `null` without a conversion. A builder that selects the order row selects the
+`base_*` and `fx_*` columns. Charged amounts keep their meaning.

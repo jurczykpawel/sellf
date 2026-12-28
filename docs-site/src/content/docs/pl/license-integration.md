@@ -68,6 +68,24 @@ Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola
 - **Twój własny mail**: zasubskrybuj webhook `license.issued`. Zawiera `licenseKey`, email i język kupującego. Zobacz [Maile do kupujących](/pl/buyer-emails/).
 - **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta. Taki klucz nie daje dostępu do produktu, więc link logowania w jego mailu otwiera konto kupującego (**Moje produkty**), a nie stronę zakupu produktu.
 
+W pakiecie włącz wydawanie kluczy osobno dla pakietu i dla każdego składnika, który wymaga
+licencji. Każdy klucz zachowuje okres ważności swojego produktu. Jeśli wysyłasz maile do kupujących
+przez Supabase, Sellf wysyła wszystkie wydane klucze z nazwami produktów w jednym mailu.
+Dotyczy to także pakietów za 0 zł i odbioru z kuponem 100%.
+
+Gdy dodasz składnik do darmowego pakietu, kupujący, który odbierze pakiet ponownie, dostanie mail tylko z brakującymi kluczami do składników, do których ma nadal ważny dostęp, a nic, gdy pakietu nie da się już odebrać. Klucz cofnięty przy zachowanym dostępie nie jest wysyłany ponownie.
+
+W darmowym pakiecie klucz składnika ma ten sam numer zamówienia co przy darmowym odbiorze samego produktu, więc kupujący, który odebrał produkt osobno, ma do niego jeden klucz. Gdy odbierasz użytkownikowi dostęp z zaznaczonym **Odbierz też licencję**:
+
+- składnikowi: przestaje działać tylko klucz tego składnika; klucz pakietu i pozostałe klucze działają dalej;
+- pakietowi: przestają działać klucz pakietu i klucze składników wydane przy jego odbiorze. Składnik, który kupujący najpierw odebrał osobno albo ma jeszcze w innym darmowym pakiecie, zachowuje klucz, tak samo płatne zamówienie. Jeśli sam pakiet nie wydaje klucza, klucze składników działają dalej.
+
+Ponowny odbiór po takim cofnięciu wydaje nowe klucze w miejsce cofniętych. Cofnięcie jednego z tych kluczy w **Licencjach** wyłącza tylko ten klucz.
+
+Pakiety odebrane przed 2026.12.7 mają jeden numer zamówienia dla wszystkich kluczy: odebranie jednego składnika nie wyłącza jego klucza, a cofnięcie jednego klucza w **Licencjach** wyłącza wszystkie.
+
+Jeśli nie podano języka wiadomości z licencją, Sellf używa języka kupującego. Gdy go nie zna, wysyła wiadomość po angielsku.
+
 ## Weryfikacja klucza w aplikacji
 
 Aplikacja potrzebuje od sprzedawcy trzech wartości, zapisanych w konfiguracji:

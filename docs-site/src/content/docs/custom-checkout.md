@@ -7,6 +7,8 @@ A checkout profile controls the data collected for a product. Open the product e
 choose **Checkout details**, and enable **Custom checkout for this product**.
 Products without a profile keep their existing checkout and webhook format.
 
+At card checkout, signed-in buyers see their account email even if the checkout link contains another address. To pay with a different address, select **Change account**. Guests can edit the email field.
+
 ## Modules
 
 - **Buyer:** allow people, organizations, or both. An organization fills in the same invoice
@@ -22,7 +24,7 @@ Products without a profile keep their existing checkout and webhook format.
 - **Participants:** requires Quantity. Collect one first name, last name and unique email per
   seat. Optional participants may be left entirely empty. At one seat, buyer prefill is available.
 
-Embedded checkout sells one unit and does not collect profile modules. Buyer, phone and recipient modules remain compatible; completed orders mark missing required details with `details_missing`. A quantity module is compatible when its range includes 1 in `checkout` mode, when `hidden` fixes the quantity at 1 (`min=1`, even with a larger `max`), or when `product_page` has `min=max=1`. Participants, a choice of other quantities on the product page, a minimum above 1, and invalid profiles require the product checkout. The API returns `422 STANDARD_CHECKOUT_REQUIRED` with `productUrl`; the loader shows a clickable product-page link and the refusal is saved in the embed log.
+Embedded checkout sells one unit and does not collect profile modules. For paid events, the embed directs buyers to the full checkout on the product page to select a session and reserve a seat. Buyer, phone and recipient modules remain compatible; completed orders mark missing required details with `details_missing`. A quantity module is compatible when its range includes 1 in `checkout` mode, when `hidden` fixes the quantity at 1 (`min=1`, even with a larger `max`), or when `product_page` has `min=max=1`. Participants, a choice of other quantities on the product page, a minimum above 1, and invalid profiles require the product checkout. The API returns `422 STANDARD_CHECKOUT_REQUIRED` with `productUrl`; the loader shows a clickable product-page link and the refusal is saved in the embed log.
 
 Disable embed explicitly before saving a blocking profile; the product form reports the conflict without changing your settings. The snippet dialog offers profile settings instead of code. The profile editor warns when embed is enabled or previously used, showing its latest recorded origin and date to administrators only.
 
@@ -33,6 +35,16 @@ pay-what-you-want products, bundles and OTO are unsupported. Products issuing li
 use quantities above one. Invalid combinations are rejected when saving.
 
 ## Free products, pay what you want and order add-ons
+
+Buyers can switch from **Free** to a paid amount, remove a full-discount code or switch from a free event date to a paid one. The card form reopens without a page refresh and keeps the email address entered on the free form.
+
+### Add-on countdown
+
+An add-on with a bump price below the product price can have a countdown. It starts when the buyer first sees the add-on; reloading the page or coming back does not restart it. At zero the countdown disappears and the add-on costs the regular price, also for bank transfers. A payment already started keeps the price it showed. Without a bump price there is no countdown. There is no login to tie the time to, so a buyer who clears browser data (or uses another browser) may see a new countdown.
+
+### Waitlist outside the sale window
+
+An active product with the waitlist enabled shows “coming soon” before **Available from** and “offer expired” after **Available until**, each with the signup form, on its product and checkout pages. It cannot be bought then and stays out of the store, search, sitemap and public API.
 
 A product is free when it is not an event and either costs 0 without custom pricing, or is pay-what-you-want
 with a minimum of 0. Only such products can be claimed without payment: on the product page, by a PlayerStack
@@ -57,7 +69,16 @@ both the price and the minimum.
 The tip jar template shows the last supporters with the amount and the day of the payment. The
 checkout has a box, unchecked by default: **Show my first name in the supporters list**. Without
 it, the supporter appears under a neutral nickname. Payments made before this box existed are
-shown under a nickname too.
+shown under a nickname too. The counter above the list counts people: several payments from one email
+address count once. The message hint of a new tip jar reads in the page language; a hint you changed stays.
+
+## What the buyer sees at checkout
+
+- **Translated product name.** If the product has a translation for the buyer's language, the checkout page, the page after payment, the Stripe payment line and the purchase mails use it (embedded checkout: when the snippet sets a language). Orders, invoices, webhooks and analytics events keep the base name. A Stripe-generated invoice follows the payment line.
+- **100% coupon.** The price is struck through and zero stands next to it.
+- **Lowest price from 30 days** also shows next to a sale on the variant selection page.
+- **Bundle savings** count only components priced in the bundle's currency.
+- **Signed out in another tab.** Coming back to a checkout or product page reloads it as a guest; a payment on its way is not interrupted.
 
 ## Company lookup
 
@@ -110,6 +131,10 @@ Automatically selected coupons retain their verified product scope. An OTO disco
 
 When the embedded checkout collects the buyer's email only inside Stripe, a coupon's limit per person (and its other rules) can be checked only after the payment. Sellf never drops such a paid order: it is saved at the price the buyer paid, the coupon is not counted, and **Payments** lists it among paid payments waiting for your decision (reason "Coupon not counted", with a link to the order, where you can refund it). To have the limit checked before payment, pass the buyer's email to the embed (`data-email`).
 
+If the buyer’s email address is known when the form opens, Sellf still reserves the discount code for that address for 15 minutes. The reservation lasts the full 15 minutes even if the payment session expires sooner.
+
+Since 2026.12.6, Sellf saves a pending order when the embedded payment form opens. After payment, Sellf completes the order at the prices saved when the form opened. If the session expires without payment, the order becomes abandoned. These attempts now appear in the [abandoned checkout funnel](/configuration/#abandoned-checkout-funnel) and trigger the `order.abandoned` webhook (`customer.email` is `null` if the buyer provided no address). Sellf itself sends no reminder emails. The update leaves sessions already in progress unchanged.
+
 The same applies when the product changes while the buyer is paying: the promotion ends or the price changes, an order bump is deleted, the product currency changes, or the Pay What You Want minimum is raised. When the buyer paid at least the current price (or exactly the promotional price of a promotion that has since ended), Sellf saves the order at the amount Stripe charged, grants access to the product (and to the order bumps that still exist), and lists the payment in **Payments** with the reason ("Price changed during payment", "Order bump removed during payment") and a link to the order, where you can keep it or refund it. When the buyer paid less than the price for any other reason, below the new minimum ("Amount below the new minimum") or in another currency ("Product currency changed during payment"), nothing is granted automatically: the payment is listed without an order and Stripe is told it was received, so Stripe does not resend it: the decision is yours. Refund it in Stripe (a full refund removes it from the list) or grant access manually. A dispute the buyer opens on such a payment is acknowledged too, after Sellf records it on the listed payment: the list shows the dispute (status, amount, reason, date), keeps the payment while the dispute is open (even after a refund) and lets you mark it as decided only once the dispute closes in Stripe; if the order is completed later, the recorded dispute is applied to it then. If the order is completed later anyway (for example, you restored the price and resent the event from Stripe), the listed payment gets the order link. A saved order that does not match what Stripe charged ("Order details do not match") is completed when the charge is not lower than the order, otherwise it is listed without access. This applies only to payments created by this Sellf installation; each payment is listed once, however many times Stripe resends it. Once you have decided (kept the order, refunded it or granted access), **Mark as decided** removes the payment from the list; the record keeps who decided and when.
 
 Cart changes made while the card fields are loading wait for the payment form to become ready. Payment becomes available after the updated total has synchronized, keeping the entered card details.
@@ -125,9 +150,15 @@ A server-confirmed receipt follows the configured success URL even if the browse
 
 ## Limited coupons and limited sale prices
 
+A sale price must be lower than the regular price. The product editor and the API refuse a save with an equal or higher one; to lower the regular price to the sale price, remove the sale price in the same save.
+
 A coupon with a use limit and a sale price with a unit limit are held by one payment session when the buyer clicks **Pay**. Opening a checkout only checks them. The embedded checkout has no such step, so it holds them when it opens. A session with a coupon that has a total limit, or with a limited sale price, stays payable for 60 minutes, and its hold lasts as long. A coupon with only a per-person limit leaves the session as it is (typed card details stay) and is held for up to 60 minutes; a later payment counts the person's uses again, and one above the limit waits for your decision in **Payments**. Closing the session, removing the coupon or a completed payment frees the hold at once. One network can hold at most five uses of a coupon with a total limit at a time. A buyer's own hold never counts against them when they change the cart of the same checkout, or when the page comes back in the same tab after leaving during a payment. Another tab or browser waits until the hold ends (up to 60 minutes). When the embedded checkout opens again for the same e-mail, network and product, the earlier payment session is expired and its hold moves to the new one; a session that is already paid keeps its hold, and an opening without an e-mail takes nothing over.
 
-A buyer who asks for more units than are left at the sale price sees how many are left. When none are left, the checkout shows the regular price before payment. Unpaid bank transfers count as taken units until they are paid or cancelled. When a coupon is used up, the buyer is told before paying. A payment confirmed directly in Stripe without a hold, after the limit ran out, gives no access and waits for your decision in **Payments**.
+If the page still shows an old price, the checkout shows a notice and updates the total and **Pay** button to match the order. The previous promotion and its counter disappear when the sale ends. A sale that ends by date while the checkout is open keeps the order amount on screen, without a notice. For a bank transfer, if the product price changes, the buyer sees the new total and must submit the order again.
+
+A buyer who asks for more units than are left at the sale price sees how many are left. When none are left, the checkout shows the regular price before payment. If another buyer bought the last unit while the checkout was open, **Pay** stops before charging the card. The buyer can review the new total and click **Pay** again. Unpaid bank transfers count as taken units until they are paid or cancelled. When a coupon is used up, the buyer is told before paying. A payment confirmed directly in Stripe without a hold, after the limit ran out, gives no access and waits for your decision in **Payments**.
+
+The sale counter counts only units sold at the sale price (the order's saved price in the product currency; a coupon applies on top), so a purchase at the regular price does not use the limit; a bank transfer paid after you changed the sale price is not counted. A full refund returns the order's units to the sale limit: with a limit of 50, all 50 sold and two full refunds, the counter shows 48 and two more buyers get the sale price. A failed refund that restores the order takes the units again. A partial refund and a dispute leave the counter as it is. **Reset counter** starts a new pool: refunds of orders sold before the reset do not change it. Orders paid before version 2026.12.7 carry no record of the units, so refunding them leaves the counter unchanged.
 
 After five rejected attempts for one code, or 30 rejected codes in an hour from one network, the checkout stops checking codes for that visitor for a while. Every rejected code gets the same answer.
 
@@ -137,7 +168,7 @@ While checkout initializes, its disabled button is accompanied by a loading mess
 
 The server returns the remaining session lifetime in seconds. The page counts from receipt of the response, independently of the buyer’s system clock; an API `409 checkout_session_expired` response is authoritative. Local expiry does not interrupt an ongoing payment authentication such as 3DS.
 
-An expired payment session shows **Your payment session has expired** and **Start a new checkout**, instead of inviting the buyer to retry saving details. The new checkout checks current availability and prices again; an event seat is reserved again only if still available. Buyer values held by the page remain available, but the new Stripe form needs payment details again.
+An expired payment session shows **Your payment session has expired** and **Start a new checkout**, instead of inviting the buyer to retry saving details. The new checkout checks current availability and prices again; an event seat is reserved again only if still available. The page keeps buyer details, including the company, tax ID, address and invoice recipient, but the new Stripe form needs payment details again.
 
 Email format and length errors appear beside the email field in the page language. An email address can have at most 254 characters. Correcting the field clears its error. Checkout checks the address when it saves the order details, before the payment is confirmed: an invalid or too long address returns HTTP 400 with `code: "invalid_email"` and `detail` (`INVALID_EMAIL_FORMAT` or `EMAIL_TOO_LONG`), which selects the localized message beside the field; a disposable address returns `detail: "DISPOSABLE_EMAIL"` and the message **Disposable email addresses are not allowed**. This check has no per-address limit, so paying again on the same page (for example with another card after a decline) is never blocked by it. The public `POST /api/validate-email` endpoint (HTTP 400 with `error.code: "VALIDATION_ERROR"` and the same `error.detail` for format errors, hourly limit per address) does not take part in checkout, so its limit never stops a payment.
 
@@ -203,3 +234,12 @@ While a cart update is running or queued, the Pay button is disabled and checkou
 Expiring the previous session also has a 15-second timeout. If expiration stalls or fails, the form shows the session-creation error and ends the queue wait; payment remains unavailable under the existing cart-update error handling. Cleanup after leaving the page does not display an error.
 
 If none of the requested element-gate products is visible to the visitor, the gate shows a generic error page with a link back to the shop. Unknown and unavailable products use the same page. It does not redirect to an unverified destination; successful handoffs still require an allowed origin and a signed token.
+
+## Consent to immediate delivery
+
+In the product form, step with checkout fields, switch on **Require consent to immediate delivery** and write the text in Polish and English (up to 1000 characters each). It is off by default. The same settings exist in API v1 and MCP (`delivery_consent_required`, `delivery_consent_text_pl`, `delivery_consent_text_en`). Agree the wording and the way you use it with a lawyer.
+
+- The checkout shows an empty, required box under the terms, for card and bank transfer, also to signed-in buyers and for subscriptions. Products with the same text share one box; a bundle follows its own setting. Changing the cart or the text empties the box.
+- The order keeps what the buyer saw, its version, language, date and products. Later product changes do not alter it. You see it in the order details, in API v1 payments (`delivery_consent`) and in `purchase.completed` (`order.deliveryConsent`).
+- The buyer gets a confirmation by email once per order, also when buyer emails are off. After upgrading, install the new `confirmation.html` and `magic-link.html` templates in Supabase, otherwise the mail has no consent block.
+- There is no box for free products and Managed Payments. The embedded checkout cannot show it, so such a product is sold through its product page.

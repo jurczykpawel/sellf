@@ -5,7 +5,8 @@ import { generateSellerKeypair } from '@/lib/license-keys/keys';
 import { signLicense } from '@/lib/license-keys/format';
 import { allowSlowConnects } from '@/lib/network/connect-attempts';
 import { getPublicLicenseTier, refreshPublicLicenseSnapshot, startPublicLicenseRefresh, stopPublicLicenseRefresh } from '@/lib/license/public-snapshot';
-const mocks = vi.hoisted(() => ({ client: vi.fn(), read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), read: vi.fn(), release: { keys: [] as Array<{ kid: string; alg: string; pem: string }> } }));
+vi.mock('@/lib/license/platform-jwks.json', () => ({ default: mocks.release }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client }));
 vi.mock('@/lib/security/startup-assertions', () => ({ assertProductionStartupConfig: vi.fn() }));
 vi.mock('@/lib/network/connect-attempts', () => ({ allowSlowConnects: vi.fn() }));
@@ -24,7 +25,7 @@ const keyRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(u
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(now); vi.clearAllMocks();
   vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('SITE_URL', 'https://example.com');
-  vi.stubEnv('SELLF_LICENSE_KEY', ''); vi.stubEnv('SELLF_JWKS_FALLBACK', JSON.stringify({ keys }));
+  vi.stubEnv('SELLF_LICENSE_KEY', ''); mocks.release.keys = keys;
   const chain = { select: () => chain, eq: () => chain, single: mocks.read };
   mocks.read.mockImplementation(async () => ({ data: { sellf_license: license }, error: null }));
   mocks.client.mockReturnValue({ from: () => chain }); license = token();
@@ -73,7 +74,7 @@ it('verifies offline using local keys and serves a cached tier without requests'
   expect(getPublicLicenseTier()).toBe('pro'); expect(fetch).not.toHaveBeenCalled(); expect(mocks.client).not.toHaveBeenCalled();
 });
 it('accepts a rotated key only after background refresh returns it', async () => {
-  vi.stubEnv('SELLF_JWKS_FALLBACK', '');
+  mocks.release.keys = [];
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('free');
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ keys })));
   vi.advanceTimersByTime(60 * 60 * 1000);
@@ -102,7 +103,7 @@ it.each([{ domain: 'other.example' }, { product: 'another-product' }, { tier: 'u
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('free');
 });
 it('retains a rotated local key set during subsequent issuer outages', async () => {
-  vi.stubEnv('SELLF_JWKS_FALLBACK', '');
+  mocks.release.keys = [];
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ keys })));
   await refreshPublicLicenseSnapshot(); expect(getPublicLicenseTier()).toBe('pro');
   vi.mocked(fetch).mockRejectedValue(new Error('Offline'));

@@ -30,7 +30,7 @@ describe('pages that read orders with the account’s own session', () => {
   });
 
   it('the administrator’s currency list reads paid orders', async () => {
-    const found = await admin.client.from('payment_transactions').select('currency').in('status', ['completed', 'partially_refunded']).limit(1);
+    const found = await admin.client.from('payment_transactions').select('currency').in('status', ['completed', 'partially_refunded']).eq('id', paid.id);
     expect(found.error).toBeNull();
     expect(found.data).toHaveLength(1);
   });

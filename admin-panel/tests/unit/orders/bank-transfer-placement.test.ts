@@ -167,3 +167,44 @@ it('refuses a shared domain ending as the license domain before placing the orde
     expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
   } finally { product.custom_checkout_fields = fields; }
 });
+
+it('refuses a managed product before placing a transfer', async () => {
+  const query = { select: () => query, eq: () => query, single: async () => ({ data: { ...product, sales_mode: 'managed' } }) };
+  mocks.from.mockReturnValueOnce(query);
+  const response = await POST(request(body));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ code: 'MANAGED_BANK_TRANSFER_UNAVAILABLE' });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it('requires product currency on a traditional bank transfer', async () => {
+  const result = await POST(request({ ...body, currency: 'EUR' }));
+  expect(result.status).toBe(400);
+  expect(await result.json()).toMatchObject({ code: 'PRODUCT_CURRENCY_REQUIRED' });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect((await POST(request({ ...body, currency: 'PLN' }))).status).toBe(200);
+});
+
+// #166: the countdown of an add-on ends its special price for a transfer too.
+it('refuses a transfer that would silently drop a shown special price, then charges the regular price', async () => {
+  const bumpId = '10000000-0000-4000-8000-000000000002';
+  mocks.rpc.mockImplementation(async (name: string) => name === 'get_product_order_bumps'
+    ? { data: [{ bump_id: 'ob-1', bump_product_id: bumpId, bump_currency: 'PLN', bump_price: 49, original_price: 79,
+        urgency_duration_minutes: 30, bump_access_duration: null }], error: null }
+    : { data: { transaction_id: productId, order_number: 1, amount: 32339, currency: 'PLN', transfer: {} }, error: null });
+  mocks.from.mockImplementation((table: string) => {
+    const data = table === 'products' ? product : { bank_transfer_enabled: true, bank_account_holder: 'Example', bank_account_number: 'PL61109010140000071219812874' };
+    const query = { select: () => query, eq: () => query, single: async () => ({ data, error: null }),
+      in: () => ({ eq: async () => ({ data: [{ id: bumpId, name: 'Addon', currency: 'PLN', vat_rate: 0, price_includes_vat: true }], error: null }) }) };
+    return query;
+  });
+  const selected = { ...body, bumpProductIds: [bumpId] };
+  const refused = await POST(request({ ...selected, shownBumpOffers: [bumpId] }));
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: 'BUMP_OFFER_ENDED', endedBumpOffers: [bumpId] });
+  expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
+  expect((await POST(request(selected))).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledWith('bank_transfer_order', expect.objectContaining({
+    p_lines: expect.arrayContaining([expect.objectContaining({ item_type: 'order_bump', unit_price: 79 })]),
+  }));
+});

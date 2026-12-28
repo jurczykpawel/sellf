@@ -68,6 +68,23 @@ To bind a license to the buyer's website, add the **License domain** field in th
 - **Your own email**: subscribe to the `license.issued` webhook. It carries `licenseKey`, the buyer's email and language. See [Buyer emails](/buyer-emails/).
 - **Manually**: issue a key in **Licenses** in the panel, or with `POST /api/v1/licenses` (see the [API](/api/)). Useful for testing, gifts and support. Such a key gives no product access, so the sign-in link in its email opens the buyer's account (**My products**), not the product's purchase page.
 
+For bundles, enable keys separately for the bundle and each component that needs one.
+Each key follows its product’s validity period. With buyer emails enabled, Sellf sends all
+issued keys together in one email labeled by product, including for a zero price or a 100% coupon.
+
+When you add a component to a free bundle, a buyer who claims the bundle again receives an email with only the missing keys, for components their access to which is still running, and nothing when the bundle can no longer be claimed. A key revoked while the buyer kept the access is not sent again.
+
+In a free bundle each component key has the same order number as a free claim of that product alone, so a buyer who claimed a product separately keeps one key for it. When you remove a user's access with **Also revoke the license**:
+
+- on a component: only that component's key stops working; the bundle key and the other keys keep working;
+- on the bundle: the bundle key and the component keys its claim issued stop working. A component the buyer claimed separately first, or still holds through another free bundle, keeps its key, and so does a paid order. If the bundle issues no key of its own, the component keys keep working.
+
+Claiming again after that issues new keys for the revoked ones. Revoking one of these keys in **Licenses** turns off only that key.
+
+Bundles claimed before 2026.12.7 keep one order number for all their keys: removing one component does not turn off its key, and revoking one of the keys in **Licenses** turns off all of them.
+
+If no language is set for a license email, Sellf uses the buyer’s language, falling back to English.
+
 ## Verify the key in your app
 
 Your application needs three values from the seller, stored as configuration:

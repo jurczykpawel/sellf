@@ -16,13 +16,13 @@ const tag = randomUUID().slice(0, 8);
 let productId: string;
 const transactions: string[] = [];
 
-async function transferOrder(): Promise<{ id: string; order_number: number }> {
+async function transferOrder(): Promise<{ id: string; order_number: number; customer_email: string }> {
   const tx = await checked(await db.from('payment_transactions').insert({
     product_id: productId, customer_email: `transfer-refund-${tag}-${transactions.length}@example.com`, amount: 5000, currency: 'PLN',
     status: 'completed', payment_provider: 'bank_transfer', pricing_snapshot_version: 1,
-  }).select('id,order_number').single());
+  }).select('id,order_number,customer_email').single());
   transactions.push(tx.id);
-  return { id: tx.id, order_number: tx.order_number! };
+  return { id: tx.id, order_number: tx.order_number!, customer_email: tx.customer_email };
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -45,7 +45,9 @@ test('seller records a refund sent by bank transfer from the payments list', asy
   await page.keyboard.press('Escape');
   await expect(details).not.toBeVisible();
 
-  await page.getByRole('button', { name: pl.admin.payments.transactions.refund, exact: true }).click();
+  // The order number can also be part of another order's email or session id, so the search may list more rows.
+  const row = page.getByRole('row').filter({ hasText: order.customer_email });
+  await row.getByRole('button', { name: pl.admin.payments.transactions.refund, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: pl.admin.payments.refund.titleSentence });
   await expect(dialog.getByText(/opłacono przelewem/)).toBeVisible();
   await dialog.getByLabel(pl.admin.payments.refund.reason).selectOption('requested_by_customer');

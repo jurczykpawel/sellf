@@ -74,7 +74,7 @@ export interface IssueRefundInput {
 export const ISSUE_REFUND_ERRORS = [
   'invalid_amount', 'not_found', 'not_refundable', 'no_payment_intent', 'exceeds_remaining', 'transfer_not_confirmed',
   'external_refund_not_confirmed',
-  'idempotency_conflict', 'request_in_progress', 'request_not_open', 'payment_system_unavailable', 'provider_failed', 'rate_limited',
+  'idempotency_conflict', 'request_in_progress', 'request_not_open', 'payment_system_unavailable', 'provider_failed', 'outcome_unknown', 'rate_limited',
 ] as const;
 export type IssueRefundError = typeof ISSUE_REFUND_ERRORS[number];
 
@@ -220,6 +220,8 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     return refusal ?? { ok: false, error: 'payment_system_unavailable' };
   }
 
+  // From the create call on, a lost answer no longer tells whether the money went back.
+  let sent = false;
   try {
     let repeated: Awaited<ReturnType<typeof findRepeatedRefund>> = null;
     try {
@@ -253,6 +255,7 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     // Same tag and same refund state read = the same refund, also for two requests in flight.
     const idempotencyKey = `sellf-refund-${transaction.id}-${tag.windowSeconds === null
       ? tag.tag : hash(`${tag.tag}:${alreadyRefunded}:${transaction.refund_id ?? '-'}`)}`;
+    sent = true;
     const refund = await stripe.refunds.create({
       payment_intent: transaction.stripe_payment_intent_id,
       amount: refundAmount,
@@ -269,9 +272,13 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     if (error instanceof Stripe.errors.StripeError && error.code === 'charge_already_refunded') return { ok: false, error: 'not_refundable', status: 'refunded' };
     if (error instanceof Stripe.errors.StripeError) {
       console.error('[refund] Stripe refund failed:', error.code ?? error.type);
-      return { ok: false, error: 'provider_failed' };
+      const unknown = sent && (error instanceof Stripe.errors.StripeConnectionError || error instanceof Stripe.errors.StripeAPIError);
+      return { ok: false, error: unknown ? 'outcome_unknown' : 'provider_failed' };
     }
-    throw error;
+    // Anything else after the call (e.g. while recording the refund) may follow a refund Stripe made.
+    if (sent) throw error;
+    console.error('[refund] Refund not sent to Stripe:', error instanceof Error ? error.message : error);
+    return { ok: false, error: 'provider_failed' };
   }
 }
 

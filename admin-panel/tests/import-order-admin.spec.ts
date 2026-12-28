@@ -53,7 +53,9 @@ test('an imported order shows its payment number and invoice, offers no new invo
   await page.keyboard.press('Escape');
   await expect(details).not.toBeVisible();
 
-  await page.getByRole('button', { name: pl.admin.payments.transactions.refund, exact: true }).click();
+  // The order number can also be part of another order's email or session id, so the search may list more rows.
+  const row = page.getByRole('row').filter({ hasText: `imported-${tag}@example.com` });
+  await row.getByRole('button', { name: pl.admin.payments.transactions.refund, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: pl.admin.payments.refund.titleSentence });
   await expect(dialog.getByText(/opłacono poza Sellf/)).toBeVisible();
   await dialog.getByLabel(pl.admin.payments.refund.reason).selectOption('requested_by_customer');

@@ -13,15 +13,27 @@ import GateSnippetModal from './GateSnippetModal';
 import ProductRemoveDialog from './ProductRemoveDialog';
 import { exportProductsToCsv } from '@/utils/csvExport';
 import { validateProductId } from '@/lib/validations/product';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useProducts, type ProductStatusFilter, type SavedProduct } from '@/hooks/useProducts';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
-import { duplicateProductDraft } from '@/lib/product-duplicate';
+import { duplicateProductDraft, normalizeSlugBase } from '@/lib/product-duplicate';
+import { createClient } from '@/lib/supabase/client';
 import { ApiError, isExpectedApiError } from '@/lib/api/client';
 import { FOREIGN_CONFIG_KEY_ERROR } from '@/lib/content-items';
 import { useStoredRecord } from '@/hooks/useStoredRecord';
 import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
+
+/** Addresses already used by copies of this product, so the duplicate starts with a free one. */
+async function takenCopySlugs(slug: string): Promise<Set<string>> {
+  try {
+    const { data } = await (await createClient()).from('products').select('slug').like('slug', `${normalizeSlugBase(slug).slice(0, 60)}%`);
+    return new Set((data ?? []).map((row: { slug: string }) => row.slug));
+  } catch {
+    // The copy still opens; the form reports a taken address when it is saved.
+    return new Set();
+  }
+}
 
 // Server-side failures carry English text; show the localized fallback instead.
 const isServerError = (err: unknown): boolean => err instanceof ApiError && err.status >= 500;
@@ -38,6 +50,7 @@ const refusalMessageKey = (err: unknown): string | undefined => {
   if (!(err instanceof ApiError)) return undefined;
   // A material stored with another type's settings: the generic "check the fields" points at nothing visible.
   if (err.details?._errors?.some(message => message.includes(FOREIGN_CONFIG_KEY_ERROR))) return 'contentKeysError';
+  if (err.details?._errors?.some(message => message.includes('bump_sales_mode_mismatch'))) return 'salesModeMismatch';
   return REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''];
 };
 // Query parameters that only drive the product editor; a closed editor leaves none behind.
@@ -51,6 +64,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const t = useTranslations('admin.products');
+  const locale = useLocale();
   const searchParams = useSearchParams();
   // Replace, not push: closing the editor adds no history entry, and a refresh no longer reopens it.
   const clearEditorParams = useCallback(() => {
@@ -142,7 +156,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     try {
       const product = await loadStoredProduct(id);
       if (!product) return;
-      setEditingProduct(asDuplicate ? duplicateProductDraft(product, '[COPY] ') : product);
+      setEditingProduct(asDuplicate ? duplicateProductDraft(product, '[COPY] ', await takenCopySlugs(product.slug), locale.startsWith('pl') ? '-kopia' : '-copy') : product);
       setNewAsBundle(false);
       setShowProductForm(true);
     } catch (err) {
@@ -152,7 +166,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       toast.error(t(missing ? 'notFoundError' : 'loadError'));
       clearEditorParams();
     }
-  }, [loadStoredProduct, t, clearEditorParams]);
+  }, [loadStoredProduct, t, clearEditorParams, locale]);
 
   const openParam = searchParams.get('open');
   useEffect(() => {

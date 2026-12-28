@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { buildBuyerDetails } from '@/lib/payment/buyer-details';
-import { validateInvoiceBuyer } from '@/lib/checkout/invoice-section';
+import { invoiceLineSchema, validateInvoiceBuyer } from '@/lib/checkout/invoice-section';
 import type { InvoicePartyError, InvoicePartyResult } from '@/lib/checkout/invoice-section';
 import type { CheckoutCtx } from '@/lib/checkout-modules/registry';
 
@@ -17,7 +17,7 @@ export const nameSchema = textSchema(100).min(1, 'required');
 /** Raw party text; the shared invoice rules decide what is required and how long it may be. */
 const partyText = z.string().max(400).default('');
 export const invoicePartyShape = {
-  company_name: partyText, nip: partyText, address: partyText, postal_code: partyText, city: partyText,
+  company_name: invoiceLineSchema, nip: partyText, address: invoiceLineSchema, postal_code: partyText, city: invoiceLineSchema,
 };
 /** Put shared invoice errors on the module's own fields (the number lives in `nip`). */
 export function addInvoiceIssues(errors: InvoicePartyError[], ctx: z.RefinementCtx): void {

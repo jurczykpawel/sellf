@@ -57,10 +57,10 @@ export default function IntegrationsForm({ initialData, hasExternalConsent }: In
       const result = await updateIntegrationsConfig(changedData)
       if (result.error) {
         const details = 'details' in result ? result.details : undefined
-        const messages = Object.entries(details ?? {}).flatMap(([field, errors]) =>
-          field === 'ga4_measurement_id' ? [t('gtm.ga4MeasurementIdInvalid')] : errors
-        )
-        const summary = details && Object.hasOwn(details, 'ga4_measurement_id') ? '' : result.error
+        const fields = Object.entries(details ?? {})
+        const translated = (field: string) => t.has(`invalidFields.${field}`)
+        const messages = fields.flatMap(([field, errors]) => translated(field) ? [t(`invalidFields.${field}`)] : errors)
+        const summary = fields.length > 0 && fields.every(([field]) => translated(field)) ? '' : result.error
         toast.error([summary, messages.join(' ')].filter(Boolean).join(': '))
       } else {
         toast.success(t('messages.saveSuccess'))

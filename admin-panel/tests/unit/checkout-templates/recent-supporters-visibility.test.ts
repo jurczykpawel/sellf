@@ -15,7 +15,8 @@ vi.mock('@/lib/supabase/admin', () => ({
         order: () => query,
         single: async () => ({ data: state.product, error: null }),
         limit: async () => ({ data: [{ id: 'tx-1', amount: 500, currency: 'PLN', metadata: { first_name: 'Anna' } }] }),
-        then: (resolve: (value: unknown) => unknown) => resolve({ count: 1 }),
+        range: () => query,
+        then: (resolve: (value: unknown) => unknown) => resolve({ data: [{ customer_email: 'anna@example.com' }] }),
       };
       return query;
     },

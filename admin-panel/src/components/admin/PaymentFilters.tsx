@@ -3,6 +3,7 @@
 
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -67,7 +68,7 @@ export default function PaymentFilters({
   }, [searchInput, filters.searchTerm, onSearchPendingChange]);
 
   useEffect(() => {
-    if (searchInput === filters.searchTerm) return;
+    if (searchInput.length > 200 || searchInput === filters.searchTerm) return;
     const timeout = setTimeout(() => {
       onFiltersChange({ ...filters, searchTerm: searchInput });
     }, SEARCH_DEBOUNCE_MS);
@@ -112,7 +113,19 @@ export default function PaymentFilters({
         window.URL.revokeObjectURL(url);
         toast.success(t('exportSuccess'));
       } else {
-        toast.error(t('exportError'));
+        const reason = (await response.json())?.error?.details?.reason?.[0];
+        if (response.status === 403 && reason === 'license_required') {
+          toast.error(
+            <span>
+              {t('exportLicenseRequired')}{' '}
+              <Link className="underline" href="/dashboard/settings?tab=license">{t('exportLicenseLink')}</Link>
+            </span>
+          );
+        } else if (response.status === 429 && reason === 'rate_limited') {
+          toast.error(t('exportRateLimited'));
+        } else {
+          toast.error(t('exportError'));
+        }
       }
     } catch {
       toast.error(t('exportError'));
@@ -167,10 +180,12 @@ export default function PaymentFilters({
               id="payment-search-filter"
               type="text"
               placeholder={t('searchPlaceholder')}
+              aria-invalid={searchInput.length > 200}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="w-full sm:w-64 px-3 py-2 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent bg-sf-input text-sf-heading"
             />
+            {searchInput.length > 200 && <p role="alert" className="text-sm text-sf-danger">{t('searchLimit')}</p>}
           </div>
         </div>
 

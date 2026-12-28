@@ -141,6 +141,8 @@ async function visitAndCheck(
   await page.goto(path, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   await waitForSettledButtonStates(page);
+  // The funnel loads after the page; without this wait the scan could see only its loading text.
+  if (path === '/dashboard') await expect(page.locator('section[aria-labelledby="checkout-funnel-title"] dl')).toBeVisible();
   if (path === '/dashboard/payments') {
     const row = page.getByRole('row').filter({ hasText: partialRefundEmail });
     await expect(row).toBeVisible();

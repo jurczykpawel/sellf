@@ -16,6 +16,7 @@ import { allocateCouponDiscount } from '@/lib/pricing/coupon-allocation';
 import type { CouponPricingInput } from '@/lib/pricing/coupon-allocation';
 
 export interface CheckoutLineProduct {
+  managedTaxCode?: string;
   id: string;
   name: string;
   description?: string | null;
@@ -26,6 +27,7 @@ export interface CheckoutLineProduct {
 }
 
 export interface CheckoutLineSpec {
+  managedTaxCode?: string;
   productId: string;
   quantity: number;
   /** List total for the whole line, before coupon, in minor units. */
@@ -109,15 +111,15 @@ export function buildCheckoutLineSpecs(params: BuildLineSpecsParams): BuildLineS
     listAmountMinor: number,
     lineQuantity: number,
   ): CheckoutLineSpec => {
-    const priceIncludesVat = product.priceIncludesVat ?? false;
+    const priceIncludesVat = product.managedTaxCode ? true : product.priceIncludesVat ?? false;
     const exempt = product.vatExempt ?? false;
     // Local mode attaches a TaxRate only for a real (>0) rate on a non-exempt product —
     // mirrors checkout.ts. A 0%/exempt line declares no tax rate (Stripe reports 0 tax).
-    const hasLocalRate = isLocal && !exempt && !!product.vatRate && product.vatRate > 0;
+    const hasLocalRate = !product.managedTaxCode && isLocal && !exempt && !!product.vatRate && product.vatRate > 0;
     const vatRate = hasLocalRate ? (product.vatRate as number) : null;
     // tax_behavior: local+rate → inclusive/exclusive; stripe_tax → always set; else none.
     const taxBehavior: CheckoutLineSpec['taxBehavior'] =
-      (isLocal && hasLocalRate) || !isLocal ? (priceIncludesVat ? 'inclusive' : 'exclusive') : null;
+      product.managedTaxCode || hasLocalRate || !isLocal ? (priceIncludesVat ? 'inclusive' : 'exclusive') : null;
     return {
       productId: product.id,
       quantity: lineQuantity,
@@ -131,6 +133,7 @@ export function buildCheckoutLineSpecs(params: BuildLineSpecsParams): BuildLineS
       vatRate,
       priceIncludesVat,
       taxBehavior,
+      ...(product.managedTaxCode ? { managedTaxCode: product.managedTaxCode } : {}),
     };
   };
 
@@ -157,7 +160,8 @@ export type StripeTaxRateResolver = (params: {
  */
 export async function buildStripeLineItems(
   specs: CheckoutLineSpec[],
-  opts: { resolveTaxRate: StripeTaxRateResolver },
+  /** `texts`: what the buyer reads on Stripe in their language; the saved order keeps the spec's own name. */
+  opts: { resolveTaxRate: StripeTaxRateResolver; texts?: Record<string, { name?: string; description?: string }> },
 ): Promise<Record<string, unknown>[]> {
   if (specs.some(spec => !Number.isInteger(spec.quantity) || spec.quantity < 1 || spec.quantity > 100
     || (spec.isBump && spec.quantity !== 1))) {
@@ -168,12 +172,15 @@ export async function buildStripeLineItems(
     const taxRates = spec.vatRate
       ? [await opts.resolveTaxRate({ percentage: spec.vatRate, inclusive: spec.priceIncludesVat })]
       : undefined;
+    const name = opts.texts?.[spec.productId]?.name ?? spec.name;
+    const description = opts.texts?.[spec.productId]?.description ?? spec.description;
     lineItems.push({
       price_data: {
         currency: spec.currency,
         product_data: {
-          name: spec.quantity > 1 ? `${spec.name} × ${spec.quantity}` : spec.name,
-          ...(spec.description ? { description: spec.description } : {}),
+          name: spec.quantity > 1 ? `${name} × ${spec.quantity}` : name,
+          ...(description ? { description } : {}),
+          ...(spec.managedTaxCode ? { tax_code: spec.managedTaxCode } : {}),
           metadata: { product_id: spec.productId, ...(spec.isBump ? { is_bump: 'true' } : {}) },
         },
         unit_amount: spec.unitAmountMinor,
@@ -222,6 +229,7 @@ export interface OrderSnapshotLine {
   unit_price: number;
   total_price: number;
   discounted_total: number;
+  base_discounted_total?: number;
   currency: string;
   product_name: string;
   order_bump_id: string | null;

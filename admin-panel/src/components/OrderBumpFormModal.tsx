@@ -56,7 +56,8 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
   const [bumpProductId, setBumpProductId] = useState('');
   const [bumpPrice, setBumpPrice] = useState<string>('');
   const [useCustomPrice, setUseCustomPrice] = useState(false);
-  const [bumpTitle, setBumpTitle] = useState('');
+  // What the seller typed; null while the suggested title follows the product and price.
+  const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const [bumpDescription, setBumpDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [accessDuration, setAccessDuration] = useState<string>('');
@@ -82,7 +83,7 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
     if (editingBump) {
       setMainProductId(editingBump.main_product_id);
       setBumpProductId(editingBump.bump_product_id);
-      setBumpTitle(editingBump.bump_title);
+      setTypedTitle(editingBump.bump_title);
       setBumpDescription(editingBump.bump_description || '');
       setIsActive(editingBump.is_active);
 
@@ -115,19 +116,20 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
     }
   }
 
-  // Auto-generate bump title when the user picks a new bump product (and only
-  // when there's no existing title to overwrite). Same setState-during-render
-  // pattern — the bumpProductId change triggers the recompute.
+  const suggestedTitle = !editingBump && selectedBumpProduct
+    ? t('form.defaultTitle', {
+        name: selectedBumpProduct.name,
+        price: useCustomPrice && bumpPrice ? bumpPrice : `${selectedBumpProduct.price}`,
+        currency: selectedBumpProduct.currency,
+      })
+    : '';
+  const bumpTitle = typedTitle ?? suggestedTitle;
+
+  // A cleared title gets a new suggestion when another product is picked.
   const [trackedBumpProductId, setTrackedBumpProductId] = useState(bumpProductId);
   if (bumpProductId !== trackedBumpProductId) {
     setTrackedBumpProductId(bumpProductId);
-    if (bumpProductId && !editingBump && !bumpTitle) {
-      const product = products.find(p => p.id === bumpProductId);
-      if (product) {
-        const priceDisplay = useCustomPrice && bumpPrice ? `${bumpPrice}` : `${product.price}`;
-        setBumpTitle(t('form.defaultTitle', { name: product.name, price: priceDisplay, currency: product.currency }));
-      }
-    }
+    if (!typedTitle) setTypedTitle(null);
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -227,6 +229,8 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
                   <option value="">{t('form.selectProduct')}</option>
                   {products
                     .filter(p => p.id !== mainProductId)
+                    // An add-on is paid in one session with its product, so only the same payment mode is offered.
+                    .filter(p => { const main = products.find(m => m.id === mainProductId); return !main || (p.sales_mode ?? 'direct') === (main.sales_mode ?? 'direct'); })
                     .map((product) => (
                       <option key={product.id} value={product.id}>
                         {product.name} ({formatPrice(product.price, product.currency, locale)})
@@ -251,7 +255,7 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
                 <input
                   type="text"
                   value={bumpTitle}
-                  onChange={(e) => setBumpTitle(e.target.value)}
+                  onChange={(e) => setTypedTitle(e.target.value)}
                   placeholder={t('form.bumpTitlePlaceholder')}
                   required
                   maxLength={255}
@@ -403,6 +407,9 @@ const OrderBumpFormModal: React.FC<OrderBumpFormModalProps> = ({
                   <p className="text-xs text-sf-muted mt-1">
                     {t('form.urgencyTimerHelp')}
                   </p>
+                  {useUrgencyTimer && bumpPrice.trim() === '' && (
+                    <p role="note" className="text-xs text-sf-warning mt-1">{t('form.urgencyTimerNoPrice')}</p>
+                  )}
 
                   {useUrgencyTimer && (
                     <div className="mt-3">

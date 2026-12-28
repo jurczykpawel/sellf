@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 // Taking over an earlier embed session is tested on the real database in tests/unit/holds.
+vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({}) }));
 vi.mock('@/lib/checkout/holds', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
   takeOverHolds: vi.fn(async () => undefined),
@@ -113,13 +114,11 @@ function makeRequest(body: unknown, origin?: string): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  process.env.SITE_URL = 'https://sellf.example.com';
-  delete process.env.SELLF_EMBED_ALLOWED_ORIGINS;
-  delete process.env.NEXT_PUBLIC_TURNSTILE_TEST_MODE;
-  delete process.env.CLOUDFLARE_TURNSTILE_SITE_KEY;
-  delete process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY;
-  delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
-  delete process.env.ALTCHA_HMAC_KEY;
+  vi.stubEnv('SITE_URL', 'https://sellf.example.com');
+  for (const key of ['SELLF_EMBED_ALLOWED_ORIGINS', 'NEXT_PUBLIC_TURNSTILE_TEST_MODE', 'CLOUDFLARE_TURNSTILE_SITE_KEY',
+    'NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY', 'CLOUDFLARE_TURNSTILE_SECRET_KEY', 'ALTCHA_HMAC_KEY']) {
+    vi.stubEnv(key, undefined);
+  }
   mocks.createAdminClient.mockReturnValue(makeDbMock());
   mocks.checkRateLimit.mockResolvedValue(true);
   mocks.checkRateLimitForIdentifier.mockResolvedValue(true);
@@ -130,7 +129,28 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('POST /api/embed/checkout-session', () => {
+  it('rejects buyer-supplied payment mode and tax code before session creation', async () => {
+    const response = await POST(makeRequest({
+      productSlug: product.slug, sales_mode: 'managed', stripe_tax_code: 'txcd_20060158',
+    }, 'https://landing.example.com'));
+    expect(response.status).toBe(400);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('directs a paid event without a checkout profile to the product page before creating a session', async () => {
+    mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, event_mode: true, price: 99 } }));
+    const response = await POST(makeRequest({ productSlug: product.slug }, 'https://landing.example.com'));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: 'STANDARD_CHECKOUT_REQUIRED', productUrl: 'https://sellf.example.com/en/p/kurs-ai',
+      error: 'This product requires the standard checkout. Open the product page to continue.',
+    });
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
   it.each(['pl', 'en', 'de', null, 42, {}, undefined])('passes the supported session locale for %j', async locale => {
     const response = await POST(makeRequest({ productSlug: 'kurs-ai', locale }, 'https://landing.example.com'));
     expect(response.status).toBe(200);
@@ -451,7 +471,7 @@ describe('embed error response origins', () => {
   });
   it.each([404, 429])('includes CORS for a %s response', async (status) => {
     if (status === 404) mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, is_active: false } }));
-    else mocks.checkRateLimit.mockResolvedValue(false);
+    else mocks.checkRateLimit.mockImplementation(async action => action !== 'embed_checkout_session');
     const response = await POST(makeRequest({ productSlug: 'kurs-ai', email: 'buyer@example.com' }, 'https://landing.example.com'));
     expect(response.status).toBe(status);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://landing.example.com');
@@ -515,4 +535,13 @@ describe('POST /api/embed/checkout-session — products the embed does not sell 
     expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED' });
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
+});
+
+it('preserves the localized terms refusal with a link to the product', async () => {
+  mocks.createCheckoutSession.mockRejectedValueOnce(new CheckoutError(CheckoutErrorType.VALIDATION_ERROR,
+    'Zaakceptuj regulamin na stronie produktu.', 422, 'STANDARD_CHECKOUT_REQUIRED'));
+  const response = await POST(makeRequest({ productSlug: product.slug, locale: 'pl' }, 'https://landing.example.com'));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED',
+    error: 'Zaakceptuj regulamin na stronie produktu.', productUrl: 'https://sellf.example.com/pl/p/kurs-ai' });
 });

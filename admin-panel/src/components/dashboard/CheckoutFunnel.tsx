@@ -11,29 +11,31 @@ import { getCheckoutFunnel } from '@/lib/actions/checkout-funnel';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import type { CheckoutFunnelStats } from '@/lib/actions/checkout-funnel';
 
-const buckets = ['paid', 'pending', 'abandoned', 'other'] as const;
-const metrics = ['started', ...buckets] as const;
+const buckets = ['opened', 'paid', 'pending', 'abandoned', 'other'] as const;
+const metrics = ['opened', 'started', 'paid', 'pending', 'abandoned', 'other'] as const;
 
 export default function CheckoutFunnel() {
   const t = useTranslations('admin.dashboard.checkoutFunnel');
   const format = useFormatter();
-  const productId = useSearchParams().get('productId') || undefined;
+  const params = useSearchParams();
+  const includeTest = params.get('includeTest') === '1';
+  const productId = params.get('productId') || undefined;
   const { hideValues } = useUserPreferences();
   const [days, setDays] = useState(30);
   const [retry, setRetry] = useState(0);
-  const requestKey = `${days}:${productId ?? ''}:${retry}`;
+  const requestKey = `${days}:${productId ?? ''}:${includeTest}:${retry}`;
   const [state, setState] = useState<{ key?: string; data?: CheckoutFunnelStats; error: boolean }>({ error: false });
   const loading = state.key !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
-    getCheckoutFunnel(days, productId).then(result => {
+    getCheckoutFunnel(days, productId, includeTest).then(result => {
       if (!cancelled) setState({ key: requestKey, data: result.success ? result.data : undefined, error: !result.success || !result.data });
     }).catch(() => {
       if (!cancelled) setState({ key: requestKey, error: true });
     });
     return () => { cancelled = true; };
-  }, [days, productId, requestKey]);
+  }, [days, productId, includeTest, requestKey]);
 
   const number = (value: number) => hideValues ? '•••' : format.number(value);
   const share = (paid: number, total: number) => hideValues ? '•••' : total ? format.number(paid / total, { style: 'percent', maximumFractionDigits: 1 }) : '—';
@@ -57,10 +59,12 @@ export default function CheckoutFunnel() {
           </div>
         ) : state.data && (
           <>
-            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {buckets.map(metric => <div key={metric} className="border-2 border-sf-border-subtle p-4">
+            <dl className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              {buckets.map(metric => <div key={metric} className={`border-2 border-sf-border-subtle p-4 ${metric === 'opened' ? 'border-dashed' : ''}`}>
                 <dt className="text-sm text-sf-muted">{t(metric)}</dt>
                 <dd className="text-2xl font-bold text-sf-heading tabular-nums">{number(state.data!.totals[metric])}</dd>
+                {metric === 'opened' && <dd className="mt-1 text-sm text-sf-muted">{t('openedHint')}</dd>}
+                {metric === 'abandoned' && <dd className="mt-1 text-sm text-sf-muted">{t('abandonedHint')}</dd>}
               </div>)}
             </dl>
             <p className="my-4 text-sm text-sf-body">
@@ -74,7 +78,7 @@ export default function CheckoutFunnel() {
               <details className="border-2 border-sf-border-subtle">
                 <summary className="cursor-pointer p-3 font-semibold text-sf-heading">{t('helpTitle')}</summary>
                 <div className="p-3 pt-0 text-sm text-sf-muted space-y-2">
-                  <ul className="list-disc pl-5 space-y-1">{(['defPaid', 'defPending', 'defAbandoned', 'defOther'] as const).map(key => <li key={key}>{t(key)}</li>)}</ul>
+                  <ul className="list-disc pl-5 space-y-1">{(['defOpened', 'defPaid', 'defPending', 'defAbandoned', 'defOther'] as const).map(key => <li key={key}>{t(key)}</li>)}</ul>
                   <p>{t('paidShareHelp')}</p>
                   <p>{t('definition')}</p>
                   <p>{t('limitations')}</p>

@@ -121,9 +121,9 @@ test.describe('Abandoned Cart Recovery - E2E', () => {
     await page.goto('/');
 
     // Use the real RPC function that the cron job uses to mark expired payments
-    const { data: markedCount, error: markError } = await supabaseAdmin.rpc('mark_expired_pending_payments');
+    // The shop's own cron job may have marked the row first, so the row counts, not the returned number.
+    const { error: markError } = await supabaseAdmin.rpc('mark_expired_pending_payments');
     expect(markError).toBeNull();
-    expect(markedCount).toBeGreaterThanOrEqual(1);
 
     // Verify the abandoned cart appears in the get_abandoned_carts RPC query
     const { data: abandonedCarts, error: queryError } = await supabaseAdmin.rpc('get_abandoned_carts', {
@@ -306,10 +306,9 @@ test.describe('Abandoned Cart Recovery - E2E', () => {
       });
 
     // Mark expired payments as abandoned (cron job would do this)
-    const { data: markedCount, error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
+    const { error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
 
     expect(error).toBeNull();
-    expect(markedCount).toBeGreaterThanOrEqual(1);
 
     // Verify status changed
     const { data: payment } = await supabaseAdmin

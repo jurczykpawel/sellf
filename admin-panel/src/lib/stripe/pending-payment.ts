@@ -30,6 +30,10 @@ export async function pendingPaymentResult(
       return { processed: false, message: 'Local payment awaiting storage' };
     }
   }
+  // Managed intents carry only the installation marker until Checkout exposes the session.
+  if (marker && payment.managed_payments?.enabled && !sessions.data.length) {
+    return { processed: false, message: 'Managed payment awaiting checkout session' };
+  }
   if (!candidates.size) {
     const payments = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: paymentIntentId }, limit: 1 });
     for (const item of payments.data) {

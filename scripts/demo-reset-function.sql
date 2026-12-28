@@ -80,6 +80,9 @@ BEGIN
   INSERT INTO public.storefront_config_history (revision, operation, published)
   SELECT revision, 'legacy-import', published FROM public.storefront_config;
 
+  -- Sales currencies and their countries were emptied above; the starting data comes from the migration's own function.
+  PERFORM public._seed_sales_currencies();
+
   -- The default rules as installed (a copy of what the migrations leave; the demo-reset test compares them).
   INSERT INTO public.attribution_channel_rules(priority, channel, field, operator, value, is_default) VALUES
     (100, 'affiliate',      'medium',        'in',       'affiliate,partner,affiliates', true),
@@ -111,7 +114,7 @@ BEGIN
   -- Administrator functions that write past row security; the panel refuses all three in demo mode.
   REVOKE EXECUTE ON FUNCTION public.process_refund_request(uuid, text, text) FROM authenticated;
   REVOKE EXECUTE ON FUNCTION public.save_attribution_config(integer, jsonb) FROM authenticated;
-  REVOKE EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, uuid) FROM authenticated;
+  REVOKE EXECUTE ON FUNCTION public.set_revenue_goal(bigint, timestamptz, text, uuid) FROM authenticated;
 
   -- =========================================================
   -- STEP 2: SEED — DEMO ADMIN USER

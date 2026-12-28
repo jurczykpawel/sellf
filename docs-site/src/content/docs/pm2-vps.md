@@ -153,9 +153,7 @@ pm2 reload sellf-admin
 pm2 gracefulReload sellf-admin
 ```
 
-After you change the Stripe key in the panel, restart the processes with
-`pm2 restart sellf-admin`: in cluster mode the other processes can keep using the
-previous key for up to an hour.
+After you change the Stripe key in the panel, the other cluster processes switch to the new key within a minute; no restart is needed.
 
 ### Monitoring & Logs
 

@@ -3,6 +3,8 @@ title: Taxes
 description: Fixed rates, Stripe Tax and international B2B sales.
 ---
 
+For products sold through Managed Payments, Stripe settles the sales tax in the countries the service covers. See [Payment mode](/payment-mode/).
+
 ## International B2B sales
 
 Sellf stores the buyer's country and NIP / VAT number with the order. A separate

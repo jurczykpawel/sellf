@@ -20,5 +20,6 @@ it.each([['en', en], ['pl', pl]] as const)('keeps the saved title and tells the 
   const title = screen.getByText('Zamówienie 1684');
   expect(messages.bankTransfer.transfer_title_hint).toBeTruthy();
   expect(title.parentElement!.textContent).toContain(messages.bankTransfer.transfer_title_hint);
+  expect(document.querySelectorAll('dl > div > :not(dt, dd)')).toHaveLength(0);
   expect(screen.getByText(messages.bankTransfer.transfer_title)).toBeTruthy();
 });

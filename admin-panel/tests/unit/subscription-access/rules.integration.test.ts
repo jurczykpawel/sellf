@@ -82,6 +82,11 @@ describe('a subscription with returned or contested money opens nothing', () => 
     expect(access(s)).toBe('none');
     dispute(invoice, du(invoice), 'won', true);
     expect(access(s)).toBe('open');
+    // webhooks.md: a first opening is not a return, so access.granted announces it.
+    expect(JSON.parse(sql(`SELECT payload->'dispute' FROM public.payment_disputes WHERE stripe_dispute_id='${du(invoice)}'`)))
+      .toMatchObject({ accessRestored: false, restoredAccess: [] });
+    expect(sql(`SELECT event_type FROM public.business_events WHERE payload->'customer'->>'userId'='${s.buyer}'
+      AND event_type LIKE 'access.%'`)).toBe('access.granted');
   });
 
   it('leaves access revoked during a dispute revoked once the seller wins', async () => {

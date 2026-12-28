@@ -144,8 +144,8 @@ snapshots resolve free, and credential expiry clamps the lifetime exactly. A
 failed database read retains the previous tier only until its existing deadline. The
 release-shipped `license/platform-jwks.json` is the platform JWKS snapshot fetched
 from the existing platform endpoint on 2026-10-16; refresh it from that endpoint
-when preparing releases. Optional `SELLF_JWKS_FALLBACK` and background-refreshed
-keys supplement it. Admin license verification retains its existing resolver.
+when preparing releases. Background-refreshed keys from that endpoint supplement it
+(key sources: [license-tiers.md](license-tiers.md)). Admin license verification retains its existing resolver.
 Template selection, seller token customization and watermark removal use separate
 feature checks. Mutation preflight checks session/key scope before platform reads,
 then validates the stored candidate before creating the mutation client;

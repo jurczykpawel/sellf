@@ -116,7 +116,25 @@ async function settle<T>(load: Promise<ActionResponse<T>>, error: string): Promi
   }
 }
 
+export interface PaymentDisputeDetail {
+  status: string;
+  amount: number | null;
+  currency: string | null;
+}
+
+async function loadDisputes(dataClient: DataClient, transactionId: string): Promise<ActionResponse<PaymentDisputeDetail[]>> {
+  const { data, error } = await dataClient.from('payment_disputes')
+    .select('status,amount:payload->dispute->amount,currency:payload->dispute->>currency')
+    .eq('transaction_id', transactionId).order('suspended_at', { ascending: false });
+  if (error) return { success: false, error: 'Disputes unavailable' };
+  return { success: true, data: (data ?? []).map(({ status, amount, currency }) => ({
+    status, amount: typeof amount === 'number' ? amount : null,
+    currency: typeof currency === 'string' && /^[A-Z]{3}$/i.test(currency) ? currency : null,
+  })) };
+}
+
 export interface PaymentDetailSections {
+  disputes: ActionResponse<PaymentDisputeDetail[]>;
   event: ActionResponse<PaymentEventDetail | null>;
   partners: ActionResponse<PaymentPartnerDetail[]>;
   license: ActionResponse<PaymentLicenseDetail | null>;
@@ -126,12 +144,13 @@ export interface PaymentDetailSections {
 export async function getPaymentDetailSections(transactionId: string): Promise<ActionResponse<PaymentDetailSections>> {
   if (!z.uuid().safeParse(transactionId).success) return { success: false, error: 'Invalid transaction' };
   return withAdminClient(async ({ dataClient }) => {
-    const [event, partners, license, attribution] = await Promise.all([
+    const [event, partners, license, disputes, attribution] = await Promise.all([
       settle(loadEvent(dataClient, transactionId), 'Event details unavailable'),
       settle(loadPartners(dataClient, transactionId), 'Payment details unavailable'),
       settle(loadLicense(dataClient, transactionId), 'License details unavailable'),
+      settle(loadDisputes(dataClient, transactionId), 'Disputes unavailable'),
       settle(loadAttribution(dataClient, transactionId), 'Failed to load source'),
     ]);
-    return { success: true, data: { event, partners, license, attribution } };
+    return { success: true, data: { event, partners, license, attribution, disputes } };
   });
 }

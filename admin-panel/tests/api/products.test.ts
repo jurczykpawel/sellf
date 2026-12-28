@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { makeLegacySubscriptionComponent } from '../helpers/legacy-bundle';
 import { get, post, patch, del, testData, cleanup, deleteTestApiKey, API_URL, supabaseAdmin } from './setup';
 
 interface Product {
@@ -1119,6 +1120,52 @@ describe('Products API v1', () => {
       expect(items?.map((r) => r.component_product_id)).toEqual([comp]);
     });
 
+    it('PATCH refuses to turn a bundle component into a subscription (or a bundle) and keeps it one-time', async () => {
+      const comp = await mkComponent();
+      const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
+        name: 'ComponentGuard', slug: uniqueSlug(), description: 'd', price: 10,
+        is_bundle: true, is_active: true, bundleItemIds: [comp],
+      });
+      createdProductIds.push(created.data.data!.id);
+
+      const toSubscription = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', price: 0, recurring_price: 20, billing_interval: 'month', billing_interval_count: 1,
+      });
+      expect(toSubscription.status).toBe(400);
+      expect(toSubscription.data.error?.code).toBe('VALIDATION_ERROR');
+      const toBundle = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { is_bundle: true, is_active: false });
+      expect(toBundle.status).toBe(400);
+      expect(toBundle.data.error?.details).toEqual({ product_type: ['bundle_component'] });
+
+      const { data: stored } = await supabaseAdmin().from('products').select('product_type, is_bundle').eq('id', comp).single();
+      expect(stored).toEqual({ product_type: 'one_time', is_bundle: false });
+      // an unrelated edit of the component still works
+      expect((await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { description: 'changed' })).status).toBe(200);
+    });
+
+    it('PATCH of a component an older shop already holds as a subscription saves an unrelated edit, and still refuses a type change @W481b', async () => {
+      const comp = await mkComponent();
+      const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
+        name: 'LegacyGuard', slug: uniqueSlug(), description: 'd', price: 10,
+        is_bundle: true, is_active: true, bundleItemIds: [comp],
+      });
+      createdProductIds.push(created.data.data!.id);
+      makeLegacySubscriptionComponent(comp);
+
+      // The panel sends product_type with every save: an unchanged type is not a change.
+      const edit = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', recurring_price: 25, billing_interval: 'month', billing_interval_count: 1, description: 'new text',
+      });
+      expect(edit.status, JSON.stringify(edit.data)).toBe(200);
+      const back = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { product_type: 'one_time', price: 5 });
+      expect(back.status).toBe(200);
+      const again = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', price: 0, recurring_price: 20, billing_interval: 'month', billing_interval_count: 1,
+      });
+      expect(again.status).toBe(400);
+      expect(again.data.error?.details).toEqual({ product_type: ['bundle_component'] });
+    });
+
     it('PATCH rejects activating a bundle that has no components', async () => {
       const slug = uniqueSlug();
       const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
@@ -1133,6 +1180,39 @@ describe('Products API v1', () => {
       });
       expect(status).toBe(400);
       expect(data.error?.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('Sale price below the regular price', () => {
+    const body = (fields: object) => ({ name: 'Sale rule', slug: uniqueSlug(), description: 'd', price: 100, currency: 'PLN', ...fields });
+    const create = async (fields: object) => {
+      const res = await post<{ data?: Product; error?: { code: string; details?: Record<string, unknown> } }>('/api/v1/products', body(fields));
+      if (res.data.data) createdProductIds.push(res.data.data.id);
+      return res;
+    };
+    const refused = { status: 400, data: { error: { code: 'VALIDATION_ERROR', details: { sale_price: expect.any(Array) } } } };
+
+    it('refuses it on create', async () => {
+      for (const sale_price of [100, 120]) expect(await create({ sale_price })).toMatchObject(refused);
+      expect((await create({ sale_price: 99 })).status).toBe(201);
+      expect((await create({ sale_price: 100, allow_custom_price: true, custom_price_min: 5 })).status).toBe(201);
+    });
+
+    it('checks the merged product on PATCH', async () => {
+      const { data } = await create({ sale_price: 50 });
+      const url = `/api/v1/products/${data.data!.id}`;
+      expect(await patch(url, { price: 50 })).toMatchObject(refused);
+      expect(await patch(url, { sale_price: 100 })).toMatchObject(refused);
+      expect((await patch(url, { price: 60 })).status).toBe(200);
+    });
+
+    it('keeps a product saved earlier in a bad state editable', async () => {
+      const { data } = await create({ sale_price: 50 });
+      const id = data.data!.id, url = `/api/v1/products/${id}`;
+      await supabaseAdmin().from('products').update({ price: 40 }).eq('id', id);
+      expect((await patch(url, { name: 'Renamed', is_active: false })).status).toBe(200);
+      expect(await patch(url, { allow_custom_price: false })).toMatchObject(refused);
+      expect((await patch(url, { sale_price: null })).status).toBe(200);
     });
   });
 });

@@ -41,6 +41,7 @@ export default function MyPurchasesPage() {
   const [lineItemsByTransaction, setLineItemsByTransaction] = useState<Record<string, NormalizedPurchaseLineItem[]>>({});
   const [awaitingParticipants, setAwaitingParticipants] = useState<Record<string, boolean>>({});
   const [refundedAtById, setRefundedAtById] = useState<Record<string, string | null>>({});
+  const [sellerAnswers, setSellerAnswers] = useState<Record<string, { status: string; message: string } | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
@@ -73,10 +74,11 @@ export default function MyPurchasesPage() {
       if (transactionIds.length === 0) {
         setLineItemsByTransaction({});
         setRefundedAtById({});
+        setSellerAnswers({});
         return;
       }
 
-      const [{ data: rawLineItems, error: lineItemsError }, { data: transactions, error: transactionError }] = await Promise.all([
+      const [{ data: rawLineItems, error: lineItemsError }, { data: transactions, error: transactionError }, { data: refundAnswers }] = await Promise.all([
         supabase
           .from('payment_line_items')
           .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
@@ -85,7 +87,16 @@ export default function MyPurchasesPage() {
           .from('payment_transactions')
           .select('id, refunded_at, order_details')
           .in('id', transactionIds),
+        supabase
+          .from('refund_requests')
+          .select('transaction_id, status, buyer_message, created_at')
+          .in('transaction_id', transactionIds),
       ]);
+      // The answer of the latest request of an order; a decision taken back carries none.
+      setSellerAnswers(Object.fromEntries(((refundAnswers ?? []) as { transaction_id: string; status: string; buyer_message: string | null; created_at: string }[])
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map(answer => [answer.transaction_id,
+        answer.buyer_message && (answer.status === 'approved' || answer.status === 'rejected')
+          ? { status: answer.status, message: answer.buyer_message } : null])));
 
       if (lineItemsError) throw lineItemsError;
 
@@ -360,8 +371,8 @@ export default function MyPurchasesPage() {
 
     if (summary.couponDiscount?.kind === 'fixed') {
       return t('discountFixedAmount', {
-        amount: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
-        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
+        amount: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
+        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
       });
     }
 
@@ -486,6 +497,13 @@ export default function MyPurchasesPage() {
                     </div>
                   </div>
 
+                  {sellerAnswers[purchase.transaction_id] && (
+                    <p data-testid="refund-answer" className="mt-4 whitespace-pre-line break-words rounded-xl border border-sf-border p-3 text-sm text-sf-heading">
+                      {t(sellerAnswers[purchase.transaction_id]!.status === 'approved' ? 'refundAnswerApproved' : 'refundAnswerRejected',
+                        { message: sellerAnswers[purchase.transaction_id]!.message })}
+                    </p>
+                  )}
+
                   {awaitingParticipants[purchase.transaction_id] && (
                     <p className="mt-4 rounded-xl border border-sf-border p-3 text-sm text-sf-heading">
                       {tp('missing')}: <a className="font-semibold underline" href={`/${locale}/order/${purchase.transaction_id}/participants`}>{tp('addLink')}</a>
@@ -545,7 +563,7 @@ export default function MyPurchasesPage() {
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (
-          <BaseModal isOpen returnFocusTo={refundOpener} onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
+          <BaseModal isOpen returnFocusTo={refundOpener} className="rounded-2xl overflow-hidden" onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
             <div className="bg-sf-raised border border-sf-border rounded-2xl max-w-md w-full p-6">
               <h2 id="buyer-refund-title" className="text-xl font-bold text-sf-heading mb-4">
                 {t('refundRequestTitle', { defaultValue: 'Request Refund' })}

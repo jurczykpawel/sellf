@@ -9,9 +9,9 @@ export async function enrichBuyerWebhook(event: string, input: unknown, db: Supa
   if (event === 'license.issued' || event === 'license.updated' || event === 'license.reissued') {
     const data = input as { license?: { id?: string; orderId?: string | null; order?: string }; customer?: object };
     if (!data?.license?.id) throw new Error('License notification identity unavailable');
-    const { data: row, error } = await db.from('issued_licenses').select('license_key,order_id').eq('id', data.license.id).single();
+    const { data: row, error } = await db.from('issued_licenses').select('license_key,order_id,expires_at').eq('id', data.license.id).single();
     if (error || !row?.license_key) throw new Error('License notification unavailable');
-    input = { ...data, license: { ...data.license, ...(data.license.order || row.order_id ? { order: data.license.order ?? row.order_id } : {}) }, licenseKey: row.license_key };
+    input = { ...data, license: { ...data.license, expiresAt: row.expires_at, ...(data.license.order || row.order_id ? { order: data.license.order ?? row.order_id } : {}) }, licenseKey: row.license_key };
   }
   input = await withCustomerLocale(event, input, db);
   if (event === 'purchase.completed') {

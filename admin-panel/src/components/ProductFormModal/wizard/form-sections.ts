@@ -11,6 +11,7 @@ export type FormSectionId = typeof FORM_SECTIONS[number];
 const FIELD_SECTION: Record<string, FormSectionId> = {
   name: 'basics',
   slug: 'basics',
+  product_type: 'basics',
   price: 'basics',
   recurring_price: 'basics',
   custom_price_min: 'basics',
@@ -18,6 +19,8 @@ const FIELD_SECTION: Record<string, FormSectionId> = {
   trial_days: 'basics',
   payment_grace_days: 'basics',
   vat_rate: 'basics',
+  sales_mode: 'basics',
+  stripe_tax_code: 'basics',
   content_url: 'delivery',
   bundleItemIds: 'delivery',
   license_tier: 'delivery',

@@ -20,7 +20,8 @@ export async function GET() {
     // Step 1: Fetch refund requests (no FK embedding — proxy views don't support it)
     const { data: requests, error } = await supabase
       .from('refund_requests')
-      .select('*')
+      // Named columns: the seller's own note (admin_response) is not readable by the buyer.
+      .select('id, transaction_id, user_id, customer_email, product_id, reason, status, requested_amount, currency, buyer_message, processed_at, created_at, updated_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 

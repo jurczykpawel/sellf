@@ -29,7 +29,7 @@ describe('A: a subscription that never started', () => {
   it('updated to incomplete_expired also removes the checkout fields', async () => {
     const product = await pwyw();
     const sub = await checkout(product, { amount: 20 });
-    expect((await db.from('subscription_checkout_fields').insert({ reference: sub.id, stripe_object_id: sub.id, product_id: product.id, custom_field_values: { a: 'b' } })).error).toBeNull();
+    expect((await db.from('subscription_checkout_fields').insert({ reference: sub.fieldsReference, stripe_object_id: sub.id, product_id: product.id, custom_field_values: { a: 'b' } })).error).toBeNull();
     sub.state.status = 'incomplete_expired';
     expect(await sub.updated('incomplete')).toMatchObject({ processed: true });
     await nothing(product, sub);
@@ -115,5 +115,28 @@ describe('B: subscription.created once, when the subscription starts working', (
     await sub.paid();
     expect(await sub.updated('past_due')).toMatchObject({ processed: true });
     expect((await sent(product)).map(e => e.event)).toEqual(['subscription.updated']);
+  });
+});
+
+describe('a chosen amount paid through Checkout', () => {
+  const paidRows = async (productId: string) => (await db.from('payment_transactions').select('amount, status').eq('product_id', productId)).data;
+
+  it('gives access and records the amount the buyer chose', async () => {
+    const product = await plan({ allow_custom_price: true, custom_price_min: 19 });
+    const buyer = await signedInAccount();
+    const sub = await checkout(product, { buyer, amount: 30 });
+    expect(await sub.created('active')).toMatchObject({ processed: true });
+    sub.state.status = 'active';
+    expect(await sub.paid()).toMatchObject({ processed: true });
+    expect(await paidRows(product.id)).toEqual([{ amount: 3000, status: 'completed' }]);
+    expect((await db.from('user_product_access').select('id').eq('product_id', product.id).eq('user_id', buyer.id)).data).toHaveLength(1);
+  });
+
+  it('refuses an amount below the product minimum', async () => {
+    const product = await plan({ allow_custom_price: true, custom_price_min: 19 });
+    const sub = await checkout(product, { buyer: await signedInAccount(), amount: 30 });
+    await db.from('products').update({ custom_price_min: 40 }).eq('id', product.id);
+    expect(await sub.created('active')).toMatchObject({ processed: false, message: expect.stringContaining('below minimum') });
+    expect(await rows(sub.id)).toBe(0);
   });
 });

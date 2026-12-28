@@ -3,9 +3,10 @@ import { account, cleanup, db, earlier, fake, firstEvent, hasAccess, open, sessi
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { CheckoutService } from '@/lib/services/checkout';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
+import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
 
 afterAll(cleanup);
-beforeEach(() => { fake.noClientSecret = false; fake.retrieveError = null; });
+beforeEach(() => { fake.retrieveError = null; });
 const email = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 const stored = async (id: string) => (await db.from('products').select('*').eq('id', id).single()).data!;
 const priceOfLastSession = () => fake.prices.get(fake.sessions.at(-1)!.params.line_items[0].price)!;
@@ -107,20 +108,29 @@ describe('one trial per product and buyer', () => {
 describe('a pay-what-you-want subscription', () => {
   const pwyw = () => subscriptionProduct({ allow_custom_price: true, custom_price_min: 0.5, trial_days: 14 });
 
-  it('charges at least what Stripe can charge, checked before the subscription exists', async () => {
+  const amountOfLastSession = () => fake.sessions.at(-1)!.params.line_items[0].price_data.unit_amount;
+
+  it('charges at least what Stripe can charge, checked before the session exists', async () => {
     const product = await pwyw();
-    const before = fake.created.length;
+    const before = fake.sessions.length;
     const low = await open({ productId: product.id, email: email('low'), customAmount: 1 });
-    expect([low.status, fake.created.length]).toEqual([400, before]);
+    expect([low.status, low.body.code, fake.sessions.length]).toEqual([400, 'AMOUNT_BELOW_MINIMUM', before]);
     expect((await open({ productId: product.id, email: email('ok'), customAmount: 2 })).status).toBe(200);
+    expect(amountOfLastSession()).toBe(200);
   });
 
-  it('cancels a subscription that cannot be paid for', async () => {
+  it('gives a guest without an address a session, without a trial', async () => {
     const product = await pwyw();
-    fake.noClientSecret = true;
-    const before = fake.cancelled.length;
-    expect((await open({ productId: product.id, email: email('nosecret'), customAmount: 10 })).status).toBeGreaterThanOrEqual(500);
-    expect(fake.cancelled.length).toBe(before + 1);
+    const opened = await open({ productId: product.id, customAmount: 30 });
+    expect([opened.status, opened.body.trialDays, amountOfLastSession(), sessionTrial()]).toEqual([200, null, 3000, undefined]);
+    expect(opened.body.clientSecret).toMatch(/^cs_/);
+  });
+
+  it('keeps one Stripe product when two first checkouts run together', async () => {
+    const product = await pwyw();
+    const [first, second] = await Promise.all([1, 2].map(() => ensureStripeProduct({ stripe, dataClient: db, product })));
+    expect(first).toBe(second);
+    expect((await stored(product.id)).stripe_product_id).toBe(first);
   });
 
   it('has no trial also when the request names no amount', async () => {

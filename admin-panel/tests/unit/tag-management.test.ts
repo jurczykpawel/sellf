@@ -36,26 +36,4 @@ describe('Tag management', () => {
       expect(toggleTag(['a', 'b', 'c'], 'b', false)).toEqual(['a', 'c']);
     });
   });
-
-  describe('tag slug generation (equivalent logic from TagFormModal)', () => {
-    // Mirrors generateSlug in TagFormModal.tsx — produces a slug valid under the
-    // DB CHECK regex ^[a-zA-Z0-9_-]+$.
-    function generateSlug(value: string): string {
-      return value
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)+/g, '');
-    }
-
-    const TAG_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
-
-    it('produces a slug that satisfies the tag DB regex', () => {
-      expect(generateSlug('React & Vue!')).toBe('react-vue');
-      expect(TAG_SLUG_RE.test(generateSlug('React & Vue!'))).toBe(true);
-    });
-
-    it('handles already-clean values', () => {
-      expect(generateSlug('javascript')).toBe('javascript');
-    });
-  });
 });

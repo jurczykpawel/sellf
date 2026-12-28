@@ -105,10 +105,10 @@ sections. Keep it inactive and unlisted. Return its ID, admin preview URL
 and checkout URL. Do not publish.
 ```
 
-Expected calls (the API also defaults `is_active` to false):
+The API defaults to `is_active: true`. To save a draft, explicitly send `is_active: false` in the creation request.
 
 ```json
-{"name":"create_product","arguments":{"body":{"name":"Automation workbook","slug":"automation-workbook","price":49.99,"currency":"PLN","description":"A practical workbook with three exercises.","long_description":"Practice automation with three guided exercises.","features":[{"title":"Included","items":["Workbook","Three exercises"]}],"product_type":"one_time","is_listed":false}}}
+{"name":"create_product","arguments":{"body":{"name":"Automation workbook","slug":"automation-workbook","price":49.99,"currency":"PLN","description":"A practical workbook with three exercises.","long_description":"Practice automation with three guided exercises.","features":[{"title":"Included","items":["Workbook","Three exercises"]}],"product_type":"one_time","is_active":false,"is_listed":false}}}
 {"name":"get_product","arguments":{"id":"PRODUCT_UUID"}}
 ```
 

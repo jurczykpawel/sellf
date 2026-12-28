@@ -63,6 +63,9 @@ it('offers retry with a countdown and disables sending until ready', () => {
   rerender(createElement(MagicLinkStatus, { ...props, retryCountdown: 0 }));
   fireEvent.click(screen.getByRole('button', { name: 'resendLoginLink' }));
   expect(send).toHaveBeenCalledOnce();
+  rerender(createElement(MagicLinkStatus, { ...props, resendQueued: '18:30' }));
+  expect(screen.getByText(/resendQueuedAt/)).toBeTruthy();
+  expect(screen.queryByText(/Zakup jest opłacony/)).toBeNull();
   rerender(createElement(MagicLinkStatus, { ...props, magicLinkError: null, retryCountdown: 0 }));
   expect(screen.getByRole('button', { name: 'resendLoginLink' })).toBeTruthy();
   rerender(createElement(MagicLinkStatus, { ...props, retryCountdown: 0, captchaToken: '' }));

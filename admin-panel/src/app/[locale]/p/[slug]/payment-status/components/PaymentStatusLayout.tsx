@@ -1,3 +1,4 @@
+import SkipToContent from '@/components/ui/SkipToContent';
 import { Product } from '../types';
 
 interface PaymentStatusLayoutProps {
@@ -18,6 +19,7 @@ export default function PaymentStatusLayout({
 }: PaymentStatusLayoutProps) {
   return (
     <div className="flex justify-center items-center min-h-screen bg-sf-deep overflow-hidden relative font-sans">
+      <SkipToContent />
       {/* Aurora background effect */}
       <div
         className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_20%_20%,var(--sf-accent-glow)_0%,transparent_40%),radial-gradient(circle_at_80%_70%,var(--sf-accent-glow)_0%,transparent_40%)]"
@@ -33,7 +35,7 @@ export default function PaymentStatusLayout({
       `}</style>
 
       {/* Main Content */}
-      <div className={`max-w-4xl mx-auto p-8 bg-sf-raised/80 backdrop-blur-md border border-sf-border rounded-xl shadow-[var(--sf-shadow-accent)] z-10 text-center`}>
+      <main id="main-content" tabIndex={-1} className={`max-w-4xl mx-auto p-8 bg-sf-raised/80 backdrop-blur-md border border-sf-border rounded-xl shadow-[var(--sf-shadow-accent)] z-10 text-center`}>
         {statusInfo && (
           <>
             <div className="text-5xl mb-4">{statusInfo.emoji}</div>
@@ -53,7 +55,7 @@ export default function PaymentStatusLayout({
             <p className="text-sf-body">{product.description}</p>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

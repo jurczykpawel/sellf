@@ -17,6 +17,10 @@ Save the product, reopen its settings and select **What buyers will see / orders
 
 A group order lists as many participants as seats were paid. An order paid without **Pay** on the shop's checkout keeps its seats and is flagged in the order details as paid without submitting the form.
 
+## Free dates
+
+A tier priced at 0 (or a 100% code) registers the buyer without any payment. A signed-in buyer gets the seat at once. A guest enters an e-mail address and receives a link; the seat is taken when they click it, so nobody can fill a date with other people's addresses. If the date fills up or stops being free before the click, the page says so and the buyer can choose another one. The registration is a completed order of 0 with the usual confirmation, quantity, participants, custom fields and terms. It has no refund and no invoice; **Cancel registration** in the order details releases the seat and the access.
+
 ## Refunds and disputes
 
 A full refund releases the seat; participants of a group order lose what the order gave them, including bundle components you have since removed from the bundle. A partial refund changes nothing for the event.

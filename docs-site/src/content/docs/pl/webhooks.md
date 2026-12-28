@@ -24,6 +24,11 @@ odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostaw
 ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
 zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
 
+Gdy `PATCH /api/v1/webhooks/{id}` nie może odczytać webhooka po zmianie, odpowiada
+`500` (albo `404`, gdy webhook w tym czasie usunięto) zamiast `200` bez części pól
+(od 2026.12.7). Po `500` zmiana może być już zapisana: odczytaj webhook, żeby to
+sprawdzić.
+
 Sellf przechowuje każdy sekret podpisujący zaszyfrowany kluczem `APP_ENCRYPTION_KEY`
 instancji, więc kopia zapasowa ani kopia bazy nie zawiera wartości, którą da się
 podpisać dostawę. Sekrety zapisane przez wersje sprzed 2026.12.2 są szyfrowane przy
@@ -96,6 +101,50 @@ payloadzie pozostaje stałe.
 
 Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
 
+## Darmowe pakiety
+
+Gdy kupujący odbierze pakiet za 0 zł lub użyje kuponu 100%, zdarzenie `lead.captured` zawiera
+w `data.licenses[]` wszystkie wydane klucze, w tym klucz samego pakietu, jeśli jest włączony.
+Każdy wpis ma te same pola co w `purchase.completed` (`productId`, `token`, `kid`, `jwksUrl`, `expiresAt`).
+Jeśli Sellf nie wydał żadnego klucza, pomija tablicę. Pole `data.license` nadal dotyczy wyłącznie
+odebranego produktu. Gdy klucze mają tylko składniki, tego pola nie ma. Pojedynczy darmowy
+produkt nadal korzysta tylko z `data.license`.
+
+## Kto wystawia dokument?
+
+**Własną fakturę wystawiaj tylko, gdy `documentIssuer` = `shop`.** W zdarzeniu `purchase.completed`
+odczytaj poniższe pola z `order`, a w `refund.issued`, `refund.updated`, `dispute.created` i
+`dispute.closed` z `payment`.
+
+| Pole | Zwykła sprzedaż | Managed Payments |
+| --- | --- | --- |
+| `salesMode` | `direct` (także starsze zamówienia) | `managed` |
+| `documentIssuer` | `shop` | `link` |
+| `taxLiability` | `null` | `stripe`, `shop` albo `review` |
+| `presentmentAmount` | `null` | Kwota kupującego w najmniejszych jednostkach waluty albo `null` |
+| `presentmentCurrency` | `null` | Waluta kupującego albo `null` |
+
+Gdy `salesMode` ma wartość `managed`, sprzedawcą jest Stripe pod marką Link, również gdy podatek rozlicza sklep.
+Zamówienie za 500 zł zachowuje `amount: 50000` i `currency: "PLN"`, nawet gdy kupujący zapłacił
+98,36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Kwotę pojedynczego zwrotu
+odczytaj z `refund.amount`.
+
+### Pola przeliczenia waluty
+
+`order` w `purchase.completed` oraz `payment` w zdarzeniach zwrotów i sporów mają poniższe pola. Gdy kupujący zapłacił w walucie produktu, wynoszą `null`. `amount`, `grossTotal`, `netTotal`, `taxTotal` i `refund.amount` to nadal kwoty obciążenia w walucie zapłaty.
+
+| Pole | Przykład | Znaczenie |
+|---|---|---|
+| `baseAmount` | `10004` | Wartość zamówienia w walucie produktu (najmniejsze jednostki) po kursie zamówienia, przed zwrotami |
+| `baseCurrency` | `"PLN"` | Waluta produktu |
+| `exchangeRate` | `"0.2298162"` | Ile jednostek waluty zapłaty to 1 jednostka `baseCurrency`, z marżą |
+| `exchangeRateMid` | `"0.22531"` | Kurs bez marży |
+| `exchangeMarginBps` | `200` | Marża w punktach bazowych |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` albo `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Data kursu |
+
+Automatyzacja, która sumuje przychód w walucie produktu, czyta `baseAmount` (a gdy jest `null`, `amount`). Udział zwrotu to `baseAmount × refund.totalRefunded / amount`, zaokrąglone.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
@@ -136,6 +185,10 @@ zawiera go w zapisanym formacie snake_case (`v`, `differs: true`, `company_name`
 `postal_code`, `city`, `country`, `tax_id_type`, `tax_id_country`); w innym przypadku pola nie ma.
 Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
 
+`invoice.paid` podaje w `vatRate` procent stawki podatkowej Stripe zastosowanej na fakturze. Gdy Stripe
+jej nie podaje, stawka wynika z zaokrąglonych `net` i `tax`; przy braku podatku lub kilku jego składnikach
+ma wartość `null`.
+
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
 `data.subscription` zawiera też `status` i `stripeCustomerId`, jak w `subscription.created`.
@@ -163,7 +216,8 @@ z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
 `refund_request` (zatwierdzona prośba kupującego), `duplicate_payment` (Sellf sam zwrócił drugą płatność
 za zamówienie już opłacone albo anulowane) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
 Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
-webhook zwrotu od Stripe zostanie obsłużony pierwszy.
+webhook zwrotu od Stripe zostanie obsłużony pierwszy. Zwrot zlecony przez administratora albo kluczem API ma też
+`initiatedByAdminId`, czyli identyfikator konta tego administratora; służy tylko do Twojej ewidencji.
 
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
@@ -220,6 +274,8 @@ Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, 
 2026.12.2 Sellf wysyła wtedy sam `subscription.canceled`, jeden raz, z `subscription.reason:
 "not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
 `subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
+
+Od wersji 2026.12.7 niezmienione ilości, identyfikatory cen i daty okresu rozliczeniowego odczytuj z bieżącej subskrypcji. Nie pojawiają się już w `previousAttributes` ani `changedFields`.
 
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
@@ -281,13 +337,16 @@ ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystk
 dostępu, także po potwierdzeniu adresu e-mail; wygrany spór go otwiera. Przywrócona licencja anulowanej subskrypcji
 kończy się razem z opłaconym okresem.
 Zapytanie, które przeszło w chargeback, zostawia dostęp
-zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
+zawieszony do rozstrzygnięcia chargebacku, także gdy zapytanie zamknęło się już jako `warning_closed`: chargeback
+ponownie zawiesza dostęp i licencje i wysyła `dispute.created` albo `dispute.closed` ze swoim stanem
+(z polem `dispute.reopenedAt`). Przegrany spór o dodatek do zamówienia kupiony przy opłaconym czasie anulowanej
+subskrypcji odbiera tylko okres z tego zamówienia. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
 Gość odzyskuje oryginalny nieodebrany zakup. Zapisany termin obowiązuje również przy
 późniejszym odebraniu, także po zmianie czasu dostępu w produkcie. Ponowienie zdarzenia nie przedłuża terminu.
-Wygrana usuwa również odwołanie licencji zapisanych jako cofnięte przez ten spór.
+Jeśli inny spór o tę płatność trwa lub sprzedawca go przegrał, `payment.statusAfter` pozostaje `disputed`, a licencje wstrzymane przez którykolwiek ze sporów wracają dopiero po wygraniu wszystkich.
 `licenseRestored` i `restoredLicenses` opisują faktycznie zmienione licencje, z tym samym
 tokenem i terminem. Ręczne cofnięcie lub zwrot blokują przywrócenie. Licencje cofnięte
 przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbiorca powinien używać flagi
@@ -296,13 +355,19 @@ przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbior
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
-Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+Dostęp, który po wygranej otwiera się pierwszy raz, nie jest powrotem: gdy gość potwierdzi konto w trakcie sporu o
+płatność za subskrypcję, `dispute.closed` ma `accessRestored: false` i puste `restoredAccess`, a o dostępie
+informuje `access.granted`.
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `invoice.paid` (opłaty subskrypcji nie wysyłają `purchase.completed`); zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
 
 Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
 `customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
 produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
 wygranej lub zamknięciu zapytania (w obu przypadkach `reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
+Po pełnym zwrocie za nieodebrany zakup jednorazowy gość traci możliwość jego odebrania bez dodatkowego zdarzenia `access.*`, również po zamknięciu zapytania.
+
+Gdy po nieudanym zwrocie Sellf przywraca aktywność istniejącego dostępu na koncie, wysyła `access.updated` z `access.statusAfter: "active"`. Jeśli odtwarza usunięty wpis, wysyła `access.granted`. Przy zwykłym zakupie `reason: "purchase"` nie oznacza więc nowej sprzedaży. `sourceOrders` zawiera pasujące zamówienia. Jeśli pasuje dokładnie jedno, znajdziesz je też w `sourceOrder`, w przeciwnym razie to pole ma wartość `null`.
 
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -325,6 +390,9 @@ odwołana przez ten spór: dostajesz `license.issued`, a po nim `license.revoked
 z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wygrany
 spór albo zamknięte zapytanie ją przywraca (`license.restored`).
 
+W `license.issued` i `license.updated` pole `license.expiresAt` to termin zapisany przy licencji w chwili
+wysyłki, razem z `licenseKey`: przedłużenie dostępu przed dostawą daje już nową datę.
+
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
 zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
 Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
@@ -346,7 +414,7 @@ z tego webhooka.
 
 ## `license.revoked` / `license.restored` — Pro
 
-Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
+Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Ręczne cofnięcie jednej licencji (panel albo `DELETE /licenses/{id}`) cofa tak samo wszystkie licencje jej zamówienia, bo klucz licencji niesie numer zamówienia, a nie pojedynczą licencję; panel przed potwierdzeniem wymienia produkty. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
 
 Każda rzeczywista zmiana stanu odwołania tworzy trwałe powiadomienie. Powtórzenie
 niezmienionego statusu nie dodaje zdarzenia. Subskrypcja i wysyłka obu typów wymagają
@@ -401,6 +469,17 @@ Sellf zapisuje dostawę przed pierwszą próbą i wysyła ją od razu. Dotyczy t
 przycisku **Wyślij test**: test ma jedną próbę, bez automatycznych ponowień.
 Historia dostaw domyślnie pokazuje wszystkie statusy. Filtr nieudanych dostaw
 obejmuje również oczekujące ponowienia i dostawy po wyczerpaniu prób.
+
+Po błędzie (sieć, odpowiedź inna niż 2xx, blokada adresu) Sellf czeka coraz dłużej:
+
+| Próba | Przerwa przed następną |
+|------:|-----------------------:|
+| 1 → 2 |                  1 min |
+| 2 → 3 |                  5 min |
+| 3 → 4 |                 30 min |
+| 4 → 5 |                    2 h |
+
+Po 5. nieudanej próbie dostawa jest trwale nieudana (`permanently_failed`) i czeka na ręczne **Replay**.
 
 Ponowienia nieudanych lub przerwanych zwykłych dostaw wymagają osobnego zadania
 uruchamianego co minutę. Samo uruchomienie aplikacji przez PM2 go nie ustawia.
@@ -693,6 +772,12 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 
 `actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe, który zatwierdziła, jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
 
+Gdy Sellf obciążył kupującego w jego walucie (cena przeliczona z waluty sklepu), `commission.*` podaje prowizję w walucie
+sklepu, a blok `order` zostaje w walucie, którą zapłacił kupujący. `commission.baseAmount` to kwota netto pozycji
+przeliczona po kursie zapisanym w zamówieniu, a nie kwota netto z `order`. Przykład: zakup za 22,99 € przy regule 20 zł
+wysyła `commission.amount = 2000`, `commission.currency = "PLN"`, `commission.baseAmount = 8133` (81,33 zł netto) oraz
+`order.amount = 2299`, `order.currency = "EUR"`.
+
 Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysyła osobnego zdarzenia
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)
 są w treści, ale sam upływ czasu nie generuje zdarzenia.
@@ -892,6 +977,8 @@ Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 zna
 
 Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wskazujący na nazwę prywatną lub bezużyteczną jest odrzucany; administrator w panelu widzi powód, a klucz API dostaje jeden wspólny: „Hostname could not be resolved to a public address”. Wewnętrzne adresy IP trafiają tylko do logu serwera.
 
+Okno testu za każdym razem otwiera się z wybranym zdarzeniem `test.event`, więc aby wysłać przykładowy zakup, trzeba go wybrać z listy.
+
 **Wyślij test** stosuje personalizację (pola i własne nagłówki) na tej samej zasadzie licencji co prawdziwe dostawy; bez tej licencji test wysyła zwykłe zdarzenie.
 
 ## Nieudane płatności subskrypcji
@@ -904,7 +991,7 @@ według ustawienia produktu `payment_grace_days`.
 
 `subscription.created` oznacza, że subskrypcja działa: wychodzi raz, gdy po raz pierwszy ma status `active` albo `trialing` (przy okresie próbnym od razu, bez niego po pierwszej płatności). Późniejszy powrót z `past_due` wysyła tylko `subscription.updated`.
 
-Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji. Gość może otworzyć z jednej sieci 30 nieopłaconych subskrypcji „zapłać, ile chcesz” na godzinę; następna dostaje `429`.
+Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Twoim sklepie, a Ty nie dostajesz zdarzeń o tej subskrypcji.
 
 ## Zmiana adresu, limity i zakres produktów
 
@@ -916,3 +1003,5 @@ Gość, który otworzy kasę subskrypcji i nie zapłaci, nie dostaje konta w Two
 ## Zapisy na listę oczekujących i niepotwierdzone adresy
 
 `waitlist.signup` wychodzi przy każdym zapisie. `data.customer.emailConfirmed` ma wartość `true` tylko wtedy, gdy zalogowany kupujący zapisuje adres swojego konta. Każdy może wpisać dowolny adres, więc decyduje Twoja automatyzacja: przy `false` najpierw wyślij prośbę o potwierdzenie (double opt-in) i dodaj adres do listy dopiero po kliknięciu, a przy `true` dodaj go od razu. W n8n lub Make to jeden warunek na `data.customer.emailConfirmed` za wyzwalaczem webhooka. Tam też usuwaj powtórzone zapisy.
+
+`order.deliveryConsent` w `purchase.completed` to zgoda kupującego na natychmiastową dostawę: `{ "required": false }` albo `{ "required": true, "acceptedAt", "locale", "items": [{ "text", "version", "productIds", "productNames" }] }`; `null`, gdy nie ma zapisu.

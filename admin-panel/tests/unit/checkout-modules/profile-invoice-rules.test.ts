@@ -74,3 +74,8 @@ describe('profile recipient = an institution with a Polish NIP @J623', () => {
     expect(result.success ? [] : result.errors).toEqual([{ field: 'recipient.nip', code: 'nip_only' }]);
   });
 });
+
+it('saves pasted organization fields as single lines', () => {
+  const result = run(org({ company_name: 'Studio\tNowak', address: ' A\nB ', city: 'Nowy  Sącz' }));
+  expect(result.success && result.details.buyer).toMatchObject({ company_name: 'Studio Nowak', address: 'A B', city: 'Nowy Sącz' });
+});

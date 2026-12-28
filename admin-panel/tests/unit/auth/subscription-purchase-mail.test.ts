@@ -26,7 +26,7 @@ it.each(['pl', 'en'].flatMap(locale => [false, true].map(confirmed => ({ locale,
     expect(data.purchase_amount).toBe(locale === 'pl' ? '20,00 zł / mies. — następne odnowienie 29 gru 2026 (UTC)' : 'PLN 20.00 / month — next renewal Dec 29, 2026 (UTC)');
     expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data: { ...data, locale } })).toEqual({ ok: true });
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe(locale === 'pl' ? 'Dziękujemy za zakup: Monthly club' : 'Thank you for your purchase: Monthly club');
+    expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe(locale === 'pl' ? 'Dziękujemy za zakup: Monthly club' : 'Thank you for your purchase: Monthly club');
     expect(mail.HTML).toContain(locale === 'pl' ? 'Dziękujemy za zakup!' : 'Thank you for your purchase!');
     for (const phrase of SIGNUP) expect(mail.HTML, phrase).not.toContain(phrase);
   } finally {

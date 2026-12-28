@@ -13,6 +13,8 @@ import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { toMinorUnits } from '@/lib/currency/minor-units';
 import { readOrderDetails } from '@/lib/checkout-modules/order-details';
 import { formatCustomFieldsForDisplay } from '@/lib/format-custom-fields';
+import { webhookSalesFields, type WebhookSalesFields } from '@/lib/payments/sales-fields';
+import type { ExchangeRow } from '@/lib/fx/base';
 import type { WebhookAttribution } from '@/lib/attribution/report';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WebhookOrderDetails } from '@/lib/checkout-modules/order-details';
@@ -61,13 +63,15 @@ export interface PurchaseWebhookData {
    * (no per-line tax snapshot, unlike bumps).
    */
   bundleComponents: ProductDetail[];
-  order: {
+  order: WebhookSalesFields & {
     amount: number | null;
     currency: string | null;
     orderId?: string;
     orderNumber?: number;
     /** How the order was paid: `stripe` (card, or a transfer order paid online) or `bank_transfer`. */
     settledVia?: string | null;
+    /** Consent to immediate delivery: what was accepted, `{ required: false }`, or null without a record. */
+    deliveryConsent?: unknown;
     sessionId?: string;
     paymentIntentId: string | null | undefined;
     couponId: string | null;
@@ -117,6 +121,7 @@ function taxIdWebhookFields(nip: string | null | undefined, country: string | nu
 
 export interface EventWebhookLine { product_id: string; session_id: string | null; session_starts_at: string | null; session_label: string | null; tier_id: string | null; tier_label: string | null }
 export interface BuildWebhookPayloadParams {
+  salesMode?: string | null;
   eventLines?: EventWebhookLine[];
   supabaseClient: AnySupabaseClient;
   customerEmail: string;
@@ -147,6 +152,8 @@ export interface BuildWebhookPayloadParams {
   orderDetails?: unknown;
   /** Per-line tax snapshot captured from Stripe (added per product/bump + order totals). */
   taxSnapshot?: OrderTaxSnapshot;
+  /** The saved order, for the exchange fields of a converted one. */
+  exchange?: Partial<ExchangeRow>;
   /**
    * Stripe Checkout `customer_details`. In the EMBED flow the buyer's NIP + billing address
    * are collected by Stripe (tax_id_collection / billing_address_collection), not by Sellf's
@@ -279,6 +286,7 @@ export async function buildPurchaseWebhookPayload(
     bumpProducts: bumpProductDetailsList.map((b) => applyLineTax(b, taxSnapshot, vatExemptById)),
     bundleComponents: bundleComponentDetails,
     order: {
+      ...webhookSalesFields({ ...params.exchange, sales_mode: params.salesMode, ...taxSnapshot?.managed }),
       amount,
       // ISO 4217 in upper case like every other event; Stripe reports it in lower case.
       currency: currency ? currency.toUpperCase() : null,

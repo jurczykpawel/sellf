@@ -15,7 +15,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import BundleContentsPreview from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
 import { computeBundleAnchor, type BundleComponentPrice } from '@/lib/services/bundle-pricing';
 
-type Component = BundleComponentPrice & { id: string; name: string; icon: string };
+type Component = Omit<BundleComponentPrice, 'currency'> & { id: string; name: string; icon: string };
 
 const messages = {
   checkout: {
@@ -36,7 +36,7 @@ function render(props: {
       createElement(BundleContentsPreview, {
         currency: props.currency,
         components: props.components,
-        anchor: computeBundleAnchor(props.bundlePrice, props.components),
+        anchor: computeBundleAnchor(props.bundlePrice, props.components.map(c => ({ ...c, currency: props.currency })), props.currency),
       }),
     ),
   );

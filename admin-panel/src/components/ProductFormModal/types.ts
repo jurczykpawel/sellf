@@ -82,6 +82,9 @@ export interface ProductFormData {
   lead_consent_version: string;
   lead_consent_text_pl: string;
   lead_consent_text_en: string;
+  delivery_consent_required: boolean;
+  delivery_consent_text_pl?: string;
+  delivery_consent_text_en?: string;
   // License keys (signed JWT issued on purchase)
   issue_license_on_purchase: boolean;
   license_tier?: string | null;
@@ -107,6 +110,9 @@ export interface ProductFormData {
   checkout_profile: import('@/lib/checkout-modules/profile').CheckoutProfile | null;
   checkout_template: string;
   custom_checkout_fields: import('@/lib/validations/custom-checkout-fields').CustomFieldDefinition[];
+  /** Payment mode; absent reads as direct. */
+  sales_mode?: 'direct' | 'managed';
+  stripe_tax_code?: string | null;
   // UX product type — form-only state surfacing which radio card the seller
   // picked. Not persisted to the DB; on edit we derive it from the loaded
   // product via inferProductTypeFromForm.
@@ -289,6 +295,10 @@ export const initialFormData: ProductFormData = {
   // Embed checkout
   embed_enabled: false,
   ...DEFAULT_LEAD_CONSENT,
+  delivery_consent_required: false,
+  // Suggested texts; the seller agrees the wording with a lawyer.
+  delivery_consent_text_pl: 'Chcę dostać produkt od razu, przed upływem 14 dni na odstąpienie od umowy. Wiem, że po rozpoczęciu dostarczania tracę prawo do odstąpienia.',
+  delivery_consent_text_en: 'I want to get the product right away, before the 14-day withdrawal period ends. I know that I lose the right to withdraw once delivery begins.',
   // License keys
   issue_license_on_purchase: false,
   license_tier: null,

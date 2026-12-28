@@ -56,7 +56,7 @@ async function findCompletedOrder(supabase: ReturnType<typeof createAdminClient>
   for (const column of ['session_id', 'stripe_payment_intent_id'] as const) {
     const { data } = await supabase
       .from('payment_transactions')
-      .select('amount, currency, product_id, products(name)')
+      .select('session_id, amount, currency, product_id, products(name)')
       .eq(column, orderId)
       .eq('status', 'completed')
       .maybeSingle();
@@ -65,14 +65,14 @@ async function findCompletedOrder(supabase: ReturnType<typeof createAdminClient>
   return null;
 }
 
-/** Whether this order's Purchase already reached a destination from the buyer's browser. */
+/** Whether this order's Purchase already reached a destination, from the buyer's browser or the webhook. */
 async function wasPurchaseSent(supabase: ReturnType<typeof createAdminClient>, orderId: string): Promise<boolean> {
   const { data } = await supabase
     .from('tracking_logs')
     .select('id')
     .eq('order_id', orderId)
     .eq('event_name', 'Purchase')
-    .eq('source', 'client_proxy')
+    .in('source', ['client_proxy', 'server'])
     .eq('status', 'success')
     .limit(1)
     .maybeSingle();
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
 
     let value = sanitizeValue(body.value);
     let currency = sanitizeString(body.currency, 10);
-    const orderId = sanitizeString(body.order_id, 200);
+    let orderId = sanitizeString(body.order_id, 200);
     let contentName = sanitizeString(body.content_name, 200);
     const eventSourceUrl = sanitizeUrl(body.event_source_url);
     // A caller that never sends the flag (or sends a non-boolean) is treated as
@@ -194,7 +194,8 @@ export async function POST(request: NextRequest) {
         currency = order.currency.toUpperCase();
         contentIds = order.product_id ? [order.product_id] : [];
         contentName = (Array.isArray(order.products) ? order.products[0] : order.products)?.name;
-        // The same id as the webhook's event, so Meta counts the two once.
+        // The stored session and the same id as the webhook's event, so Meta counts the two once.
+        orderId = order.session_id ?? orderId;
         eventId = generatePurchaseEventId(orderId);
         refusal = (await wasPurchaseSent(supabase, orderId)) ? 'duplicate_order' : '';
       }

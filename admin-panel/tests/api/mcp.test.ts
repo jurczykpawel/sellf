@@ -79,7 +79,7 @@ describe('POST /api/mcp (real app)', () => {
 
     const result = await client.callTool({ name: 'get_product', arguments: { id: productId } });
     expect(result.isError).toBe(false);
-    expect(JSON.parse(text(result)).data).toMatchObject({ id: productId, slug: `mcp-${stamp}`, price: 49 });
+    expect(JSON.parse(text(result)).data).toMatchObject({ id: productId, slug: `mcp-${stamp}`, price: 49, sales_mode: 'direct', stripe_tax_code: null });
 
     const refused = await client.callTool({ name: 'update_product', arguments: { id: productId, body: { name: 'hijacked' } } });
     expect(refused.isError).toBe(true);

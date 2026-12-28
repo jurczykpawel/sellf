@@ -43,20 +43,13 @@ const cleanupIds = {
   userProductAccess: [] as Array<{ userId: string; productId: string }>,
 };
 
-// NOTE: getTestProduct() depends on seed data (supabase/seed.sql) containing at least
-// one active product with a non-null price > 0. Run `npx supabase db reset` to ensure
-// seed data is present before running these tests.
+const productId = crypto.randomUUID();
 async function getTestProduct() {
-  const { data } = await supabaseAdmin
-    .from('products')
+  const { data } = await supabaseAdmin.from('products')
+    .insert({ id: productId, slug: `payment-${productId}`, name: 'Payment fixture', price: 100, currency: 'USD', is_active: true, is_refundable: true, refund_period_days: 14 })
     .select('id, name, price, currency')
-    .eq('is_active', true)
-    .not('price', 'is', null)
-    .gt('price', 0)
-    .limit(1)
-    .single();
-  if (!data) throw new Error('No active product with price found for testing. Ensure seed data exists (npx supabase db reset).');
-  return data;
+    .single().throwOnError();
+  return data!;
 }
 
 async function createTestTransaction(productId: string, overrides: Record<string, unknown> = {}) {
@@ -197,6 +190,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanup();
+  await supabaseAdmin.from('products').delete().eq('id', productId).throwOnError();
 });
 
 afterEach(async () => {

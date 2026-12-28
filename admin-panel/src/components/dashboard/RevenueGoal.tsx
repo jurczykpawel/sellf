@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'sonner';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { setRevenueGoal, type CurrencyAmount, type RevenueStats } from '@/lib/actions/analytics';
@@ -18,6 +19,7 @@ export default function RevenueGoal() {
   const locale = useLocale();
   const tCommon = useTranslations('common');
   const searchParams = useSearchParams();
+  const includeTest = searchParams.get('includeTest') === '1' ? '1' : undefined;
   const productId = searchParams.get('productId') || undefined;
   const { addRefreshListener, removeRefreshListener } = useRealtime();
   const { hideValues, currencyViewMode, displayCurrency } = useUserPreferences();
@@ -41,7 +43,7 @@ export default function RevenueGoal() {
 
   // Fetch both Goal configuration and Current Revenue; `signal` aborts it on unmount or a new request
   // Only the newest read applies its answer; a save starts a new one, so an older read cannot put the old goal back.
-  const beginRead = useLatestRequest(productId);
+  const beginRead = useLatestRequest(JSON.stringify([includeTest, productId]));
   const fetchData = useCallback(async (signal?: AbortSignal) => {
     const isCurrent = beginRead();
     try {
@@ -80,7 +82,7 @@ export default function RevenueGoal() {
       }
 
       // 2. Get Revenue Stats based on goal start date
-      const stats = await readDashboard<RevenueStats | null>('stats', { productId, goalStart: startDateForStats?.toISOString() }, signal);
+      const stats = await readDashboard<RevenueStats | null>('stats', { includeTest, productId, goalStart: startDateForStats?.toISOString() }, signal);
       if (stats && isCurrent()) {
         // Store raw multi-currency data
         setCurrentRevenueRaw(stats.totalRevenue);
@@ -93,7 +95,7 @@ export default function RevenueGoal() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [productId, sumAllCurrencies, beginRead]);
+  }, [includeTest, productId, sumAllCurrencies, beginRead]);
 
   // Convert goal and revenue when currency view mode changes
   // OPTIMIZED: Fetch rates ONCE for both conversions
@@ -182,12 +184,14 @@ export default function RevenueGoal() {
       // Save goal in shop's default currency (or current goal currency if already set)
       const currency = goalCurrency || await readDashboard<string>('defaultCurrency');
       const newGoalCents = toMinorUnits(parseFloat(inputValue), currency);
-      if (isNaN(newGoalCents)) return;
+      if (!Number.isFinite(newGoalCents)) {
+        toast.error(t('goalUpdateFailed'));
+        return;
+      }
       beginRead();
       const result = await setRevenueGoal(newGoalCents, startDate, currency, productId);
       if (!result.success) {
-        console.error('Failed to save goal:', result.error);
-        return;
+        throw new Error(result.error);
       }
       setGoal(newGoalCents);
       setGoalCurrency(currency);
@@ -196,6 +200,7 @@ export default function RevenueGoal() {
       fetchData();
     } catch (err) {
       console.error('Failed to save goal', err);
+      toast.error(t('goalUpdateFailed'));
     }
   };
 
@@ -206,14 +211,14 @@ export default function RevenueGoal() {
       beginRead();
       const result = await setRevenueGoal(goal, now, goalCurrency, productId);
       if (!result.success) {
-        console.error('Failed to reset goal:', result.error);
-        return;
+        throw new Error(result.error);
       }
       setGoalStartDate(now);
       setIsEditing(false);
       fetchData();
     } catch (err) {
       console.error('Failed to reset goal', err);
+      toast.error(t('goalUpdateFailed'));
     }
   };
 

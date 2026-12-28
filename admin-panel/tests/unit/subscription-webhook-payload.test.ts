@@ -126,6 +126,29 @@ describe('subscription-webhook-payload', () => {
       expect(JSON.stringify(payload)).not.toContain('in_old');
     });
 
+    describe('item fields Stripe repeats without a change', () => {
+      const item = (over: Record<string, unknown> = {}) => ({ object: 'list', data: [{ id: 'si_1', quantity: 1,
+        current_period_start: 1714435200, current_period_end: 1717113600, price: { id: 'price_1' }, ...over }] });
+      const sub = (over: Record<string, unknown> = {}) => makeSubscription({ items: item(over) as unknown as Stripe.Subscription['items'] });
+      const build = (previous: Record<string, unknown>, subscription = sub(), eventSubscription?: Stripe.Subscription) => buildSubscriptionUpdatedPayload({
+        customer, product, subscription, eventSubscription, previousAttributes: { items: item(previous) } as unknown as Partial<Stripe.Subscription>,
+      }).subscription;
+
+      it('a renewal names only the period', () => {
+        const result = build({ current_period_start: 1711843200, current_period_end: 1714435200 });
+        expect(result.changedFields).toEqual(['currentPeriodStart', 'currentPeriodEnd']);
+        expect(result.previousAttributes).not.toHaveProperty('stripePriceId');
+      });
+      it('a plan change and a quantity change are still named', () => {
+        expect(build({ price: { id: 'price_old' } }).changedFields).toEqual(['stripePriceId']);
+        expect(build({ quantity: 3 }).previousAttributes).toEqual({ quantity: 3 });
+      });
+      it('compares with the event, not with a state read later', () => {
+        const changedBack = sub({ price: { id: 'price_old' } });
+        expect(build({ price: { id: 'price_old' } }, changedBack, sub()).changedFields).toEqual(['stripePriceId']);
+      });
+    });
+
     it('defaults previousAttributes to empty object', () => {
       const payload = buildSubscriptionUpdatedPayload({
         customer,
