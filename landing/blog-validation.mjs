@@ -90,6 +90,17 @@ export const comparisonGroups = [
   { pl: 'Społeczności i wpłaty', en: 'Communities and fan payments', slugs: ['alternatywa-dla-mighty-networks', 'alternatywa-dla-patreon', 'alternatywa-dla-substack', 'alternatywa-dla-whop', 'ko-fi-czy-buy-me-a-coffee', 'patreon-czy-ko-fi', 'patreon-czy-patronite', 'patronite-czy-buycoffee', 'skool-czy-circle', 'skool-czy-kajabi', 'substack-czy-patreon'] },
   { pl: 'Sklepy i płatności', en: 'Shops and payments', slugs: ['alternatywa-dla-clickfunnels', 'alternatywa-dla-eventbrite', 'alternatywa-dla-lemon-squeezy', 'alternatywa-dla-naffy', 'alternatywa-dla-shopify', 'alternatywa-dla-thrivecart', 'alternatywa-dla-woocommerce', 'calendly-platnosci', 'link-do-platnosci-czy-sklep', 'shoper-czy-shopify-produkty-cyfrowe', 'squarespace-produkty-cyfrowe', 'stripe-czy-paddle', 'wix-produkty-cyfrowe', 'woocommerce-czy-shopify-produkty-cyfrowe'] },
 ];
+/**
+ * Newest day first; posts of one day alternate between categories, so the list does not open with one kind.
+ * @template {{ date: Date }} P
+ * @param {P[]} posts
+ * @param {(post: P) => string} topicOf
+ */
+export function listOrder(posts, topicOf) {
+  const order = Object.keys(topics), seen = {}, turn = new Map();
+  for (const post of posts) turn.set(post, (seen[topicOf(post)] = (seen[topicOf(post)] ?? 0) + 1));
+  return posts.toSorted((a, b) => b.date.valueOf() - a.date.valueOf() || turn.get(a) - turn.get(b) || order.indexOf(topicOf(a)) - order.indexOf(topicOf(b)));
+}
 /** Texts of the drawn cover (Cover.astro); `field` is optional, not every product asks for something. */
 export const coverTexts = ['product', 'price', 'button', 'result'];
 /** Places on the landing a post can send a buyer to; a test checks that they exist in the built page. */

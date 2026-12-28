@@ -1,6 +1,6 @@
 /** Posts of one language. The Polish file owns the date; drafts show only in dev and in build:drafts. */
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { topics } from '../blog-validation.mjs';
+import { listOrder, topics } from '../blog-validation.mjs';
 import { leadsShop } from '../leads.mjs';
 import type { Locale } from './content';
 
@@ -40,7 +40,7 @@ export const breadcrumbList = (locale: Locale, trail: { name: string; url: strin
 export async function postsFor(locale: Locale): Promise<Post[]> {
   const all = await getCollection('blog', ({ data }) => showDrafts || !data.draft);
   const polish = new Map(all.filter((e) => !e.id.startsWith('en/')).map((e) => [e.id, e]));
-  return all
+  const posts = all
     .filter((e) => e.id.startsWith('en/') === (locale === 'en'))
     .flatMap((entry) => {
       const slug = entry.id.replace(/^en\//, '');
@@ -61,8 +61,8 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
           draft: !!entry.data.draft,
         },
       ];
-    })
-    .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    });
+  return listOrder(posts, (post) => post.topic.key);
 }
 /** Sign-up form after every film; without both shop settings the film ends with the demo button. */
 export const filmShop = leadsShop(process.env);

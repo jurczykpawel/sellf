@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blogProblems, comparisonGroups, offerAnchors, rules, topics } from '../blog-validation.mjs';
+import { blogProblems, comparisonGroups, offerAnchors, rules, topics, listOrder } from '../blog-validation.mjs';
 import { newPost } from '../scripts/new-post.mjs';
 import { make, filler, text } from './post-fixture.mjs';
 
@@ -122,4 +122,10 @@ test('every offer anchor a post may link exists on both landing pages', () => {
     const html = fs.readFileSync(new URL(`../dist/${page}`, import.meta.url), 'utf8');
     for (const id of offerAnchors) assert.ok(html.includes(`id="${id}"`), `${page}#${id}`);
   }
+});
+
+test('posts of one day alternate between categories, a newer day still goes first', () => {
+  const at = (slug, day, topic) => ({ slug, date: new Date(day), topic });
+  const posts = [at('a', '2026-01-01', 'comparisons'), at('b', '2026-01-01', 'comparisons'), at('c', '2026-01-01', 'selling'), at('d', '2026-01-01', 'news'), at('e', '2026-01-02', 'comparisons')];
+  assert.equal(listOrder(posts, (p) => p.topic).map((p) => p.slug).join(''), 'ecadb');
 });
