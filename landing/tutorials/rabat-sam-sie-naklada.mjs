@@ -74,7 +74,8 @@ export default {
         await r.click(edit, { wide: true });
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
         const field = r.page.locator('#coupon-email');
-        const address = r.page.getByRole('dialog').getByText(data.email, { exact: true });
+        // The chip also holds its remove button, so the address is not the whole text of the element.
+        const address = r.page.getByRole('dialog').locator('span', { hasText: data.email }).first();
         await address.waitFor({ timeout: 60_000 });
         await r.look(address);
         await r.shot(this.shot.name, [field.locator('xpath=../..')], 16, 440);
@@ -86,7 +87,7 @@ export default {
         en: 'Twenty five percent off, and that is all. If a customer is not signed in, just send them a link with the code. They enter their email and click Apply.',
       },
       async run(r, { data }) {
-        await r.look(r.page.getByRole('dialog').getByText(data.email, { exact: true }));
+        await r.look(r.page.getByRole('dialog').locator('span', { hasText: data.email }).first());
       },
     },
   ],
