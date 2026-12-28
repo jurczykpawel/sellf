@@ -346,3 +346,26 @@ it('keeps the entered card while a quantity is being retyped, also during a cart
   expect(screen.getByLabelText('Card')).toBe(card);
   expect(card.disabled).toBe(true);
 });
+
+it('keeps the paid cart when a coupon arrives while the payment is being confirmed', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    calls.push(JSON.parse(init.body as string));
+    return Response.json({ clientSecret: 'cs_test_open_secret_value', checkoutSessionId: 'cs_test_open', bindingToken: 'binding' });
+  }));
+  const product = { id: 'late-coupon', slug: 'late-coupon', name: 'Course', price: 100, currency: 'PLN', is_active: true };
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm,
+    { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>));
+  const view = render(tree());
+  const card = await screen.findByLabelText('Card');
+  act(() => state.process!(true));
+  state.coupon = { code: 'FREE', discount_type: 'percentage', discount_value: 100 };
+  view.rerender(tree());
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByLabelText('Card')).toBe(card);
+  expect(calls).toHaveLength(1);
+  // Refused payment: the coupon now applies and the unpaid session closes.
+  act(() => state.process!(false));
+  await waitFor(() => expect(calls.some(call => call.expireOnly)).toBe(true));
+  expect(screen.queryByLabelText('Card')).toBeNull();
+});
