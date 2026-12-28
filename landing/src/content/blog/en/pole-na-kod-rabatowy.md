@@ -56,7 +56,7 @@ And when the code has stopped working, because the end date passed or the uses r
 
 A checkout placed on your own website behaves the same way: the box appears only when the code is in the page address or in the checkout settings.
 
-One limit: someone who knows the code but came through a plain link has nowhere to type it, so always send the ready link. Codes also do not work with subscriptions.
+One limit: someone who knows the code but came through a plain link has nowhere to type it, so always send the ready link. Codes also do not work with subscriptions. A discount that applies itself after sign-in is covered in [automatic discounts for returning customers](/en/blog/rabat-sam-sie-naklada/).
 
 For creating a code with a use limit and an end date, see the post about a [launch discount code](/en/blog/kody-rabatowe-na-premiere/).
 

@@ -56,7 +56,7 @@ A gdy kod już nie działa, bo minął termin albo skończyła się liczba uży�
 
 Kasa wklejona na Twoją stronę zachowuje się tak samo: pole widać tylko wtedy, gdy kod jest w adresie strony albo w ustawieniu kasy.
 
-Jedno ograniczenie: kto zna kod, ale wszedł zwykłym linkiem, nie ma gdzie go wpisać, więc zawsze wysyłaj gotowy link. Kody nie działają też z abonamentem.
+Jedno ograniczenie: kto zna kod, ale wszedł zwykłym linkiem, nie ma gdzie go wpisać, więc zawsze wysyłaj gotowy link. Kody nie działają też z abonamentem. O rabacie, który nakłada się sam po zalogowaniu, piszemy w [rabacie dla stałego klienta](/blog/rabat-sam-sie-naklada/).
 
 Jak założyć sam kod z limitem i datą końca, pokazuje wpis o [kodzie rabatowym na premierę](/blog/kody-rabatowe-na-premiere/).
 
