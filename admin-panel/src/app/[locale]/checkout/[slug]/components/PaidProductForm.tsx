@@ -654,15 +654,19 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       sessionQueue.pause();
       return;
     }
-    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess || saleTooMany ||
-      !!customAmountError) {
+    // The payment form is off the page, so its closed session must not come back with it.
+    if (isFreeAccess || error || hasAccess || isFunnelTest) {
       clearPaymentSession();
       sessionQueue.update(null);
       return;
     }
-    // Only a live cart update needs Stripe's handler. A closed session can never register it.
     if (clientSecret && serverUpdateSession !== clientSecret) {
       sessionQueue.pause();
+      return;
+    }
+    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || authLoading || saleTooMany ||
+      !!customAmountError) {
+      sessionQueue.update(null);
       return;
     }
 

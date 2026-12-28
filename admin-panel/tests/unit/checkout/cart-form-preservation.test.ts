@@ -312,3 +312,37 @@ it('hides the lowest-price row on a bank transfer only once the server returns t
   fireEvent.click(container.querySelector('input[value="online"]')!);
   expect(screen.queryByText('Lowest price row')).not.toBeNull();
 });
+
+it('keeps the entered card while a quantity is being retyped, also during a cart update', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  let answer: (() => void) | undefined;
+  const reply = () => Response.json({ clientSecret: 'cs_test_open_secret_value', checkoutSessionId: 'cs_test_open', bindingToken: 'binding' });
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string); calls.push(body);
+    if (body.quantity === 3) return new Promise<Response>(resolve => { answer = () => resolve(reply()); });
+    return Promise.resolve(reply());
+  }));
+  const product = { id: 'retype', slug: 'retype', name: 'Course', price: 100, currency: 'PLN', is_active: true,
+    checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } };
+  const { container } = render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm,
+    { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>)));
+  const card = await screen.findByLabelText('Card') as HTMLInputElement;
+  fireEvent.change(card, { target: { value: 'entered card' } });
+  const quantity = container.querySelector('#checkoutQuantity')!;
+  fireEvent.change(quantity, { target: { value: '3' } });
+  await waitFor(() => expect(answer).toBeDefined());
+  fireEvent.change(quantity, { target: { value: '' } });
+  expect(screen.getByLabelText('Card')).toBe(card);
+  expect(card.disabled).toBe(true);
+  fireEvent.change(quantity, { target: { value: '2' } });
+  await act(async () => answer!());
+  await waitFor(() => expect(calls.at(-1)?.quantity).toBe(2));
+  await waitFor(() => expect(card.disabled).toBe(false));
+  expect(screen.getByLabelText('Card')).toBe(card);
+  expect(card.value).toBe('entered card');
+  expect(calls.some(call => call.expireOnly)).toBe(false);
+  fireEvent.change(quantity, { target: { value: 'abc' } });
+  await waitFor(() => expect(calls.some(call => call.expireOnly)).toBe(true));
+  expect(screen.getByLabelText('Card')).toBe(card);
+  expect(card.disabled).toBe(true);
+});
