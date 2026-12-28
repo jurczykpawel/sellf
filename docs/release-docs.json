@@ -2750,5 +2750,6 @@
   "d7e5a2304b4a0adc5e27d5c338c1db2164a77e75": ["custom-checkout.md"],
   "19032663d004e811f19bd00716e4ca518f8b626d": ["none — the open checkout now matches what it shows after a refresh; the price and steps are unchanged"],
   "f8524f283e662d3f881cf75fa8417c652ae5b87a": ["none — the payment form stays visible with Pay disabled while the quantity is invalid, as before this release; steps are unchanged"],
-  "69474ce006d98f6d0230b58164d76bfd54cf0582": ["none — an automatic coupon that arrives after Pay is clicked waits for the payment result; coupon settings and steps are unchanged"]
+  "69474ce006d98f6d0230b58164d76bfd54cf0582": ["none — an automatic coupon that arrives after Pay is clicked waits for the payment result; coupon settings and steps are unchanged"],
+  "5a1f6e325b9b60c8d1e102e6c78990c94e5f1cc0": ["custom-checkout.md", "payment-mode.md"]
 }
