@@ -26,7 +26,7 @@ Weźmy Dorotę. Sprzedaje w WooCommerce kurs „Akwarela od podstaw” za 149 z�
 
 Nie musisz programować. Potrzebujesz dwóch rzeczy:
 
-- **Pliku ze starego sklepu** z zamówieniami: e-mail klienta, numer i data zamówienia, kwota, waluta i kupiony produkt.
+- **Pliku ze starego sklepu** z zamówieniami: e-mail klienta, numer i data zamówienia, kwota, waluta i kupiony produkt. [Raport zamówień w samym WooCommerce](https://woocommerce.com/document/woocommerce-analytics/orders-report/) nie ma adresów e-mail, więc zainstaluj darmową wtyczkę [Advanced Order Export](https://wordpress.org/plugins/woo-order-export-lite/). Otwórz **WooCommerce > Export Orders**, w **Setup Fields** sprawdź, czy są e-mail i waluta, i pobierz plik CSV.
 - **Agenta AI** podłączonego do Sellfa, na przykład Claude Code albo Codex. Jak to zrobić, pokazuje wpis [agent AI w sklepie](/blog/agent-ai-w-sklepie/).
 
 W panelu nie ma przycisku do wgrania pliku: robi to agent. Potrzebuje klucza, który utworzysz po bezpłatnej rejestracji sklepu: otwórz **Klucze API** i kliknij **Utwórz klucz API**. Bez Pro taki klucz ma pełny dostęp, także do zwrotów, więc ustaw datę wygaśnięcia i zostaw w programie pytanie o zgodę.

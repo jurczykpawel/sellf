@@ -25,7 +25,7 @@ Say Helen sells a course called Watercolor Basics for $39 on WooCommerce and has
 
 You don’t need to write code. You need two things:
 
-- **A file from your old shop** with the orders: customer email, order number and date, amount, currency and the product bought.
+- **A file from your old shop** with the orders: customer email, order number and date, amount, currency and the product bought. The [orders report built into WooCommerce](https://woocommerce.com/document/woocommerce-analytics/orders-report/) has no email addresses, so install the free [Advanced Order Export](https://wordpress.org/plugins/woo-order-export-lite/) plugin. Open **WooCommerce > Export Orders**, check under **Setup Fields** that email and currency are included, and download the CSV file.
 - **An AI agent** connected to Sellf, such as Claude Code or Codex. The post about using an [AI agent for your store](/en/blog/agent-ai-w-sklepie/) shows how.
 
 The dashboard has no upload button for the file: the agent does that job. It needs a key, which you can create after registering your shop for free: open **API Keys** and click **Create API Key**. Without Pro that key has full access, including refunds, so set an expiry date and keep approval prompts on.

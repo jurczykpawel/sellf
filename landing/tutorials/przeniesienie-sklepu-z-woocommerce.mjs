@@ -129,7 +129,7 @@ export default {
     },
     {
       say: {
-        pl: 'W Moich produktach ma kurs kupiony jeszcze w starym sklepie. Otwiera pierwszą lekcję i może malować dalej.',
+        pl: 'Na stronie Moje produkty ma kurs kupiony jeszcze w starym sklepie. Otwiera pierwszą lekcję i może malować dalej.',
         en: 'Under My Products she finds the course she bought in the old shop. She opens the first lesson and carries on painting.',
       },
       shot: { name: 'moje-produkty', alt: { pl: 'Kurs akwareli klientki na stronie Moje produkty', en: 'The customer’s watercolor course on the My Products page' } },
