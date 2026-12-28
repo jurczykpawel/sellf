@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Shoper czy Shopify do sprzedaży kursu za 99 zł? Przy 30 zakupach miesięcznie przez BLIK w pierwszym roku taniej wychodzi Shoper (1042,51 zł), w kolejnych Shopify (1843,32 zł rocznie). Po odnowieniu Shoper kosztuje już 3952,51 zł rocznie razem z płatnościami.
+Shoper czy Shopify do sprzedaży kursu za 99 zł? Przy 30 zakupach miesięcznie przez BLIK w pierwszym roku taniej wychodzi Shoper (1051,51 zł), w kolejnych Shopify (1843,32 zł rocznie). Po odnowieniu Shoper kosztuje już 3952,51 zł rocznie razem z płatnościami.
 
 <figure class="film">
 <player-stack src="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.mp4" poster="/assets/blog/shoper-czy-shopify-produkty-cyfrowe/film-pl.webp" title="Kurs akwareli Oli w Sellfie"></player-stack>
@@ -28,16 +28,16 @@ Ola płaci za rok z góry. W [Shoperze](https://www.shoper.pl/cennik-sklepu-shop
 
 | Sklep | Rok abonamentu lub serwera | BLIK rocznie | Razem |
 |---|---:|---:|---:|
-| Shoper Standard, pierwszy rok | 339 zł | 703,51 zł | 1042,51 zł |
+| Shoper Standard, pierwszy rok | 348 zł | 703,51 zł | 1051,51 zł |
 | Shoper Standard, kolejny rok | 3249 zł | 703,51 zł | 3952,51 zł |
 | Shopify Basic | 948 zł | 895,32 zł | 1843,32 zł |
 | Sellf na własnym serwerze | 299,16 zł | 930,24 zł | 1229,40 zł |
 
-Ceny sprawdzone 26.12.2026.
+Ceny sprawdzone 29.12.2026.
 
-**Za dwa lata** Ola zapłaci 4995,02 zł w Shoperze, 3686,64 zł w Shopify albo 2458,80 zł za własny sklep z płatnościami. Liczymy przy tych samych cenach i sprzedaży w obu latach. Pomijamy koszt nagrania i przechowywania filmu. Opłaty liczymy od rocznej sprzedaży, więc na zaokrągleniach przy pojedynczych wpłatach może wyjść kilka złotych różnicy.
+**Za dwa lata** Ola zapłaci 5004,02 zł w Shoperze, 3686,64 zł w Shopify albo 2458,80 zł za własny sklep z płatnościami. Liczymy przy tych samych cenach i sprzedaży w obu latach. Pomijamy koszt nagrania i przechowywania filmu. Opłaty liczymy od rocznej sprzedaży, więc na zaokrągleniach przy pojedynczych wpłatach może wyjść kilka złotych różnicy.
 
-Skąd taka zmiana po roku? Ola płaci w Shoperze o 2910 zł więcej za samo odnowienie. Nawet jeśli w drugim roku zrobi sobie przerwę od sprzedaży na wakacje, roczny abonament zostaje taki sam.
+Skąd taka zmiana po roku? Ola płaci w Shoperze o 2901 zł więcej za samo odnowienie. Nawet jeśli w drugim roku zrobi sobie przerwę od sprzedaży na wakacje, roczny abonament zostaje taki sam.
 
 ## Jak kursantka dostaje PDF i film?
 
