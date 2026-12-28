@@ -20,7 +20,7 @@ it('parks a key mail past the daily address limit until that limit resets and re
   // Limits are counted for real here (test runs skip them otherwise); the address is unique to this test.
   vi.stubEnv('RATE_LIMIT_TEST_MODE', 'true');
   try {
-    for (let i = 0; i < 5; i++) expect(await allowMailToAddress(email)).toBe(true);
+    for (let i = 0; i < 20; i++) expect(await allowMailToAddress(email)).toBe(true);
     const key = token(email);
     const resetAt = Date.now() + addressMailRetryAfterSeconds() * 1000;
 
@@ -43,6 +43,6 @@ it('describes the daily address limit wherever the panel explains a waiting key 
     expect(access.licenseMailPendingAddressLimit).toContain('{time}');
     expect(access.licenseMailPendingRetry).toContain('{time}');
     expect(access).not.toHaveProperty('licenseMailPending');
-    expect(messages.settings.buyerEmails.limitsRetry).toMatch(/5/);
+    expect(messages.settings.buyerEmails.limitsRetry).toMatch(/20/);
   }
 });

@@ -39,7 +39,7 @@ function run(body: string): string {
 }
 
 const refund = (amount: number, tag: string, extra = 'NULL,NULL,NULL') =>
-  `SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'admin','${tag}',${amount},${extra});`;
+  `SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'admin','${tag}',${amount},${extra},p_has_slot=>true);`;
 /** The record_transfer_refund results printed by psql, in call order. */
 const rpcResults = (out: string) => out.split('\n').filter(line => /^\{.*"(refundId|error)"/.test(line)).map(line => JSON.parse(line));
 const assert = (condition: string, message: string) => `DO $test$ BEGIN IF (${condition}) IS DISTINCT FROM true THEN RAISE EXCEPTION '${message}'; END IF; END $test$;`;
@@ -89,8 +89,8 @@ describe('refund of an order paid by bank transfer @J34', () => {
 
   it('refunds the rest when no amount is given and returns that refund for a repeat @J34', () => {
     const out = run(`${refund(2000, 'part')}
-      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest');
-      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest',p_has_slot=>true);
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest',p_has_slot=>true);
       ${assert(`${tx('status')}='refunded' AND ${tx('refunded_amount')}=5000`, 'No amount refunds the rest')}
       ${assert(`(SELECT count(*) FROM public.transfer_refunds WHERE transaction_id='${ids.tx}')=2`, 'A repeat must not record another refund')}`);
     const [, rest, repeat] = rpcResults(out);
@@ -101,7 +101,7 @@ describe('refund of an order paid by bank transfer @J34', () => {
   it('approves the refund request in the same transaction @J34', () => {
     expect(() => run(`INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency)
         VALUES('${ids.request}','${ids.tx}','${ids.buyer}','w389-buyer@example.com','${ids.product}','pending',5000,'PLN');
-      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent','${ids.request}');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent','${ids.request}',p_has_slot=>true);
       ${assert(`(SELECT status='approved' AND admin_id='${ids.admin}' AND admin_response='Sent' FROM public.refund_requests WHERE id='${ids.request}')`, 'Request must be approved')}
       ${assert(`(SELECT refund_request_id FROM public.transfer_refunds WHERE transaction_id='${ids.tx}')='${ids.request}'`, 'Refund names its request')}`)).not.toThrow();
   });
@@ -109,7 +109,7 @@ describe('refund of an order paid by bank transfer @J34', () => {
   it('sends the reason chosen from the list in refund.issued and keeps the seller note with the order and the request', () => {
     expect(() => run(`INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency)
         VALUES('${ids.request}','${ids.tx}','${ids.buyer}','w389-buyer@example.com','${ids.product}','pending',5000,'PLN');
-      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent back on Monday','${ids.request}','requested_by_customer');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent back on Monday','${ids.request}','requested_by_customer',p_has_slot=>true);
       ${assert(`(SELECT payload->'refund'->>'reason' FROM public.business_events WHERE event_type='refund.issued' AND payload->>'transactionId'='${ids.tx}')='requested_by_customer'`, 'refund.issued must carry the listed reason')}
       ${assert(`(SELECT admin_response FROM public.refund_requests WHERE id='${ids.request}')='Sent back on Monday'`, 'The note answers the request')}
       ${assert(`${tx('refund_reason')}='Sent back on Monday'`, 'The note stays with the order')}
@@ -129,14 +129,14 @@ describe('refund of an order paid by bank transfer @J34', () => {
       ${refund(5001, 'x')}
       UPDATE public.payment_transactions SET status='awaiting_payment' WHERE id='${ids.tx}';
       ${refund(100, 'y')}
-      ${assert(`NOT EXISTS(SELECT 1 FROM public.transfer_refunds)`, 'Nothing recorded')}`);
+      ${assert(`NOT EXISTS(SELECT 1 FROM public.transfer_refunds WHERE transaction_id IN ('${ids.tx}','${ids.stripeTx}'))`, 'Nothing recorded')}`);
     const results = rpcResults(out);
     expect(results.map(result => result.error)).toEqual(['not_transfer', 'exceeds_remaining', 'not_refundable']);
   });
 
   it('is reserved for the service role @J34', () => {
     expect(() => run(`SET LOCAL ROLE authenticated;
-      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,uuid,jsonb,text,text,integer,integer,text,uuid,text)','EXECUTE')`, 'Unexpected privilege')}
+      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,uuid,jsonb,text,text,integer,integer,text,uuid,text,boolean,text,text)','EXECUTE')`, 'Unexpected privilege')}
       ${assert(`NOT has_table_privilege(current_user,'public.transfer_refunds','SELECT')`, 'Unexpected table privilege')}`)).not.toThrow();
   });
 });

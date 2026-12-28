@@ -85,7 +85,7 @@ export function BundleItemsSection({
 
   // Live anchor: compare the bundle's effective price to the sum of components.
   const anchor = useMemo(
-    () => computeBundleAnchor(getEffectiveUnitPrice(formData), selectedComponents),
+    () => computeBundleAnchor(getEffectiveUnitPrice(formData), selectedComponents, formData.currency),
     [formData, selectedComponents],
   );
 

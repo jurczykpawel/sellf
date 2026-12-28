@@ -1,10 +1,12 @@
 # API v1 operation registry (OpenAPI)
 
-Every `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
+The `[...path]` fallback returns JSON 404 and handles CORS preflight. It has no registry entry.
+Every other `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
 (`operationId`, group, `x-required-scope`, summary, query, body, response). Bodies, queries and
 responses reference the route's own zod validators — never a hand-written copy; routes that still
 validate by hand carry a short `bodyHint`. `src/lib/api/openapi/spec.ts` turns the registry into
-OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache).
+OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache;
+`If-None-Match` accepts `W/` values, lists and `*`).
 
 **Adding or changing a v1 route = updating its registry entry.** `bun run test:api-contract`
 (in PR CI and the release build) fails on a route without an entry or a stale entry (any HTTP
@@ -21,6 +23,11 @@ read schema mirroring `schema.snapshot.sql`, not the input validator); offers an
 against a running app in `tests/api/openapi-responses.test.ts`. A validator you
 want in the document must be exported from `src/lib/` (route files may only export handlers).
 
+Product reads and writes share the payment mode and tax code validators in `ProductResponseDTO`,
+`ProductCreateDTO` and `ProductUpdateDTO`. Missing `sales_mode` on creation uses the database default
+`direct`. Product and order bump writes enforce the [payment mode rules](order-placement-and-checkout.md#tryb-płatności)
+in PostgreSQL, including partial updates. Mixed-mode bumps return 400 with `bump_sales_mode_mismatch`.
+
 The API part of both `llms.txt` files (`admin-panel/public/llms.txt`, `docs-site/public/llms.txt`) is
 generated from the same document (`src/lib/api/openapi/llms.ts`: agent instructions from `info`,
 group descriptions from `API_TAGS`, one line per operation) between `BEGIN/END GENERATED` markers;
@@ -28,6 +35,26 @@ the rest of each file is hand-written. `tests/unit/lib/api/llms-txt.test.ts` (in
 fails when a block is stale — run `bun run llms:update` in `admin-panel/`. Every MCP tool name written
 in docs-site, `skills/`, `docs/`, README, FEATURES, BACKLOG or llms.txt must exist in the generated
 list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
+
+A route that checks two scopes declares `scope` and `extraScope` (`x-extra-scope` in the document; MCP
+offers the tool only to a key with both).
+
+`POST /api/mcp` reads its body with `readJsonBody` (1 MB) and refuses a batch of more than 20 messages before
+the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
+
+## What a narrow key may see and change
+
+- Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the
+  field stays as `null`: coupon stats, one-time-offer coupons (`lib/coupons/buyer-fields.ts`, also name search
+  and name sort), import revert blockers (report and refused revert), co-creator e-mail, licenses
+  (`licenseForCaller`, with the token) and refund requests (`refundRequestForCaller`). A new response with buyer data follows the same rule.
+- A product redirect that forwards buyer data outside the shop needs it too (`lib/api/redirect-guard.ts`).
+- Order notes go through `merge_order_metadata` (row lock, 32 KB, audit). A metadata key the shop starts to
+  use is added to `lib/orders/reserved-metadata.ts`.
+
+Both payment reads use the same open response schema for the order ID, amount, currency and
+`paymentSalesFields` from `lib/payments/sales-fields.ts`. Preserve the other list and detail properties.
+An invoice automation must check `document_issuer` for `shop`.
 
 # MCP endpoint (generated from the registry)
 
@@ -48,3 +75,12 @@ registry entry**; hide one with `mcpExclude: true`.
 - Tests: `tests/unit/lib/mcp/` (generation, scope, compact, `$ref`, docs recipes vs schemas),
   `tests/unit/api/mcp-route.test.ts` (auth boundary, forwarding), `tests/api/mcp.test.ts` (official SDK
   client against the running app). OAuth (Claude.ai / ChatGPT connectors) is not implemented yet.
+
+The 202 response for `start_upgrade` includes the token and its server log path (`log_file`) in `UpgradeStartResponse`.
+
+For `POST /payments/export`, the license and hourly quota errors keep their v1 codes and include
+`error.details.reason` with one item, `license_required` or `rate_limited`, respectively.
+
+DELETE /coupons/{id} returns 409 CONFLICT with error.details.reason containing affiliate_bound for a partner binding or order_linked for an order reference, including unpaid orders.
+
+Payment list and detail include `is_test_payment`. Payment statistics exclude known test orders and refunds unless requested with `includeTest=1`.

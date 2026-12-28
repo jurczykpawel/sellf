@@ -1,18 +1,21 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { WebhookService } from '@/lib/services/webhook-service';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
+import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
+import { isJsonContentType, isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { sanitizeForLog } from '@/lib/logger';
 import { verifyCaptchaToken } from '@/lib/captcha/verify';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { isMaintenanceActive, maintenanceErrorBody } from '@/lib/maintenance/guard';
+import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 
 export async function POST(request: Request) {
   try {
     // SECURITY: Reject non-JSON Content-Type to prevent blind CSRF via text/plain forms
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    if (!isJsonContentType(request)) {
       return NextResponse.json(
         { error: 'Content-Type must be application/json' },
         { status: 415 }
@@ -59,6 +62,8 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     let email: string;
     if (user?.email && !bodyEmail) {
+      // The account address is used only for a request made by the shop's own pages.
+      if (!isSessionWriteAllowed(request)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       email = user.email;
     } else {
       if (!bodyEmail) {
@@ -84,13 +89,15 @@ export async function POST(request: Request) {
     }
 
     // Fetch product details
-    const { data: product, error: productError } = await supabase
+    const { data: visible } = await supabase
       .from('products')
       .select('id, name, slug, price, currency, icon, enable_waitlist')
       .eq('id', productId)
-      .single();
+      .maybeSingle();
+    // Before the sale starts and after it ends the visitor's session does not see the product.
+    const product = visible ?? await findWaitlistProduct({ id: productId });
 
-    if (productError || !product) {
+    if (!product) {
       return NextResponse.json(
         { error: 'Product not found' },
         { status: 404 }
@@ -105,12 +112,18 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!await checkIdentityRateLimit('waitlist_email', `email:${canonicalizeEmailForBucket(email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440, `email:${withoutPlusTag(email)}`)) {
+      return NextResponse.json({ error: 'Too many signup attempts. Please try again later.' }, { status: 429 });
+    }
+
     // Trigger webhook for waitlist signup
     // Note: We're not storing in DB yet - that will be added later (see backlog)
     // Use admin client for webhook dispatch (anon client lacks access to webhook_endpoints)
     await WebhookService.trigger('waitlist.signup', {
       customer: {
         email,
+        // Confirmed only for the signed-in account's own address; the seller's automation decides the rest.
+        emailConfirmed: email.toLowerCase() === user?.email?.toLowerCase(),
         ...(body.locale === 'pl' || body.locale === 'en' ? { locale: body.locale } : {}),
       },
       product: {

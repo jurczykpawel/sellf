@@ -112,8 +112,10 @@ export interface SubscriptionPreviousValues {
 /**
  * Maps Stripe's raw `previous_attributes` to the normalized fields integrators receive.
  * Raw Stripe objects (items, plan, invoices) never leave Sellf (W147-4).
+ * Stripe repeats the whole item when any part of it changes, so item fields equal to the ones
+ * in the event (`now`) are left out.
  */
-export function normalizePreviousAttributes(raw?: Partial<Stripe.Subscription>): SubscriptionPreviousValues {
+export function normalizePreviousAttributes(raw?: Partial<Stripe.Subscription>, now?: Stripe.SubscriptionItem): SubscriptionPreviousValues {
   if (!raw) return {};
   const out: SubscriptionPreviousValues = {};
   if (typeof raw.status === 'string') out.status = raw.status;
@@ -124,10 +126,10 @@ export function normalizePreviousAttributes(raw?: Partial<Stripe.Subscription>):
   if ('trial_end' in raw) out.trialEnd = toIso(raw.trial_end);
   const item = raw.items?.data?.[0];
   if (item) {
-    if ('current_period_start' in item) out.currentPeriodStart = toIso(item.current_period_start);
-    if ('current_period_end' in item) out.currentPeriodEnd = toIso(item.current_period_end);
-    if ('quantity' in item) out.quantity = item.quantity ?? null;
-    if (item.price && 'id' in item.price) out.stripePriceId = item.price.id ?? null;
+    if ('current_period_start' in item && item.current_period_start !== now?.current_period_start) out.currentPeriodStart = toIso(item.current_period_start);
+    if ('current_period_end' in item && item.current_period_end !== now?.current_period_end) out.currentPeriodEnd = toIso(item.current_period_end);
+    if ('quantity' in item && item.quantity !== now?.quantity) out.quantity = item.quantity ?? null;
+    if (item.price && 'id' in item.price && item.price.id !== now?.price?.id) out.stripePriceId = item.price.id ?? null;
   }
   return out;
 }
@@ -135,11 +137,13 @@ export function normalizePreviousAttributes(raw?: Partial<Stripe.Subscription>):
 export function buildSubscriptionUpdatedPayload(input: BaseInput & {
   subscription: Stripe.Subscription;
   previousAttributes?: Partial<Stripe.Subscription>;
+  /** The subscription as the event carried it, when `subscription` was read later. */
+  eventSubscription?: Stripe.Subscription;
   paidPeriodEnd?: number | null;
 }) {
   const sub = input.subscription;
   const endsAt = subscriptionAccessEnd(sub, input.paidPeriodEnd);
-  const previousAttributes = normalizePreviousAttributes(input.previousAttributes);
+  const previousAttributes = normalizePreviousAttributes(input.previousAttributes, (input.eventSubscription ?? sub).items?.data[0]);
   return {
     customer: input.customer,
     product: input.product,

@@ -88,6 +88,9 @@ export async function templateHttp(request: NextRequest, operation: Operation, p
     }
     if (operation === 'license_save' || operation === 'license_status') {
       const response = operation === 'license_save' ? await saveTemplateCredential(auth, input) : await readTemplateLicenseStatuses(auth);
+      if (!response.success && response.missingScope) {
+        return json({ code: response.code, message: `Replacing a working template key needs the ${response.missingScope} scope`, validation: null, currentRevision: null }, 403);
+      }
       if (!response.success) return failure(response.code, { FORBIDDEN: 403, INVALID: 422, UNAVAILABLE: 503, RATE_LIMITED: 429 }[response.code]);
       return json(operation === 'license_status' ? { statuses: response.data } : response.data);
     }

@@ -2,20 +2,23 @@
  * @see admin-panel/scripts/upgrade.sh
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getMaintenanceFilePath } from '@/lib/maintenance/file';
+import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
 
 const execute = promisify(execFile);
 const source = readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh'), 'utf8');
 const directories: string[] = [];
 
 interface FixtureOptions {
+  probe?: 'no-env' | 'isolated' | 'occupied' | 'hang' | 'signal' | 'crash';
+  legacyEnv?: string;
   sql?: string;
   status?: number;
   body?: string;
@@ -92,6 +95,7 @@ async function runUpgrade(options: FixtureOptions = {}) {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Missing fixture address');
+  const port = options.probe === 'occupied' ? address.port : await freePort();
   const install = path.join(dir, 'install');
   const release = path.join(dir, 'release');
   const bin = path.join(dir, 'bin');
@@ -99,10 +103,12 @@ async function runUpgrade(options: FixtureOptions = {}) {
   mkdirSync(path.join(dir, 'scratch'));
   for (const [folder, code] of [[install, 'old-code'], [release, 'new-code']]) {
     mkdirSync(path.join(folder, '.next/standalone/admin-panel'), { recursive: true });
+    mkdirSync(path.join(folder, '.next/static'));
+    mkdirSync(path.join(folder, '.next/standalone/admin-panel/.next'));
     mkdirSync(path.join(folder, 'public'));
     mkdirSync(path.join(folder, 'supabase/migrations'), { recursive: true });
     mkdirSync(path.join(folder, 'scripts'));
-    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), code);
+    writeFileSync(path.join(folder, '.next/standalone/admin-panel/server.js'), folder === release ? probeServer : code);
     writeFileSync(path.join(folder, 'public/asset.txt'), code);
     writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ version: code }));
     writeFileSync(path.join(folder, 'version.txt'), code);
@@ -121,7 +127,13 @@ async function runUpgrade(options: FixtureOptions = {}) {
   mkdirSync(path.dirname(maintenanceFile), { recursive: true });
   if (options.maintenanceBefore !== undefined) writeFileSync(maintenanceFile, options.maintenanceBefore);
   if (options.replaceMaintenanceOnStop !== undefined) writeFileSync(path.join(dir, 'replacement'), options.replaceMaintenanceOnStop);
-  writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${quote}http://127.0.0.1:${address.port}${quote}\nSUPABASE_SERVICE_ROLE_KEY=${quote}fixture-key${quote}\nPORT=${quote}${address.port}${quote}\n${options.envLocal ?? ''}`);
+  if (options.probe !== 'no-env') writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${quote}http://127.0.0.1:${address.port}${quote}\nSUPABASE_SERVICE_ROLE_KEY=${quote}fixture-key${quote}\nPORT=${quote}${port}${quote}\n${options.envLocal ?? ''}`);
+  if (options.legacyEnv) {
+    mkdirSync(path.join(install, '.backup'));
+    for (const file of ['.backup/.env.local', '.backup/.env.local.bak', '.next/standalone/admin-panel/.env.local']) {
+      writeFileSync(path.join(install, file), options.legacyEnv);
+    }
+  }
   let systemPath = process.env.PATH ?? '';
   if (options.withoutJq) {
     const system = path.join(dir, 'system');
@@ -146,17 +158,18 @@ ${command === 'curl' && options.applyCurlExit ? `for argument in "$@"; do case "
 exec ${JSON.stringify(executable)} "$@"
 `, { mode: 0o755 });
   }
-  writeFileSync(path.join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep, { mode: 0o755 });
   // The previous version is running when the update starts.
   writeFileSync(path.join(dir, 'pm2.state'), 'online');
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
 printf '%s\\n' "$*" >> "$FIXTURE_DIR/pm2.log"
+if [ -n "$SELLF_STARTUP_PROBE" ]; then echo leaked >> "$FIXTURE_DIR/leak"; fi
 case "$1" in start|stop|restart) printf '%s %s\\n' "$1" "$([ -e "$FIXTURE_MAINTENANCE" ] && echo on || echo off)" >> "$FIXTURE_DIR/maintenance.log" ;; esac
 [ "$1" != stop ] || [ ! -f "$FIXTURE_DIR/replacement" ] || cp "$FIXTURE_DIR/replacement" "$FIXTURE_MAINTENANCE"
 [ "$1" != start ] || printf '%s\\n' "\${SELLF_MAINTENANCE_FILE:-}" >> "$FIXTURE_DIR/app-maintenance-file"
 state="$FIXTURE_DIR/pm2.state"
 case "$1" in
-  start) cat "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" >> "$FIXTURE_DIR/started"; echo online > "$state" ;;
+  start) head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; echo online > "$state" ;;
   restart) echo ${options.pm2Restart?.state ?? 'online'} > "$state"; exit ${options.pm2Restart?.exit ?? 0} ;;
   stop) echo ${options.pm2Stop?.state ?? 'stopped'} > "$state"; exit ${options.pm2Stop?.exit ?? 0} ;;
   delete) echo none > "$state" ;;
@@ -176,6 +189,8 @@ esac
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
 umask 077
+PROBE_HTTP_TIMEOUT=0.15
+${pm2Health(address.port)}
 INSTALL_DIR="$FIXTURE_DIR/install"
 EXTRACT_DIR="$FIXTURE_DIR/release"
 TMP_DIR="$FIXTURE_DIR/scratch"
@@ -192,12 +207,12 @@ ${source.slice(start, end)}
 `);
   try {
     const result = await execute('bash', [path.join(dir, 'harness.sh')], {
-      env: { ...process.env, ...options.processEnv, FIXTURE_DIR: dir, FIXTURE_MAINTENANCE: maintenanceFile, PATH: `${bin}:${systemPath}` },
+      env: { ...process.env, ...options.processEnv, PROBE_CASE: options.probe, SHOP_PORT: String(port), FIXTURE_DIR: dir, FIXTURE_MAINTENANCE: maintenanceFile, PATH: `${bin}:${systemPath}` },
     }).then(({ stdout }) => ({ code: 0, stdout })).catch((error: { code: number; stdout: string }) => ({ code: error.code, stdout: error.stdout }));
     const read = (name: string) => readFileSync(path.join(dir, name), 'utf8');
     const optional = (name: string) => existsSync(path.join(dir, name)) ? read(name) : '';
     return {
-      ...result, dir, requests, read, pm2State: read('pm2.state').trim(),
+      ...result, dir, port, requests, read, pm2State: read('pm2.state').trim(),
       maintenanceSeen: optional('maintenance.log').trim().split('\n').filter(Boolean),
       maintenanceFile, maintenanceAfter: existsSync(maintenanceFile) ? readFileSync(maintenanceFile, 'utf8') : null,
       defaultMaintenanceExists: existsSync(path.join(install, 'MAINTENANCE')),
@@ -245,7 +260,8 @@ describe('upgrade migration safety', () => {
     expect(result.read('install/public/asset.txt')).toBe('old-code');
     expect(result.stdout).toContain('rollback=true');
     expect(result.stdout).not.toContain('PROGRESS: done');
-    if (options.body) expect(result.log).toContain(options.body);
+    if (options.body) expect(result.log).not.toContain(options.body);
+    expect(result.log).not.toContain('error body');
     if (options.payloadFailure) expect(result.requests).toHaveLength(0);
     if (options.body?.includes('"message"')) expect(result.stdout).toMatch(/ERROR: Database migration failed: (missing relation|SQL rejected)\./);
   });
@@ -258,6 +274,23 @@ describe('upgrade migration safety', () => {
     expect(result.stdout).toContain('health check timeout');
     expect(result.stdout).toContain('rollback=true');
   });
+});
+
+it.each([
+  { healthFailure: false, applyDrop: false },
+  { healthFailure: true, applyDrop: false },
+  { healthFailure: false, applyDrop: true },
+])('keeps live configuration out of code backups: %j', async options => {
+  const legacyEnv = randomUUID();
+  const result = await runUpgrade({ ...options, legacyEnv });
+  expect(result.started).toBe(options.applyDrop ? 'old-code' : options.healthFailure ? 'new-codeold-code' : 'new-code');
+  const live = result.read('install/.env.local');
+  expect.soft(live.includes('CRON_SECRET=')).toBe(true);
+  expect.soft(result.read('install/.next/standalone/admin-panel/.env.local') === live).toBe(true);
+  const files = readdirSync(path.join(result.dir, 'install/.backup'), { recursive: true });
+  expect.soft(files.filter(file => path.basename(file) === '.env.local')).toEqual([]);
+  expect(files).toContain('.env.local.bak');
+  expect(result.read('install/.backup/.env.local.bak')).toBe(legacyEnv);
 });
 
 describe('upgrade migration set', () => {
@@ -315,8 +348,11 @@ describe('upgrade migration set', () => {
   });
 
   it('applies the eight 2026.11 migrations to a database at 2026.10.6', async () => {
+    // Model the November archive and registry. Later releases also ship
+    // backup helpers and cannot be represented by these migration files alone.
     const all = readdirSync(path.resolve(__dirname, '../../../../supabase/migrations'))
-      .filter(name => name.endsWith('.sql')).map(name => name.slice(0, -4)).sort();
+      .filter(name => name.endsWith('.sql') && name.slice(0, 14) <= '20261110235907')
+      .map(name => name.slice(0, -4)).sort();
     const added = all.filter(name => name.startsWith('202611102359'));
     expect(added).toHaveLength(8);
     const result = await runUpgrade({
@@ -642,5 +678,73 @@ describe('maintenance mode during the update', () => {
       expect(result.defaultMaintenanceExists).toBe(false);
       expect(result.stdout).toContain(`rm ${result.maintenanceFile}`);
     });
+  });
+});
+
+describe('trial startup', () => {
+  it.each(['hang', 'crash', 'signal'] as const)('protects installed code on %s', async probe => {
+    const run = await runUpgrade({ probe });
+    expect(run.requests).toHaveLength(0);
+    expect(run.maintenanceAfter).toBeNull();
+    expect(existsSync(path.join(run.dir, 'leak'))).toBe(false);
+    expect(run.pm2State).toBe('online');
+    expect(run.log).toContain('failed its trial start')
+    if (probe !== 'signal') expect(run.stdout).toContain('startup_check_failed');
+    expect(run.read('install/.next/standalone/admin-panel/server.js')).toBe('old-code');
+    for (const file of ['public/asset.txt', 'version.txt', 'scripts/upgrade.sh', 'bun.lock']) {
+      expect(run.read('install/' + file)).toBe('old-code');
+    }
+    const pid = Number(run.read('pid'));
+    expect(() => process.kill(pid, 0)).toThrow();
+    const trialPort = Number(run.read('probe-port'));
+    expect(await freePort(trialPort)).toBe(trialPort);
+    expect(await freePort(run.port)).toBe(run.port);
+    if (probe === 'crash') expect(run.log).toContain('fixture crash');
+  });
+
+  it('can probe without a local dotenv file before the migration configuration check', async () => {
+    const run = await runUpgrade({ probe: 'no-env' });
+    expect(run.read('health')).toBe('/api/health');
+    expect(existsSync(path.join(run.dir, 'install/.env.local'))).toBe(false);
+    expect(run.requests).toHaveLength(0);
+  });
+
+  it('keeps the shop port closed during trial health', async () => {
+    const run = await runUpgrade({ probe: 'isolated' });
+    expect(run.code).toBe(0);
+    expect(Number(run.read('probe-port'))).not.toBe(run.port);
+    expect(run.read('shop-status')).toBe('ECONNREFUSED');
+  });
+
+  it('rejects a shop port occupied by the fixture API even if it returns 200', async () => {
+    const run = await runUpgrade({ probe: 'occupied' });
+    expect(run.requests).toHaveLength(0);
+    expect(run.stdout).toContain('startup_check_failed');
+    expect(run.read('health')).toBe('/api/health');
+  });
+
+  it.each(['512MB', '1M'])('allows PM2 memory setting %s', async memory => {
+    const run = await runUpgrade({ envLocal: `SELLF_PM2_MAX_MEMORY=${memory}\n` });
+    expect(run.code).toBe(0);
+    expect(run.requests).toHaveLength(1);
+    expect(run.pm2).toContain(`--max-memory-restart ${memory}`);
+  });
+
+  it('warns when PM2 cannot restore service', async () => {
+    const run = await runUpgrade({ probe: 'crash', pm2Restart: { state: 'stopped' } });
+    expect(run.stdout).toContain('does not confirm that the application is running');
+    expect(run.stdout).not.toContain('shop is still running');
+  });
+
+  it('runs health before migrating and leaves installed links and normal PM2 environment', async () => {
+    const run = await runUpgrade({ envLocal: 'SELLF_NODE_MAX_OLD_SPACE=512' });
+    expect(run.read('install/.env.local')).toContain('SELLF_NODE_MAX_OLD_SPACE=512\n');
+    expect(run.stdout).toMatch(/startup_check[\s\S]*migrating/);
+    expect(run.read('health')).toBe('/api/health');
+    expect(run.requests).toHaveLength(1);
+    expect(existsSync(path.join(run.dir, 'leak'))).toBe(false);
+    for (const file of ['public', '.next/static']) {
+      expect(readlinkSync(path.join(run.dir, 'install/.next/standalone/admin-panel', file))).toBe(path.join(run.dir, 'install', file));
+    }
   });
 });

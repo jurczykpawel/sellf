@@ -45,6 +45,13 @@ vi.mock('@/lib/validations/webhook', async (importOriginal) => ({
   validateWebhookUrlAsync: vi.fn(async () => ({ valid: true })),
 }));
 
+// Customization is a Pro feature: a test send follows the licence rule of trigger().
+const license = vi.hoisted(() => ({ pro: true }));
+vi.mock('@/lib/license/resolve', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/license/resolve')>()),
+  checkFeature: vi.fn(async () => license.pro),
+}));
+
 // Import service AFTER mocks so the dispatcher binds to the mocked undici.
 const { WebhookService } = await import('@/lib/services/webhook-service');
 
@@ -111,5 +118,18 @@ describe('WebhookService.testEndpoint applies endpoint customization', () => {
     // Field selection keeps only `order`; customer/product/etc. dropped.
     expect(Object.keys(captured.body.data)).toEqual(['order']);
     expect(captured.body.data.order).toEqual(mock.order);
+  });
+
+  it('sends the plain envelope without the configured header when the shop has no Pro license', async () => {
+    license.pro = false;
+    try {
+      await WebhookService.testEndpoint(endpointId, 'purchase.completed');
+    } finally {
+      license.pro = true;
+    }
+
+    expect(captured.headers!['Authorization']).toBeUndefined();
+    expect(captured.body.brand).toBeUndefined();
+    expect(captured.body.data).toEqual(WEBHOOK_MOCK_PAYLOADS['purchase.completed']);
   });
 });

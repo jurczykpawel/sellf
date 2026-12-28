@@ -136,7 +136,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
     {message && <p role="status">{message}</p>}
     {signedOut && <p role="status">{nav('sessionExpired')} <a className="underline" href={loginHref()}>{nav('login')}</a></p>}
     <ul data-tour="unpaid-lifecycle" className="my-3 space-y-1 text-sm" aria-label={t('lifecycle')}>
-      {tx.status === 'awaiting_payment' && tx.invoice_hold_at && <li>{t('invoiceHoldAdmin')}</li>}
+      {tx.status === 'awaiting_payment' && tx.invoice_hold_at && <li>{t(tx.release_at ? 'invoiceHoldTimedAdmin' : 'invoiceHoldAdmin')}</li>}
       {tx.status === 'awaiting_payment' && tx.release_at && <li>{t('releaseAt', { date: date(tx.release_at) })}{tx.reminder_at ? ` · ${t('reminderAt', { date: date(tx.reminder_at) })}` : ''}</li>}
       {tx.transfer_declared_at && <li className="font-semibold text-sf-warning [overflow-wrap:anywhere]">{t('declaredBadge', { date: date(tx.transfer_declared_at) })}{tx.transfer_declared_note ? `: ${tx.transfer_declared_note}` : ''}{tx.release_at && Date.parse(tx.transfer_declared_at) >= Date.parse(tx.release_at) ? ` (${t('declaredAfterDeadline')})` : ''}</li>}
       {tx.status === 'cancelled' && tx.cancel_reason && <li className="[overflow-wrap:anywhere]">{t(`cancelReason_${tx.cancel_reason === 'payment_window_expired' ? 'expired' : 'admin'}`)}{tx.cancel_reason !== 'payment_window_expired' && tx.cancel_note ? `: ${tx.cancel_note}` : ''}</li>}

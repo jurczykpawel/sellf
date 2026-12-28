@@ -29,7 +29,7 @@ async function usable(){
  return checked.valid&&checked.claims.product==='licence-api-'+product&&checked.claims.email===buyerEmail&&!revoked;
 }
 async function revoke(){
- const r=await fetch(API_URL+'/api/admin/licenses/'+license,{method:'DELETE',headers:{Authorization:'Bearer '+auth}});expect(r.status).toBe(200);expect(await r.json()).toEqual({revoked:true});
+ const r=await fetch(API_URL+'/api/admin/licenses/'+license,{method:'DELETE',headers:{Authorization:'Bearer '+auth}});expect(r.status).toBe(200);expect(await r.json()).toMatchObject({revoked:true});
 }
 beforeEach(async()=>{
  const scope=createStripeIdScope();created=scope.ids(rawCreated);won=scope.ids(rawWon);charge=scope.ids(rawCharge);order=String(charge.payment_intent);

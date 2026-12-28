@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useInvoiceData } from '@/hooks/useInvoiceData';
 import { useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
-import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
+import CustomPaymentForm from '../components/payment-form-fixture';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { Product } from '@/types';

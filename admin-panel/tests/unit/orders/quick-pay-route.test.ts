@@ -27,6 +27,11 @@ describe('pay link endpoint', () => {
     expect(response.status).toBe(200); expect(await response.json()).toEqual({ url: 'https://checkout.stripe.com/c/pay/cs_quick' });
     expect(create.mock.calls[0][4]).toMatchObject({ returnUrl: expect.stringMatching(`^https://shop.example/pl/order/${id}/transfer\\?token=`) });
   });
+  it('returns the buyer to the same link, with its own expiry', async () => {
+    const token = signTransferToken(id, Math.floor(Date.now() / 1000) - 60 * 86400);
+    expect((await call({ token, expectedAmount: 8000 })).status).toBe(200);
+    expect(create.mock.calls[0][4]).toMatchObject({ returnUrl: `https://shop.example/pl/order/${id}/transfer?token=${token}` });
+  });
   it('a changed amount is refused with the new quote so the buyer confirms it', async () => {
     const response = await call({ token: signTransferToken(id), expectedAmount: 5000 });
     expect(response.status).toBe(409); expect(await response.json()).toMatchObject({ quote: { mode: 'settle', amount: 8000 } });
@@ -55,4 +60,22 @@ describe('pay link endpoint', () => {
     limit.mockResolvedValue(false);
     expect((await call({ token: signTransferToken(id), expectedAmount: 8000 })).status).toBe(429);
   });
+});
+
+it('refuses a managed product before opening a payment attempt', async () => {
+  single.mockResolvedValueOnce({ data: { id, payment_provider: 'bank_transfer', product_id: id,
+    status: 'awaiting_payment', amount: 8000, currency: 'PLN', products: { name: 'Course', sales_mode: 'managed' } } });
+  const result = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+  expect(result.status).toBe(422);
+  expect(await result.json()).toMatchObject({ code: 'MANAGED_QUICK_PAY_UNAVAILABLE' });
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('retains the managed refusal after a product switches to direct', async () => {
+  single.mockResolvedValueOnce({ data: { id, payment_provider: 'bank_transfer', product_id: id, sales_mode: 'managed',
+    status: 'awaiting_payment', amount: 8000, currency: 'PLN', products: { name: 'Course', sales_mode: 'direct' } } });
+  const result = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+  expect(result.status).toBe(422);
+  expect(await result.json()).toMatchObject({ code: 'MANAGED_QUICK_PAY_UNAVAILABLE' });
+  expect(create).not.toHaveBeenCalled();
 });

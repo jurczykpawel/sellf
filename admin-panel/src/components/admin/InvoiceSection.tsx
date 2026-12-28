@@ -13,7 +13,7 @@ export default function InvoiceSection({ transactionId, status, invoice, invoice
   useEffect(() => { getInvoiceSettings().then(r => setManual(Boolean(r.success && r.data?.provider !== 'none' && r.data?.mode === 'manual'))); }, []);
   async function run(action: 'issue' | 'corrected') {
     setBusy(true);
-    try { const r = await mutateInvoice(transactionId, action); setMessage(t(r.success ? 'saved' : 'error')); if (r.success) onRefresh?.(); }
+    try { const r = await mutateInvoice(transactionId, action); setMessage(t(r.success ? 'saved' : r.errorCode === 'linkDocument' ? 'linkDocument' : 'error')); if (r.success) onRefresh?.(); }
     catch { setMessage(t('error')); } finally { setBusy(false); }
   }
   return <section aria-label={t('title')} className="my-4 space-y-2">

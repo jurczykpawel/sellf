@@ -5,6 +5,8 @@ import { test, startNativeCheckout, waitForNativeCheckoutReady, clickNativeCheck
 import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { clearPaidCheckout, testStripe } from './helpers/stripe-test-events';
+import { declineLinkSignup } from './helpers/stripe-link';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 let product: { id: string; slug: string };
 const sessions = new Set<string>();
@@ -111,5 +113,121 @@ for (const eventMode of [false, true]) {
     expect(opened).not.toHaveProperty('expiresAt');
     await expect(page.locator('button[type=submit]')).toBeEnabled({ timeout: 60000 });
     await expect(page.getByText('Your payment session has expired.')).toHaveCount(0);
+  });
+}
+
+for (const choice of ['free amount', 'invalid amount', 'full coupon', 'free date', 'event notice', 'invalid quantity', 'sale limit', 'rapid return']) {
+  test(`back to card after ${choice}`, async ({ page }) => {
+    test.setTimeout(150000);
+    const email = `return-${randomUUID()}@example.com`;
+    const code = `FREE-${randomUUID().slice(0, 8)}`.toUpperCase();
+    const event = choice === 'free date' || choice === 'event notice';
+    const custom = choice.includes('amount') || choice === 'rapid return';
+    const paidDate = randomUUID(), otherDate = randomUUID();
+    const db = supabaseAdmin;
+    if (event) {
+      for (const [id, month, price] of [[paidDate, '06', 20], [otherDate, '07', choice === 'free date' ? 0 : 25]] as const) {
+        await db.from('product_sessions').insert({ id, product_id: product.id, starts_at: `2099-${month}-01T12:00:00Z`, capacity: choice === 'event notice' ? 2 : 1 }).throwOnError();
+        await db.from('product_price_tiers').insert({ session_id: id, price, sort: 0 }).throwOnError();
+      }
+    }
+    await db.from('products').update({
+      price: 20, event_mode: event,
+      ...(custom && { allow_custom_price: true, custom_price_min: 0, custom_price_presets: [0, 20, 30] }),
+      ...(choice === 'sale limit' && { sale_price: 10, sale_quantity_limit: 2 }),
+      ...((choice === 'invalid quantity' || choice === 'sale limit') && { checkout_profile: { v: 1, modules: [
+        { id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' },
+      ] } }),
+    }).eq('id', product.id).throwOnError();
+    const coupon = choice === 'full coupon' ? (await db.from('coupons').insert({
+      code, name: code, discount_type: 'percentage', discount_value: 100, is_active: true, allowed_product_ids: [product.id],
+    }).select('id').single().throwOnError()).data : null;
+    const stripe = testStripe();
+    const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
+    const number = card.locator('input[name=number]');
+    const free = page.locator('.bg-sf-success-soft input[type=email]');
+    const amount = page.locator('input[inputmode=decimal]');
+    const quantity = page.locator('#checkoutQuantity');
+    let resume: (() => void) | undefined;
+    const session = async (response: Awaited<ReturnType<typeof startNativeCheckout>> | null) => {
+      expect(response?.status()).toBe(200);
+      const id: string = (await response!.json()).checkoutSessionId;
+      expect(id).toMatch(/^cs_test_/);
+      sessions.add(id);
+      await expect(page.locator('[data-checkout-session-id]')).toHaveAttribute('data-checkout-session-id', id);
+      await expect(number).toBeVisible({ timeout: 45000 });
+      return id;
+    };
+    try {
+      await acceptAllCookies(page);
+      const query = new URLSearchParams();
+      if (custom) query.set('amount', '20');
+      if (!custom || choice === 'invalid amount') query.set('email', email);
+      if (event) query.set('session', paidDate);
+      if (coupon) query.set('coupon', `OTHER-${code}`);
+      await page.goto(`/en/checkout/${product.slug}?${query}`);
+      let id = await session(await startNativeCheckout(page));
+      for (let round = 0; round < (coupon ? 2 : 1); round++) {
+        if (choice === 'rapid return') {
+          const paused = new Promise<void>(resolve => { resume = resolve; });
+          await page.route('**/api/create-payment-intent', async route => { await paused; await route.continue(); }, { times: 1 });
+        }
+        const closing = page.waitForRequest(r => r.url().endsWith('/api/create-payment-intent') && r.postDataJSON().expireOnly);
+        if (coupon) {
+          await page.getByLabel('Discount code', { exact: true }).fill(code);
+          await page.getByRole('button', { name: 'Apply', exact: true }).click();
+          await expect(free).toBeVisible();
+        } else if (event) {
+          if (choice === 'event notice') {
+            await page.route('**/api/create-payment-intent', route => route.fulfill({ status: 409, json: { error: 'sold_out' } }), { times: 1 });
+          }
+          await page.locator(`input[value="${otherDate}"]`).check();
+          if (choice === 'event notice') await expect(page.getByRole('button', { name: 'Choose a session' })).toBeVisible();
+          else await expect(free).toBeVisible();
+        } else if (choice === 'invalid amount') await amount.fill('');
+        else if (custom) {
+          await page.getByRole('button', { name: 'Free', exact: true }).click();
+          await free.fill(email);
+        } else {
+          await quantity.fill(choice === 'sale limit' ? '4' : '6');
+          await expect(choice === 'sale limit' ? page.getByTestId('sale-units-notice') : page.locator('#checkoutQuantity-error')).toBeVisible();
+        }
+        const closed = await closing;
+        if (choice !== 'rapid return') expect((await closed.response())?.ok()).toBe(true);
+        const opening = page.waitForRequest(r => r.url().endsWith('/api/create-payment-intent') && !r.postDataJSON().expireOnly, { timeout: 15000 });
+        if (coupon) await page.getByRole('button', { name: 'Remove discount code' }).click();
+        else if (event) await page.locator(`input[value="${paidDate}"]`).check();
+        else if (custom) await amount.fill('20');
+        else await quantity.fill('1');
+        resume?.();
+        const request = await opening;
+        if (choice === 'free amount') expect(request.postDataJSON().email).toBe(email);
+        const next = await session(await request.response());
+        expect(next).not.toBe(id);
+        if (custom && choice !== 'invalid amount') expect((await stripe.checkout.sessions.retrieve(next)).customer_email).toBe(email);
+        expect((await stripe.checkout.sessions.retrieve(id)).status).toBe('expired');
+        id = next;
+      }
+      if (choice !== 'free amount' && choice !== 'free date') return;
+      await page.locator('#fullName').fill('Return Buyer');
+      for (const box of await page.locator('input[type=checkbox][required]').all()) if (await box.isVisible() && !await box.isChecked()) await box.check();
+      await number.fill('4242424242424242');
+      await card.locator('input[name=expiry]').fill('1234');
+      await card.locator('input[name=cvc]').fill('123');
+      await declineLinkSignup(card);
+      await clickNativeCheckoutPay(page);
+      await page.waitForURL(/payment-status.*session_id=/);
+      expect(await stripe.checkout.sessions.retrieve(id)).toMatchObject({ payment_status: 'paid', amount_total: 2000, currency: 'pln' });
+      await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('session_id', id).single()).data?.status,
+        { timeout: 30000 }).toBe('completed');
+      if (event) {
+        const { data } = await db.from('seat_reservations').select('session_id,quantity,status,transaction:payment_transactions!inner(session_id)')
+          .in('session_id', [paidDate, otherDate]).neq('status', 'released').throwOnError();
+        expect(data).toEqual([{ session_id: paidDate, quantity: 1, status: 'confirmed', transaction: { session_id: id } }]);
+      }
+    } finally {
+      resume?.();
+      if (coupon) await deleteCoupons([coupon.id]);
+    }
   });
 }

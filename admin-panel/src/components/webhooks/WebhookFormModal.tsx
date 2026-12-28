@@ -142,6 +142,28 @@ export default function WebhookFormModal({
     return { ...prev, product_ids: Array.from(new Set([...prev.product_ids, ...visibleIds])) };
   });
 
+  // Stored headers are sent only to the address they were saved for, so a new address asks for them again.
+  const headersAgain = Boolean(editingEndpoint?.has_custom_headers) && !customState.deleteHeaders
+    && formData.url.trim() !== editingEndpoint?.url;
+
+  const storedHeaders = editingEndpoint?.has_custom_headers && !customState.deleteHeaders && (
+    <div className={`mb-2 p-2 bg-sf-deep border-2 ${fieldErrors.headers && headersAgain ? 'border-sf-danger' : 'border-sf-border-medium'}`}>
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-sm text-sf-muted">{t('customization.headersConfigured')}</span>
+        <button id="webhook-headers-delete" type="button" onClick={() => { setFieldErrors(prev => ({ ...prev, headers: undefined })); setCustomState((s) => ({ ...s, deleteHeaders: true })); }}
+          className="text-sm text-red-500 hover:underline">{t('customization.deleteHeaders')}</button>
+      </div>
+      <ul className="space-y-0.5">
+        {(editingEndpoint.custom_header_names ?? []).map((name) => (
+          <li key={name} className="flex justify-between text-xs font-mono text-sf-heading">
+            <span>{name}</span><span className="text-sf-muted">••••••</span>
+          </li>
+        ))}
+      </ul>
+      {headersAgain && <p className="mt-1 text-xs text-sf-warning">{t(customizationLocked ? 'customization.headersDeleteToMove' : 'customization.headersAgain')}</p>}
+    </div>
+  );
+
   // The data sections of the chosen events (purchase.completed until an event is chosen).
   const fieldEvents = formData.events.length > 0 ? formData.events : ['purchase.completed'];
   const fieldKeys = selectableDataKeys(fieldEvents);
@@ -170,22 +192,28 @@ export default function WebhookFormModal({
           id="webhook-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const invalidHeaders = !customizationLocked && !validateCustomHeaderRows(customState.headerRows
-              .filter(row => row.key.trim()).map(row => ({ ...row, key: row.key.trim() })));
+            const namedHeaders = customState.headerRows.filter(row => row.key.trim());
+            const missingHeaders = headersAgain && namedHeaders.length === 0;
+            const invalidHeaders = !customizationLocked && !validateCustomHeaderRows(namedHeaders.map(row => ({ ...row, key: row.key.trim() })));
             const noFields = !customizationLocked && fieldKeys.length > 0 && !fieldKeys.some((k) => customState.payloadFieldsSelected.includes(k));
             const errors = {
-              headers: invalidHeaders ? t('customization.headerInvalid') : undefined,
+              headers: invalidHeaders ? t('customization.headerInvalid')
+                : missingHeaders ? t(customizationLocked ? 'customization.headersDeleteToMove' : 'customization.headersAgain') : undefined,
               fields: noFields ? t('customization.fieldsRequired') : undefined,
               description: formData.description.length > 500 ? t('descriptionTooLong') : undefined,
               events: formData.events.length === 0 ? t('eventsRequired') : undefined,
             };
             setFieldErrors(errors);
             if (errors.description || errors.events || errors.headers || errors.fields) {
-              if (errors.fields) setShowCustom(true);
-              document.getElementById(errors.headers ? 'webhook-header-0' : errors.description ? 'webhook-description' : errors.events ? 'webhook-events' : 'webhook-fields')?.focus();
+              if (errors.fields || errors.headers) setShowCustom(true);
+              const target = errors.headers ? (missingHeaders ? 'webhook-headers-delete' : 'webhook-header-0') : errors.description ? 'webhook-description' : errors.events ? 'webhook-events' : 'webhook-fields';
+              const focus = () => document.getElementById(target)?.focus();
+              // The stored headers may sit in a section that only opens now.
+              if (missingHeaders) requestAnimationFrame(focus); else focus();
               return;
             }
-            const customization = customizationLocked ? {} : buildCustomizationPayload({
+            // Removing stored headers needs no licence, so a lapsed one does not pin the address.
+            const customization = customizationLocked ? (customState.deleteHeaders ? { custom_headers: null } : {}) : buildCustomizationPayload({
               ...customState,
               hadHeaders: editingEndpoint?.has_custom_headers ?? false,
               initial: editingEndpoint ? buildCustomState(editingEndpoint) : undefined,
@@ -413,6 +441,7 @@ export default function WebhookFormModal({
               <div className="mt-3 p-4 bg-sf-base border-2 border-sf-border-medium shadow-lg">
                 <p className="text-sm font-medium text-sf-heading">{t('customization.lockedTitle')}</p>
                 <p className="text-xs text-sf-muted">{t('customization.lockedDescription')}</p>
+                {storedHeaders && <div className="mt-3">{storedHeaders}</div>}
               </div>
             )}
 
@@ -464,22 +493,7 @@ export default function WebhookFormModal({
                 {/* Custom headers (write-only) */}
                 <div>
                   <label className="block text-sm font-medium text-sf-body mb-2">{t('customization.headersLabel')}</label>
-                  {editingEndpoint?.has_custom_headers && !customState.deleteHeaders && (
-                    <div className="mb-2 p-2 bg-sf-deep border-2 border-sf-border-medium">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm text-sf-muted">{t('customization.headersConfigured')}</span>
-                        <button type="button" onClick={() => setCustomState((s) => ({ ...s, deleteHeaders: true }))}
-                          className="text-sm text-red-500 hover:underline">{t('customization.deleteHeaders')}</button>
-                      </div>
-                      <ul className="space-y-0.5">
-                        {(editingEndpoint?.custom_header_names ?? []).map((name) => (
-                          <li key={name} className="flex justify-between text-xs font-mono text-sf-heading">
-                            <span>{name}</span><span className="text-sf-muted">••••••</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  {storedHeaders}
                   {customState.headerRows.map((row, i) => (
                     <div key={i} className="flex gap-2 mb-2">
                       <input id={`webhook-header-${i}`} aria-invalid={fieldErrors.headers ? true : undefined} aria-describedby={fieldErrors.headers ? 'webhook-header-error-0' : undefined} value={row.key} placeholder={t('customization.headerNamePlaceholder')}

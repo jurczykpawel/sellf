@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BUTTON_LABEL_MAX_LENGTH, CONFIG_KEYS, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH } from '@/lib/content-items';
 import { leadSettingsSchema } from '@/lib/leads/config';
+import { deliveryConsentFieldsSchema } from '@/lib/orders/delivery-consent';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
 
@@ -16,6 +17,8 @@ const isoDateOrEmpty = z
   .optional();
 
 const contentDelivery = z.enum(CONTENT_DELIVERY_TYPES);
+const salesMode = z.enum(['direct', 'managed']);
+const stripeTaxCode = z.string().regex(/^txcd_[0-9]{8}$/).nullable();
 const productType = z.enum(['one_time', 'subscription']);
 
 // Mirrors the { title, items } sections expected by validateFeatures and the product page
@@ -25,6 +28,8 @@ const featureSection = z.object({
 });
 
 const baseShape = {
+  sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement, a Stripe tax code and a one-time, tax-inclusive price (net only at 0% VAT), without events, custom pricing or bank transfer.'),
+  stripe_tax_code: stripeTaxCode.optional(),
   event_mode: z.boolean().optional(),
   allow_repeat_purchase: z.boolean().optional(),
   sessions: eventSessionsSchema.optional(),
@@ -75,6 +80,7 @@ const baseShape = {
   billing_interval: z.enum(['day', 'week', 'month', 'year']).nullable().optional(),
   billing_interval_count: z.number().int().positive().nullable().optional(),
   trial_days: z.number().int().nonnegative().nullable().optional(),
+  payment_grace_days: z.number().int().min(0).max(90).optional(),
   auto_grant_duration_days: z.number().int().nonnegative().nullable().optional(),
   allow_custom_price: z.boolean().optional(),
   show_price_presets: z.boolean().optional(),
@@ -89,6 +95,7 @@ const baseShape = {
   suggested_amounts: z.array(z.number().nonnegative()).max(20).optional(),
   min_amount: z.number().nonnegative().nullable().optional(),
   ...leadSettingsSchema.shape,
+  ...deliveryConsentFieldsSchema.shape,
   embed_enabled: z.boolean().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   // Refund settings
@@ -173,7 +180,7 @@ const embeddedTerm = z.object({ id: z.uuid(), name: z.string(), slug: z.string()
 
 /** GET /api/v1/products/:id/deletion-impact (SQL product_deletion_impact). */
 export const ProductDeletionImpactDTO = z.object({
-  orders: z.number().int(), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
+  orders: z.number().int().describe('Placed orders; opened and abandoned checkouts are not counted'), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
   activeSubscriptions: z.number().int(), futureReservations: z.number().int(),
   affiliateRules: z.number().int(), affiliateCommissions: z.number().int(), bundles: z.number().int(),
   bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean().describe('An archived bundle blocks only permanent deletion') }))
@@ -200,15 +207,18 @@ const productSession = z.object({
 /** Product as returned by /api/v1/products: the columns of PRODUCT_API_FIELDS as SQL stores them. */
 export const ProductResponseDTO = z.object({
   id: z.uuid(),
-  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
+  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required delivery_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
   ...columns('name slug currency layout_template lead_consent_version lead_consent_text_pl lead_consent_text_en created_at updated_at', z.string()),
-  ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier', z.string().nullable()),
+  ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier delivery_consent_text_pl delivery_consent_text_en', z.string().nullable()),
   ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
   ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
+  ...columns('payment_grace_days', z.number().int()),
   sale_quantity_sold: z.number().int().describe('Units sold at the sale price (counted by the system, read-only)'),
   ...columns('preview_video_config content_config marketing_fields', jsonObject),
   price: z.number().describe('Major currency units'),
   product_type: productType,
+  sales_mode: salesMode,
+  stripe_tax_code: stripeTaxCode,
   content_delivery_type: contentDelivery,
   checkout_template: z.enum(['default', 'tip-jar', 'oto']),
   billing_interval: z.enum(['day', 'week', 'month', 'year']).nullable(),

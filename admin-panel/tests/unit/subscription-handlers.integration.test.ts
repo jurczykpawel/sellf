@@ -288,10 +288,13 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     const product = await createSubscriptionProduct();
     const customer = await createConfirmedCustomer(email);
     createdStripeCustomerIds.push(customer.id);
+    // Only a subscription started by a signed-in account tries to link the customer.
+    const { data: buyerId } = await platformClient!.rpc('find_user_id_by_email', { p_email: email });
+    expect(typeof buyerId).toBe('string');
     expect((await supabaseSeller!.from('stripe_customers').insert({ user_id: holder.data.user.id, stripe_customer_id: customer.id })).error).toBeNull();
     const errors = vi.spyOn(console, 'error');
     const warnings = vi.spyOn(console, 'warn');
-    const result = await handleSubscriptionCreated(makeFakeSubscription(customer.id, product.id), supabaseSeller as never, platformClient as never, stripe!);
+    const result = await handleSubscriptionCreated(makeFakeSubscription(customer.id, product.id, { metadata: { product_id: product.id, user_id: buyerId } }), supabaseSeller as never, platformClient as never, stripe!);
     expect(result.processed).toBe(true);
     expect(errors.mock.calls.flat().map(String).join(' ')).not.toContain('ensureStripeCustomerMapping');
     expect(warnings.mock.calls.flat().map(String).join(' ')).toContain(customer.id);
@@ -993,6 +996,8 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     const stripeShimPastDue = {
       ...stripe!,
       subscriptions: { ...stripe!.subscriptions, retrieve: async () => subPastDue },
+      // The paid period comes from the invoices; this fake subscription has none in Stripe.
+      invoices: { list: async () => ({ data: [] }) },
       customers: stripe!.customers,
     } as unknown as Stripe;
     const failed = makeFakeInvoice(sub.id, customer.id, email, {

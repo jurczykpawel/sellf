@@ -1,4 +1,5 @@
 import { readBrowserAttribution } from '@/lib/attribution/browser';
+import type { EventRegistration } from '@/lib/services/free-event-order';
 import type { MagicLinkErrorCode, MagicLinkFlow, MagicLinkResult } from './types';
 
 export interface MagicLinkClientRequest {
@@ -13,6 +14,7 @@ export interface MagicLinkClientRequest {
   couponCode?: string | null;
   successUrl?: string | null;
   customFieldValues?: Record<string, string>;
+  eventOrder?: EventRegistration;
   resend?: boolean;
 }
 
@@ -47,6 +49,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
   if (req.couponCode != null) body.couponCode = req.couponCode;
   if (req.successUrl != null) body.successUrl = req.successUrl;
   if (req.customFieldValues !== undefined) body.customFieldValues = req.customFieldValues;
+  if (req.eventOrder !== undefined) body.eventOrder = req.eventOrder;
   if (req.resend) body.resend = true;
   // Free signup: the purchase source travels with the magic link request (@see lib/attribution).
   if (req.flow === 'free_product') {

@@ -16,7 +16,7 @@ import {
 } from '@/lib/api';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { validateProductId, validateUUID } from '@/lib/validations/product';
-import { transformRefundRequestListItem } from '@/lib/refunds/api-transform';
+import { refundRequestForCaller, transformRefundRequestListItem } from '@/lib/refunds/api-transform';
 
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
@@ -136,7 +136,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Transform response
-    const transformedItems = requests.map(req => transformRefundRequestListItem(req));
+    const transformedItems = requests.map(req => refundRequestForCaller(transformRefundRequestListItem(req), auth.scopes));
 
     const { items, pagination } = createPaginationResponse(
       transformedItems,

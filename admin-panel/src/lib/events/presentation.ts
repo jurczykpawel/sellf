@@ -62,17 +62,19 @@ export function selectEventSession(sessions: EventSession[], requested: string |
 }
 
 export interface PurchasedEvent { id: string; starts_at: string; timezone: string; online_url: string | null; title: string | null }
-export interface EventOrder { transaction_id: string; status: string; customer_email?: string | null; order_details?: unknown }
+export interface EventOrder { transaction_id: string; status: string; order_status?: string; customer_email?: string | null; order_details?: unknown }
 export function eventMailData(events: PurchasedEvent[], locale = 'en'): Record<string, string> {
   const e = events[0]; if (!e) return {};
   return { event_date: formatEventDate(e.starts_at, e.timezone, locale),
     ...(e.online_url?.startsWith('https://') ? { event_online_url: e.online_url } : {}) };
 }
+/** A seat that is still taken while Stripe decides about its order. */
+export const isSeatInDispute = (o: EventOrder) => o.order_status === 'disputed' && o.status !== 'released';
 export function participantRows(orders: EventOrder[]): string[][] {
   return orders.flatMap(o => {
     const d = readOrderDetails(o.order_details);
     return (d.participants?.people.length ? d.participants.people : [{ first_name: d.buyer?.first_name ?? '', last_name: d.buyer?.last_name ?? '', email: o.customer_email ?? '' }])
-      .map(p => [o.transaction_id, o.status, p.first_name, p.last_name, p.email]);
+      .map(p => [o.transaction_id, isSeatInDispute(o) ? 'disputed' : o.status, p.first_name, p.last_name, p.email]);
   });
 }
 interface ParticipantCsvOptions { locale: string; t: (key: string) => string; session: { starts_at: string; timezone: string } }

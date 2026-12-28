@@ -1,6 +1,6 @@
 ---
 title: "Uruchamianie sklepu Sellf — najprostszy sposób"
-description: "Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: wszystko w przeglądarce, bez instalowania programów, bez terminala."
+description: "Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: prawie wszystko w przeglądarce, z jednym krokiem w terminalu dla bazy."
 ---
 
 Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation oraz magic-link. Zakupy gościa trafiają na konto po potwierdzeniu adresu użytego przy zakupie. Zobacz [konfigurację e-maili](/pl/email-setup/#włącz-potwierdzanie-adresów-e-mail).
@@ -14,7 +14,7 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 > ## 🏆 Najłatwiejsza metoda (ten przewodnik)
 >
 > - **Co:** przycisk one-click Vercel + wbudowana baza Supabase w Vercelu (Supabase Cloud, darmowy plan)
-> - **Wymagane umiejętności:** żadne — tylko przeglądarka
+> - **Wymagane umiejętności:** przeglądarka i jeden krok w terminalu metodą kopiuj-wklej
 > - **Czas konfiguracji:** ~20 minut
 > - **Koszt:** **$0/miesiąc** na start i większość małych sklepów Sellf zostaje na $0/miesiąc przez lata (Vercel Hobby + Supabase Free mają hojne limity — szczegóły niżej)
 > - **Prowizja Stripe** (na każdej ścieżce): ~2,9% + 0,30 USD od transakcji
@@ -43,7 +43,7 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 > | **1 GB storage plików** | Tylko jeśli wrzucasz pliki produktów do Supabase. Większość operatorów hostuje pliki na tańszych usługach (Cloudflare R2, Backblaze B2) i nigdy nie dotyka tego limitu. |
 > | **50 000 miesięcznie aktywnych użytkowników** | "Aktywny" = zalogowany. Mnóstwo miejsca dla sklepu z dziesiątkami tysięcy wracających klientów. |
 > | **2 projekty na organizację** | Jeden projekt na sklep. Jeśli chcesz testowy obok produkcyjnego, to drugi slot. |
-> | **Brak codziennych backupów (tylko 7-dniowe point-in-time recovery)** | Gdy utrata danych to "koniec biznesu", codzienne backupy z Pro są warte $25/miesiąc. |
+> | **Brak automatycznych backupów** | Gdy utrata danych to "koniec biznesu", codzienne backupy z Pro są warte $25/miesiąc. |
 >
 > Praktycznie: **zacznij za darmo**, aktualizuj w dniu w którym jeden z tych limitów faktycznie Cię uderza. Vercel i Supabase oba pokazują wykresy zużycia w dashboardach więc zobaczysz to z tygodniami zapasu.
 >
@@ -51,7 +51,7 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 >
 > **Nie jesteś pewien co wybrać?** Jeśli nigdy nie używałeś SSH do serwera, najłatwiejsza metoda (ten przewodnik) to właściwy wybór — sklep może zostać $0/miesiąc przez lata, a nawet przy skali koszty aktualizacji są skromne. Zawsze możesz później przenieść się na własny VPS żeby obciąć koszty; dane i sklep zostają te same.
 
-Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: **wszystko w przeglądarce, bez instalowania programów, bez terminala**.
+Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: **prawie wszystko w przeglądarce**. Jeden krok (załadowanie struktury bazy) wymaga terminala, w którym tylko wklejasz polecenia.
 
 **Łączny czas:** około 20 minut (większość to czekanie).
 
@@ -82,7 +82,7 @@ Upewnij się że masz:
 - Około 20 minut czasu
 - Menedżer haseł albo miejsce gdzie bezpiecznie zapiszesz hasła (bardzo ważne — utworzysz ich kilka)
 
-To wszystko. Nie musisz nic instalować na komputerze.
+Do Kroku 7b zainstalujesz jeszcze Git i Node.js.
 
 ---
 
@@ -170,6 +170,8 @@ Formularz "Configure Project" czeka na Ciebie. Dodamy bazę danych **PRZED** wyp
 
 ---
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 5: Pobierz klucze do obsługi płatności (5 minut)
 
 Teraz konfigurujemy Stripe, żeby Twój sklep mógł przyjmować płatności.
@@ -198,25 +200,19 @@ Masz oba klucze Stripe. Nie zamykaj zakładki Stripe — wrócimy do niej późn
 
 ---
 
-## Krok 6: Wygeneruj cztery klucze bezpieczeństwa (2 minuty)
+## Krok 6: Wygeneruj trzy klucze bezpieczeństwa (2 minuty)
 
-Sellf potrzebuje czterech losowych wartości "sekretnych" żeby zabezpieczyć Twój sklep. Są jak bardzo długie losowe hasła. Użyjemy darmowej strony żeby je wygenerować.
+Sellf potrzebuje trzech losowych wartości "sekretnych" żeby zabezpieczyć Twój sklep. Są jak bardzo długie losowe hasła. Zrobi je generator haseł w Twoim menedżerze haseł.
 
-1. **Otwórz nową zakładkę w przeglądarce**
-2. Przejdź na https://www.random.org/strings/
-3. Na stronie:
-   - **Number of strings:** wpisz `4`
-   - **Length of each string:** wpisz `40`
-   - **Characters to use:** zaznacz **Alphabetic characters (uppercase only)** ORAZ **Numeric digits** (odznacz pozostałe)
-   - **Make each string unique:** zaznacz **Yes**
-4. Kliknij **Get Strings**
-5. Zobaczysz 4 losowe ciągi znaków, każdy w osobnej linii. Skopiuj każdy do swojego pliku tekstowego z opisami:
-   - Pierwszy ciąg → opis "CHECKOUT_BINDING_SECRET"
-   - Drugi ciąg → opis "APP_ENCRYPTION_KEY"
-   - Trzeci ciąg → opis "LOGINWALL_SECRET"
-   - Czwarty ciąg → opis "(zapasowy — nie używany)"
+1. Otwórz generator haseł w menedżerze haseł
+2. Ustaw **długość** dokładnie na **43** znaki
+3. Włącz **tylko litery i cyfry** (bez symboli). Długość i rodzaj znaków są ważne: przy innej długości Sellf nie wystartuje
+4. Wygeneruj trzy wartości i wklej je do pliku tekstowego z opisami:
+   - Pierwsza → "CHECKOUT_BINDING_SECRET"
+   - Druga → "APP_ENCRYPTION_KEY"
+   - Trzecia → "LOGINWALL_SECRET"
 
-> **Po co mi to?** Sellf używa tych losowych wartości żeby cyfrowo podpisywać rzeczy (np. upewniać się że potwierdzenie płatności jest prawdziwe a nie podrobione). Są jak unikalny identyfikator Twojego sklepu. Generujesz je raz i nigdy nie musisz na nie patrzeć. **Nie udostępniaj ich nikomu.**
+> **Po co mi to?** Sellf używa tych losowych wartości do podpisywania (np. żeby sprawdzić, że potwierdzenie płatności jest prawdziwe) i do szyfrowania kluczy zapisanych w sklepie. Generujesz je raz. Przechowuj je bezpiecznie i **nie udostępniaj nikomu.**
 
 ---
 
@@ -231,18 +227,37 @@ Teraz wracamy do zakładki "Configure Project" w Vercelu (tej zostawionej w krok
 
    | Nazwa pola | Co wkleić |
    |---|---|
-   | `CHECKOUT_BINDING_SECRET` | Pierwszy losowy ciąg z random.org |
+   | `CHECKOUT_BINDING_SECRET` | Pierwsza wartość z Kroku 6 |
    | `TRUSTED_PROXY` | Słowo `true` (po prostu tyle, cztery litery, małymi) |
-   | `APP_ENCRYPTION_KEY` | Drugi losowy ciąg z random.org |
-   | `LOGINWALL_SECRET` | Trzeci losowy ciąg z random.org |
+   | `APP_ENCRYPTION_KEY` | Druga wartość z Kroku 6 |
+   | `LOGINWALL_SECRET` | Trzecia wartość z Kroku 6 |
    | `STRIPE_SECRET_KEY` | Klucz Stripe zaczynający się od `sk_test_...` |
    | `STRIPE_PUBLISHABLE_KEY` | Klucz Stripe zaczynający się od `pk_test_...` |
+   | `SELLF_ADMIN_EMAIL` | Zalecane: Twój adres e-mail. Dodaj jako kolejną zmienną |
    | `SITE_URL` | Wpisz: `https://sellf-` + Twoja-nazwa-Vercel + `.vercel.app` — możesz też zostawić puste na razie |
 
    (Ustawienia Supabase są już wypełnione — Vercel dodał je w kroku 4.)
 
 5. Kliknij duży przycisk **Deploy** na dole
 6. Vercel zacznie stawiać Twój sklep online. Zobaczysz ekran z postępem. **Trwa to około 3-5 minut** — idź po kawę.
+
+---
+
+## Krok 7b: Załaduj strukturę bazy (wymagane, jeden raz)
+
+Nowa baza jest pusta: przycisk Deploy nie tworzy tabel Sellfa. Dopóki ich nie załadujesz, sklep pokazuje błąd "500".
+
+To jedyny krok, który wymaga terminala. Najpierw zainstaluj [Git](https://git-scm.com/downloads) i [Node.js](https://nodejs.org/), potem uruchom:
+
+```bash
+git clone https://github.com/jurczykpawel/sellf.git
+cd sellf
+npx supabase login
+npx supabase link --project-ref <TWOJ_PROJECT_REF>
+npx supabase db push
+```
+
+Project ref to napis po `/project/` w adresie Twojego projektu na https://supabase.com/dashboard. Polecenie `link` zapyta o hasło do bazy z Kroku 4.
 
 ---
 
@@ -253,7 +268,7 @@ Teraz wracamy do zakładki "Configure Project" w Vercelu (tej zostawionej w krok
 3. Powinieneś zobaczyć stronę główną Sellfa pod adresem typu `https://sellf-twoja-nazwa.vercel.app`
 4. **Zapisz albo zakładkuj ten adres** — to Twój sklep
 
-Jeśli widzisz błąd "500": nie panikuj. Czasem pierwsza wizyta zawodzi bo baza danych jeszcze się konfiguruje. Odśwież stronę po 30 sekundach. Jeśli wciąż nie działa, zobacz sekcję **Rozwiązywanie problemów** na dole.
+Jeśli widzisz błąd "500", sprawdź, czy Krok 7b skończył się bez błędów, i odśwież stronę. Jeśli wciąż nie działa, zobacz sekcję **Typowe problemy** na dole.
 
 ---
 
@@ -264,10 +279,10 @@ Sklep jest online ale Stripe jeszcze nie wie jak wysyłać mu powiadomienia o p�
 1. Otwórz URL swojego sklepu (adres `*.vercel.app` z Kroku 8)
 2. Kliknij **Sign up** albo **Login** → wpisz email → submit
 3. Sprawdź skrzynkę (i spam — darmowy SMTP Supabase często tam ląduje). Kliknij magic link
-4. Jesteś w panelu admina. **Pierwsza osoba która się zarejestruje automatycznie staje się adminem** — czyli Ty.
-5. Kliknij **Settings** w menu po lewej (albo idź na `/dashboard/settings`)
-6. Otwórz zakładkę **Payments**
-7. Znajdź kafelek **Stripe Webhook**. Kliknij **Zarejestruj webhook**
+4. Jesteś w panelu admina. **Tak zostajesz adminem**: gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.
+5. Kliknij **Ustawienia** w menu po lewej (albo idź na `/dashboard/settings`)
+6. Otwórz zakładkę **Płatności**
+7. Znajdź sekcję **Webhook Endpoint**. Kliknij **Utwórz webhook**
 8. To wszystko. Sellf wywołuje Stripe za Ciebie: tworzy webhook endpoint wskazujący na Twój sklep, subskrybuje wszystkie potrzebne eventy i zapisuje signing secret zaszyfrowany w Twojej bazie.
 
 > **Co się właśnie stało?** Bez kopiowania, bez wycieczki do Stripe Dashboard, bez edytowania env vars. Sellf trzyma signing secret w Twojej bazie Supabase zamiast w env var, więc to działa w momencie kliknięcia przycisku.
@@ -279,7 +294,7 @@ Sklep jest online ale Stripe jeszcze nie wie jak wysyłać mu powiadomienia o p�
 Jesteś już zalogowany jako admin z Kroku 9 — teraz weryfikujesz że prawdziwa płatność przechodzi end-to-end.
 
 1. W panelu admina utwórz testowy produkt:
-   - Kliknij **Products** → **New product**
+   - Kliknij **Produkty** → **Dodaj produkt**
    - Title: "Produkt testowy"
    - Price: 5 (PLN/USD/EUR — wybierz walutę)
    - Kliknij **Save**
@@ -300,7 +315,7 @@ Teraz sprawdź czy Stripe dostał płatność:
 
 Powinno być też w Twoim panelu admina:
 
-9. Wróć do sklepu, kliknij **Admin → Payments**
+9. Wróć do sklepu, kliknij **Płatności** w menu po lewej
 10. Twoja testowa płatność też tu jest (webhook zarejestrowany w Kroku 9 to to co tworzy ten wiersz)
 
 🎉 Twój sklep w pełni działa. Dodawaj prawdziwe produkty, udostępniaj link światu, sprzedawaj.
@@ -319,7 +334,7 @@ Gdy jesteś gotowy przyjmować prawdziwe pieniądze:
    - `STRIPE_SECRET_KEY` → Twój `sk_live_...`
    - `STRIPE_PUBLISHABLE_KEY` → Twój `pk_live_...`
 6. Redeploy (Deployments → ostatni → trzy kropki → Redeploy)
-7. Wróć do admina sklepu → **Settings → Payments** → kliknij **Zarejestruj webhook** jeszcze raz. Sellf tworzy świeży webhook na endpoint live Stripe i zapisuje nowy signing secret w bazie — ten sam one-click flow co w trybie test.
+7. Wróć do admina sklepu → **Ustawienia → Płatności** → przy webhooku kliknij **Ponownie zarejestruj**. Sellf tworzy świeży webhook na endpoint live Stripe i zapisuje nowy signing secret w bazie — ten sam one-click flow co w trybie test.
 
 Teraz przyjmujesz prawdziwe pieniądze. Prawdziwi klienci płacą prawdziwymi kartami, pieniądze lądują na Twoim koncie bankowym zgodnie z normalnym harmonogramem Stripe.
 
@@ -391,7 +406,7 @@ Ten przewodnik używa **najłatwiejszej ścieżki** (Vercel + Supabase Cloud, ob
 
 ### "Widzę błąd 500 gdy wchodzę na sklep"
 
-Najczęstsza przyczyna: baza nie jest jeszcze w pełni gotowa. Poczekaj 1 minutę i odśwież.
+Najczęstsza przyczyna: struktura bazy nie jest załadowana (Krok 7b).
 
 Jeśli to nie pomoże:
 1. Wejdź na https://supabase.com/dashboard
@@ -420,11 +435,7 @@ Wyczyść ciasteczka przeglądarki dla URL sklepu, potem zaloguj się ponownie.
 
 ### "Jak zaktualizować Sellf do najnowszej wersji?"
 
-1. Otwórz projekt sklepu w Vercelu
-2. Idź do zakładki **Deployments**
-3. Kliknij **Redeploy** na najnowszym wdrożeniu
-
-Vercel pobierze najnowszy kod Sellfa z Twojej kopii w GitHubie. Jeśli od Twojej konfiguracji wyszły aktualizacje, będą włączone.
+**Redeploy** buduje od nowa kod, który już jest w Twojej kopii na GitHubie; nowej wersji nie pobiera. Aktualizacja: zrób kopię bazy, wprowadź nowe wydanie do swojej kopii, zastosuj jego migracje bazy (polecenia `link` i `db push` z Kroku 7b, uruchomione w nowym wydaniu), a potem wdróż. Zobacz [Aktualizacje](/pl/ui-upgrades/).
 
 ### "Chcę usunąć sklep i zacząć od nowa"
 

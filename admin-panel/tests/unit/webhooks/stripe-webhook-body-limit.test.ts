@@ -8,6 +8,9 @@ vi.mock('@/lib/stripe/server', () => stripeServer);
 
 const rateLimiting = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
+  checkRateLimitForIdentifier: vi.fn(),
+  getRateLimitIdentifier: vi.fn(async () => 'ip:203.0.113.7'),
+  hasRateLimitSlot: vi.fn(async () => true),
   RATE_LIMITS: { STRIPE_WEBHOOK: { maxRequests: 100, windowMinutes: 1, actionType: 'stripe_webhook' } },
 }));
 vi.mock('@/lib/rate-limiting', () => rateLimiting);
@@ -20,7 +23,7 @@ vi.mock('@/lib/supabase/admin', () => supabaseAdmin);
 
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => ({
-    get: (k: string) => (k === 'stripe-signature' ? 'sig_test' : null),
+    get: (k: string) => (k === 'stripe-signature' ? 't=1,v1=sig_test' : null),
   })),
 }));
 

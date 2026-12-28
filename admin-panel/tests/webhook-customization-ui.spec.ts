@@ -213,6 +213,27 @@ test.describe('Webhook payload customization form', () => {
     // has_custom_headers is now false.
     await expect.poll(async () => (await fetchEndpoint(url)).custom_headers_encrypted, { timeout: 10000 }).toBeNull();
   });
+  test('edit: a new address asks for the stored headers again @J68', async ({ page }) => {
+    const url = `${URL_PREFIX}address-${Date.now()}`;
+    const moved = `${url}-moved`;
+    const { error } = await supabaseAdmin.from('webhook_endpoints').insert({ url, events: ['purchase.completed'],
+      secret: `whsec_${'e2'.repeat(32)}`, is_active: false, custom_headers_encrypted: 'stored-placeholder' });
+    expect(error).toBeNull();
+    try {
+      await gotoWebhooks(page, admin.email, admin.password);
+      await page.getByRole('button', { name: `Edit ${url}`, exact: true }).click();
+      await page.locator('#webhook-form input[type="url"]').fill(moved);
+      await page.getByRole('button', { name: 'Update' }).click();
+      await expect(page.locator('#webhook-header-error-0')).toContainText('Enter the headers again or delete them');
+      await page.locator('#webhook-headers-delete').click();
+      await page.getByRole('button', { name: 'Update' }).click();
+      await expect(page.locator('#webhook-form')).toBeHidden();
+      expect((await fetchEndpoint(moved)).custom_headers_encrypted).toBeNull();
+    } finally {
+      await supabaseAdmin.from('webhook_endpoints').delete().in('url', [url, moved]);
+    }
+  });
+
   test('validates custom header names beside the field before saving @J68', async ({page}) => {
     await gotoWebhooks(page,admin.email,admin.password); await openAddEndpoint(page);
     const url=`${URL_PREFIX}validation-${Date.now()}`;

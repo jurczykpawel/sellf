@@ -1,8 +1,13 @@
 /** Public transfer placement. @see lib/orders/bank-transfer-config.ts */
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
+import { bumpOfferCookie, chargedBumpPrice } from '@/lib/orders/bump-offer';
+import { BUMP_OFFER_ENDED } from '@/lib/checkout/bump-offer-code';
 import { after, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
+import { checkoutCurrency, productCurrencyRequired } from '@/lib/fx/checkout';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -16,31 +21,45 @@ import { issueInvoiceForTransaction } from '@/lib/invoicing/service';
 import { createTransferTokenSigner } from '@/lib/orders/transfer-token';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
 import { dispatchTransferEvent } from '@/lib/orders/bank-transfer-service';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
-import { getClientIp } from '@/lib/security/client-ip';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
+import { holdCheckout, saleUnitsRefusal, SALE_UNITS_CODE } from '@/lib/checkout/holds';
+import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttribution } from '@/lib/attribution/store';
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import type { NextRequest } from 'next/server';
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { Json } from '@/types/database';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
+import { acceptedConsentSchema, consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/delivery-consent';
+import { consentRecord, localizedConsentProducts } from '@/lib/orders/delivery-consent-server';
 const inputSchema = z.object({
-  productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
+  currency: checkoutCurrency, productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
   sessionId: z.uuid().optional(), bumpProductIds: z.array(z.uuid()).max(20).default([]), couponCode: z.string().trim().max(100).optional(),
   moduleValues: z.record(z.string(), z.unknown()), termsAccepted: z.boolean().optional(), locale: z.enum(['pl', 'en']).default('en'),
   captchaToken: z.string().min(1).max(16384), customFieldValues: z.record(z.string(), z.string()).optional(),
-  attribution: z.record(z.string(), z.unknown()).optional(),
+  attribution: z.record(z.string(), z.unknown()).optional(), saleSoldOut: z.boolean().optional(),
+  /** Add-ons the page showed at their counted special price. */
+  shownBumpOffers: z.array(z.uuid()).max(20).optional(),
+  shownUnitPrice: z.number().nonnegative().optional(),
+  deliveryConsent: acceptedConsentSchema.optional(),
 }).strict();
+/** Orders an hour for one e-mail or NIP (each): per network and across networks. */
+const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
+const TRANSFER_IDENTITY_WINDOW_MINUTES = 60;
 const couponSchema = z.object({ valid: z.literal(true), id: z.uuid(), code: z.string(), discount_type: z.enum(['percentage', 'fixed', 'set_price']),
   discount_value: z.number(), exclude_order_bumps: z.boolean(), allowed_product_ids: z.array(z.string()).optional() });
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
   try {
-    if (!request.headers.get('content-type')?.includes('application/json')) return fail('JSON required', 415);
+    if (!isJsonContentType(request)) return fail('JSON required', 415);
     if (!await checkRateLimit('bank_transfer_place', 10, 5)) return fail('Too many orders', 429);
     const parsed = inputSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) return fail('Invalid order');
@@ -56,6 +75,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const db = createAdminClient();
     const { data: product, error } = await db.from('products').select('*').eq('id', body.productId).eq('is_active', true).single();
     if (error || !product) return fail('Product not found', 404);
+    if (body.currency && body.currency !== product.currency) return NextResponse.json(productCurrencyRequired, { status: 400 });
+    const problem = await paymentModeProblem(db, product, { entry: 'bank_transfer', locale: body.locale });
+    if (problem) return NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status });
     ProductValidationService.validateTemporalAvailability(product as ValidatedProduct);
     const { data: settings } = await db.from('bank_transfer_config').select('*').single();
     const config = bankTransferConfigSchema.safeParse(settings && Object.fromEntries(Object.entries(settings).filter(([k]) => k !== 'id')));
@@ -70,21 +92,28 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!buyer || typeof buyer !== 'object' || Array.isArray(buyer)) return fail('Transfer unavailable');
     buyer.email = email;
     if (body.quantity !== undefined && body.quantity !== validation.quantity) return fail('Quantity mismatch');
-    for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {
-      const key = createHash('sha256').update(identifier).digest('hex');
-      if (!await checkRateLimitForIdentifier('bank_transfer_identity', 10, 60, key)) return fail('Too many orders', 429);
-    }
     const defs = validateCustomFieldDefinitions(product.custom_checkout_fields ?? []);
     if (!defs.ok) return fail('Invalid checkout configuration', 500);
-    const custom = validateCustomFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
+    const custom = validateOrderFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
     if (!custom.ok) return NextResponse.json({ error: 'Invalid custom fields', fieldErrors: custom.errors }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     let price = getEffectiveUnitPrice(product);
-    const ip = getClientIp(request);
+    const ip = rateLimitSource(getClientIp(request));
     if (product.event_mode) {
       const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: null });
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
     }
+    // The buyer accepted the regular price after the sale units ran out; the database counts the units at placement.
+    if (body.saleSoldOut && !product.event_mode && product.sale_quantity_limit != null && price === product.sale_price) {
+      const units = await holdCheckout(db, { sessionId: null, productId: product.id, couponId: null, quantity: validation.quantity,
+        unitPrice: price, currency: product.currency, email, source: null, expiresAt: null });
+      if (!units.ok && units.left === 0) price = product.price;
+    }
+    if (!product.event_mode && body.shownUnitPrice != null && body.shownUnitPrice !== price) {
+      return NextResponse.json({ code: 'price_changed', price }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const lowPrice = product.event_mode ? null : belowSellerMinimum(price, product);
+    if (lowPrice) return fail(lowPrice);
     const { data: offers, error: offerError } = await db.rpc('get_product_order_bumps', { product_id_param: product.id });
     if (offerError) return fail('Order bumps unavailable', 503);
     const requested = [...new Set(body.bumpProductIds)];
@@ -93,20 +122,35 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { data: bumpRows, error: bumpError } = requested.length
       ? await db.from('products').select('*').in('id', requested).eq('is_active', true) : { data: [], error: null };
     if (bumpError || bumpRows?.length !== requested.length) return fail('Invalid order bump');
+    const charged = new Map(selected.map(b => [b!.bump_product_id,
+      chargedBumpPrice(b!, request.cookies.get(bumpOfferCookie(b!.bump_id))?.value, b!.bump_id)]));
+    // The buyer saw a price that has ended meanwhile: no order yet, the page shows the new one first.
+    const ended = (body.shownBumpOffers ?? []).filter(id => charged.get(id)?.offerEnded);
+    if (ended.length) {
+      return NextResponse.json({ error: 'Special offer ended', code: BUMP_OFFER_ENDED, endedBumpOffers: ended }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const consentNeeded = consentGroups(localizedConsentProducts([product, ...(bumpRows ?? [])], body.locale), body.locale);
+    if (!hasConsent(consentNeeded, body.deliveryConsent)) {
+      return NextResponse.json({ error: 'Consent required', code: DELIVERY_CONSENT_CODE, deliveryConsent: consentNeeded }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
     const orderBumpIds: Record<string, string> = {}; const accessOverrides: Record<string, number | null> = {};
     const toProduct = (p: typeof product) => ({ id: p.id, name: p.name, currency: p.currency,
       vatRate: p.vat_rate, priceIncludesVat: p.price_includes_vat, vatExempt: p.vat_exempt });
     const bumps = (bumpRows ?? []).map(p => {
       const offer = selected.find(b => b?.bump_product_id === p.id)!;
       orderBumpIds[p.id] = offer.bump_id; accessOverrides[p.id] = offer.bump_access_duration;
-      return { product: toProduct(p), price: offer.bump_price };
+      return { product: toProduct(p), price: charged.get(p.id)!.price };
     });
     let coupon = null;
     if (body.couponCode) {
+      if (await couponBudgetSpent(body.couponCode)) return fail('Too many attempts', 429);
       const verified = await db.rpc('verify_coupon', { code_param: normalizeCouponCode(body.couponCode), product_id_param: product.id,
-        customer_email_param: email, currency_param: product.currency });
+        customer_email_param: email, currency_param: product.currency, reserve_param: false });
       const value = couponSchema.safeParse(verified.data);
-      if (verified.error || !value.success) return fail('Invalid coupon');
+      if (verified.error || !value.success) {
+        if (!verified.error && !await recordRejectedCouponAttempt(body.couponCode)) return fail('Too many attempts', 429);
+        return fail('Invalid coupon');
+      }
       coupon = value.data;
     }
     const { specs, isFree } = buildCheckoutLineSpecs({ main: toProduct(product), mainPrice: price,
@@ -119,7 +163,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const order = {
       product_id: product.id, currency: product.currency.toUpperCase(), customer_email: email, user_id: user?.id ?? null, terms_required: termsRequired,
       order_details: { v: 1, ...validation.details }, custom_field_values: custom.values, coupon_id: coupon?.id ?? null,
-      metadata: { event_ip: ip, locale: body.locale, [ATTRIBUTION_REF_KEY]: attributionRef },
+      metadata: { event_ip: ip, locale: body.locale, [ATTRIBUTION_REF_KEY]: attributionRef,
+        delivery_consent: consentRecord(consentNeeded, body.locale) },
     };
     // Measured as place_order will see it, before any write (attribution included).
     if (transferOrderPayloadByteLength(order, {
@@ -127,14 +172,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }) > ORDER_PAYLOAD_MAX_BYTES) {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
     }
+    // Counted last, so a form that fails a check uses up nobody's allowance.
+    const network = await getRateLimitIdentifier();
+    for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {
+      const key = createHash('sha256').update(identifier).digest('hex');
+      if (!await checkIdentityRateLimit('bank_transfer_identity', key, network, TRANSFER_IDENTITY_LIMITS, TRANSFER_IDENTITY_WINDOW_MINUTES)) return fail('Too many orders', 429);
+    }
     await storeCheckoutAttribution(db, [attributionRef], body.attribution, await attributionRequestContext(request.headers));
     const placed = await db.rpc('bank_transfer_order', { p_order: order as unknown as Json, p_lines: lines as unknown as Json });
+    if (placed.error?.message === SALE_UNITS_CODE) {
+      return NextResponse.json(saleUnitsRefusal(Number(placed.error.details)), { status: 409, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (placed.error) return fail(placed.error.code === 'P0429' ? 'Unpaid order limit reached' : 'Order placement failed', placed.error.code === 'P0429' ? 429 : placed.error.code === 'P0409' ? 409 : 400);
     const result = placed.data as { transaction_id: string; order_number: number; amount: number; currency: string; dueAt: string; releaseAt: string | null; transfer: Json };
     after(async () => {
       await issueInvoiceForTransaction(result.transaction_id, { client: db });
       await sendOrderNotice(db, result.transaction_id, 'placed');
-      // An issued invoice holds the order without expiry (DB trigger); announce it, the reservation job recovers failures.
+      // An issued invoice keeps a seat until the payment term (DB trigger); announce it, the reservation job recovers failures.
       try { await dispatchTransferEvent(db, result.transaction_id, 'order.invoice_issued'); } catch { console.error('[bank-transfer] Invoice event awaiting recovery:', result.transaction_id); }
     });
     try { await dispatchTransferEvent(db, result.transaction_id, 'order.placed'); }

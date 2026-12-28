@@ -736,7 +736,7 @@ test.describe('Payment Flow - Success Redirect & Magic Link', () => {
     await signInUser(page, email, 'TestPassword123!');
 
     // Go to payment status
-    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_test_logged_123`);
+    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_testlogged123`);
     await page.waitForTimeout(2000);
 
     // Should show success
@@ -791,7 +791,7 @@ test.describe('Payment Flow - Failed Payments', () => {
     });
 
     // Go to payment status with failed payment
-    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_test_failed_123`);
+    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_testfailed123`);
     await page.waitForTimeout(2000);
 
     // Should show error message
@@ -829,7 +829,7 @@ test.describe('Payment Flow - Failed Payments', () => {
     await signInUser(page, email, 'TestPassword123!');
 
     // Try to access payment status (should show failure)
-    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_test_failed_456`);
+    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_testfailed456`);
     await page.waitForTimeout(2000);
 
     // Verify NO access was granted in database
@@ -866,7 +866,7 @@ test.describe('Payment Flow - Failed Payments', () => {
       });
     });
 
-    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_test_processing_123`);
+    await page.goto(`/pl/p/${testProduct.slug}/payment-status?payment_intent=pi_testprocessing123`);
     await page.waitForTimeout(2000);
 
     // Should show processing message
@@ -889,7 +889,7 @@ test.describe('Payment Flow - Failed Payments', () => {
       });
     });
 
-    await page.goto(`/pl/p/${testProduct.slug}/payment-status?session_id=cs_test_expired_123`);
+    await page.goto(`/pl/p/${testProduct.slug}/payment-status?session_id=cs_test_expired123`);
     await page.waitForTimeout(2000);
 
     // Should show expired message

@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies, setConsentPreferences } from './helpers/consent';
@@ -14,7 +15,13 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !ANON_KEY) {
   throw new Error('Missing Supabase env variables for testing');
 }
 
+const anonymousIds: string[] = [];
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/(?:www\.googletagmanager\.com|connect\.facebook\.net|cloud\.umami\.is|analytics\.test\.com)\//, route =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }));
+});
+
 
 // Test GTM Container ID
 const TEST_GTM_ID = 'GTM-TRACK01';
@@ -161,9 +168,12 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
   let testProduct: any;
   let freeProduct: any;
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure integrations with GTM and FB Pixel
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -177,7 +187,7 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
       .from('products')
       .insert({
         name: `Tracking Test Product ${Date.now()}`,
-        slug: `tracking-test-${Date.now()}`,
+        slug: `tracking-test-${crypto.randomUUID()}`,
         price: 99,
         currency: 'PLN',
         description: 'Test product for tracking events',
@@ -195,7 +205,7 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
       .from('products')
       .insert({
         name: `Free Tracking Test ${Date.now()}`,
-        slug: `free-tracking-${Date.now()}`,
+        slug: `free-tracking-${crypto.randomUUID()}`,
         price: 0,
         currency: 'PLN',
         description: 'Free product for lead tracking',
@@ -209,6 +219,7 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     // Cleanup test products
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
@@ -217,8 +228,6 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
       await supabaseAdmin.from('products').delete().eq('id', freeProduct.id);
     }
 
-    // Reset integrations config
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test('should fire view_item and begin_checkout events on paid product checkout page', async ({ page }) => {
@@ -274,7 +283,7 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
     // Navigate to free product checkout
     await page.goto(`/checkout/${freeProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     const dataLayerEvents = await getDataLayerEvents(page);
 
@@ -293,7 +302,8 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(3000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
+    await expect.poll(async () => (await getFbqCalls(page)).some(c => c.event === 'ViewContent')).toBe(true);
 
     const dataLayerEvents = await getDataLayerEvents(page);
     const fbqCalls = await getFbqCalls(page);
@@ -319,7 +329,7 @@ test.describe('Tracking Events - DataLayer & FB Pixel', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     const dataLayerEvents = await getDataLayerEvents(page);
     const viewItemEvent = dataLayerEvents.find((e: any) => e.event === 'view_item');
@@ -344,9 +354,12 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
   let testProduct: any;
   let capturedCapiRequests: any[] = [];
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure integrations with FB CAPI enabled
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -364,7 +377,7 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
       .from('products')
       .insert({
         name: `CAPI Test Product ${Date.now()}`,
-        slug: `capi-test-${Date.now()}`,
+        slug: `capi-test-${crypto.randomUUID()}`,
         price: 150,
         currency: 'PLN',
         is_active: true,
@@ -377,10 +390,10 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test.beforeEach(async () => {
@@ -406,7 +419,7 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000); // Wait for CAPI calls
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'ViewContent')).toBe(true);
 
     // Verify CAPI request was made
     expect(capturedCapiRequests.length).toBeGreaterThan(0);
@@ -439,7 +452,8 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getFbqCalls(page)).some(c => c.event === 'ViewContent')).toBe(true);
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'ViewContent')).toBe(true);
 
     const fbqCalls = await getFbqCalls(page);
 
@@ -461,9 +475,12 @@ test.describe('Tracking Events - FB CAPI Integration', () => {
 test.describe('Tracking Events - Consent Mode Integration', () => {
   let testProduct: any;
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure integrations with consent ENABLED
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -476,7 +493,7 @@ test.describe('Tracking Events - Consent Mode Integration', () => {
       .from('products')
       .insert({
         name: `Consent Test Product ${Date.now()}`,
-        slug: `consent-test-${Date.now()}`,
+        slug: `consent-test-${crypto.randomUUID()}`,
         price: 50,
         currency: 'PLN',
         is_active: true,
@@ -489,10 +506,10 @@ test.describe('Tracking Events - Consent Mode Integration', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test('should initialize Google Consent Mode V2 defaults', async ({ page }) => {
@@ -504,7 +521,7 @@ test.describe('Tracking Events - Consent Mode Integration', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => typeof Reflect.get(window, 'gtag') === 'function');
 
     // Consent defaults are pushed by gtag('consent', 'default', {...}) before
     // any tag fires — its presence guarantees consent mode was initialised.
@@ -562,7 +579,7 @@ test.describe('Tracking Events - Consent Mode Integration', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.[0] === 'consent' && e[1] === 'default')).toBe(true);
 
     // Verify consent defaults are 'denied'
     const preConsentEvents = await getDataLayerEvents(page);
@@ -581,7 +598,7 @@ test.describe('Tracking Events - Consent Mode Integration', () => {
     const acceptBtn = page.locator('.cm-btn-success, button:has-text("Accept"), button:has-text("Zgoda")').first();
     await expect(acceptBtn).toBeVisible({ timeout: 5000 });
     await acceptBtn.click();
-    await page.waitForTimeout(1500);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.[0] === 'consent' && e[1] === 'update')).toBe(true);
 
     // Verify consent was updated to 'granted'
     const postConsentEvents = await getDataLayerEvents(page);
@@ -604,9 +621,12 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
   let testProduct: any;
   let capturedCapiRequests: any[] = [];
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure with permissive mode → conversions go out without consent (legacy behaviour)
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -624,7 +644,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
       .from('products')
       .insert({
         name: `Consent Test Product ${Date.now()}`,
-        slug: `consent-without-consent-${Date.now()}`,
+        slug: `consent-without-consent-${crypto.randomUUID()}`,
         price: 199,
         currency: 'PLN',
         is_active: true,
@@ -637,10 +657,10 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test.beforeEach(async () => {
@@ -683,6 +703,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     // Verify no CAPI requests were sent with consent=true
@@ -711,7 +732,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
     await mockStripe(page);
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'ViewContent')).toBe(true);
 
     // Verify ViewContent was sent with has_consent=false
     const viewContentReq = capturedCapiRequests.find(r => r.event_name === 'ViewContent');
@@ -744,7 +765,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(3000); // Extra time for consent-managed scripts
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'ViewContent')).toBe(true);
 
     // Ensure CAPI requests were actually made with consent
     expect(capturedCapiRequests.length).toBeGreaterThan(0);
@@ -763,6 +784,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const fbqCalls = await getFbqCalls(page);
@@ -788,6 +810,7 @@ test.describe('Tracking Events - Server-Side Conversions Without Consent', () =>
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const dataLayerEvents = await getDataLayerEvents(page);
@@ -805,9 +828,12 @@ test.describe('Tracking Events - Server-Side Conversions Disabled', () => {
   let testProduct: any;
   let capturedCapiRequests: any[] = [];
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure with strict mode → nothing leaves without consent
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -825,7 +851,7 @@ test.describe('Tracking Events - Server-Side Conversions Disabled', () => {
       .from('products')
       .insert({
         name: `No Server Consent Test ${Date.now()}`,
-        slug: `no-server-consent-${Date.now()}`,
+        slug: `no-server-consent-${crypto.randomUUID()}`,
         price: 299,
         currency: 'PLN',
         is_active: true,
@@ -838,10 +864,10 @@ test.describe('Tracking Events - Server-Side Conversions Disabled', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test.beforeEach(async () => {
@@ -874,6 +900,7 @@ test.describe('Tracking Events - Server-Side Conversions Disabled', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     // If any CAPI requests were made, they should all have has_consent=false
@@ -892,9 +919,12 @@ test.describe('Tracking Events - Partial Consent', () => {
   let testProduct: any;
   let capturedCapiRequests: any[] = [];
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure integrations with BOTH GTM and FB Pixel enabled, consent enabled, CAPI enabled
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -912,7 +942,7 @@ test.describe('Tracking Events - Partial Consent', () => {
       .from('products')
       .insert({
         name: `Partial Consent Test ${Date.now()}`,
-        slug: `partial-consent-${Date.now()}`,
+        slug: `partial-consent-${crypto.randomUUID()}`,
         price: 120,
         currency: 'PLN',
         description: 'Test product for partial consent scenarios',
@@ -926,10 +956,10 @@ test.describe('Tracking Events - Partial Consent', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (testProduct) {
       await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   test.beforeEach(async () => {
@@ -961,6 +991,8 @@ test.describe('Tracking Events - Partial Consent', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const dataLayerEvents = await getDataLayerEvents(page);
@@ -1011,6 +1043,8 @@ test.describe('Tracking Events - Partial Consent', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    await expect.poll(async () => (await getFbqCalls(page)).some(c => c.event === 'ViewContent')).toBe(true);
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const dataLayerEvents = await getDataLayerEvents(page);
@@ -1059,6 +1093,7 @@ test.describe('Tracking Events - Partial Consent', () => {
 
     await page.goto(`/checkout/${testProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const dataLayerEvents = await getDataLayerEvents(page);
@@ -1106,9 +1141,12 @@ test.describe('Tracking Events - Partial Consent', () => {
 test.describe('Tracking Events - Consent Logging E2E', () => {
   const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3777';
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Enable cookie consent + consent logging + GTM (so cookieconsent banner appears)
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       cookie_consent_enabled: true,
@@ -1118,14 +1156,13 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
   });
 
   test.afterAll(async () => {
-    // Clean up consent_logs entries created by tests
-    await supabaseAdmin.from('consent_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    // Reset integrations config
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
+    await restore?.();
+    if (anonymousIds.length) await supabaseAdmin.from('consent_logs').delete().in('anonymous_id', anonymousIds).throwOnError();
   });
 
   test('consent acceptance logged to database via API', async ({ request }) => {
-    const anonymousId = `test-anon-${Date.now()}`;
+    const anonymousId = `test-anon-${crypto.randomUUID()}`;
+    anonymousIds.push(anonymousId);
     const consents = {
       'google-tag-manager': true,
       'facebook-pixel': true,
@@ -1163,6 +1200,7 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
   test('consent logging disabled — returns disabled message without writing to DB', async ({ request }) => {
     // Disable consent logging
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       cookie_consent_enabled: true,
@@ -1170,7 +1208,8 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
       updated_at: new Date().toISOString(),
     });
 
-    const anonymousId = `test-disabled-${Date.now()}`;
+    const anonymousId = `test-disabled-${crypto.randomUUID()}`;
+    anonymousIds.push(anonymousId);
 
     const response = await request.post(`${BASE_URL}/api/consent`, {
       headers: { origin: BASE_URL },
@@ -1196,6 +1235,7 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
 
     // Re-enable for subsequent tests
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       cookie_consent_enabled: true,
@@ -1205,7 +1245,8 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
   });
 
   test('consent decline is logged with all services set to false', async ({ request }) => {
-    const anonymousId = `test-decline-${Date.now()}`;
+    const anonymousId = `test-decline-${crypto.randomUUID()}`;
+    anonymousIds.push(anonymousId);
     const declinedConsents = {
       'google-tag-manager': false,
       'facebook-pixel': false,
@@ -1246,6 +1287,7 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
       consentApiCalled = true;
       try {
         consentPayload = route.request().postDataJSON();
+        if (consentPayload.anonymous_id) anonymousIds.push(consentPayload.anonymous_id);
       } catch { /* non-JSON body */ }
       await route.continue();
     });
@@ -1255,7 +1297,7 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
       .from('products')
       .insert({
         name: `Consent Log Test ${Date.now()}`,
-        slug: `consent-log-${Date.now()}`,
+        slug: `consent-log-${crypto.randomUUID()}`,
         price: 10,
         currency: 'PLN',
         is_active: true,
@@ -1271,7 +1313,7 @@ test.describe('Tracking Events - Consent Logging E2E', () => {
       const acceptBtn = page.locator('.cm-btn-success, button:has-text("Accept"), button:has-text("Zgoda")').first();
       await expect(acceptBtn).toBeVisible({ timeout: 5000 });
       await acceptBtn.click();
-      await page.waitForTimeout(2000);
+      await expect.poll(() => consentApiCalled).toBe(true);
 
       // the cookieconsent callback should now POST to /api/consent
       expect(consentApiCalled).toBe(true);
@@ -1294,9 +1336,12 @@ test.describe('Tracking Events - Payment Flow Events', () => {
   let paidProduct: any;
   let freeProduct: any;
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Configure integrations with GTM and FB Pixel, consent disabled for simpler testing
     await supabaseAdmin.from('integrations_config').upsert({
+      consent_provider: 'sellf',
       id: 1,
       gtm_container_id: TEST_GTM_ID,
       facebook_pixel_id: TEST_FB_PIXEL_ID,
@@ -1314,7 +1359,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
       .from('products')
       .insert({
         name: `Payment Flow Test ${Date.now()}`,
-        slug: `payment-flow-${Date.now()}`,
+        slug: `payment-flow-${crypto.randomUUID()}`,
         price: 79,
         currency: 'PLN',
         description: 'Product for payment flow tracking tests',
@@ -1332,7 +1377,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
       .from('products')
       .insert({
         name: `Free Lead Test ${Date.now()}`,
-        slug: `free-lead-${Date.now()}`,
+        slug: `free-lead-${crypto.randomUUID()}`,
         price: 0,
         currency: 'PLN',
         description: 'Free product for generate_lead tracking',
@@ -1346,13 +1391,13 @@ test.describe('Tracking Events - Payment Flow Events', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (paidProduct) {
       await supabaseAdmin.from('products').delete().eq('id', paidProduct.id);
     }
     if (freeProduct) {
       await supabaseAdmin.from('products').delete().eq('id', freeProduct.id);
     }
-    await supabaseAdmin.from('integrations_config').update({ gtm_container_id: null, gtm_server_container_url: null, facebook_pixel_id: null, umami_website_id: null, umami_script_url: null, facebook_capi_token: null, facebook_capi_token_encrypted: null, facebook_capi_token_iv: null, facebook_capi_token_tag: null, cookie_consent_enabled: true }).eq('id', 1);
   });
 
   // -----------------------------------------------------------------------
@@ -1382,7 +1427,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
     // Navigate to the paid product checkout page so the tracking config is loaded
     await page.goto(`/checkout/${paidProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     // Call the trackEvent function directly in the browser with add_payment_info payload.
     // This mirrors what CustomPaymentForm does before checkout.confirm().
@@ -1455,7 +1500,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
 
     await page.goto(`/checkout/${paidProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     // Simulate add_payment_info with an order bump item (mirrors CustomPaymentForm logic)
     const bumpItem = { item_id: 'bump-product-id', item_name: 'Bonus Course', price: 29, quantity: 1 };
@@ -1540,7 +1585,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
     // Navigate to any page to initialise tracking config context
     await page.goto(`/checkout/${paidProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     // Simulate the purchase event exactly as PaymentStatusView fires it
     const transactionId = 'pi_test_txn_123';
@@ -1626,7 +1671,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
 
     await page.goto(`/checkout/${paidProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     // Simulate a Purchase CAPI call (same as sendToCAPI in client.ts)
     const transactionId = 'pi_capi_test_456';
@@ -1652,7 +1697,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
     }, { product: paidProduct, txnId: transactionId });
 
     // Wait for the CAPI request to be captured
-    await page.waitForTimeout(1000);
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'Purchase')).toBe(true);
 
     // Verify CAPI payload structure matches FBCAPIRequestPayload type
     const purchaseCapi = capturedCapiRequests.find(r => r.event_name === 'Purchase');
@@ -1789,7 +1834,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
 
     await page.goto(`/checkout/${freeProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
 
     // Simulate a Lead CAPI call
     await page.evaluate((product: any) => {
@@ -1812,7 +1857,7 @@ test.describe('Tracking Events - Payment Flow Events', () => {
       });
     }, freeProduct);
 
-    await page.waitForTimeout(1000);
+    await expect.poll(() => capturedCapiRequests.some(r => r.event_name === 'Lead')).toBe(true);
 
     // Verify CAPI payload
     const leadCapi = capturedCapiRequests.find(r => r.event_name === 'Lead');
@@ -1835,6 +1880,8 @@ test.describe('Tracking Events - Payment Flow Events', () => {
 
     await page.goto(`/checkout/${freeProduct.slug}`);
     await page.waitForLoadState('domcontentloaded');
+    await expect.poll(async () => (await getDataLayerEvents(page)).some(e => e?.event === 'view_item')).toBe(true);
+    // Observe the full window for forbidden late events.
     await page.waitForTimeout(2000);
 
     const dataLayerEvents = await getDataLayerEvents(page);

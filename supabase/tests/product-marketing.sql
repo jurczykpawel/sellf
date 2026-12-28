@@ -64,6 +64,7 @@ SELECT pg_temp.assert_true((SELECT price=0 AND product_type='one_time' FROM publ
 SELECT pg_temp.assert_true((SELECT price=0 AND recurring_price=49 AND product_type='subscription' AND marketing_fields->>'sourceLocale'='pl' FROM public.products WHERE slug='pro-membership-monthly'),'subscription pricing unchanged');
 SELECT pg_temp.assert_true((SELECT is_bundle AND marketing_fields->>'format'='bundle' FROM public.products WHERE slug='starter-bundle'),'bundle metadata round-trip');
 SELECT pg_temp.assert_true((SELECT NOT is_active AND length(marketing_fields#>>'{en,result}')=240 FROM public.products WHERE slug='sample-workshop-unavailable'),'unavailable long copy round-trip');
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true, pg_temp.invalid_metadata, pg_temp.denied TO PUBLIC;
 SET LOCAL ROLE anon;
 SELECT pg_temp.assert_true((SELECT count(*) > 0 FROM public.products WHERE marketing_fields IS NOT NULL), 'anon reads visible marketing');
 SELECT pg_temp.assert_true(pg_temp.denied('SELECT content_config FROM public.products'), 'delivery column unchanged');

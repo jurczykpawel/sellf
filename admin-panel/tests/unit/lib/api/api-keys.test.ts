@@ -391,7 +391,7 @@ describe('API Keys', () => {
 
     it('getScopeDescription should return descriptions for payment scopes', () => {
       expect(getScopeDescription(API_SCOPES.PAYMENTS_READ)).toBe('View payment transactions');
-      expect(getScopeDescription(API_SCOPES.PAYMENTS_WRITE)).toBe('Update payment metadata');
+      expect(getScopeDescription(API_SCOPES.PAYMENTS_WRITE)).toBe('Add order notes, book and cancel bank transfers, set co-creator shares');
     });
   });
 

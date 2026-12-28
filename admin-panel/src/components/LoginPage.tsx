@@ -41,6 +41,8 @@ export default function LoginPage({ shopName = 'Sellf' }: { shopName?: string })
   } else if (errorParam === 'session_lost') {
     errorTitle = t('auth.sessionLostTitle')
     errorMessage = t('auth.sessionLost')
+  } else if (errorParam === 'server_signout_failed') {
+    errorMessage = t('auth.serverSignOutFailed')
   } else if (errorParam === 'oauth_failed') {
     errorMessage = t('auth.oauthFailed')
   } else if (errorParam === 'disposable_email') {

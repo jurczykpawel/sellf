@@ -15,7 +15,7 @@ import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { waitForEmail, searchMessages, extractMagicLink } from '../../helpers/mailpit';
 
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, hasRateLimitSlot: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 
 it.each([['pl', false, false, false, 'none'], ['pl', true, false, false, 'none'], ['en', false, false, false, 'none'], ['en', true, false, false, 'none'], ['en', true, true, false, 'none'], ['en', true, false, true, 'none'], ['en', true, false, true, 'empty'], ['en', true, false, true, 'filled'], ['pl', false, false, true, 'none']] as const)('delivers a subscription invoice license in %s with confirmed=%s trial=%s legacy=%s stale=%s', async (locale, confirmed, trial, legacy, stale) => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);

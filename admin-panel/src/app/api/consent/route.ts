@@ -1,3 +1,4 @@
+import { isJsonContentType } from '@/lib/security/session-write-guard';
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
@@ -28,8 +29,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    if (!isJsonContentType(request)) {
       return NextResponse.json({ error: 'Content-Type must be application/json' }, { status: 415 });
     }
 

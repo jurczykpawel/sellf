@@ -62,6 +62,7 @@ export default function ApiKeysPageContent({ scopesLocked = false }: { scopesLoc
   const [keyToRotate, setKeyToRotate] = useState<ApiKey | null>(null);
   const [newKeySecret, setNewKeySecret] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
+  const [oldKeyActive, setOldKeyActive] = useState(false);
 
   // Fetch API keys
   const loadApiKeys = useCallback(async () => {
@@ -184,9 +185,12 @@ export default function ApiKeysPageContent({ scopesLocked = false }: { scopesLoc
 
       const data = await res.json();
       setNewKeySecret(data.data.new_key.key);
+      const stillActive = data.data.old_key?.deactivated === false;
+      setOldKeyActive(stillActive);
       await fetchApiKeys();
       setKeyToRotate(null);
-      toast.success(t('rotateSuccess'));
+      if (stillActive) toast.warning(t('rotateOldKeyActive'));
+      else toast.success(t('rotateSuccess'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('rotateError'));
     } finally {
@@ -373,13 +377,14 @@ export default function ApiKeysPageContent({ scopesLocked = false }: { scopesLoc
 
       {/* New Key Secret Modal */}
       {newKeySecret && (
-        <BaseModal isOpen={true} onClose={() => { setNewKeySecret(null); setShowSecret(false); }} size="md">
+        <BaseModal isOpen={true} onClose={() => { setNewKeySecret(null); setShowSecret(false); setOldKeyActive(false); }} size="md">
           <ModalHeader
             title={t('keyCreated')}
             icon={<Key className="w-6 h-6 text-green-500" />}
           />
           <ModalBody>
             <div className="space-y-4">
+              {oldKeyActive && <p role="alert" className="p-4 bg-sf-danger-soft border border-sf-danger/20 font-medium text-sf-danger">{t('rotateOldKeyActive')}</p>}
               <div className="p-4 bg-sf-warning-soft border border-sf-warning/20">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-sf-warning mt-0.5" />

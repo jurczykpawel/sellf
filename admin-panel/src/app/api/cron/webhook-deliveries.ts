@@ -39,9 +39,13 @@ export async function handleWebhookDeliveriesRetry(): Promise<{ processed: numbe
           return;
         }
 
-        const payload = { ...((delivery.payload ?? {}) as Record<string, unknown>), id: delivery.id };
-        const { error: payloadError } = await adminClient.from('webhook_logs').update({ payload: await storeBuyerPayload(delivery.eventType, payload) }).eq('id', delivery.id);
-        if (payloadError) throw new Error('Delivery payload unavailable');
+        const saved = (delivery.payload ?? {}) as Record<string, unknown>;
+        const payload = { ...saved, id: delivery.id };
+        // An entry that already carries its id stays as stored: it knows which extra fields are hidden.
+        if (saved.id !== delivery.id) {
+          const { error: payloadError } = await adminClient.from('webhook_logs').update({ payload: await storeBuyerPayload(delivery.eventType, payload) }).eq('id', delivery.id);
+          if (payloadError) throw new Error('Delivery payload unavailable');
+        }
         const nextAttempt = delivery.attemptCount + 1;
         const result = await WebhookDispatcher.dispatch(
           // Preserve endpoint-specific headers on retries.

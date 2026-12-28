@@ -7,6 +7,7 @@ import Stripe from 'stripe';
 import type { APIRequestContext } from '@playwright/test';
 import { API_SCOPES } from '@/lib/api/scope-constants';
 import { insertTestApiKey } from '../helpers/api-key';
+import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -36,7 +37,8 @@ async function outgoing(endpointId: string, eventType: string, reference?: strin
   await expect.poll(async () => {
     const { data, error } = await db.from('webhook_logs').select('payload').eq('endpoint_id', endpointId).eq('event_type', eventType);
     if (error) throw new Error(error.message);
-    payloads = (data ?? []).map(row => row.payload).filter(payload => !reference
+    // Bodies with buyer values are stored encrypted.
+    payloads = (await Promise.all((data ?? []).map(row => readBuyerPayload(row.payload) as Promise<Record<string, any>>))).filter(payload => !reference
       || payload.data.payment?.id === reference || payload.data.invoice?.stripeInvoiceId === reference || payload.data.subscription?.stripeSubscriptionId === reference);
     const received = readFileSync(`${process.env.STRIPE_LIVE_ARTIFACTS}/deliveries.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
     for (const payload of payloads) {

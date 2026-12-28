@@ -5,6 +5,8 @@ description: "Sellf provides a full REST API for managing products, users, payme
 
 Sellf provides a full REST API for managing products, users, payments, refunds, coupons, webhooks, and more. Admin API endpoints are under `/api/v1/`.
 
+Invalid bank transfer fields return HTTP 400 with a list of messages per field in `error.details`, and unknown v1 endpoints return HTTP 404 with `NOT_FOUND` in JSON.
+
 For Claude Code, Claude Desktop, Codex and Cursor setup with scoped keys and tested recipes, see [Connect your AI agent](/connect-ai-agent/).
 
 **Base URL:** `https://your-domain.com/api/v1`
@@ -118,6 +120,12 @@ Counts, durations, VAT rates, percentage discounts and percentage changes are no
 
 For `POST /products` and `PATCH /products/{id}`, v1 ignores unknown top-level product fields, including read-only fields copied from a response. They are not persisted. Invalid values for recognized fields return HTTP **400** (`VALIDATION_ERROR`).
 
+Product responses include `sales_mode` and `stripe_tax_code`. If you omit `sales_mode` on creation, the API saves `direct` even when the shop suggests another mode. A PATCH leaves omitted fields unchanged.
+
+The `managed` mode is reserved for Stripe via Link. Enable [Managed Payments](/payment-mode/) in **Settings → Payments** and set a tax-inclusive price. The API rejects a switch to `managed` while the shop has it disabled. It requires a supported Stripe tax code from the product editor (`txcd_` followed by eight digits) and a one-time product without events, custom pricing or traditional bank transfers. For `direct`, the code can be `null`. An order bump must use the same payment mode as its main product. A mismatch returns HTTP **400**. Saving a product that Managed Payments cannot sell (a subscription, event, custom price, bank transfer or a net price with VAT) returns HTTP **400** (`VALIDATION_ERROR`) with the reason under `sales_mode`. A PATCH is checked only when it touches `sales_mode`, `product_type`, `allow_custom_price`, `event_mode`, `price_includes_vat`, `vat_rate` or `checkout_profile`, so you can still rename or disable a product saved earlier, or set it back to `direct`.
+
+`sale_price` must be lower than `price`: otherwise `POST` and `PATCH` return HTTP **400** (`VALIDATION_ERROR`) with `error.details.sale_price`. The rule does not apply to subscriptions, events (`event_mode`) or own-amount products (`allow_custom_price`), which are not sold at either price. A PATCH is checked only when it touches `price`, `sale_price`, `product_type`, `event_mode` or `allow_custom_price`, so you can still rename or disable a product saved earlier; `sale_price: null` removes the promotion.
+
 These legacy fields are recognized and validated but **ignored**, because they have no product database columns:
 
 | Field | Legacy accepted value | Persisted alternative |
@@ -222,6 +230,14 @@ Response (key shown only once):
 
 ---
 
+### Choosing permissions
+
+A key is created with the permissions you choose. In the panel at least one box must be checked; over the API an empty `scopes` list is refused with 400, and omitting the field gives full access. If a rotation cannot deactivate the old key, the panel says that it still works: revoke it in the list.
+
+With narrow keys: `GET /products/{id}/deletion-impact` returns the counts with `products:write`, and only `hasHistory` with `products:read`; `GET /products/{id}/offer/config` returns `productName` and `productSlug` with `products:read` (or a panel session).
+
+**CSV exports** (payments, participants, the product list) hold text only: a value that would start a spreadsheet formula, also after a semicolon, tab or line break inside it, gets a leading apostrophe.
+
 ## Scopes & Permissions
 
 Each API key has a `scopes` array that controls what it can access.
@@ -238,25 +254,45 @@ Each API key has a `scopes` array that controls what it can access.
 | `coupons:write` | Create, update, delete coupons |
 | `analytics:read` | View analytics and reports (aggregates only) |
 | `payments:read` | View payment transactions and export them as CSV |
-| `payments:write` | Update payment metadata |
-| `webhooks:read` | View webhook configurations |
-| `webhooks:write` | Manage webhooks (create, update, delete, test) |
+| `payments:write` | Add order notes, book and cancel bank transfers, set co-creator shares (together with `products:write`) |
+| `payments:refund` | Refund payments |
+| `webhooks:read` | View webhook configuration and delivery status (delivery bodies also need `users:read` or `payments:read`) |
+| `webhooks:write` | Manage webhooks (create, update, delete, test), which send buyer data to the address you set |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
-| `integrations:write` | Manage tracking and consent integrations |
-| `refund-requests:read` | View refund requests |
+| `integrations:write` | Manage tracking and consent integrations. Setting `umami_script_url`, `umami_website_id`, `gtm_container_id`, `gtm_server_container_url`, `facebook_pixel_id`, `ga4_measurement_id`, `google_ads_conversion_id` or `external_consent` needs a key with full access |
+| `refund-requests:read` | View refund requests (the buyer and the order id also need `users:read` or `payments:read`) |
 | `refund-requests:write` | Process refund requests |
-| `system:read` | View system status and update info |
-| `licenses:read` | List issued licenses and read one license with its token (Pro) |
+| `system:read` | View system status, update info and checkout settings |
+| `system:write` | Switch maintenance mode, change checkout settings, start an upgrade |
+| `licenses:read` | List issued licenses and read one license (Pro); the buyer and the token also need `users:read` or `payments:read` |
 | `licenses:write` | Issue and revoke licenses (Pro) |
 | `imports:read` | List history import batches, their report and item results |
 | `imports:write` | Import customers, orders and access from another shop (creates accounts without email) |
 | `*` | Full access to all resources |
+
+Storefront templates use `templates:read`, `templates:write` (drafts and adding a template key) and `templates:activate` (publish, restore and, from 2026.12.6, replacing a template key that currently works; without it the request answers `403`).
 
 Keys created before 2026.12.2 keep the scopes they were created with, so a full-access key from before does not get `imports:read` or `imports:write`: create a new key with them. A history import creates accounts and revenue, so it is never granted by accident.
 
 ### Write implies read
 
 A key with `products:write` automatically has `products:read` permission. You don't need to include both.
+
+### Buyer data
+
+Buyer e-mails and order ids need `users:read` or `payments:read` (the write scopes include them). Without one of these the fields stay in the response as `null`:
+
+| Endpoint | Fields |
+|----------|--------|
+| `GET /coupons/{id}/stats` | `recent_redemptions[].customer_email`, `recent_redemptions[].transaction_id` |
+| `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `name`, `allowed_emails`, `source_transaction_id` of one-time-offer coupons (`is_oto_coupon: true`). `search` then matches names, and `sort=name` lists, only the coupons you created |
+| `GET /imports/{id}` | `revert_blockers[].email` is left out |
+| `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` is left out |
+| `GET /products/{id}/cocreator` | `cocreator.email` |
+| `GET /licenses`, `GET /licenses/{id}` | `email`, `order` and, in details only, `token` (the signed token contains the buyer's e-mail and order) |
+| `GET /refund-requests`, `GET /refund-requests/{id}` | `customer_email`, `transaction_id`, `transaction.id`, `transaction.customer_email`, `transaction.stripe_payment_intent_id` |
+
+Such a key also cannot save a product whose thank-you redirect goes to another site with `pass_params_to_redirect` on: changing either field to that result returns **403**.
 
 ### Presets
 
@@ -310,7 +346,7 @@ HTTP status: **429 Too Many Requests**
 
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
 per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
-(from 2026.12.2). Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
+(from 2026.12.2). The API limit resets at the top of each hour, so you can make 10 refunds just before the hour and another 10 just after it. Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
 `POST /api/admin/payments/refund` with the admin's session) have their own limit of **50 per hour**; over it the panel says how many minutes to wait. Only refunds that are made count: a replay
 (`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
 every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
@@ -423,8 +459,8 @@ All endpoints are prefixed with `/api/v1`. Every endpoint also supports `OPTIONS
 | PUT | `/products/{id}/oto` | `products:write` | Set one-time offer |
 | DELETE | `/products/{id}/oto` | `products:write` | Remove one-time offer |
 | GET | `/products/{id}/cocreator` | `products:read` | Read the co-creator and their share |
-| PUT | `/products/{id}/cocreator` | `products:write` | Assign a co-creator or change the share |
-| DELETE | `/products/{id}/cocreator` | `products:write` | Remove the co-creator from future purchases |
+| PUT | `/products/{id}/cocreator` | `products:write` + `payments:write` | Assign a co-creator or change the share |
+| DELETE | `/products/{id}/cocreator` | `products:write` + `payments:write` | Remove the co-creator from future purchases |
 
 ### Deleting products and the archive
 
@@ -436,7 +472,7 @@ A product used as a component of an **active bundle** cannot be archived or dele
 The panel names the containing bundles and disables confirmation; API DELETE returns **409 CONFLICT** with their names.
 First remove the component from those bundles explicitly.
 A component of an **archived bundle** can be archived: the bundle keeps its composition for its buyers, so Delete moves the component to the archive even when it has no sales. Deleting it permanently stays refused (**409**) until you restore the component, then that bundle, and remove the component from it. Restoring a bundle whose components are archived returns **409** `CONFLICT` with `error.details.code: ["bundle_components_archived"]` and the component names in the message and in `error.details.components`; the panel names them too. A refused operation leaves the product and bundle contents unchanged.
-Archived products cannot be added to a bundle (including through `bundleItemIds`); restore the component first. Invalid replacements leave the previous composition unchanged. A `POST` whose `bundleItemIds` are refused (unknown or repeated id, another bundle, a subscription, an archived product) returns **400** `VALIDATION_ERROR` and creates nothing, so the corrected request can reuse the same slug. If a containing bundle is archived, restore that bundle before editing its contents. Changing `bundleItemIds` of an archived bundle returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]` and saves nothing (activating an archived product: `["product_archived"]`); sending its saved list unchanged is accepted.
+Archived products cannot be added to a bundle (including through `bundleItemIds`); restore the component first. Invalid replacements leave the previous composition unchanged. A product that is a component of a bundle must stay a one-time product: `PATCH` that turns it into a subscription (`product_type`) or a bundle answers **400** `VALIDATION_ERROR` (`details.product_type: ["bundle_component"]`) and changes nothing; remove it from its bundles first. A `POST` whose `bundleItemIds` are refused (unknown or repeated id, another bundle, a subscription, an archived product) returns **400** `VALIDATION_ERROR` and creates nothing, so the corrected request can reuse the same slug. If a containing bundle is archived, restore that bundle before editing its contents. Changing `bundleItemIds` of an archived bundle returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]` and saves nothing (activating an archived product: `["product_archived"]`); sending its saved list unchanged is accepted.
 
 Changing `is_bundle` of an archived product returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]`; restore the product first. Refused `categories`, `tags` or `bundleItemIds` values are reported under their own field in `error.details` (for example `error.details.bundleItemIds`). A category or tag id that does not exist returns **400** `VALIDATION_ERROR` with `error.details.categories` or `error.details.tags` listing it (`"Unknown tag: <id>"`) and saves nothing; before 2026.12.2 `PATCH` answered **207** with a general `_warnings` entry and `POST` created the product without that link. A slug that is already taken returns **409** `ALREADY_EXISTS` with `error.details.slug: ["taken"]`; removing event sessions that already have reservations returns **409** with `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` includes `sale_quantity_sold`, the number of units sold at the sale price; it is read-only in the API. In the product editor, **Reset counter** sets it back to 0 after a confirmation, so the sale limit starts again; the editor confirms the reset next to the counter and records it in the audit log. `GET /products/{id}/oto` answers **500** `INTERNAL_ERROR` when the offer cannot be read, never `has_oto: false`, so a client does not mistake a failed read for "no offer". `GET /payments` answers **400** `INVALID_INPUT` with `error.details.date_from` or `error.details.date_to` set to `["invalid"]` when that filter is not an ISO 8601 date (`2026-12-01`) or date-time with `Z` or an offset (`2026-12-01T10:00:00Z`), instead of ignoring or guessing it. `POST /payments/export` accepts the same formats and answers **400** `INVALID_INPUT` to any other value, with the same `error.details.date_from` or `error.details.date_to` (any other refused filter is named in `error.details` the same way). In both, a date without a time is a whole UTC day: `date_from=2026-12-01` starts at 00:00 UTC and `date_to=2026-12-01` includes the whole of that day (before 2026.12.2 it ended at 00:00 and left the day out); a date-time is used as given, inclusive.
 
@@ -461,6 +497,7 @@ An existing active bundle containing an already archived component can still be 
 - `GET /products/{id}/deletion-impact` returns the `impact` object above without changing anything, plus
   `activeSubscriptions`, `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (count) and
   `bundleReferences` (array of `{ "id": "…", "name": "…", "archived": false }` identifying every containing bundle, including inactive or archived bundles; `archived: true` marks a bundle that blocks only permanent deletion).
+  `orders` counts placed orders only. Opened and abandoned checkouts are not in the number, but the product still has history and is archived instead of deleted.
 - Licenses (`GET /licenses`, `/licenses/{id}`) and payments of a permanently deleted product return `product.name`
   from the time of purchase.
 
@@ -492,6 +529,8 @@ PUT /api/v1/products/{id}/cocreator
   `terms_accepted`). Co-creator shares are paid out only after the person accepts the **creator terms**
   (Dashboard → Affiliate program → Creator terms; the person accepts them on their earnings page).
 - `commission.accrued` / `commission.reversed` webhooks carry `commission.kind` (`referral` or `cocreator`).
+- Partner and co-creator commissions after a **partial refund** follow the money kept (since 2026.12.6). A later refund
+  also takes back a manual correction that would leave more than that commission; a correction made after the refund stays.
 
 ### Users & Access
 
@@ -507,14 +546,18 @@ PUT /api/v1/products/{id}/cocreator
 
 ### License on access grants
 
-`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` means the grant and the key are saved and the email is queued; Sellf sends it automatically at `email_retry_at`. `email_pending_reason` is `address_limit` when the address already received its daily maximum of sign-in emails from the shop (the email waits until that limit resets), or `delivery_retry` when the mail service refused it for now. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses. Granting a bundle also grants each of its components; the panel's **Grant access** does the same (since 2026.12.4; before, only the bundle itself was granted). With no term on the bundle access each component gets its own access period, as on a purchase. With a term, a component ends with the bundle, or earlier when its own period is shorter; access the buyer already has to a component is never shortened. Revoking the bundle access takes away what this grant gave: a component the buyer also has from another source (an order, a subscription, another bundle, a separate grant or a free claim made before the bundle was granted) stays with that term. While the bundle gives the component, the shop treats it as a product the buyer already has: claiming it for free or with a coupon adds nothing, the coupon stays unused, and revoking the bundle still takes the component away. To let the buyer keep it, grant the component separately. Only a direct call of the database function `grant_free_product_access` with the buyer's session records a free claim made during the bundle as a source of its own (no coupon, and only while the component is open to free claims); the shop does not call it while the buyer has access. When the buyer's subscription to a component ends before the bundle term, the buyer keeps the component until the bundle ends. A component sold as a subscription can never be claimed for free (free claims exist only for one-time products), so the buyer keeps it through the bundle or through their own subscription. Changing the end of the bundle access moves those components the same way. A refund never shortens access granted by hand. The components are those the bundle had at the time of the grant. The `201` response lists components that could not be granted in `failed_components` (`[{ "product_id", "name" }]`, empty when all were): grant those by hand. If a component could not be granted when a buyer claimed a free bundle, Sellf records the failure in the admin action log (`bundle_component_grant_failure`); grant that component by hand. Claiming the bundle again in the shop does not add it while the buyer still has the bundle. A direct call of `grant_free_product_access` does add the missing components (up to 20 times an hour; above that it is refused). Repeating the grant for a product the user already has only retries a pending license, with one exception: when the grant's license was revoked by hand, the repeated grant sets the requested access end and issues a new license (a new `license.order`, so the revoked key stays on the revocation list). `PATCH /users/{id}/access/{accessId}` takes `extend_days` (days added to the current end, or to now when access has already ended; 1–3650), `access_expires_at`, or `access_duration_days` (a term counted from now, 1–3650); an end date more than ten years ahead answers `400` (the same limit as granting access), and after adding days or setting `access_expires_at` the returned `duration_days` is the whole days from the last grant or renewal to the new end, or `null` when that exceeds 3650 days (since 2026.12.2; before, it kept the earlier value). Granting access with an end date records `duration_days` the same way. Changing the end of such a grant with `PATCH /users/{id}/access/{accessId}` keeps its license ending with the access: a later end re-signs the license and emits `license.updated` with the new `licenseKey`; an earlier end revokes the old license (its key goes on the revocation list) and issues a new one with the shorter expiry (`license.revoked` + `license.issued` with the new `licenseKey`), and the buyer receives the new key by email. When the license has to be signed and the seller has no active signing key, the request answers `409` with `error.code: "LICENSE_SIGNING_KEY_MISSING"` and the access stays unchanged. When two changes of the same access end arrive at the same moment, both are answered within a few seconds: one is saved, and the other is applied to the saved state or answered with `409` and `error.code: "CONFLICT"` (read the access again and repeat). A repeated grant after a license revoked by hand (`POST /users/{id}/access`) changes the access end the same way and can answer the same two `409` codes, `LICENSE_SIGNING_KEY_MISSING` and `CONFLICT`, with nothing changed. When its new license cannot be issued (for example, no active signing key), it answers `409` `LICENSE_ISSUANCE_FAILED` with the saved `access`; repeat the grant once the cause is fixed.
+`GET /users` sorts by `created_at` (default), `email`, `last_sign_in_at`, `total_products`, `total_value` or `last_access_granted_at`. Every user in the response has `email` and `last_sign_in_at`, whatever the sort (since 2026.12.7; before, sorting by one of these two left it out).
 
-Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
+`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` means the grant and the key are saved and the email is queued; Sellf sends it automatically at `email_retry_at`. `email_pending_reason` is `address_limit` when the address already received its daily maximum of sign-in emails from the shop (the email waits until that limit resets), or `delivery_retry` when the mail service refused it for now. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses. Granting a bundle also grants each of its components; the panel's **Grant access** does the same (since 2026.12.4; before, only the bundle itself was granted). With no term on the bundle access each component gets its own access period, as on a purchase. With a term, a component ends with the bundle, or earlier when its own period is shorter; access the buyer already has to a component is never shortened. Revoking the bundle access takes away what this grant gave: a component the buyer also has from another source (an order, a subscription, another bundle, a separate grant or a free claim made before the bundle was granted) stays with that term. While the bundle gives the component, the shop treats it as a product the buyer already has: claiming it for free or with a coupon adds nothing, the coupon stays unused, and revoking the bundle still takes the component away. To let the buyer keep it, grant the component separately. A free claim made during the bundle, in the shop or by a direct call of the database function `grant_free_product_access` with the buyer's session, is recorded as a source of its own. This holds only while the component is open to free claims now (a one-time product inside its availability window) and only without a coupon; a claim outside the window, of a component that is not a one-time product, or with a coupon adds nothing (the coupon stays unused). When the buyer's subscription to a component ends before the bundle term, the buyer keeps the component until the bundle ends. A component sold as a subscription can never be claimed for free (free claims exist only for one-time products), so the buyer keeps it through the bundle or through their own subscription. Changing the end of the bundle access moves those components the same way. A refund never shortens access granted by hand. The components are those the bundle had at the time of the grant. The `201` response lists components that could not be granted in `failed_components` (`[{ "product_id", "name" }]`, empty when all were): grant those by hand. If a component could not be granted when a buyer claimed a free bundle, Sellf records the failure in the admin action log (`bundle_component_grant_failure`); grant that component by hand. Claiming a free bundle again, in the shop or by a direct call of `grant_free_product_access`, adds the components that are missing, up to 20 times an hour (above that it is refused). It does so only while the bundle itself is open to free claims (a one-time product inside its availability window and still free); outside the window, with a partial coupon or after the bundle became paid, a repeated claim adds nothing. Repeating the grant for a product the user already has only retries a pending license, with one exception: when the grant's license was revoked by hand, the repeated grant sets the requested access end and issues a new license (a new `license.order`, so the revoked key stays on the revocation list). `PATCH /users/{id}/access/{accessId}` takes `extend_days` (days added to the current end, or to now when access has already ended; 1–3650), `access_expires_at`, or `access_duration_days` (a term counted from now, 1–3650); an end date more than ten years ahead answers `400` (the same limit as granting access), and after adding days or setting `access_expires_at` the returned `duration_days` is the whole days from the last grant or renewal to the new end, or `null` when that exceeds 3650 days (since 2026.12.2; before, it kept the earlier value). Granting access with an end date records `duration_days` the same way. Changing the end of such a grant with `PATCH /users/{id}/access/{accessId}` keeps its license ending with the access: a later end re-signs the license and emits `license.updated` with the new `licenseKey`; an earlier end revokes the old license (its key goes on the revocation list) and issues a new one with the shorter expiry (`license.revoked` + `license.issued` with the new `licenseKey`), and the buyer receives the new key by email. When the license has to be signed and the seller has no active signing key, the request answers `409` with `error.code: "LICENSE_SIGNING_KEY_MISSING"` and the access stays unchanged. When two changes of the same access end arrive at the same moment, both are answered within a few seconds: one is saved, and the other is applied to the saved state or answered with `409` and `error.code: "CONFLICT"` (read the access again and repeat). A repeated grant after a license revoked by hand (`POST /users/{id}/access`) changes the access end the same way and can answer the same two `409` codes, `LICENSE_SIGNING_KEY_MISSING` and `CONFLICT`, with nothing changed. When its new license cannot be issued (for example, no active signing key), it answers `409` `LICENSE_ISSUANCE_FAILED` with the saved `access`; repeat the grant once the cause is fixed.
 
-`DELETE /users/{id}/access?product_id={uuid}` and `DELETE /users/{id}/access/{accessId}` accept `revoke_license=true|false` (default `true`). Only the license from that grant is revoked; purchased keys remain. Set `false` to keep the key. Normal success returns 204; a skipped revocation due to scope returns 200 with `license_warning`.
+Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. This includes `PATCH /users/{id}/access/{accessId}` (from 2026.12.6): a key without `licenses:write` moves the access end and leaves the license as it is, and when a key with that scope would have changed the license, the `200` response carries `license_warning`. The product's license validity still caps the license, so moving an access end beyond it changes nothing and carries no warning. Such a change needs no active signing key. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
+
+`DELETE /users/{id}/access?product_id={uuid}` and `DELETE /users/{id}/access/{accessId}` accept `revoke_license=true|false` (default `true`). Only the license from that grant is revoked, or the one issued for a free claim of that product (from 2026.12.6); purchased keys remain. Set `false` to keep the key. Normal success returns 204; a skipped revocation due to scope returns 200 with `license_warning`.
 
 
 ### Coupons
+
+When creating or editing a coupon, Sellf trims each address in `allowed_emails`, converts it to lowercase and removes duplicates. A coupon for `Jan@Example.com` also works for `jan@example.com`.
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
@@ -525,6 +568,9 @@ Issuing or revoking a key additionally requires `licenses:write`. Without that s
 | DELETE | `/coupons/{id}` | `coupons:write` | Delete coupon |
 | GET | `/coupons/{id}/stats` | `coupons:read` | Get usage statistics |
 
+If a coupon is linked to an order (even an unpaid one) or a partner, deactivate it instead of deleting it.
+`DELETE /coupons/{id}` → `409 CONFLICT`, `error.details.reason` contains `order_linked` or `affiliate_bound`.
+
 `discount_type` accepts `percentage`, `fixed` and `set_price`.
 For `set_price`, `discount_value` is the final unit price of the main product in
 `currency` (required, must match the product). For example, `30` PLN charges 30 PLN
@@ -533,6 +579,9 @@ their price regardless of `exclude_order_bumps`. A higher set price never raises
 the current price. Zero uses the existing free-access flow; embed directs buyers
 to the standard checkout for free access. JPY requires integers. Coupons do not
 change Omnibus lowest-price history. This type is available to all sellers.
+
+`GET /coupons` leaves out one-time-offer coupons that expired unused more than an hour ago. Sellf keeps
+some of them, switched off, as the record that the offer was already made.
 
 `GET /coupons/{id}/stats` counts the discount each order actually received: the list total of its
 saved order lines minus their discounted total (bumps included). Orders completed before Sellf saved
@@ -545,9 +594,23 @@ list `{ currency, amount }`, and each of `recent_redemptions` carries its `curre
 A refund (full or partial, in Stripe or by bank transfer) and a lost dispute do **not** give a coupon use back:
 `current_usage_count` and the order's redemption stay, so `usage_limit_global` and `usage_limit_per_user` count the
 refunded order as a use. Only cancelling or releasing an unpaid order (for example a bank transfer that never
-arrived) frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
+arrived), or the end of its payment term, frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
 
 ### Payments
+
+Both `GET /api/v1/payments` and `GET /api/v1/payments/{id}` return the mode saved on the order.
+**Issue your own invoice only when `document_issuer` is `shop`** (in webhooks, `documentIssuer` is `shop`).
+
+A converted order (the buyer paid in another currency than the product's) also has `base_amount` (value in the product currency, minor units, at the order's rate, before refunds), `base_currency`, `exchange_rate`, `exchange_rate_mid`, `exchange_margin_bps`, `exchange_rate_source` and `exchange_rate_at`; otherwise they are `null`. `amount` and `currency` stay what was charged. The revenue analytics endpoints count converted orders in the product currency.
+
+| `sales_mode` | `document_issuer` | `tax_liability` | `presentment_amount`, `presentment_currency` |
+| --- | --- | --- | --- |
+| `direct` (including older orders) | `shop` | `null` | both `null` |
+| `managed` (Managed Payments) | `link` | `stripe`, `shop` or `review` after settlement | buyer amount and currency, or both `null` |
+
+In `managed` mode Link issues the document even when the shop handles tax.
+`amount` and `currency` still describe the order, for example `50000` and `PLN` when the buyer paid
+`9836` in `GBP`. Both amounts use the minor units of their respective currencies.
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
@@ -560,8 +623,13 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 | POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds (`amount`, `reason`); optional `Idempotency-Key` header; a bank transfer order needs `bank_transfer_sent: true` (see below) |
 | POST | `/payments/{id}/mark-paid` | `payments:write` | Book a bank transfer (`amount` minor units, `paidAt`); for a cancelled order add `acceptCancelled: true` and `reason`, and `acceptOversold: true` when the preview says `oversold`, otherwise 409 `CONFLICT` with `error.details.code: ["oversold_confirmation_required"]` ([Bank transfers](/bank-transfers/)) |
 | POST | `/payments/{id}/cancel` | `payments:write` | Cancel an unpaid bank transfer order (`reason`) |
+| POST | `/payments/{id}/invoice` | `payments:write` | Issue through the shop’s provider without a request body. Returns `number` and `view_url` for the same invoice on repeat calls. Retry later on 409 `CONFLICT` (issuance in progress). Configure the provider on 503 `SERVICE_UNAVAILABLE`. |
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
+
+Payment lists and details include `is_test_payment`. By default, `GET /payments/stats` excludes known Stripe test payments. To include them, call `GET /payments/stats?includeTest=1` with `analytics:read`.
+
+`PATCH /payments/{id}` merges your `metadata` into the order. Names the shop uses are refused with **400** and listed in the message: `locale`, `email`, `user_id`, `product_id`, `base_unit_price`, `base_bump_prices`, `fx_rounding`, `delivery_consent`, coupon, bump, invoice-address, dispute and event fields, and every name starting with `_`, `sf_` or `sellf_`. The merged metadata holds at most 32 KB (an order already larger takes a change that does not grow it). The audit log records the key and the changed names, not the values.
 
 `GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel). An order brought over by a [history import](/import-history/) also
 has `source_system`, `source_ref` and `source_gateway` (the previous shop, the order's number there and the gateway
@@ -607,7 +675,7 @@ Moves orders, customers and access from another shop into Sellf; the whole proce
 | POST | `/webhooks/{id}/test` | `webhooks:write` | Send test event |
 | GET | `/webhooks/logs` | `webhooks:read` | List delivery logs |
 | POST | `/webhooks/logs/{logId}/retry` | panel session | Retry failed delivery |
-| POST | `/webhooks/logs/{logId}/archive` | `webhooks:write` | Archive log entry |
+| POST | `/webhooks/logs/{logId}/archive` | `webhooks:write` | Archive a failed delivery (any other status: 409) |
 | GET | `/webhooks/events?status=abandoned` | `webhooks:read` | Business events abandoned before delivery (no payload) |
 | POST | `/webhooks/events/{id}/retry` | panel session | Re-queue an abandoned business event |
 
@@ -624,7 +692,7 @@ Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enable
 
 `consent_provider` is `sellf` (the built-in banner) or `external` (the banner from your site). `external_consent` holds its settings: `adapter` (`auto` or a system name), `snippet` (the banner code pasted as a string, saved as a list of scripts, or that list as read), and optional `mapping`, `origins` (extra `https://` origins your banner needs; together with TrackStack `sgtmOrigins` and `umami.src` at most 10) and `trackstack`. Unknown fields are rejected. Switching to `external` or changing its settings needs Pro (403); going back to `sellf` is always allowed, and a running external banner keeps working without Pro. The `PATCH` answer lists `changed_fields` and `detected_consent_adapter`.
 
-Supported outgoing event types include purchases, leads, waitlist signups, `refund.issued`, `refund.updated`, `dispute.created`, `dispute.closed`, `license.issued`, `license.revoked`, `license.restored`, `license.expired` (all Pro; `license.updated` reserved), subscription lifecycle events, and invoice payment events.
+Supported outgoing event types include purchases, leads, waitlist signups, `refund.issued`, `refund.updated`, `dispute.created`, `dispute.closed`, `license.issued`, `license.revoked`, `license.restored`, `license.expired`, `license.updated`, `license.reissued` (all Pro), subscription lifecycle events, and invoice payment events.
 
 ### Analytics
 
@@ -660,7 +728,9 @@ A refund recorded or a decision made between reading and approving returns `409`
 (less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
 panel names its status). A decision the current status no longer allows (approving an `approved` or `cancelled` request, rejecting one that is not `pending`) returns `400` with `request_not_open`; an `expected_status` that differs from the current status returns `409` with `request_not_open`. While the Stripe
 refund of the same approval is still in progress, the answer is `409` with `request_in_progress` and the request stays
-`approved` (since 2026.12.2; it used to return `500` and reopen the request). Send `expected_status` with the status you last read
+`approved` (since 2026.12.2; it used to return `500` and reopen the request). When Stripe did not receive the refund, the
+request returns to `pending` and you can approve it again. When Stripe does not confirm it (e.g. a broken connection), the
+answer is `500` with `refund_outcome_unknown` and the request stays `approved`: check the payment before refunding again. Send `expected_status` with the status you last read
 (e.g. `"pending"`): when another admin decided the request in the meantime, the answer is `409` with `request_not_open`
 and nothing changes. The panel always sends it, so a window left open cannot approve a request someone else rejected.
 When a Stripe refund
@@ -675,6 +745,23 @@ ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, 
 A payment that is already refunded in full answers `400 INVALID_INPUT` with `details.reason = ["already_refunded"]`
 and refunds nothing, also when it was refunded directly in Stripe (for example in the Stripe Dashboard) before Sellf
 recorded it; before 2026.12.2 that case answered as a failed refund. Sellf records the Stripe refund when its `charge.refunded` webhook arrives.
+
+**Bundles and group orders after a refund** (since 2026.12.6). A full refund recomputes a bundle before its components,
+so a period you gave by hand stays for both. Participants of a group order lose the products the order gave them, also
+components you have since removed from the bundle; what they bought themselves stays. If a full refund later fails or is
+canceled while the order has a dispute you have not won (open or lost), the order returns to `disputed`.
+
+**Disputes, sign-ins and simultaneous decisions** (since 2026.12.6). A partial, failed or canceled refund recorded on a
+disputed order keeps the status `disputed` until Stripe decides the dispute; a refund of the whole amount makes it
+`refunded`. A full refund ends the access of whoever holds the order at that moment, also a guest who is signing in
+for the first time. A refund request gets one decision: a second approval or rejection sent at the same time answers
+`409` `request_not_open`. A refund request keeps your whole `admin_response` (up to 2000 characters), which the buyer reads in **My purchases**;
+the order keeps its first 1000.
+
+**Payments waiting for your decision.** A refund of a payment that has no order is written to its entry, shown as the
+returned amount. After any refund such a payment is never completed automatically: a full refund removes it from the
+list, after a partial one it stays until you mark it decided. A refund or dispute of an online payment of a bank
+transfer order that arrives before the payment is stored is answered with an error, so Stripe delivers it again.
 
 **Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
 characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.
@@ -705,14 +792,14 @@ A refund does not give the order's coupon use back (`current_usage_count` stays;
 
 ### Licenses (Pro)
 
-The `tier` in license lists and details comes from the stored issued token. It keeps its issuance-time value after a product tier changes or the product is permanently deleted; a license without a tier returns `null`. Lists omit tokens; the single-license response includes its token.
+The `tier` in license lists and details comes from the stored issued token. It keeps its issuance-time value after a product tier changes or the product is permanently deleted; a license without a tier returns `null`. Lists omit tokens. In license details, `token` is `null` unless the key has `users:read` or `payments:read`.
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
 | GET | `/licenses` | `licenses:read` | List; filters `product_id`, `email`, `status` (`active`/`expired`/`revoked`), `source` (`purchase`/`manual`/`api`); no tokens |
 | POST | `/licenses` | `licenses:write` | Issue `{ productId, email, domain?, customFieldValues?, sendEmail? = true, locale? }`; returns the license with `token`, `jwksUrl`, `crlUrl`, `emailSent`, `emailPending` |
-| GET | `/licenses/{id}` | `licenses:read` | One license including its signed `token` |
-| DELETE | `/licenses/{id}` | `licenses:write` | Permanent revocation (same as the panel) |
+| GET | `/licenses/{id}` | `licenses:read` | One license including its signed `token` (with [buyer data](#buyer-data) access) |
+| DELETE | `/licenses/{id}` | `licenses:write` | Permanent revocation (same as the panel). A license key carries the order, not the single license, so this revokes **every license of the same order** (order bumps and components of a paid bundle too; in a free bundle claimed since 2026.12.7 each component is its own order). The response lists the ids it changed in `revokedLicenses`; each gets its own `license.revoked` event and audit entry |
 
 Issuance and revocation send `license.issued` / `license.revoked`. The product must have
 license issuance enabled and the seller an active signing key, otherwise `409 CONFLICT`.
@@ -744,7 +831,7 @@ the TSA instance, so there is no separate generator.
 |--------|------|-------|-------------|
 | GET | `/system/status` | `system:read` | System status and version |
 | GET | `/system/update-check` | `system:read` | Check for updates |
-| POST | `/system/upgrade` | `system:read` | Trigger self-upgrade |
+| POST | `/system/upgrade` | `system:write` | Trigger self-upgrade |
 | GET | `/system/upgrade-status` | `system:read` | Poll upgrade progress |
 | GET | `/system/maintenance` | `system:read` | Maintenance mode: state, source (`file`, `env`, `database`), server file path |
 | PATCH | `/system/maintenance` | `system:write` | Switch maintenance mode (database source): `{ "enabled": true, "message"?, "expected_end_at"? }` |
@@ -805,6 +892,10 @@ To prefill a code, for example from a seller or affiliate link, add `data-coupon
 
 `POST /api/embed/checkout-session` accepts an optional `couponCode` (letters, digits, `_`, `.`, `-`; up to 64 characters). An invalid or unusable code returns `400` with an `error` message; no session is created.
 
+Embedded checkout and CAPTCHA each have a separate limit of 120 requests per minute. On HTTP 429 wait 60 seconds before retrying.
+
+The embedded checkout shows the price in the product's currency; Stripe does not convert it to the buyer's currency (Sellf turns Stripe Adaptive Pricing off in embedded and Stripe-hosted Checkout sessions, including **Pay online** for an order). [Managed Payments](/payment-mode/) sessions are the exception: Stripe does not accept this setting there.
+
 ### Customer Subscriptions
 
 | Method | Path | Auth | Description |
@@ -812,6 +903,20 @@ To prefill a code, for example from a seller or affiliate link, add `data-coupon
 | GET | `/api/subscriptions` | Session | List the current customer's subscriptions |
 | POST | `/api/subscriptions/{id}/cancel` | Session | Cancel at period end |
 | POST | `/api/subscriptions/{id}/resume` | Session | Resume before the current period ends |
+
+Resume works only for a cancellation the buyer scheduled (`cancel_scheduled_by_buyer` in the list); an end
+scheduled by the seller answers **409**. A guest's subscription appears in the list after its first payment or trial.
+
+### Subscription terms
+
+- **One trial per product and buyer** (same account, e-mail or Stripe customer). A returning buyer pays at once and
+  the checkout shows the amount due today. The checkout reply carries `trialDays` (`null` = no trial). An attempt
+  abandoned before payment does not count. Deleted accounts are not remembered.
+- **Price shown is the price paid:** a checkout opened before a price change still completes on the old price.
+- **Pay what you want:** the amount reaches both your minimum and the smallest Stripe payment; there is no trial.
+- **`payment_grace_days`** (0–90, default 14, per product, existing products included): days of access after the last
+  paid period while a renewal is `past_due` or `paused`. `0` ends access when the payment fails. A successful payment
+  restores it. Access from another source stays.
 
 ### Stripe Webhook
 
@@ -827,6 +932,10 @@ Subscribe the Stripe endpoint to the events listed by `STRIPE_WEBHOOK_EVENTS` in
 |--------|------|------|-------------|
 | POST | `/api/waitlist/signup` | Public or session | Capture waitlist signups and dispatch `waitlist.signup` outgoing webhooks |
 
+The body is `application/json` (other media types get 415). A signed-in request without `email` uses the account
+address and is accepted only from the shop's own pages (403 otherwise). One address is accepted 5 times a day from one
+network and 20 times a day in total (429 after that).
+
 
 ## PlayerStack leads
 
@@ -838,6 +947,12 @@ In the admin category and tag forms, invalid slugs and overlong names or descrip
 
 `GET /api/v1/analytics/dashboard` and `/api/v1/analytics/revenue` accept an optional UUID `product_id`; an absent or empty filter means all products. Invalid UUIDs return HTTP 400 with `error.code: INVALID_INPUT` before report data is read. Revenue also rejects invalid `period` or `group_by` values, unparseable dates and a start date after the end date. Valid filters and existing authentication/scopes are unchanged.
 
+One revenue report has at most **3660 entries** (days, weeks or months by `group_by`, ten years by day). A longer range returns HTTP 400 `INVALID_INPUT`: choose a shorter period or `group_by=week|month`.
+
 Key names are required and accept up to 100 characters. Form labels identify their controls; name errors appear beside the field in the panel language. Editing changes the name. Create a new key to change permissions or the rate limit.
 
 An open key form keeps your draft while the panel refreshes. Opening another key clears the previous field error.
+
+## Template and offer history
+
+The history of the storefront template and of each product offer keeps the latest 50 saved drafts and resets. Older ones are removed when you save. Published versions, rollbacks and every revision you restored from stay, so you can return to any version that was public.

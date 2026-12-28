@@ -1344,7 +1344,7 @@ describe('Coupon redemption logic', () => {
 // ============================================================================
 
 describe('Coupon usage limit reached during reservation window', () => {
-  it('should fail payment when coupon hit usage limit between reservation and payment', async () => {
+  it('completes a session without holds with a note for the seller when the limit ran out before payment', async () => {
     // Create a coupon with limit=1 and current_usage_count=0
     const { data: limitCoupon, error: lcErr } = await supabaseAdmin
       .from('coupons')
@@ -1396,23 +1396,16 @@ describe('Coupon usage limit reached during reservation window', () => {
       coupon_id_param: limitCoupon.id,
     });
 
-    // Coupon usage exhausted - caught by the EXCEPTION WHEN OTHERS handler in the DB function.
-    // The generic 'Payment processing failed' message is intentional: the DB function catches
-    // all unhandled exceptions (including the coupon usage limit violation from the
-    // UPDATE coupons WHERE current_usage_count < usage_limit_global returning NOT FOUND)
-    // with a single catch-all handler that returns this message. A more specific assertion
-    // isn't possible without modifying the DB function to add a dedicated exception for this case.
+    // No `checkout_holds` marks a session from before the upgrade: the buyer gets the product, the use
+    // is not counted past the limit and the seller reads why.
     expect(error).toBeNull();
-    expect(data?.success).toBe(false);
-    expect(data?.error).toContain('Payment processing failed');
-
-    // Negative DB verification: confirm no transaction was created (rollback on exception)
-    const { data: txn } = await supabaseAdmin
-      .from('payment_transactions')
-      .select('id')
-      .eq('session_id', sid)
-      .maybeSingle();
-    expect(txn).toBeNull();
+    expect(data?.success).toBe(true);
+    const { data: txn } = await supabaseAdmin.from('payment_transactions').select('metadata').eq('session_id', sid).single();
+    expect(txn?.metadata).toHaveProperty('coupon_not_redeemed');
+    const { data: after } = await supabaseAdmin.from('coupons').select('current_usage_count').eq('id', limitCoupon.id).single();
+    expect(after?.current_usage_count).toBe(1);
+    const { count } = await supabaseAdmin.from('coupon_redemptions').select('id', { count: 'exact', head: true }).eq('coupon_id', limitCoupon.id);
+    expect(count).toBe(0);
   });
 });
 

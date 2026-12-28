@@ -2,10 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
 import { GithubIcon } from '@/components/ui/GithubIcon';
+import { cookieLinkKey } from '@/lib/consent/external/settings';
 import { SELLF_DOCS_URL, SELLF_GITHUB_URL } from '@/lib/constants';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 
 export async function LandingFooter() {
   const t = await getTranslations('landing');
+  const config = await getPublicIntegrationsConfig().catch(() => null);
 
   return (
     <footer className="bg-sf-deep text-sf-muted py-16 border-t border-sf-border">
@@ -141,7 +144,7 @@ export async function LandingFooter() {
                 data-cc="show-preferencesModal"
                 className="block text-left text-sm text-sf-muted hover:text-sf-heading transition-colors duration-200 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sf-accent rounded"
               >
-                {t('footer.cookiePreferences')}
+                {t(`footer.${cookieLinkKey(config)}`)}
               </button>
             </nav>
           </div>

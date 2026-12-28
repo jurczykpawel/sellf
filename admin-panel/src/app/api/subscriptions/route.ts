@@ -32,7 +32,7 @@ export async function GET() {
   const { data: subscriptions, error: subError } = await supabase
     .from('subscriptions')
     .select(
-      'id, status, current_period_start, current_period_end, cancel_at_period_end, canceled_at, trial_end, latest_invoice_id, stripe_subscription_id, product_id, product_summary, created_at'
+      'id, status, current_period_start, current_period_end, cancel_at_period_end, cancel_scheduled_by_buyer, metadata, canceled_at, trial_end, latest_invoice_id, stripe_subscription_id, product_id, product_summary, created_at'
     )
     .eq('user_id', user.id)
     .order('created_at', { ascending: false });
@@ -42,11 +42,15 @@ export async function GET() {
     return NextResponse.json({ error: 'Failed to load subscriptions' }, { status: 500 });
   }
 
-  if (!subscriptions || subscriptions.length === 0) {
+  // A guest's subscription nobody has paid yet was typed in under an address that is not proven theirs.
+  const shown = (subscriptions ?? []).filter(sub => !['incomplete', 'incomplete_expired'].includes(sub.status)
+    || (sub.metadata as { user_id?: string } | null)?.user_id);
+
+  if (shown.length === 0) {
     return NextResponse.json({ subscriptions: [] });
   }
 
-  const productIds = [...new Set(subscriptions.map((s) => s.product_id))];
+  const productIds = [...new Set(shown.map((s) => s.product_id))];
   const { data: products } = await supabase
     .from('products')
     .select('id, name, slug, currency, recurring_price, billing_interval, billing_interval_count')
@@ -55,8 +59,9 @@ export async function GET() {
   const productMap = new Map((products ?? []).map((p) => [p.id, p]));
 
   return NextResponse.json({
-    subscriptions: subscriptions.map((sub) => ({
+    subscriptions: shown.map(sub => ({
       ...sub,
+      metadata: undefined,
       product: sub.product_summary ?? productMap.get(sub.product_id) ?? null,
     })),
   });

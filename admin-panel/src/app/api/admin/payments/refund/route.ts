@@ -94,6 +94,7 @@ export async function POST(request: NextRequest) {
         request_not_open: ['Refund request is not open', 409],
         payment_system_unavailable: ['Payment system unavailable', 503],
         provider_failed: ['Refund processing failed', 400],
+        outcome_unknown: ['Stripe did not confirm the refund; check the payment before refunding again', 502],
       };
       const [error, status] = messages[result.error];
       const headers = result.retryAfterSeconds ? { 'Retry-After': String(result.retryAfterSeconds) } : undefined;

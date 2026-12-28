@@ -15,6 +15,6 @@ export interface PreviewInfo { member_version: string; program_version: string; 
 export const payoutProjection = 'livemode,id,member_id,currency,earnings_minor::text,version::text,status,needs_review,payee_reference';
 
 export interface AdjustmentInfo { id: string; member_id: string; currency: string; amount_minor: string }
-export interface MemberChoice { id: string; display_name: string; code: string; status: string }
+export interface MemberChoice { id: string; display_name: string; code: string; status: string; email?: string | null }
 export interface CommissionChoice { id: string; version: string; currency: string; paid_at: string; product_name: string }
 export interface PayoutChoices { programConfigured: boolean; members: MemberChoice[]; currencies: string[]; payouts: PayoutInfo[]; commissions: CommissionChoice[] }

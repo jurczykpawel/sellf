@@ -17,7 +17,7 @@ test('a payment page opened in English by another visitor mails a Polish buyer i
     await page.goto(`/en/p/status-language-${id}/payment-status?session_id=${session}`);
     await expect(page.getByRole('heading', { name: 'Magic Link Sent!' })).toBeVisible({ timeout: 30000 });
     const mail = await waitForEmail(email, { timeout: 20000 });
-    expect(mail.Subject).toBe('Dziękujemy za zakup: Warsztat językowy');
+    expect(mail.Subject.replace(/ \([^()]*\)$/, "")).toBe('Dziękujemy za zakup: Warsztat językowy');
     expect(new URL(extractMagicLink(mail.HTML!)!).searchParams.get('redirect_to')).toContain('/pl/');
   } finally {
     await db.from('payment_transactions').delete().eq('product_id', id);

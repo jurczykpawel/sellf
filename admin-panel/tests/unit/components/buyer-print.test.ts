@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('next/navigation', () => ({ usePathname: () => '/pl/order/test/transfer' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/pl/my-purchases' }));
 vi.mock('@/components/providers/tracking-config-provider', () => ({ useTrackingConfig: () => ({ cookie_consent_enabled: true }) }));
 import CookiePreferences, { BuyerCookieFooter } from '@/components/CookiePreferences';
 afterEach(cleanup);

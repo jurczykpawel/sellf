@@ -1,7 +1,7 @@
 # Sellf - Feature List
 
-> **Updated**: 2026-05-13
-> **Version**: 2026.5.0
+> **Updated**: 2026-12-24
+> **Version**: 2026.12.6
 > **Status**: Production-ready
 
 ---
@@ -71,23 +71,20 @@
 
 ## 3. Categories and Tags
 
-### Categories (🏗️ Partial)
+### Categories
 - **Category CRUD** - Full management in `/dashboard/categories`
 - **Hierarchy** - Parent/child categories (tree)
 - **URL slugs** - SEO-friendly category addresses
 - **M:N assignment** - A product can be in multiple categories
 - **Product Form** - Assigning categories in product editing
 
-**Missing usage:**
-- Storefront filtering
+**Not there yet:**
 - Category pages `/category/[slug]`
 - Category navigation
 - Breadcrumbs
 
-### Tags (🏗️ Partial - DB only)
-- **DB tables** - `tags`, `product_tags` (M:N)
-- **No GUI** - No UI for tag management
-- **No usage** - Tags are not used anywhere
+### Tags
+- **Tag management** - Create and edit in the panel, assign in product editing (M:N)
 
 ---
 
@@ -135,16 +132,13 @@
 - **Customer portal** - Built into Sellf (`/my-purchases`):
   - Cancel at period end
   - Resume canceled subscription before period ends
-  - View past invoices (Stripe-hosted PDF links)
-  - Update payment method via Stripe `<PaymentElement>` + SetupIntent
-  - No redirect to a separate Stripe-hosted portal (UX consistency with embedded checkout)
 - **Cancel policy** - Always at period end; customer keeps access until paid period expires
-- **Refund policy** - Honors product `refund_period_days`. First-invoice refund auto-cancels at period end
+- **Refund policy** - Honors product `refund_period_days`. A full refund of a subscription payment ends the subscription at once
+- **Failed renewal** - Access lasts `payment_grace_days` (0–90, default 14, per product)
 - **Stripe customer mapping** - `stripe_customers` table links Sellf user → Stripe Customer with unique constraints
 
 ### Coupons for Subscriptions
-- **Stripe-native duration** - `once` / `repeating N cycles` / `forever` on `coupons` table
-- **Repeating cycles** - `duration_in_months` for fixed promotional windows (e.g., 50% off for first 3 months)
+- Subscription checkout does not accept coupons
 
 ### Webhook Events (Outgoing)
 Sellf does not send transactional emails for subscription events. It dispatches signed outgoing webhooks so sellers can route them to n8n, Make, Listmonk, or any mailer:
@@ -316,6 +310,7 @@ Sellf does not send transactional emails for subscription events. It dispatches 
   - `subscription.renewal_upcoming`
   - `invoice.paid`
   - `invoice.payment_failed`
+  - and more: [Webhooks](https://docs.sellf.app/webhooks/)
 - **Secret key** - HMAC-SHA256 signature
 - **Active/Inactive** - Toggle
 
@@ -411,12 +406,6 @@ Sellf does not send transactional emails for subscription events. It dispatches 
 - **Website ID** - Website identifier
 - **Self-hosted URL** - Self-hosted Umami instance
 
-### Custom Scripts
-- **Script injection** - Custom scripts
-- **Head/Body placement** - Script location
-- **Category tagging** - essential/analytics/marketing
-- **GDPR compliance** - Blocking before consent
-
 ---
 
 ## 15. GUS REGON Integration
@@ -506,9 +495,9 @@ Sellf does not send transactional emails for subscription events. It dispatches 
 - **IV + Tag** - Full encryption
 
 ### Authentication
-- **Supabase Auth** - Email/password + OAuth
+- **Supabase Auth** - Magic links + GitHub OAuth; a password works only when an administrator sets it
 - **Magic links** - Passwordless login
-- **First user = admin** - Automatic role
+- **Administrator** - `SELLF_ADMIN_EMAIL` (recommended), otherwise the first confirmed account
 
 ### RLS Policies
 - **Row Level Security** - Data isolation
@@ -662,7 +651,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ### Features
 - **next-intl** - i18n framework
-- **URL-based locale** - `/en/...`, `/pl/...`
+- **URL-based locale** - English without a prefix, Polish under `/pl/...`
 - **Language switcher** - Floating button
 - **Translations** - All UI strings
 
@@ -701,16 +690,11 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ## High Priority
 
-### 1. Upstash Redis Rate Limiting
-- **Status**: Planned
-- **Estimated time**: 2-3h
-- **Description**: Upgrade from in-memory to serverless Redis for scalability in Vercel/Lambda
-
-### 2. GTM Integration Phase 2
+### 1. GTM Integration Phase 2
 - **Status**: Planned
 - **Description**: Google OAuth App + one-click setup with automatic Container and Tags creation
 
-### 3. Real-time Social Proof
+### 2. Real-time Social Proof
 - **Status**: Planned
 - **Features**:
   - "Just Bought" popup (anonymized notification)
@@ -718,7 +702,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Live Viewer Count
   - Per-product configuration
 
-### 4. Transactional Emails & Logs
+### 3. Transactional Emails & Logs
 - **Status**: Planned
 - **Features**:
   - EmailLabs / AWS SES
@@ -726,7 +710,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Admin UI for browsing
   - React Email / MJML templates
 
-### 5. Follow-up Email Sequences
+### 4. Follow-up Email Sequences
 - **Status**: Planned
 - **Features**:
   - Per-product email automation
@@ -736,36 +720,14 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Types: Welcome, Educational, Upsell, Re-engagement
   - Analytics: open rates, click rates, conversion rates
 
-### 6. Invoicing Integration
-- **Status**: Planned
-- **Providers**: Fakturownia, iFirma
-- **Future**: KSeF (National e-Invoice System) - 2-4 months
-
-### 7. UTM & Affiliate Tracking
-- **Status**: Planned
-- **Estimated time**: 4-6h
-- **Features**:
-  - UTM capture (source, medium, campaign, term, content)
-  - Affiliate ID tracking (`?ref=john123`)
-  - `purchase_attribution` table
-  - Revenue by UTM Source/Campaign
-  - Affiliate performance analytics
+### 5. Invoicing Integration
+- **Status**: Fakturownia shipped; iFirma and KSeF planned
 
 ---
 
 ## Medium Priority
 
-### 8. Two-Sided Affiliate Program
-- **Status**: Idea
-- **Estimated time**: 2-4 weeks
-- **Features**:
-  - Self-service affiliate signup
-  - Commission structures (percentage, fixed, tiered, recurring)
-  - Buyer discount (two-sided benefit)
-  - Payout management (PayPal, Bank, Store Credit)
-  - Anti-fraud (self-referral prevention, IP detection)
-
-### 9. AI Landing Page Generator
+### 6. AI Landing Page Generator
 - **Status**: Planned
 - **Features**:
   - One-click generation
@@ -773,7 +735,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Design automation
   - Checkout integration
 
-### 10. Automated Review Collection
+### 7. Automated Review Collection
 - **Status**: Planned
 - **Features**:
   - Auto-request emails X days after purchase
@@ -781,7 +743,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Verified buyer badge
   - Checkout widget with top reviews
 
-### 11. Privacy-First Cart Recovery
+### 8. Privacy-First Cart Recovery
 - **Status**: Planned
 - **Features**:
   - Real-time email capture
@@ -790,7 +752,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Automated follow-up
   - Dynamic coupon code
 
-### 12. Subscription Upgrades / Downgrades & MRR Dashboard
+### 9. Subscription Upgrades / Downgrades & MRR Dashboard
 - **Status**: Planned (subscriptions MVP shipped, see section 4a)
 - **Features**:
   - Plan switching (upgrade/downgrade with prorated billing)
@@ -798,7 +760,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - MRR / churn / LTV dashboard
   - Cohort retention curves
 
-### 13. Polish Payment Gateways
+### 10. Polish Payment Gateways
 - **Status**: Planned
 - **Providers**: PayU, Przelewy24, Tpay
 - **Features**:
@@ -806,14 +768,14 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Webhooks
   - Refunds
 
-### 14. Payment Balancer
+### 11. Payment Balancer
 - **Status**: Planned
 - **Features**:
   - Failover switching
   - Smart routing by currency/fees
   - Zero-downtime switching
 
-### 15. Advanced Video Player
+### 12. Advanced Video Player
 - **Status**: Planned (Presto Player inspired)
 - **Features**:
   - Custom styling (colors, buttons, logo)
@@ -823,7 +785,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Protection (prevent downloads)
   - Analytics (watch %, heatmaps)
 
-### 16. Self-Service Account Deletion
+### 13. Self-Service Account Deletion
 - **Status**: Planned
 - **GDPR requirement**
 - **Features**:
@@ -836,27 +798,18 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ## Low Priority / Ideas
 
-### 17. Anonymous Analytics Collection
-- Opt-in usage statistics
-- No PII stored
-- Feature adoption tracking
-
-### 18. In-App File Hosting
+### 14. In-App File Hosting
 - Supabase Storage, AWS S3, Cloudinary, Bunny CDN
 - Upload UI
 - Signed URLs, watermarking
 
-### 19. Mux Video Integration
+### 15. Mux Video Integration
 - Alternative video hosting
 
-### 20. Related Products
+### 16. Related Products
 - Cross-selling sections
 
-### 21. Product Bundles
-- Group multiple products
-- Bundle discounts
-
-### 22. Video Course Structure
+### 17. Video Course Structure
 - Chapters & Lessons
 - Progress tracking
 - Sequential unlocking
@@ -867,43 +820,12 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 # Project Statistics
 
-## Database
 | Metric | Value |
 |--------|-------|
-| SQL Migrations | 20+ |
-| Tables | 30+ |
-| RPC Functions | 40+ |
-| Triggers | 20+ |
-| RLS Policies | 50+ |
-| Indexes | 30+ |
-
-## API
-| Metric | Value |
-|--------|-------|
-| API Routes | 120+ |
-| REST API v1 endpoints | 50+ |
-| Admin endpoints | 20+ |
-| Public endpoints | 15+ |
-| Webhook events | 10+ |
-| OpenAPI spec | ✓ |
-
-## Frontend
-| Metric | Value |
-|--------|-------|
-| React Components | 100+ |
-| Pages | 30+ |
+| Database tables | 98 |
+| RLS policies | 177 |
+| API route files | 150+ |
 | Languages | 2 (EN, PL) |
-| UI Libraries | Tailwind CSS |
-
-## Testing
-| Metric | Value |
-|--------|-------|
-| E2E Tests | 1,000+ |
-| Unit Tests | 3,519 |
-| API v1 Tests | 232 |
-| Test Files | 60+ |
-| Test Framework | Playwright + Vitest |
-| Latest verified unit run | 100% pass |
 
 ## MCP endpoint
 | Metric | Value |
@@ -912,7 +834,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 | Transport | Streamable HTTP (`/api/mcp`) |
 
 ## Tech Stack
-- **Frontend**: Next.js 16, TypeScript 5.9, Tailwind CSS 4
+- **Frontend**: Next.js 16, TypeScript 6.0, Tailwind CSS 4
 - **Backend**: Supabase (PostgreSQL + Auth + Realtime)
 - **Payments**: Stripe (Elements, Checkout, Billing)
 - **API**: REST API v1 + OpenAPI 3.1 + Zod schemas
@@ -923,5 +845,3 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ---
 
-> **Last updated**: 2026-01-11
-> **Author**: Claude Code

@@ -8,7 +8,7 @@ const { ADMIN_USER_ID } = vi.hoisted(() => ({ ADMIN_USER_ID: '6f1c2a4e-8b0d-4c3e
 vi.mock('@/lib/system/updater-compatibility', () => ({ checkLatestUpdaterCompatibility: vi.fn().mockResolvedValue({ version: 2, min_updater_version: 1, compatible: true }) }));
 vi.mock('child_process', () => ({ spawn: vi.fn(() => ({ once: vi.fn((event, callback) => { if (event === 'exit') callback(0); }) })) }));
 vi.mock('@/lib/system/upgrade-runtime-server', () => ({
-  getUpgradeCapability: vi.fn(() => ({ runtime: 'pm2', mode: 'in-place' })),
+  getUpgradeCapability: vi.fn(async () => ({ runtime: 'pm2', mode: 'in-place' })),
   findUpgradeScript: () => '/install/scripts/upgrade.sh', getUpgradeInstallDir: () => '/install/admin-panel',
 }));
 vi.mock('fs', () => ({ existsSync: vi.fn((p: string) => p.endsWith('upgrade.sh')), openSync: vi.fn(() => 3), closeSync: vi.fn(), readFileSync: vi.fn(() => { throw new Error('missing'); }) }));
@@ -22,7 +22,7 @@ vi.mock('@/lib/api', () => ({
 const audit = vi.hoisted(() => ({ insert: vi.fn(), saved: vi.fn(), remove: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createPlatformClient: () => ({ from: audit.from }) }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: vi.fn().mockResolvedValue(true) }));
-vi.mock('@/lib/system/upgrade-paths', () => ({ getUpgradeLockFilePath: () => '/lock', getUpgradeLogFilePath: () => '/log', getUpgradeProgressFilePath: (token: string) => `/progress-${token}` }));
+vi.mock('@/lib/system/upgrade-paths', () => ({ getUpgradeLockFilePath: () => '/lock', getUpgradeLogFilePath: (token: string) => `/log-${token}`, getUpgradeProgressFilePath: (token: string) => `/progress-${token}` }));
 import { checkLatestUpdaterCompatibility } from '@/lib/system/updater-compatibility';
 import { getUpgradeCapability } from '@/lib/system/upgrade-runtime-server';
 import { checkRateLimit } from '@/lib/rate-limiting';
@@ -42,7 +42,10 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 describe('upgrade unit PATH', () => {
   it('passes deduplicated server PATH plus running executable directory as one argument', async () => {
     vi.stubEnv('PATH', '/usr/bin:/root/.bun/bin:/usr/bin');
-    expect((await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }))).status).toBe(202);
+    const response = await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }));
+    expect(response.status).toBe(202);
+    const { data } = await response.json();
+    expect(data.log_file).toBe(`/log-${data.token}`);
     const paths = [...new Set(['/usr/bin', '/root/.bun/bin', dirname(process.execPath)])];
     expect(spawn).toHaveBeenCalledWith('/usr/bin/systemd-run', expect.arrayContaining([`--setenv=PATH=${paths.join(':')}`]), expect.any(Object));
   });
@@ -104,7 +107,7 @@ describe('maintenance file of the update @J655', () => {
 
 describe('upgrade runtime API', () => {
   it.each(['docker', 'compose', 'coolify', 'vercel', 'netlify', 'systemd', 'manual', 'pm2'] as const)('declines a manual %s runtime before launch', async runtime => {
-    vi.mocked(getUpgradeCapability).mockReturnValueOnce({ runtime, mode: 'manual' });
+    vi.mocked(getUpgradeCapability).mockResolvedValueOnce({ runtime, mode: 'manual' });
     const response = await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }));
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe('MANUAL_UPGRADE_REQUIRED');

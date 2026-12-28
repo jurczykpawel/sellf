@@ -4,6 +4,7 @@
  * GET /api/v1/payments - List payment transactions with filters and pagination
  */
 
+import { paymentSalesFields } from '@/lib/payments/sales-fields';
 import { NextRequest } from 'next/server';
 import {
   handleCorsPreFlight,
@@ -85,7 +86,7 @@ export async function GET(request: NextRequest) {
     // Build query
     let query = paymentSearchQuery(adminClient, search)
       .select(`
-        id,order_number,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at,
         customer_email,
         amount,
         currency,
@@ -95,11 +96,13 @@ export async function GET(request: NextRequest) {
         product_name,
         products(name, slug, custom_checkout_fields, is_bundle),
         user_id,
+        is_test_payment,
         session_id,
         metadata,
         coupons!payment_transactions_coupon_id_fkey(code),
         coupon_redemptions(coupons!coupon_redemptions_coupon_id_fkey(code)),
         custom_field_values,
+        delivery_consent,
         order_details,
         payment_provider,payment_due_at,transfer_details,subscription_id,
         transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
@@ -303,6 +306,7 @@ export async function GET(request: NextRequest) {
       return {
         id: p.id,
         order_number: p.order_number,
+        ...paymentSalesFields(p),
         customer_email: p.customer_email,
         amount: p.amount,
         currency: p.currency,
@@ -340,9 +344,11 @@ export async function GET(request: NextRequest) {
         tax_total: p.tax_total,
         tax_snapshot_status: p.tax_snapshot_status,
         user_id: p.user_id,
+        is_test_payment: p.is_test_payment,
         session_id: p.session_id,
         metadata: p.metadata ?? {},
         custom_field_values: p.custom_field_values ?? null,
+        delivery_consent: p.delivery_consent ?? null,
         order_details: p.order_details ?? null,
         refunded_amount: p.refunded_amount ?? 0,
         refund: p.refund_id ? {

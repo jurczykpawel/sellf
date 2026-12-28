@@ -9,7 +9,6 @@
  * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
 
-import { createHmac } from 'node:crypto';
 import { normalizeAttribution } from '@/lib/attribution/normalize';
 import { resolveRequestConsent, trustedRequestConsent } from '@/lib/consent/server';
 import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
@@ -23,12 +22,21 @@ type Db = Pick<SupabaseClient<Database>, 'rpc'>;
 /** Metadata key linking an order (Stripe metadata / payment_transactions.metadata) to its pending attribution. */
 export const ATTRIBUTION_REF_KEY = 'sf_attr_ref';
 
-export async function attributionRequestContext(headers: Headers): Promise<AttributionRequestContext> {
-  const config = await getPublicIntegrationsConfig().catch(() => null);
+/**
+ * `page: 'seller'` is the embed on a seller's own site: the shop's banner cookie is not sent there, so
+ * the level declared by `window.sellfAttributionConsent` counts. On the shop's own pages the server decides.
+ */
+export async function attributionRequestContext(headers: Headers, page: 'shop' | 'seller' = 'shop'): Promise<AttributionRequestContext> {
+  const config = await getPublicIntegrationsConfig().catch(() => null) as ConsentModeConfig | null;
+  const cookie = headers.get('cookie');
+  // With a named client address header, cf-ipcountry counts only when that header is Cloudflare's.
+  const named = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
+  const cloudflare = named === 'cf-connecting-ip';
+  const cfCountry = !named || cloudflare ? headers.get('cf-ipcountry') : null;
   return {
-    trustedConsent: trustedRequestConsent(config as ConsentModeConfig | null, headers.get('cookie')),
+    trustedConsent: trustedRequestConsent(config, cookie) ?? (page === 'shop' && config?.consent_provider !== 'external' ? 'none' : null),
     userAgent: headers.get('user-agent'),
-    country: headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country'),
+    country: cloudflare ? cfCountry : cfCountry ?? headers.get('x-vercel-ip-country'),
   };
 }
 
@@ -59,9 +67,7 @@ export async function refreshCheckoutConsent(
   declared: unknown,
 ): Promise<boolean> {
   const config: ConsentModeConfig | null = await getPublicIntegrationsConfig();
-  const consent = config
-    ? resolveRequestConsent(config, headers.get('cookie'), config.consent_provider === 'external' ? declared : undefined)
-    : 'none';
+  const consent = config ? resolveRequestConsent(config, headers.get('cookie'), declared) : 'none';
   const refs = [stripeObjectId, metadata[ATTRIBUTION_REF_KEY], metadata.subscription_id].filter(Boolean);
   const { data, error } = await db.rpc('refresh_checkout_consent', {
     p_refs: refs,
@@ -92,45 +98,40 @@ export async function recordFreeAttribution(
 }
 
 /**
- * Reference for a guest free signup: the grant happens later, after the magic link, so the
- * pending payload is keyed by product + HMAC-SHA256(server secret, e-mail). Keyed so a dictionary
- * of e-mail addresses cannot reverse it; throws without the secret (no fallback).
+ * Reference for a guest free signup: the grant happens later, after the magic link, so the pending
+ * payload is kept under the grant request id that the mailed link carries. Another request for the
+ * same address has its own id and cannot replace it.
  */
-export function freeAttributionRef(productSlug: string, email: string): string {
-  const secret = process.env.APP_ENCRYPTION_KEY;
-  if (!secret) throw new Error('Missing APP_ENCRYPTION_KEY');
-  const digest = createHmac('sha256', secret).update(`attribution-free:${email.trim().toLowerCase()}`).digest('hex');
-  return `free:${productSlug}:${digest}`;
+function freeAttributionRef(productSlug: string, grantRequestId: string): string {
+  return `free:${productSlug}:${grantRequestId}`;
 }
 
 /** Stores a guest free-signup source until the magic-link grant claims it. Never throws. */
 export async function storeFreeCheckoutAttribution(
   db: Db,
   productSlug: string,
-  email: string,
+  grantRequestId: string | undefined,
   raw: unknown,
   ctx: AttributionRequestContext,
 ): Promise<void> {
-  let ref: string;
-  try { ref = freeAttributionRef(productSlug, email); } catch (error) {
-    console.error('[storeFreeCheckoutAttribution] Error:', error instanceof Error ? error.message : 'Unknown error');
-    return;
-  }
-  await storeCheckoutAttribution(db, [ref], raw, ctx);
+  if (!grantRequestId) return;
+  await storeCheckoutAttribution(db, [freeAttributionRef(productSlug, grantRequestId)], raw, ctx);
 }
 
-/** Turns a pending guest free-signup source into the free-access snapshot once access is granted. */
+/**
+ * Turns a pending guest free-signup source into the free-access snapshot once access is granted.
+ * A link without a request id claims an empty reference: the snapshot has no source.
+ */
 export async function claimFreeAttribution(
   db: Db,
   productId: string,
   userId: string,
   productSlug: string,
-  email: string,
+  grantRequestId: string | undefined,
 ): Promise<void> {
   try {
-    const ref = freeAttributionRef(productSlug, email);
     const { error } = await db.rpc('record_free_attribution_from_ref', {
-      p_product: productId, p_user: userId, p_ref: ref,
+      p_product: productId, p_user: userId, p_ref: freeAttributionRef(productSlug, grantRequestId ?? ''),
     });
     if (error) console.error('[claimFreeAttribution] Error:', error.message);
   } catch (error) {

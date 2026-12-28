@@ -112,7 +112,7 @@ for (const source of ['timed', 'expired', 'disputed'] as const) {
 
 for (const mode of ['inactive', 'archived'] as const) {
   test(`paid guest receipt, first mail and claim survive ${mode} offer @J185`, async ({ page }) => {
-    const p = await product(), email = `paid-guest-${randomUUID()}@example.com`, session = `cs_${randomUUID().replaceAll('-', '')}`;
+    const p = await product(), email = `paid-guest-${randomUUID()}@example.com`, session = `cs_test_${randomUUID().replaceAll('-', '')}`;
     let userId: string | undefined;
     try {
       await checked(await db.from('payment_transactions').insert({ product_id: p.id, customer_email: email, amount: 2000, currency: 'PLN', status: 'pending', session_id: session }));
@@ -150,9 +150,9 @@ test('open transfer expires without reload, and A4 print has one page @J182', as
   await checked(await db.from('payment_transactions').update({ release_at: new Date(Date.now() + 15000).toISOString() }).eq('id', id));
   await page.reload();
   await expect(page.getByRole('region', { name: 'Dane do przelewu' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Preferencje ciasteczek', exact: true })).toBeVisible();
+  // The order address opens the order, so this page loads no tracking and offers no cookie settings.
+  await expect(page.getByRole('button', { name: 'Preferencje ciasteczek', exact: true })).toHaveCount(0);
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByRole('button', { name: 'Preferencje ciasteczek', exact: true })).toBeHidden();
   const pdf = await page.pdf({ format: 'A4', path: info.outputPath('receipt.pdf') });
   expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
   await page.emulateMedia({ media: 'screen' });
@@ -204,7 +204,7 @@ for (const locale of ['pl', 'en'] as const) {
       const cancels: string[] = [];
       await page.route(`**/api/subscriptions/${sub.id}/cancel`, async route => {
         cancels.push(route.request().method());
-        await checked(await db.from('subscriptions').update({ cancel_at_period_end: true }).eq('id', sub.id));
+        await checked(await db.from('subscriptions').update({ cancel_at_period_end: true, cancel_scheduled_by_buyer: true }).eq('id', sub.id));
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
       });
       await acceptAllCookies(page); await setAuthSession(page, user.email, user.password);
@@ -228,6 +228,13 @@ for (const locale of ['pl', 'en'] as const) {
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('button', { name: copy.resume, exact: true })).toBeFocused();
       expect(cancels).toEqual(['POST']);
+
+      // A cancellation the seller scheduled is not the buyer's to undo.
+      await checked(await db.from('subscriptions').update({ cancel_scheduled_by_buyer: false }).eq('id', sub.id));
+      await page.reload();
+      await expect(page.getByText(`Confirmed plan ${locale}`, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: copy.resume, exact: true })).toHaveCount(0);
+      await expect(opener).toHaveCount(0);
     } finally {
       await db.from('subscriptions').delete().eq('user_id', user.userId); await user.cleanup();
     }

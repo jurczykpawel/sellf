@@ -9,7 +9,7 @@ import { getPaymentDetailSections } from '@/lib/actions/payment-details';
 import type { PaymentDetailSections } from '@/lib/actions/payment-details';
 
 const FAILED = { success: false, error: 'Payment details unavailable' } as const;
-const FAILED_SECTIONS: PaymentDetailSections = { event: FAILED, partners: FAILED, license: FAILED, attribution: FAILED };
+const FAILED_SECTIONS: PaymentDetailSections = { disputes: FAILED, event: FAILED, partners: FAILED, license: FAILED, attribution: FAILED };
 
 export function usePaymentDetailSections(transactionId: string | null): { sections: PaymentDetailSections | null; reload: () => void } {
   const [revision, setRevision] = useState(0);

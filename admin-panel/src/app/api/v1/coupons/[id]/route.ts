@@ -21,6 +21,7 @@ import {
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { couponForCaller } from '@/lib/coupons/buyer-fields';
 import { couponValueError } from '@/lib/coupons/validate-value';
 
 interface RouteParams {
@@ -38,7 +39,7 @@ export async function OPTIONS(request: NextRequest) {
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
     const { id } = await params;
 
     // Validate ID format
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch coupon');
     }
 
-    return jsonResponse(successResponse(coupon), request);
+    return jsonResponse(successResponse(couponForCaller(coupon, scopes)), request);
   } catch (error) {
     return handleApiError(error, request);
   }
@@ -112,7 +113,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
     const { id } = await params;
 
     // Validate ID format
@@ -274,7 +275,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         throw new ApiValidationError('allowed_emails cannot exceed 500 entries');
       }
       for (const email of body.allowed_emails) {
-        if (typeof email !== 'string' || !isValidEmailFormat(email)) {
+        if (typeof email !== 'string' || !isValidEmailFormat(email.trim())) {
           throw new ApiValidationError(`Invalid email format in allowed_emails: ${email}`);
         }
       }
@@ -324,7 +325,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to update coupon');
     }
 
-    return jsonResponse(successResponse(updatedCoupon), request);
+    return jsonResponse(successResponse(couponForCaller(updatedCoupon, scopes)), request);
   } catch (error) {
     return handleApiError(error, request);
   }
@@ -374,7 +375,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         return apiError(
           request,
           'CONFLICT',
-          'Coupon has redemption history and cannot be deleted. Deactivate it instead.'
+          'This coupon is linked to an order, which may be unpaid. You can deactivate it but cannot delete it.',
+          { reason: ['order_linked'] }
         );
       }
       console.error('Error deleting coupon:', deleteError);

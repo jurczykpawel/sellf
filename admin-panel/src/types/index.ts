@@ -3,6 +3,11 @@ import type { ContentDeliveryType } from '@/lib/validations/product';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
+  sales_mode?: 'direct' | 'managed';
+  /** Set when `name` shows a translation: the base name, for records and analytics. */
+  canonical_name?: string;
+  imageAlt?: string;
+  stripe_tax_code?: string | null;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];
@@ -82,6 +87,9 @@ export interface Product {
   checkout_template: string
   custom_checkout_fields: import('@/lib/validations/custom-checkout-fields').CustomFieldDefinition[]
   // Embed checkout (per-product toggle; complements env-level origin allowlist)
+  delivery_consent_required?: boolean
+  delivery_consent_text_pl?: string | null
+  delivery_consent_text_en?: string | null
   lead_consent_required?: boolean
   lead_consent_version?: string
   lead_consent_text_pl?: string
@@ -97,6 +105,7 @@ export interface Product {
   billing_interval_count?: number | null
   recurring_price?: number | null
   trial_days?: number | null
+  payment_grace_days?: number
   // M:N variant relationship (populated by API when needed)
   variant_groups?: ProductVariantGroup[]
   created_at: string
@@ -416,6 +425,7 @@ export interface UserPurchase {
   refund_eligible: boolean;
   refund_request_status: string | null;
   refund_request_id: string | null;
+  coupon_discount: string | null;
 }
 
 // Variant Groups (M:N relationship)

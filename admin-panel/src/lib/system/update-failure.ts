@@ -7,6 +7,7 @@
  */
 
 export interface UpdateFailureDetails {
+  log_file?: string;
   http_status?: number;
   github_message?: string;
   retry_at?: string;
@@ -27,7 +28,8 @@ export interface UpdateFailure {
 export const LOCALIZED_FAILURE_CODES = [
   'github_unreachable', 'github_http', 'release_asset_missing', 'release_lookup_invalid', 'signature_invalid',
   'manifest_invalid', 'checksum_mismatch', 'archive_invalid', 'release_older', 'upgrade_running', 'upgrade_starting',
-  'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
+  'database_backup_failed', 'startup_check_failed', 'startup_check_failed_offline',
+  'upgrade_status_lost', 'migration_failed', 'migration_state_unknown', 'pm2_stop_failed', 'pm2_stop_failed_offline',
 ] as const;
 
 const GITHUB_CODES = new Set(['github_unreachable', 'github_http']);
@@ -59,6 +61,13 @@ export function describeUpdateFailure(failure: UpdateFailure | undefined, option
   if (details.http_status !== undefined) values.status = details.http_status;
   if (details.asset) values.asset = details.asset;
   if (details.cause) values.cause = details.cause;
+  if (failure.code === 'upgrade_status_lost') {
+    return [
+      t('failure.upgrade_status_lost'),
+      details.log_file ? t('failure.openLogAt', { file: details.log_file }) : t('failure.openLog'),
+      t('failure.checkMigrationRegistry'),
+    ];
+  }
   if (failure.code === 'migration_state_unknown') {
     // Neither version runs: the database may hold some of the release's migrations. Never "nothing changed".
     return [
@@ -69,10 +78,13 @@ export function describeUpdateFailure(failure: UpdateFailure | undefined, option
     ];
   }
   const lines = [t(`failure.${failure.code}`, Object.keys(values).length ? values : undefined)];
+  if (failure.code === 'database_backup_failed' && details.cause && /^\d+$/.test(details.cause)) {
+    lines.push(t('failure.backupSpace', { amount: details.cause }));
+  }
   if (details.github_message) lines.push(t('failure.githubSays', { message: details.github_message }));
   if (failure.code === 'migration_failed') {
     if (rollback) lines.push(version ? t('failure.migrationRolledBack', { version }) : t('failure.unchangedUnknown'));
-  } else if (failure.code === 'pm2_stop_failed_offline') {
+  } else if (failure.code === 'pm2_stop_failed_offline' || failure.code === 'startup_check_failed_offline') {
     // PM2 did not bring the old process back: files and data are intact, but nothing serves the shop.
     lines.push(version ? t('failure.unchangedAppStopped', { version }) : t('failure.unchangedAppStoppedUnknown'));
   } else if (attempt) {
@@ -140,6 +152,8 @@ export function sanitizeUpdateText(value: unknown, limit: number, secretValues: 
   cleaned = cleaned.slice(0, limit).trim();
   return cleaned || undefined;
 }
+
+export const PM2_SAVE_WARNING = 'pm2_save_failed';
 
 // Lower-case words joined by underscores; digits allowed after the first letter (pm2_stop_failed).
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;

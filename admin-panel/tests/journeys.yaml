@@ -3576,7 +3576,7 @@
     },
     {
       "id": "J183",
-      "title": "Issued invoice holds the transfer order without expiry; regular product never expires",
+      "title": "Automatic invoice holds the event seat until the payment term; regular product never expires",
       "values": {
         "persona": "integrator",
         "entry": "cron",
@@ -3586,9 +3586,9 @@
         "operation": "issue_invoice"
       },
       "end_state": {
-        "buyer": "Order stays payable past its due date.",
-        "seller": "Order with an issued invoice and a regular product order stay awaiting payment after the due date.",
-        "integrator": "Exactly one order.invoice_issued with reservation invoice and releaseAt null; no reminder for the regular product."
+        "buyer": "Event order is payable until the payment term, a regular product order also after it.",
+        "seller": "After the term the invoiced event order is cancelled; the regular product order stays awaiting payment.",
+        "integrator": "Exactly one order.invoice_issued with reservation timed and releaseAt at the payment term; no reminder for the regular product."
       },
       "status": "automated",
       "layers": [

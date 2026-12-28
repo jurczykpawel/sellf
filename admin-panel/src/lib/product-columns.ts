@@ -2,7 +2,8 @@
  * Columns of `products` that anon and authenticated clients may read.
  *
  * MUST stay in sync with the column-level GRANT in
- * `supabase/migrations/20260924000000_access_scope_tightening.sql`.
+ * `supabase/migrations/20260924000000_access_scope_tightening.sql` and later
+ * changes (see `tests/unit/security/client-access-matrix.expected.txt`).
  * Any `.from('products')` read through a non-service client (storefront pages,
  * checkout, buyer routes) may only select, filter or order by these columns.
  *
@@ -11,6 +12,8 @@
  *    with the admin client after the caller's access has been confirmed.
  *  - `stripe_product_id`, `embed_enabled`, `license_tier`: admin configuration
  *    no storefront path reads.
+ *  - `success_redirect_url`, `pass_params_to_redirect`: the after-purchase
+ *    address is the buyer's. The server reads it after the payment or access check.
  *
  * Lives in its own module so the storefront read test can assert the exact
  * list against the live grant.
@@ -48,8 +51,6 @@ export const PRODUCT_PUBLIC_COLUMNS = [
   'available_until',
   'auto_grant_duration_days',
   'content_delivery_type',
-  'success_redirect_url',
-  'pass_params_to_redirect',
   'is_refundable',
   'refund_period_days',
   'enable_waitlist',

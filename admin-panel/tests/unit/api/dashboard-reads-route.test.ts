@@ -51,7 +51,7 @@ it('passes parsed chart arguments to the action', async () => {
   const response = await call(`read=chart&days=0&start=2026-10-01T00:00:00.000Z&end=2026-10-25T00:00:00.000Z&productId=${PRODUCT}&timezone=Europe/Warsaw`);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ data: [{ date: '2026-10-01', amount: { PLN: 100 }, orders: 1 }] });
-  expect(m.chart).toHaveBeenCalledWith(0, new Date('2026-10-01T00:00:00.000Z'), new Date('2026-10-25T00:00:00.000Z'), PRODUCT, 'Europe/Warsaw');
+  expect(m.chart).toHaveBeenCalledWith(0, new Date('2026-10-01T00:00:00.000Z'), new Date('2026-10-25T00:00:00.000Z'), PRODUCT, 'Europe/Warsaw', false);
 });
 
 it('upper-cases the exchange rate base and defaults the chart to 30 days', async () => {
@@ -61,7 +61,7 @@ it('upper-cases the exchange rate base and defaults the chart to 30 days', async
   await call('read=rates&base=eur');
   await call('read=chart');
   expect(m.rates).toHaveBeenCalledWith('EUR');
-  expect(m.chart).toHaveBeenCalledWith(30, undefined, undefined, undefined, undefined);
+  expect(m.chart).toHaveBeenCalledWith(30, undefined, undefined, undefined, undefined, false);
 });
 
 it('passes the viewer timezone to the hourly read', async () => {
@@ -69,8 +69,8 @@ it('passes the viewer timezone to the hourly read', async () => {
   m.hourly.mockResolvedValue([]);
   await call(`read=hourly&timezone=Europe/Warsaw&productId=${PRODUCT}`);
   await call('read=hourly');
-  expect(m.hourly).toHaveBeenNthCalledWith(1, 'Europe/Warsaw', PRODUCT);
-  expect(m.hourly).toHaveBeenNthCalledWith(2, undefined, undefined);
+  expect(m.hourly).toHaveBeenNthCalledWith(1, 'Europe/Warsaw', PRODUCT, false);
+  expect(m.hourly).toHaveBeenNthCalledWith(2, undefined, undefined, false);
 });
 
 it('reads the shop settings the product editor needs, and nothing else from the shop configuration', async () => {
@@ -88,4 +88,10 @@ it('answers null product defaults when the shop has no configuration yet', async
   m.admin.mockResolvedValue({});
   m.shopConfig.mockResolvedValue(null);
   expect((await (await call('read=productDefaults')).json()).data).toBeNull();
+});
+
+it('includes test revenue only on explicit request', async () => {
+  await call('read=stats&includeTest=1');
+  expect(m.stats).toHaveBeenCalledWith(undefined, undefined, true);
+  expect((await call('read=stats&includeTest=false')).status).toBe(400);
 });

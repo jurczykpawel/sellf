@@ -1,8 +1,9 @@
 /** Parses pasted lists and CSV files into participant rows. @see ./participants.ts */
+import { isValidEmailFormat } from '@/lib/validations/email-format';
+
 export interface ImportedPerson { first_name: string; last_name: string; email: string }
 export interface ParticipantImport { people: ImportedPerson[]; skipped: number; overflow: number }
 
-const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 function cells(line: string): string[] {
   const delimiter = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
@@ -21,10 +22,10 @@ function cells(line: string): string[] {
 
 function toPerson(line: string): ImportedPerson | 'header' | null {
   const parts = cells(line).filter(Boolean);
-  let email = parts.find(part => EMAIL.test(part));
+  let email = parts.find(part => isValidEmailFormat(part));
   if (!email && parts.length === 1) {
     const words = parts[0].split(/\s+/);
-    email = words.find(word => EMAIL.test(word));
+    email = words.find(word => isValidEmailFormat(word));
     if (email) parts.splice(0, 1, ...words);
   }
   if (!email) return parts.length >= 2 || parts.length === 1 && /mail/i.test(parts[0]) ? 'header' : null;

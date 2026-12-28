@@ -95,6 +95,7 @@ const PUBLIC_ROUTES = new Set([
   'public/products/[slug]/route.ts',
   'public/products/[slug]/access/route.ts',
   'public/products/[slug]/availability/route.ts',
+  'public/products/[slug]/currency/route.ts',
   'public/products/[slug]/content/route.ts',
   'public/products/[slug]/grant-access/route.ts',
   'public/products/[slug]/recent-supporters/route.ts',
@@ -104,6 +105,7 @@ const PUBLIC_ROUTES = new Set([
   'orders/participants/route.ts',            // signed HMAC participants link or the owner's session; rate limited, server re-validates
   'orders/[orderId]/pay/route.ts',           // signed HMAC order link is the credential; rate limited, server re-quotes
   'oto/info/route.ts',
+  'oto/continue/route.ts',                     // sets offer cookies from a sealed, one-minute ticket
   'tracking/fb-capi/route.ts',                 // CORS-protected server-side CAPI proxy
   'leads/challenge/route.ts',
   'leads/submit/route.ts',
@@ -113,8 +115,10 @@ const PUBLIC_ROUTES = new Set([
   'gus/fetch-company-data/route.ts',          // NIP autofill for checkout — public, rate-limited
   'loginwall/login.js/route.ts',              // Login wall loader script — per-product, rate-limited, no secrets
   'licenses/jwks/route.ts',                   // Seller license public keys — public keys only, rate-limited
+  'v1/[...path]/route.ts',                    // JSON 404 for unknown API v1 paths — fixed text, reads no data
   'v1/openapi.json/route.ts',                 // OpenAPI description of API v1 — no data or secrets, rate-limited
   'licenses/revoked/route.ts',                // Seller revocation list — public, rate-limited
+  'licenses/exchange/route.ts',               // Replaced license key for the current one — the old token is the credential, rate-limited
   'loginwall/gate.js/route.ts',               // Element gating runtime script — per-product, rate-limited, no secrets
 ]);
 

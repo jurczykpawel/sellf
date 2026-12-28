@@ -9,7 +9,11 @@ const session = vi.hoisted(() => ({ payment_status: 'paid' as string, metadata: 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/payment/verify-payment', async original => {
   const actual = await original<typeof import('@/lib/payment/verify-payment')>();
-  return { ...actual, verifyPaymentSession: async () => ({
+  return { ...actual, verifyPaymentIntent: async (id: string) => ({
+    payment_intent_id: id, session_id: 'cs_test_cached', status: 'succeeded', payment_status: session.payment_status,
+    customer_email: id + '@example.com', metadata: session.metadata, requires_login: true, send_magic_link: true,
+    scenario: session.metadata.scenario, is_guest_purchase: true,
+  }), verifyPaymentSession: async () => ({
     session_id: 'cs_test_abc', status: 'complete', payment_status: session.payment_status, customer_email: 'buyer@example.com',
     scenario: 'guest_purchase_new_user_with_account', is_guest_purchase: true, send_magic_link: true, requires_login: true,
     metadata: session.metadata,
@@ -32,6 +36,13 @@ describe('resolvePaymentRefBuyer', () => {
     expect(await resolvePaymentRefBuyer('cs_test_abc', 'other')).toBeNull();
   });
 
+  it('returns the device hash saved with the order, and none when it is missing or malformed', async () => {
+    session.metadata = { product_id: 'product-1', sf_device: 'o'.repeat(43) };
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toMatchObject({ deviceBinding: 'o'.repeat(43) });
+    session.metadata = { product_id: 'product-1', sf_device: 'x&b=1' };
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).not.toHaveProperty('deviceBinding');
+  });
+
   it('falls back to the shop language when the order has none saved', async () => {
     expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toEqual({ email: 'buyer@example.com', locale: 'pl' });
   });
@@ -40,4 +51,15 @@ describe('resolvePaymentRefBuyer', () => {
     session.payment_status = status;
     expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toBeNull();
   });
+});
+
+it.each(['subscription_guest', 'partially_refunded'])('resolves a cached %s receipt by intent', async scenario => {
+  const id = 'pi_' + crypto.randomUUID().replaceAll('-', '');
+  session.metadata = { product_id: crypto.randomUUID(), scenario, locale: 'pl' };
+  session.payment_status = 'paid';
+  expect(await resolvePaymentRefBuyer(id, 'widget')).toMatchObject({ email: id + '@example.com' });
+  for (const status of ['refunded', 'disputed']) {
+    session.payment_status = status;
+    expect(await resolvePaymentRefBuyer(id, 'widget')).toBeNull();
+  }
 });

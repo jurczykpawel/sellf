@@ -12,6 +12,16 @@ once; an accepted request can be retried after an interrupted sender.
 directly inserted completed orders count as fulfilled. Payment completion sets it
 to true atomically; successful license issuance and durable delivery preparation
 clear it independently of access granting.
+One-time Stripe events, payment verification and bank transfers share the service-only
+`claim_order_fulfillment` update. It leaves `fulfillment_pending` true during delivery.
+Only the matching `fulfillment_claimed_at` can release or finish the attempt. Errors release it
+immediately. After a crash it can be reclaimed after two minutes, matching transfer recovery.
+Every path that finds the order claimed waits for it, see "Second event for one payment" in
+[order-placement-and-checkout.md](order-placement-and-checkout.md). Retries reuse license, mail, delivery and invoice keys. Only the attempt that closes the
+order sends the server Purchase, including when confirmation wins. It uses the stored marketing
+consent and the same session ID (transaction ID for transfers) as before.
+See `tests/unit/payment/single-fulfillment.integration.test.ts`.
+
 All paid-order completion paths resume unfinished fulfillment. Invoice retries
 also recover missing access and delivery. Endpoint customization cannot replace
 or remove the envelope `id`. The retry worker leases rows through the existing
@@ -33,12 +43,23 @@ saved readable by releases before 2026.12.2 are encrypted in place, value
 unchanged, by `encryptStoredWebhookSecrets` at server start (instrumentation) and
 at the start of every `runBusinessEvents` cycle (30 s worker, `/api/cron?job=business-events`),
 so rows written later by SQL (demo reset, manual fixes) are converted too. Each row is a
-compare-and-swap, so concurrent runs or rotations are safe. The
+write by id, only while `updated_at` is unchanged and the value still readable (the secret never enters a request URL), so concurrent runs or rotations are safe. The
 dispatcher signs readable values until then; an unreadable `enc:v1:` value fails
 the attempt with `Signing secret decryption failed` and sends nothing. Test
 fixtures may insert readable secrets directly.
 
+`invoice.paid` `vatRate`: `captureAndPersistInvoiceTax` reads the single tax rate from Stripe
+(`effective_percentage`, else `percentage`); the amounts give the rate only when that read gives nothing.
+
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
+
+### Managed Payments
+
+Use `lib/payments/sales-fields.ts` for the stored order's `salesMode`, `documentIssuer`, `taxLiability`,
+`presentmentAmount` and `presentmentCurrency`. They appear in `purchase.completed` under `order` and in
+`refund.issued`, `refund.updated`, `dispute.created` and `dispute.closed` under `payment`. A NULL mode
+reads as direct. Only issue a shop invoice when `documentIssuer` is `shop`, even if the shop owes tax.
+Buyer amounts are informational minor units. Keep the original order and refund amounts and delivery IDs.
 
 ### Integrations: webhooks, not direct integrations
 
@@ -70,3 +91,36 @@ writes are silent. Product routing is saved before cascading deletes; the worker
 internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
 
 History import (`import_history_items`) sets the transaction-local `sellf.import_batch`; while it is set, `access_business_event` captures nothing, so imported grants emit no `access.granted`/`access.revoked` webhooks. Imported orders are inserted already settled, so no order event fires either. Exception: an account the API creates for an e-mail with an earlier guest purchase claims it through `on_auth_user_created` (outside `sellf.import_batch`), which sends `access.granted` for that purchase. `complete_import_batch` records one `import.completed` per batch (deduplication key `import.completed:<batch>`, `product_id` NULL, actor = the completing admin via `sellf.event_context`); `revert_import_batch` deletes the batch's access with `sellf.import_batch` set, so it sends no `access.revoked`, and never withdraws an earlier `import.completed`.
+
+### What a delivery carries and who reads it
+
+- Field names in `PROTECTED_BUYER_KEYS` (`payload-customization.ts`) are encrypted at rest and `[REDACTED]` in the log view; a new private
+  link or token field goes on that list (`webhook-privacy/logs.test.ts` walks every sample event). Extra fields whose template reaches for one
+  are protected by path (`protectedFieldPaths`). Retries leave an entry that already carries its `id` as stored. The recipient's answer is
+  not stored for the narrower `ANSWER_FREE_KEYS` set.
+- `GET /webhooks/logs` returns `payload`/`response_body` only when `canReadBuyers(scopes)`.
+- Stored custom headers belong to their address: PATCH refuses a new `url` without `custom_headers`, and `stamp_webhook_url` clears unchanged ones.
+- `webhook_endpoints`, `webhook_logs`, `webhook_endpoint_products`, `stripe_configurations`: no grants for `authenticated`; panel code uses `createAdminClient()` after the admin check.
+- The 50-endpoint limit lives in `enforce_webhook_endpoint_quota`.
+- Selected-product endpoints get events of those products; product-less events reach only `all` endpoints, except `SHOP_WIDE_EVENTS`.
+- `waitlist.signup` carries `customer.emailConfirmed`; confirmation and repeats are the seller's automation's job.
+
+### Address check and test sends
+
+The test dialog starts on `test.event` on each opening or endpoint switch, regardless of subscriptions.
+
+`WebhookDispatcher` starts its 5 s clock before `validateWebhookUrlAsync`, so a silent name server fails the attempt (408) instead of holding the queue. The validator logs a private address and never returns it. API keys get one shared reason for name lookup refusals: `urlRefusalFor` (save routes) and `deliveryErrorFor` (test and log routes); administrators see the distinct reasons. `testEndpoint` asks for `webhook-payload-customization` like `trigger()`: without it the plain envelope is sent with `omitCustomHeaders`.
+
+`invoice.payment_failed` delivery identity: invoice id, attempt count and subscription status. `subscription.updated`,
+`canceled`, `trial_ending` and `renewal_upcoming`: the Stripe event id, so a redelivery sends nothing twice.
+
+`subscription.created` is sent when a Stripe event carries `active`/`trialing` (`customer.subscription.created`, or `updated` with
+`previous_attributes.status = incomplete`), keyed by the subscription id. A guest subscription that never started
+(`neverStartedGuestSubscription` in `subscription-handlers.ts`) creates no account, row or event; `invoice.paid` is not gated by it.
+Tests: `tests/unit/unpaid-subscriptions/`.
+
+## Converted orders
+
+`webhookSalesFields` adds the exchange fields (`baseAmount` … `exchangeRateAt`, `lib/fx/base.ts`) to purchase, refund
+and dispute events; they are `null` without a conversion. A builder that selects the order row selects the
+`base_*` and `fx_*` columns. Charged amounts keep their meaning.

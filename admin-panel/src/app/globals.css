@@ -48,9 +48,9 @@
   --sf-success-soft: rgba(16,185,129,0.10);
   --sf-warning: #F59E0B;
   --sf-warning-soft: rgba(245,158,11,0.10);
-  --sf-danger: #EF4444;
+  --sf-danger: #FB4444;
   --sf-danger-bg: var(--sf-danger);
-  --sf-danger-soft: rgba(239,68,68,0.10);
+  --sf-danger-soft: rgba(251,68,68,0.10);
   --sf-info: #F97316;
   --sf-info-soft: rgba(249,115,22,0.10);
 
@@ -136,7 +136,7 @@
   --sf-danger: #991B1B;
   --sf-danger-bg: var(--sf-danger);
   --sf-danger-soft: rgba(153,27,27,0.12);
-  --sf-info: #B93F0B;
+  --sf-info: #B53F0B;
   --sf-info-soft: rgba(185,63,11,0.10);
 
   --sf-sidebar-bg: #f8fafc;
@@ -183,7 +183,7 @@
   --color-sf-border-subtle: rgba(0,0,0,0.06);
   --color-sf-border-medium: rgba(0,0,0,0.12);
   --color-sf-border-strong: rgba(0,0,0,0.20);
-  --color-sf-info: #B93F0B;
+  --color-sf-info: #B53F0B;
   --color-sf-info-soft: rgba(185,63,11,0.10);
   --color-sf-sidebar-bg: #f8fafc;
   --color-sf-sidebar-text: #5b6578;

@@ -28,7 +28,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ select: () => ({ eq: () => ({ single: mocks.productRead }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ update: () => ({ match: async () => ({ error: null }) }), select: () => ({ eq: () => ({ single: mocks.productRead }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -42,7 +42,9 @@ vi.mock('@/lib/stripe/server', () => ({
   })),
 }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: vi.fn().mockResolvedValue({ tax_mode: 'stripe_tax', collect_terms_of_service: false }) }));
-vi.mock('@/lib/stripe/buyer-tax-identity', () => ({ applyBuyerTaxIdentityToCustomer: mocks.applyIdentity }));
+vi.mock('@/lib/stripe/buyer-tax-identity', async (original) => ({ ...(await original<typeof import('@/lib/stripe/buyer-tax-identity')>()), applyBuyerTaxIdentityToCustomer: mocks.applyIdentity }));
+// VIES is a fake here: the numbers of these tests are invented.
+vi.mock('@/lib/validation/vies', async (original) => ({ ...(await original<typeof import('@/lib/validation/vies')>()), checkViesVat: async () => 'valid' as const }));
 vi.mock('@/lib/checkout/invoice-recipient-setting', () => ({ readInvoiceRecipientEnabled: mocks.recipientEnabled }));
 vi.mock('@/lib/payment/order-recipient', async original => ({ ...await original<typeof import('@/lib/payment/order-recipient')>(), saveOrderRecipient: mocks.saveRecipient }));
 

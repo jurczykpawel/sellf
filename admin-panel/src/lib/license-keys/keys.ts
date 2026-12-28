@@ -11,6 +11,9 @@ export interface SellerKeypair {
   kid: string;
 }
 
+/** The key being saved was revoked earlier; a revoked key never signs or verifies again. */
+export class RevokedSigningKeyError extends Error {}
+
 export function deriveKid(publicKeyPem: string): string {
   return createHash('sha256').update(publicKeyPem).digest('hex').slice(0, 16);
 }
@@ -81,6 +84,7 @@ export async function storeSellerKey(
     p_encryption_tag: enc.tag,
     p_custody: input.custody,
   });
+  if (error?.code === 'PT410') throw new RevokedSigningKeyError(error.message);
   if (error) throw new Error(`storeSellerKey: ${error.message}`);
   return { kid };
 }

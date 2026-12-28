@@ -5,6 +5,7 @@ import { z } from 'zod';
 import ParticipantsLaterForm from '@/components/checkout/ParticipantsLaterForm';
 import { readOrderDetails } from '@/lib/checkout-modules/order-details';
 import { canEditParticipants } from '@/lib/orders/participants-access';
+import { orderSeats } from '@/lib/orders/participants-service';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Metadata } from 'next';
@@ -14,11 +15,12 @@ export const metadata: Metadata = { robots: { index: false, follow: false }, ref
 export default async function ParticipantsPage({ params, searchParams }: { params: Promise<{ orderId: string; locale: string }>; searchParams: Promise<{ token?: string }> }) {
   const { orderId, locale } = await params, { token } = await searchParams;
   if (!z.uuid().safeParse(orderId).success || !await checkRateLimit('order_participants_page', 60, 1)) notFound();
-  const { data: tx } = await createAdminClient().from('payment_transactions').select('id,user_id,status,order_number,order_details,products(name,checkout_profile)').eq('id', orderId).maybeSingle();
+  const db = createAdminClient();
+  const { data: tx } = await db.from('payment_transactions').select('id,user_id,status,order_number,order_details,products(name,checkout_profile)').eq('id', orderId).maybeSingle();
   if (!tx || !await canEditParticipants(orderId, token, tx.user_id)) notFound();
   const product = (Array.isArray(tx.products) ? tx.products[0] : tx.products) as { name: string; checkout_profile: { modules?: Array<{ id: string; allow_later?: boolean }> } | null } | null;
   if (!product?.checkout_profile?.modules?.some(module => module.id === 'participants' && module.allow_later)) notFound();
-  const details = readOrderDetails(tx.order_details), quantity = details.quantity?.value ?? 1, people = details.participants?.people ?? [];
+  const details = readOrderDetails(tx.order_details), quantity = await orderSeats(db, orderId, tx.order_details), people = details.participants?.people ?? [];
   const t = await getTranslations({ locale, namespace: 'participantsLater' });
   return <main className="mx-auto my-10 max-w-3xl p-6">
     <h1 className="text-2xl font-semibold">{t('title', { number: tx.order_number ?? '' })}</h1>

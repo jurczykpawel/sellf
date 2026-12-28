@@ -20,71 +20,24 @@ interface QueryStub {
 
 function buildSupabaseStub(stubs: {
   selectAccess?: QueryStub;
-  selectSiblings?: QueryStub;
   updateAccess?: QueryStub;
   insertAccess?: QueryStub;
-  deleteAccess?: QueryStub;
-  releaseBundle?: QueryStub;
+  release?: QueryStub;
+  onRelease?: (args: unknown) => void;
 }) {
-  const access = (op: 'select' | 'update' | 'insert' | 'delete') => {
-    if (op === 'select') {
-      const stub = stubs.selectAccess ?? { data: null, error: null };
-      return {
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => stub,
-          }),
-        }),
-      };
-    }
-    if (op === 'update') {
-      const stub = stubs.updateAccess ?? { error: null };
-      return { eq: async () => stub };
-    }
-    if (op === 'insert') {
-      const stub = stubs.insertAccess ?? { error: null };
-      return Promise.resolve(stub);
-    }
-    // delete
-    const stub = stubs.deleteAccess ?? { error: null };
-    return { eq: async () => stub };
-  };
-
-  const subscriptions = () => {
-    const stub = stubs.selectSiblings ?? { data: [], error: null };
-    return {
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            neq: () => ({
-              in: () => ({
-                order: () => ({
-                  limit: async () => stub,
-                }),
-              }),
-            }),
-          }),
-        }),
-      }),
-    };
-  };
-
   return {
-    rpc: async (name: string) => {
-      if (name !== 'release_subscription_bundle_component') throw new Error(`unexpected rpc: ${name}`);
-      return stubs.releaseBundle ?? { data: false, error: null };
+    rpc: async (name: string, args: unknown) => {
+      if (name !== 'release_subscription_access') throw new Error(`unexpected rpc: ${name}`);
+      stubs.onRelease?.(args);
+      return stubs.release ?? { error: null };
     },
     from: (table: string) => {
-      if (table === 'user_product_access') {
-        return {
-          select: () => access('select'),
-          update: () => access('update'),
-          insert: (..._: unknown[]) => access('insert'),
-          delete: () => access('delete'),
-        };
-      }
-      if (table === 'subscriptions') return subscriptions();
-      throw new Error(`unexpected table: ${table}`);
+      if (table !== 'user_product_access') throw new Error(`unexpected table: ${table}`);
+      return {
+        select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => stubs.selectAccess ?? { data: null, error: null } }) }) }),
+        update: () => ({ eq: async () => stubs.updateAccess ?? { error: null } }),
+        insert: async () => stubs.insertAccess ?? { error: null },
+      };
     },
   };
 }
@@ -154,73 +107,23 @@ describe('revokeUserProductAccessForSubscription error surfacing', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('returns ok:false when sibling lookup errors', async () => {
+  it('asks the database what follows the end, with the paid deadline', async () => {
+    const calls: unknown[] = [];
     const supabase = buildSupabaseStub({
       selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      selectSiblings: { error: { message: 'rls denied' } },
+      onRelease: (args) => calls.push(args),
     });
-    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/sibling/i);
+    await expect(revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1', '2027-01-01T00:00:00.000Z'))
+      .resolves.toEqual({ ok: true });
+    expect(calls).toEqual([{ p_access_id: 'a-1', p_subscription_id: 'sub-1', p_paid_until: '2027-01-01T00:00:00.000Z' }]);
   });
 
-  it('relinks to a sibling when one is active', async () => {
+  it('returns ok:false when the release errors', async () => {
     const supabase = buildSupabaseStub({
       selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      selectSiblings: { data: [{ id: 'sub-2', status: 'active' }], error: null },
-      updateAccess: { error: null },
+      release: { error: { message: 'connection lost' } },
     });
     const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r.ok).toBe(true);
-  });
-
-  it('returns ok:false when relink update errors', async () => {
-    const supabase = buildSupabaseStub({
-      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      selectSiblings: { data: [{ id: 'sub-2', status: 'active' }], error: null },
-      updateAccess: { error: { message: 'unique violation' } },
-    });
-    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/relink/i);
-  });
-
-  it('deletes when no sibling and returns ok:true on success', async () => {
-    const supabase = buildSupabaseStub({
-      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      selectSiblings: { data: [], error: null },
-      deleteAccess: { error: null },
-    });
-    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r.ok).toBe(true);
-  });
-
-  it('returns ok:false when delete errors', async () => {
-    const supabase = buildSupabaseStub({
-      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      selectSiblings: { data: [], error: null },
-      deleteAccess: { error: { message: 'rls denied' } },
-    });
-    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/delete/i);
-  });
-
-  it('leaves a component of a bundle granted by hand to the database and touches nothing else @W468a', async () => {
-    const supabase = buildSupabaseStub({
-      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      releaseBundle: { data: true, error: null },
-      deleteAccess: { error: { message: 'must not delete' } },
-    });
-    await expect(revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1')).resolves.toEqual({ ok: true });
-  });
-
-  it('returns ok:false when the bundle release errors @W468a', async () => {
-    const supabase = buildSupabaseStub({
-      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
-      releaseBundle: { error: { message: 'connection lost' } },
-    });
-    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
-    expect(r).toEqual({ ok: false, reason: 'bundle release failed' });
+    expect(r).toEqual({ ok: false, reason: 'access release failed' });
   });
 });

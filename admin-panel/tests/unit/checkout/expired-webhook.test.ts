@@ -5,8 +5,8 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({ verify: vi.fn(), admin: vi.fn(), limit: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({ verifyWebhookSignature: mocks.verify, getStripeServer: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin, createPlatformClient: vi.fn() }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.limit, RATE_LIMITS: { STRIPE_WEBHOOK: { maxRequests: 100, windowMinutes: 1, actionType: 'stripe_webhook' } } }));
-vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 'test-signature' }) }));
+vi.mock('@/lib/rate-limiting', () => ({ hasRateLimitSlot: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7', checkRateLimitForIdentifier: async () => true, checkRateLimit: mocks.limit, RATE_LIMITS: { STRIPE_WEBHOOK: { maxRequests: 100, windowMinutes: 1, actionType: 'stripe_webhook' } } }));
+vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 't=1,v1=test-signature' }) }));
 import { POST } from '@/app/api/webhooks/stripe/route';
 
 beforeEach(() => {

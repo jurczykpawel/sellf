@@ -1,5 +1,5 @@
-import { useSupabaseBuyerEmails } from './helpers/buyer-email-setting-playwright';
-useSupabaseBuyerEmails();
+import { useSupabaseBuyerEmails as registerBuyerEmails } from './helpers/buyer-email-setting-playwright';
+registerBuyerEmails();
 /** Traditional transfer buyer and administrator acceptance. */
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import pl from '@/messages/pl.json';
@@ -11,7 +11,9 @@ import { acceptAllCookies } from './helpers/consent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { transferPlacement } from './helpers/transfer-placement';
+import { clickPaymentAction } from './helpers/payment-action';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
 let bankConfig: unknown, invoiceConfig: unknown, shop: { id: string; tax_mode: string | null };
 const email = `transfer-${randomUUID()}@example.com`, cancelledEmail = `cancel-${randomUUID()}@example.com`;
@@ -20,11 +22,6 @@ let savedTerms: boolean | null | undefined;
 const settingsAdmin = { email: 'demo@sellf.app', password: 'demo123' };
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
 test.describe.configure({ mode: 'serial' });
-/** Click and wait for the payment action's own API response, armed first; a failure names the status and body (W448). */
-async function clickPaymentAction(page: Page, button: Locator, action: 'cancel' | 'mark-paid') {
-  const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && new RegExp(`/api/v1/payments/[^/]+/${action}$`).test(new URL(r.url()).pathname)), button.click()]);
-  if (response.status() !== 200) throw new Error(`${action} answered ${response.status()}: ${(await response.text()).slice(0, 300)}`);
-}
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
 test.beforeAll(async () => {
   savedTerms = await readCheckoutTerms();
@@ -53,7 +50,7 @@ test.afterAll(async ({ browser }) => {
       const users = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users;
       for (const user of users.filter(u => u.email === buyerEmail)) await db.auth.admin.deleteUser(user.id);
     }
-    if (shop) {
+    if (shop && shop.tax_mode !== 'stripe_tax') {
       const page = await browser.newPage();
       try {
         await loginAsAdmin(page, 'demo@sellf.app', 'demo123'); await page.goto('/pl/dashboard/settings');
@@ -62,6 +59,7 @@ test.afterAll(async ({ browser }) => {
           page.getByRole('button', { name: 'Stała stawka', exact: true }).click()]);
       } finally { await restoreBaselineTaxMode(db); await page.close(); }
     }
+    if (shop?.tax_mode === 'stripe_tax') await db.from('shop_config').update({ tax_mode: shop.tax_mode }).eq('id', shop.id).throwOnError();
     if (bankConfig) await db.from('bank_transfer_config').upsert(bankConfig as never);
     if (invoiceConfig) await db.from('invoicing_config').upsert(invoiceConfig as never);
   } finally { if (savedTerms !== undefined) await restoreCheckoutTerms(browser, settingsAdmin, savedTerms); }
@@ -91,9 +89,9 @@ async function place(page: Page, buyerEmail: string) {
   await page.locator('#nip').fill('5260250274');
   for (const [id, value] of Object.entries({ companyName: 'Testowa firma', address: 'Prosta 1', postalCode: '00-001', city: 'Warszawa' })) await page.locator(`#${id}`).fill(value);
   await expect(submit).toBeEnabled({ timeout: 30000 });
-  const responsePromise = page.waitForResponse('**/api/orders/bank-transfer'); await submit.click();
-  const response = await responsePromise; expect(response.status()).toBe(200);
-  const order = await response.json(); expect(order.amount).toBe(12300); ids.push(order.orderId);
+  const { status, body: order } = await transferPlacement<{ orderId: string; orderNumber: number; amount: number }>(page, () => submit.click());
+  expect(status).toBe(200);
+  expect(order.amount).toBe(12300); ids.push(order.orderId);
   await expect(page).toHaveURL(new RegExp(`/order/${order.orderId}/transfer\\?token=`));
   await expect(page.getByRole('heading', { name: `Dziękujemy za zamówienie nr ${order.orderNumber}` })).toBeVisible();
   await expect(page.getByText('PL61 1090 1014 0000 0712 1981 2874')).toBeVisible();
@@ -166,7 +164,8 @@ test('(a) organization places transfer with immediate access, unpaid invoice, pr
   const placed = await checked(await db.from('webhook_logs').select('payload').eq('endpoint_id', endpointId).eq('event_type', 'order.placed').single());
   expect(JSON.stringify(placed.payload)).not.toContain('?token=');
   expect(await readBuyerPayload(placed.payload)).toMatchObject({ data: { order: { transfer: { account: 'PL61109010140000071219812874' } } } });
-  await checked(await db.from('payment_transactions').update({ payment_due_at: '2000-01-01T00:00:00Z' }).eq('id', orderId).select());
+  // An issued invoice keeps the seat until the payment term, so both dates pass together.
+  await checked(await db.from('payment_transactions').update({ payment_due_at: '2000-01-01T00:00:00Z', release_at: '2000-01-01T00:00:00Z' }).eq('id', orderId).select());
   expect((await page.request.get('/api/cron?job=bank-transfer-overdue', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).ok()).toBe(true);
   expect((await db.from('payment_transactions').select('order_overdue_notified_at').eq('id', orderId).single()).data?.order_overdue_notified_at).toBeTruthy();
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123'); await page.goto('/pl/dashboard');
@@ -213,6 +212,27 @@ test('(d) cancel requires a reason, returns event seat and access, and offers ma
   await row.getByRole('button', { name: /szczegóły/i }).click(); const invoice = page.getByRole('region', { name: 'Faktury', exact: true });
   await expect(invoice.getByRole('button', { name: 'Oznacz jako skorygowaną' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('cancelled.png'), fullPage: true });
+});
+test('the order page opened by the transfer form sends nothing to any tracking tool, with everything accepted', async ({ page }) => {
+  test.setTimeout(120000);
+  const ids = { gtm_container_id: 'GTM-ORDERS1', facebook_pixel_id: '123456789012345', umami_website_id: '11111111-1111-4111-8111-111111111111', umami_script_url: 'https://umami-orders.example/script.js' };
+  const saved = await checked(await db.from('integrations_config').select(Object.keys(ids).join(',') + ',cookie_consent_enabled,fb_capi_enabled').eq('id', 1).single());
+  await checked(await db.from('integrations_config').update({ ...ids, cookie_consent_enabled: true, fb_capi_enabled: true }).eq('id', 1).select());
+  const tracking = /googletagmanager\.com|facebook\.(net|com)|umami-orders\.example|\/api\/tracking\//;
+  const fromCheckout: string[] = [], fromOrder: string[] = [];
+  await page.route(/googletagmanager\.com|facebook\.(net|com)|umami-orders\.example|\/api\/tracking\//, route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+  page.on('request', request => { if (tracking.test(request.url())) (new URL(page.url()).pathname.includes('/order/') ? fromOrder : fromCheckout).push(request.url()); });
+  try {
+    await place(page, `untracked-${randomUUID()}@example.com`);
+    await page.waitForLoadState('networkidle');
+    expect(fromCheckout.length).toBeGreaterThan(0);
+    expect(fromOrder).toEqual([]);
+    await page.goto(`/order/${randomUUID()}/participants?token=x`);
+    await page.waitForLoadState('networkidle');
+    expect(fromOrder).toEqual([]);
+  } finally {
+    await checked(await db.from('integrations_config').update(saved as never).eq('id', 1).select());
+  }
 });
 test('(e) missing and invalid captcha cannot place an order', async ({ request }) => {
   expect((await (await request.get('/api/runtime-config')).json()).captcha.provider).toBe('altcha');

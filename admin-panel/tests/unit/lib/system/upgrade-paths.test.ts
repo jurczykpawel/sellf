@@ -1,15 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdirSync } from 'fs';
+import { chmodSync, lstatSync, mkdirSync } from 'fs';
+import { userInfo } from 'os';
+import path from 'path';
 
 vi.mock('fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('fs')>()),
   mkdirSync: vi.fn(),
+  chmodSync: vi.fn(),
+  lstatSync: vi.fn(),
 }));
 
 describe('upgrade-paths', () => {
   beforeEach(() => {
     vi.resetModules();
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   afterEach(() => {
@@ -40,13 +44,23 @@ describe('upgrade-paths', () => {
     expect(getUpgradeRuntimeDir()).toBe('/tmp');
   });
 
-  it('falls back to /tmp when not running as root, without ever attempting /run/sellf', async () => {
+  it('uses a private 0700 directory in the home of a user other than root', async () => {
     mockUid(1000);
-    vi.mocked(mkdirSync).mockReturnValue(undefined); // would succeed if it were ever called
+    vi.mocked(lstatSync).mockReturnValue({ isDirectory: () => true, uid: 1000 } as never);
+    const { getUpgradeRuntimeDir } = await import('@/lib/system/upgrade-paths');
+    const dir = path.join(userInfo().homedir, '.sellf-upgrade');
+
+    expect(getUpgradeRuntimeDir()).toBe(dir);
+    expect(mkdirSync).toHaveBeenCalledWith(dir, { recursive: true, mode: 0o700 });
+    expect(chmodSync).toHaveBeenCalledWith(dir, 0o700);
+  });
+
+  it('refuses a directory of another account', async () => {
+    mockUid(1000);
+    vi.mocked(lstatSync).mockReturnValue({ isDirectory: () => true, uid: 1001 } as never);
     const { getUpgradeRuntimeDir } = await import('@/lib/system/upgrade-paths');
 
-    expect(getUpgradeRuntimeDir()).toBe('/tmp');
-    expect(mkdirSync).not.toHaveBeenCalled();
+    expect(() => getUpgradeRuntimeDir()).toThrow('private directory');
   });
 
   it('memoizes the resolved directory across calls (does not re-check the filesystem every time)', async () => {

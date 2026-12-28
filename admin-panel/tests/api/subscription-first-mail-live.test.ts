@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import { solveChallenge } from 'altcha-lib/v1';
 import { API_URL, supabaseAdmin } from './setup';
-import { extractMagicLink, followMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
+import { extractMagicLink, continueUrl, followMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 
 describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first email', () => {
@@ -81,7 +81,7 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
         await deliverEvent('checkout.session.completed', session.id);
         const tx = await db.from('payment_transactions').select('amount,status').eq('product_id', product.id).single(); expect(tx.error).toBeNull(); expect(tx.data).toMatchObject({ amount: 1700, status: 'completed' });
       }
-      if (kind !== 'transfer') await post('/api/auth/magic-link', { email, flow: kind === 'coupon' ? 'free_product' : 'post_checkout', productSlug: slug, locale: 'pl', captchaToken: await captcha(), ...(couponCode ? { couponCode } : {}) });
+      if (kind !== 'transfer') await post('/api/auth/magic-link', { ...(kind === 'coupon' ? { email, flow: 'free_product' } : { paymentRef: sessionId, flow: 'post_checkout' }), productSlug: slug, locale: 'pl', captchaToken: await captcha(), ...(couponCode ? { couponCode } : {}) });
       const mail = await waitForEmail(email, { timeout: 20000 }); expect(await searchMessages(email)).toHaveLength(1);
       if (kind !== 'coupon') { expect(mail.HTML).toContain(`First receipt ${kind}`); expect(mail.HTML).toContain('17,00\u00a0zł'); }
       else expect((await db.from('payment_transactions').select('id').eq('product_id', product.id)).data).toHaveLength(0);
@@ -89,9 +89,9 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       if (kind === 'event') { expect(mail.HTML).toContain('2099'); expect(mail.HTML).toContain('https://example.com/first-mail-room'); }
       if (kind === 'transfer') { expect(mail.HTML).toContain('Dane do przelewu'); expect(mail.HTML).toContain('PL61 1090 1014 0000 0712 1981 2874'); }
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(200); const onward = continueUrl(await callback.text())!;
       const cookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; '); expect(cookie).toContain('auth-token');
-      const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie } }); expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
+      const destination = await fetch(onward, { redirect: 'manual', headers: { cookie } }); expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
       const uid = (await db.rpc('find_user_id_by_email', { p_email: email })).data as string; expect(uid).toBeTruthy();
       const grants = await db.from('user_product_access').select('product_id').eq('user_id', uid).in('product_id', ids); expect(grants.error).toBeNull();
       expect(new Set(grants.data!.map(row => row.product_id))).toEqual(new Set(kind === 'bundle' ? ids : [product.id]));
@@ -160,9 +160,9 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       await runCron();
       expect(await searchMessages(email)).toHaveLength(1);
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(200); const onward = continueUrl(await callback.text())!;
       const cookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; '); expect(cookie).toContain('auth-token');
-      const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie } });
+      const destination = await fetch(onward, { redirect: 'manual', headers: { cookie } });
       expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
       const uid = (await db.rpc('find_user_id_by_email', { p_email: email })).data as string; expect(uid).toBeTruthy();
       expect((await db.from('user_product_access').select('user_id').eq('product_id', productId)).data).toEqual([{ user_id: uid }]);
@@ -230,16 +230,16 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       expect(await verified.json()).toMatchObject(kind === 'signed-in' ? { scenario: 'subscription', access_granted: true } : { scenario: 'subscription_guest', send_magic_link: true, requires_login: true });
       expect(await searchMessages(email)).toHaveLength(0);
       const captchaToken = await captcha();
-      const delivered = await post('/api/auth/magic-link', { flow: 'post_checkout', productSlug: slug, email, locale: 'pl', captchaToken });
+      const delivered = await post('/api/auth/magic-link', { flow: 'post_checkout', productSlug: slug, paymentRef: sessionId, locale: 'pl', captchaToken });
       const deliveryBody = await delivered.text();
       expect(delivered.status, `${deliveryBody}; mailbox=${(await searchMessages(email)).length}`).toBe(200);
       const mail = await waitForEmail(email); expect(await searchMessages(email)).toHaveLength(1);
       expect(mail.HTML).toContain('Subscription first receipt'); expect(mail.HTML).toContain(kind === 'trial' ? '0,00\u00a0zł' : '17,00\u00a0zł');
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(200); const onward = continueUrl(await callback.text())!;
       const callbackCookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
       expect(callbackCookie).toContain('auth-token');
-      const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie: callbackCookie } });
+      const destination = await fetch(onward, { redirect: 'manual', headers: { cookie: callbackCookie } });
       expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
       const user = await db.rpc('find_user_id_by_email', { p_email: email }); expect(user.data).toBeTruthy(); buyerId = user.data as string;
       const access = await db.from('user_product_access').select('user_id,subscription_id').eq('product_id', productId);

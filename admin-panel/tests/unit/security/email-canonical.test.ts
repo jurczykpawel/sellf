@@ -21,15 +21,15 @@ describe('canonicalizeEmailForBucket', () => {
     expect(canonicalizeEmailForBucket('user+tag@gmail.com')).toBe(base);
   });
 
-  it('folds googlemail.com the same way as gmail.com (different domain key)', () => {
-    expect(canonicalizeEmailForBucket('u.s.e.r+x@googlemail.com')).toBe('user@googlemail.com');
+  it('counts googlemail.com as gmail.com', () => {
+    expect(canonicalizeEmailForBucket('u.s.e.r+x@googlemail.com')).toBe('user@gmail.com');
   });
 
   it.each([
     ['bob+news@outlook.com', 'bob@outlook.com'],
     ['bob+news@hotmail.com', 'bob@hotmail.com'],
     ['bob+a+b@proton.me', 'bob@proton.me'],
-    ['bob+news@protonmail.com', 'bob@protonmail.com'],
+    ['bob+news@protonmail.com', 'bob@proton.me'],
     ['bob+news@fastmail.com', 'bob@fastmail.com'],
   ])('drops the +tag for %s, whose provider delivers +tag addresses to one inbox', (email, bucket) => {
     expect(canonicalizeEmailForBucket(email)).toBe(bucket);

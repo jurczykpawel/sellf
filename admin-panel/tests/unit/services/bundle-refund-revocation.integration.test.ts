@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { deleteAuthUsers, deleteBundleItemsFor } from '../../helpers/db-cleanup';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { claimAs } from '../../helpers/free-claim';
 
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -292,7 +293,7 @@ describe('full refund of a bundle order @J34', () => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     await checked(await buyerClient.auth.signInWithPassword({ email: buyer.email, password: buyer.password }));
-    expect(await checked(await buyerClient.rpc('grant_free_product_access', { product_slug_param: row!.slug }))).toBe(true);
+    expect(await checked(await claimAs(buyerClient, { product_slug_param: row!.slug }))).toBe(true);
     expect(await accessTo(buyer.id, [retainedBundle, shared])).toEqual([retainedBundle, shared].sort());
     const refunded = await paidOrder(buyer, refundedBundle);
 

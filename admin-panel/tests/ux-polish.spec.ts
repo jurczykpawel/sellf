@@ -52,13 +52,13 @@ for (const locale of ['en', 'pl'] as const) {
     await acceptAllCookies(page);
     await page.goto(`/${locale}/p/${slug}/payment-status?session_id=cs_test_${productId.replaceAll('-', '')}`);
     await expect(page).toHaveURL(new RegExp(`/checkout/ux-offer-${upsellId}`));
-    const original = new URL(page.url()).searchParams.get('purchase_return');
-    expect(original).toContain(`/${locale}/p/${slug}/payment-status?session_id=`);
+    // The offer address carries no buyer data and no way back; both reach the offer in a cookie.
+    for (const part of ['purchase_return', 'email=', 'session_id=']) expect(page.url()).not.toContain(part);
     await page.getByTestId('oto-decline-button').click();
     await expect(page).toHaveURL(new RegExp(`/checkout/ux-offer-${downsellId}`));
-    expect(new URL(page.url()).searchParams.get('purchase_return')).toBe(original);
+    expect(page.url()).not.toContain('purchase_return');
     await page.getByTestId('oto-decline-button').click();
-    await expect(page).toHaveURL(new RegExp(`/p/${slug}/payment-status.*offer_declined=1`));
+    await expect(page).toHaveURL(new RegExp(`${locale === 'pl' ? '/pl' : ''}/p/${slug}/payment-status\\?session_id=cs_test_${productId.replaceAll('-', '')}&offer_declined=1`));
     await expect(page.getByRole('heading', { name: /Sellf Admin/ })).toHaveCount(0);
     // The URL carries the order ID, so a visitor who is not signed in sees only the masked address (E3-B10).
     await expect(page.getByText(labels.paymentStatus.step1CheckEmail.replace('{email}', `(${maskEmail(email)})`), { exact: true })).toBeVisible();
@@ -113,7 +113,7 @@ for (const locale of ['en', 'pl'] as const) {
     await page.goto(`/${locale}/dashboard/affiliates/payouts`);
     const picker = page.getByRole('combobox').first();
     await picker.fill('Demo');
-    await page.getByRole('option', { name: 'Demo Partner', exact: true }).click();
+    await page.getByRole('option', { name: 'Demo Partner · buyer@demo.sellf.app · demo-partner', exact: true }).click();
     await expect(page.getByText(`Demo Partner · ${locale === 'pl' ? 'Brak kwoty do wypłaty' : 'No amount available for payout'}`, { exact: true })).toBeVisible();
     await expect(page.getByText(`Demo Partner · ${labels.affiliates.payouts.payable}`, { exact: true })).toHaveCount(0);
   });

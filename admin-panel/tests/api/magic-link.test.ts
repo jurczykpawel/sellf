@@ -8,7 +8,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createChallenge, solveChallenge } from 'altcha-lib/v1';
 import { API_URL, supabaseAdmin } from './setup';
-import { MAILPIT_URL, followMagicLink, waitForEmail } from '../helpers/mailpit';
+import { MAILPIT_URL, continueUrl, followMagicLink, waitForEmail } from '../helpers/mailpit';
 import { deleteAuthUsers } from '../helpers/db-cleanup';
 
 // A successful /api/auth/magic-link request materializes the auth user immediately
@@ -70,8 +70,8 @@ describe('Magic-link gateway', () => {
     expect(await page.text()).toContain('<form method="post"');
     expect(page.headers.get('set-cookie') ?? '').not.toContain('-auth-token');
     const callback = await followMagicLink(href!);
-    expect(callback.status).toBe(303);
-    const destination = new URL(callback.headers.get('location')!);
+    expect(callback.status).toBe(200);
+    const destination = new URL(continueUrl(await callback.text())!);
     expect(destination.pathname).toBe('/auth/product-access');
     expect(destination.searchParams.get('product')).toBe('premium-course');
     expect(callback.headers.get('set-cookie')).toContain('-auth-token');
@@ -103,11 +103,11 @@ describe('Magic-link gateway', () => {
     expect(href).not.toContain('redirect_to=');
 
     expect(new URL(href!).origin).toBe(new URL(API_URL).origin);
-    // Another device than the one that asked for the link: the sign-in page's button signs in (POST, 303).
+    // Another device than the one that asked for the link: the sign-in page's button signs in (POST).
     const callbackResponse = await followMagicLink(href!, { cookie: cookie ? `NEXT_LOCALE=${cookie}` : undefined });
-    const destination = new URL(callbackResponse.headers.get('location')!, href!);
+    const destination = new URL(continueUrl(await callbackResponse.text())!);
     expect(destination.origin).toBe(new URL(API_URL).origin);
-    expect(callbackResponse.status).toBe(303);
+    expect(callbackResponse.status).toBe(200);
     expect(destination.pathname).toBe(`/${locale}/my-products`);
     expect(callbackResponse.headers.get('set-cookie')).toBeTruthy();
   });

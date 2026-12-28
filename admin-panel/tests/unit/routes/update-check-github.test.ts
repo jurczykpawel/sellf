@@ -15,8 +15,14 @@ import { GET } from '@/app/api/v1/system/update-check/route';
 const get = async () => (await (await GET(new NextRequest('http://localhost/api/v1/system/update-check?force=true'))).json()).data;
 const latestRedirect = () => new Response(null, { status: 302, headers: { location: 'https://github.com/jurczykpawel/sellf/releases/tag/v2026.11.2' } });
 
-beforeEach(() => vi.stubEnv('SELLF_DEPLOYMENT_RUNTIME', 'manual'));
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+// Each test starts after the 60 s in which forced checks share one GitHub read.
+let clock = Date.now();
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(clock += 61_000);
+  vi.stubEnv('SELLF_DEPLOYMENT_RUNTIME', 'manual');
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('update check without api.github.com', () => {
   it('does not offer rc returned from latest to a stable installation', async () => {
@@ -64,5 +70,20 @@ describe('update check without api.github.com', () => {
   it('reports a network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
     expect((await get()).check_error).toEqual({ code: 'github_unreachable', details: {} });
+  });
+});
+
+describe('forced update checks', () => {
+  it('share one GitHub read when concurrent or repeated within 60 s', async () => {
+    const fetch = vi.fn(async (url: string) => (url.endsWith('/releases/latest') ? latestRedirect() : new Response(null, { status: 404 })));
+    vi.stubGlobal('fetch', fetch);
+    const reads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/releases/latest')).length;
+    await Promise.all([get(), get(), get()]);
+    vi.setSystemTime(clock += 59_000);
+    expect((await get()).latest_version).toBe('2026.11.2');
+    expect(reads()).toBe(1);
+    vi.setSystemTime(clock += 2_000);
+    await get();
+    expect(reads()).toBe(2);
   });
 });

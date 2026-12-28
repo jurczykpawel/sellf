@@ -5,11 +5,12 @@ import { acceptAllCookies } from './helpers/consent';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { restoreBaselineTaxMode } from './helpers/tax-mode';
+import { preserveTaxMode, restoreBaselineTaxMode } from './helpers/tax-mode';
 import { deleteCoupons } from './helpers/db-cleanup';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 test.beforeAll(() => { expect(process.env.STRIPE_SECRET_KEY).toMatch(/^sk_test_/); });
 // These tests need the local tax mode: stripe_tax answers 503 on an account without a Tax address.
+preserveTaxMode(db);
 test.beforeEach(async () => { await restoreBaselineTaxMode(db); });
 test('automatically records an online-only checkout attempt', async ({ page }) => {
   const row = await db.from('products').insert({ name: 'Automatic checkout', slug: `intent-${randomUUID()}`, price: 49, currency: 'PLN', is_active: true, is_listed: true, vat_rate: 23 }).select('id,slug').single();
@@ -19,9 +20,9 @@ test('automatically records an online-only checkout attempt', async ({ page }) =
     await page.goto(`/pl/p/${row.data!.slug}`);
     const body = await (await startNativeCheckout(page)).json(); sessionId = body.checkoutSessionId;
     await expect(page.getByRole('button', { name: 'Przejdź do płatności', exact: true })).toHaveCount(0);
-    const funnel = await db.rpc('get_checkout_funnel', { p_days: 30, p_product_id: row.data!.id });
+    const funnel = await db.rpc('get_checkout_funnel', { p_days: 30, p_include_test: true, p_product_id: row.data!.id });
     expect(funnel.error).toBeNull();
-    expect(funnel.data.totals).toEqual({ started: 1, paid: 0, pending: 1, abandoned: 0, other: 0 });
+    expect(funnel.data.totals).toEqual({ opened: 1, started: 0, paid: 0, pending: 0, abandoned: 0, other: 0 });
   } finally {
     await page.goto('about:blank');
     if (sessionId) { const session = await stripe.checkout.sessions.retrieve(sessionId); if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId).catch(async error => { if ((await stripe.checkout.sessions.retrieve(sessionId!)).status !== 'expired') throw error; }); }

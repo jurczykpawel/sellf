@@ -1,4 +1,5 @@
 import { sendMagicLinkRequest } from './client';
+import type { EventRegistration } from '@/lib/services/free-event-order';
 import type { MagicLinkErrorCode, MagicLinkFlow } from './types';
 
 /**
@@ -22,6 +23,7 @@ export interface SubmitMagicLinkInput {
   couponCode?: string | null;
   successUrl?: string | null;
   customFieldValues?: Record<string, string>;
+  eventOrder?: EventRegistration;
   /** The buyer's explicit resend on the payment page. */
   resend?: boolean;
 }
@@ -51,6 +53,7 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
     couponCode: input.couponCode,
     successUrl: input.successUrl,
     customFieldValues: input.customFieldValues,
+    ...(input.eventOrder ? { eventOrder: input.eventOrder } : {}),
     ...(input.resend ? { resend: true } : {}),
   });
 

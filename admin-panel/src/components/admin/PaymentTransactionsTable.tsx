@@ -3,6 +3,7 @@
 
 'use client';
 
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
@@ -20,12 +21,17 @@ import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { transferDeadline, formatTransferDeadline } from '@/lib/orders/transfer-format';
 import BaseModal from '@/components/ui/BaseModal';
 import BankTransferSection from '@/components/admin/BankTransferSection';
+import FreeOrderSection from '@/components/admin/FreeOrderSection';
 import PaymentLicenseLink from '@/components/admin/PaymentLicenseLink';
+import DeliveryConsentSection from '@/components/admin/DeliveryConsentSection';
 import PaymentEventSection from '@/components/admin/PaymentEventSection';
+import PaymentDisputeSection from '@/components/admin/PaymentDisputeSection';
 import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
 import AttributionSection from '@/components/admin/AttributionSection';
 import InvoiceSection from '@/components/admin/InvoiceSection';
 import OrderDetailsSection from '@/components/admin/OrderDetailsSection';
+import PaymentExchangeSection from '@/components/admin/PaymentExchangeSection';
+import { baseShare } from '@/lib/fx/base';
 import { usePaymentDetailSections } from '@/hooks/usePaymentDetailSections';
 import type { IssueRefundError } from '@/lib/refunds/issue';
 import type { PaymentTransaction, PaymentTransactionLineItem } from '@/types/payment';
@@ -167,6 +173,16 @@ export default function PaymentTransactionsTable({
   };
 
 
+  /** `minor` units of the order; a converted one also shows that share of its product currency value. */
+  const orderMoney = (transaction: PaymentTransaction, minor: number, baseMinor?: number) => {
+    const charged = formatCurrency(minor, transaction.currency);
+    if (!transaction.base_currency || transaction.base_amount == null) return charged;
+    return `${charged} · ${formatCurrency(baseMinor ?? baseShare(transaction.base_amount, transaction.amount, minor), transaction.base_currency)}`;
+  };
+  /** The remainder takes the rest of the base value, so refunded and remaining add up to it. */
+  const remainingMoney = (transaction: PaymentTransaction) => orderMoney(transaction, Math.max(transaction.amount - transaction.refunded_amount, 0),
+    (transaction.base_amount ?? 0) - baseShare(transaction.base_amount ?? 0, transaction.amount, transaction.refunded_amount));
+
   const getTransactionDisplayItems = (transaction: PaymentTransaction): PaymentTransactionLineItem[] => {
     const storedItems = transaction.line_items ?? [];
 
@@ -247,7 +263,8 @@ export default function PaymentTransactionsTable({
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
-                      {transaction.customer_email ?? t('unknownCustomer')}
+                      {!transaction.customer_email || transaction.customer_email === PENDING_GUEST_EMAIL ? t('unknownCustomer') : transaction.customer_email}
+                  {transaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                     </div>
                     <div className="text-xs text-sf-muted">
                       {transaction.user_id
@@ -354,7 +371,7 @@ export default function PaymentTransactionsTable({
         const showSubtotal = Math.abs(lineItemsSubtotal - paidTotal) > 0.009;
 
         return (
-        <BaseModal isOpen onClose={() => setDetailsTransactionId(null)} labelledBy="payment-details-title" showCloseButton={false} size="lg">
+        <BaseModal isOpen onClose={() => setDetailsTransactionId(null)} className="rounded-2xl overflow-hidden" labelledBy="payment-details-title" showCloseButton={false} size="lg">
           <div className="bg-sf-raised/95 border border-sf-border shadow-2xl rounded-2xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
@@ -386,7 +403,8 @@ export default function PaymentTransactionsTable({
                   {t('customer')}
                 </div>
                 <div className="text-sm text-sf-heading">
-                  {detailsTransaction.customer_email ?? t('unknownCustomer')}
+                  {!detailsTransaction.customer_email || detailsTransaction.customer_email === PENDING_GUEST_EMAIL ? t('unknownCustomer') : detailsTransaction.customer_email}
+                  {detailsTransaction.is_test_payment && <span className="ms-2 bg-amber-100 px-2 py-1 text-xs font-bold uppercase text-amber-900">{t('testPayment')}</span>}
                 </div>
                 <div className="text-xs text-sf-muted">
                   {detailsTransaction.user_id
@@ -398,8 +416,8 @@ export default function PaymentTransactionsTable({
                 <div className="text-xs font-medium uppercase tracking-wider text-sf-muted">
                   {t('payment')}
                 </div>
-                <div className="text-sm text-sf-heading">
-                  {formatCurrency(detailsTransaction.amount, detailsTransaction.currency)}
+                <div className="text-sm text-sf-heading" data-testid="order-amounts">
+                  {orderMoney(detailsTransaction, detailsTransaction.amount)}
                 </div>
                 <div className="text-xs text-sf-muted">
                   {t(`statuses.${detailsTransaction.status}`)}
@@ -464,11 +482,15 @@ export default function PaymentTransactionsTable({
               </div>
             </div>
 
+<PaymentExchangeSection transaction={detailsTransaction} />
+<DeliveryConsentSection record={detailsTransaction.delivery_consent} />
 <PaymentEventSection result={detailSections?.event ?? null} currency={detailsTransaction.currency} />
+<PaymentDisputeSection result={detailSections?.disputes ?? null} />
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
 <BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />
-<InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />
+<FreeOrderSection transaction={detailsTransaction} onRefresh={async () => { setDetailsTransactionId(null); await onRefreshData?.(); }} />
+{detailsTransaction.payment_provider !== 'free' && <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />}
             <OrderDetailsSection
               details={detailsTransaction.order_details}
               customFields={formatCustomFieldsForDisplay(detailsTransaction.custom_field_values, detailsTransaction.product?.custom_checkout_fields, locale)}
@@ -501,13 +523,13 @@ export default function PaymentTransactionsTable({
                   <div className="flex justify-between gap-4">
                     <span className="text-sf-muted">{t('refundedTotal')}</span>
                     <span className="font-medium text-sf-danger">
-                      {formatCurrency(detailsTransaction.refunded_amount, detailsTransaction.currency)}
+                      {orderMoney(detailsTransaction, detailsTransaction.refunded_amount)}
                     </span>
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-sf-muted">{t('remaining')}</span>
                     <span className="font-medium text-sf-heading">
-                      {formatCurrency(Math.max(detailsTransaction.amount - detailsTransaction.refunded_amount, 0), detailsTransaction.currency)}
+                      {remainingMoney(detailsTransaction)}
                     </span>
                   </div>
                 </>
@@ -530,7 +552,7 @@ export default function PaymentTransactionsTable({
 
       {/* Refund Modal */}
       {showRefundModal && (
-        <BaseModal isOpen onClose={closeRefundModal} labelledBy="payment-refund-title" showCloseButton={false}>
+        <BaseModal isOpen onClose={closeRefundModal} className="rounded-2xl overflow-hidden" labelledBy="payment-refund-title" showCloseButton={false}>
           <div className="bg-sf-raised/95 border border-sf-border shadow-2xl rounded-2xl p-6 max-w-md w-full">
             <h3 id="payment-refund-title" className="text-lg font-semibold text-sf-heading mb-4">
               {tRefund('titleSentence')}
@@ -595,6 +617,14 @@ export default function PaymentTransactionsTable({
                   <p id="sf-refund-amount-hint" className="mt-1 text-xs text-sf-muted">
                     {tRefund('amountHint', { amount: formatCurrency(refundRemaining, refundTransaction.currency) })}
                   </p>
+                  {refundAmount?.ok && refundTransaction.base_currency && refundTransaction.base_amount != null && (
+                    <p className="mt-1 text-xs text-sf-muted">
+                      {tRefund('atOrderRate', { amount: formatCurrency(
+                        baseShare(refundTransaction.base_amount, refundTransaction.amount, refundTransaction.refunded_amount + refundAmount.amountMinor)
+                          - baseShare(refundTransaction.base_amount, refundTransaction.amount, refundTransaction.refunded_amount),
+                        refundTransaction.base_currency) })}
+                    </p>
+                  )}
                   {refundAmount?.ok === false && (
                     <p id="sf-refund-amount-error" role="alert" className="mt-1 text-xs text-sf-danger">
                       {tRefund(refundAmount.error === 'exceedsRemaining' ? 'amountExceedsRemaining' : currencyExponent(refundTransaction.currency) === 0 ? 'amountInvalidWhole' : 'amountInvalid', { amount: formatCurrency(refundRemaining, refundTransaction.currency) })}

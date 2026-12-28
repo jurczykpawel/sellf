@@ -29,6 +29,12 @@ describe('csvField', () => {
     expect(csvField('\tname')).toBe('"\tname"');
   });
 
+  it('puts the apostrophe before a formula that follows a separator and quotes', () => {
+    expect(csvField('a;"=1+1;x')).toBe(`"a;""'=1+1;x"`);
+    expect(csvField('a;" "@cmd()')).toBe(`"a;"" ""'@cmd()"`);
+    expect(csvField('a; "word"')).toBe('"a; ""word""' + '"');
+  });
+
   it('handles null and undefined', () => {
     expect(csvField(null)).toBe('""');
     expect(csvField(undefined)).toBe('""');

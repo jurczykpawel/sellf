@@ -15,7 +15,7 @@ później, więc raport za zeszły miesiąc za rok da tę samą odpowiedź.
 | `first.*`, `first_channel` | Pierwsza znana wizyta — tylko za zgodą analityczną odwiedzającego |
 | `sessions_count`, `first_seen_at`, `days_to_purchase` | Liczba wizyt i czas od pierwszej wizyty do zakupu (za zgodą) |
 | `click` | Typ identyfikatora kliknięcia reklamy (`gclid`, `fbclid` i inne) i sam identyfikator — **tylko za zgodą marketingową**, usuwany po ustawionym okresie (domyślnie 30 dni; typ zostaje) |
-| `device_class`, `country` | Komputer / telefon / tablet / bot z User-Agent; kraj z nagłówka CDN (`cf-ipcountry`), gdy jest |
+| `device_class`, `country` | Komputer / telefon / tablet / bot z User-Agent; kraj z nagłówka CDN (`cf-ipcountry`), gdy jest. Kraj jest pewny, gdy sklep przyjmuje ruch tylko od swojego CDN, a `CLIENT_IP_HEADER` wskazuje jego nagłówek: przy `cf-connecting-ip` liczy się tylko `cf-ipcountry`, przy innym nagłówku `cf-ipcountry` jest pomijany. Na Vercel liczy się też `x-vercel-ip-country` (nie przy `cf-connecting-ip`) |
 | `kind` | `payment`, `subscription`, `renewal`, `bank_transfer`, `free` |
 | `mode`, `consent` | `url` (tylko z linku do koszyka), `stored` (pierwszy i ostatni kontakt), `none` (nie zebrano); poziom zgody |
 
@@ -41,6 +41,12 @@ treści) przekaż decyzję swojego banera:
 Skrypt działa w istniejących skryptach: loaderze koszyka (`/embed/v1/checkout.js`) i bramce
 treści (`gate.js`); nic dodatkowego nie wklejasz. Linki z Twojej strony do koszyka Sellf na innej
 domenie niosą źródło w parametrze `sf_a`, więc UTM nie ginie między domenami.
+
+Link przenosi źródło, nigdy zgodę: link może napisać każdy. Poziom zgody to ten, który zna strona
+koszyka. Pierwsza wizyta, liczba wizyt i identyfikator kliknięcia z linku zapisują się tylko wtedy,
+gdy kupujący dał tam zgodę na dany poziom. Na stronach Sellf z banerem Sellf brak odpowiedzi na baner
+to `none`; przy Twoim systemie zgód liczy się to, co on zgłasza; w osadzonym koszyku na Twojej
+stronie liczy się `window.sellfAttributionConsent`, jak dotąd.
 
 Oznaczaj linki spójnie, np. `utm_source=listmonk&utm_medium=email&utm_campaign=mail-05&utm_content=cta-1`
 albo `utm_source=facebook&utm_medium=paid_social`.

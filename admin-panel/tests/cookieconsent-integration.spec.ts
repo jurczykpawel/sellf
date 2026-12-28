@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies, setConsentPreferences, clearConsent } from './helpers/consent';
@@ -20,17 +21,25 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/(?:www\.googletagmanager\.com|connect\.facebook\.net|cloud\.umami\.is|analytics\.test\.com)\//, route =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }));
+});
+
 
 test.describe('cookieconsent integration', () => {
   test.describe.configure({ mode: 'serial' });
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin);
     // Enable consent banner + ensure a tracking integration is configured so the
     // TrackingProvider has work to do. GTM ID format = GTM-XXXXXXX (uppercase A-Z0-9, 1-10 chars).
     await supabaseAdmin
       .from('integrations_config')
       .upsert({
         id: 1,
+        consent_provider: 'sellf',
         cookie_consent_enabled: true,
         consent_logging_enabled: true,
         gtm_container_id: 'GTM-TEST123',
@@ -41,19 +50,7 @@ test.describe('cookieconsent integration', () => {
   });
 
   test.afterAll(async () => {
-    // Restore default-ish state
-    await supabaseAdmin
-      .from('integrations_config')
-      .update({
-        gtm_container_id: null,
-        gtm_server_container_url: null,
-        facebook_pixel_id: null,
-        umami_website_id: null,
-        cookie_consent_enabled: true,
-        consent_logging_enabled: false,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', 1);
+    await restore?.();
   });
 
   test('banner renders when no consent cookie is present', async ({ page }) => {

@@ -76,7 +76,7 @@ test.describe('License Settings', () => {
     const input = page.locator('input[placeholder="payload.podpis"]');
     await input.fill('payload.signature');
     await page.getByRole('button', { name: /Zapisz licencję/i }).click();
-    await expect(page.getByRole('main').getByText(/License validation failed/i)).toBeVisible();
+    await expect(page.getByRole('main').getByText('Ten klucz licencji nie jest prawidłowy dla tego sklepu.')).toBeVisible();
   });
 
   test('clears a stored token', async ({ page }) => {

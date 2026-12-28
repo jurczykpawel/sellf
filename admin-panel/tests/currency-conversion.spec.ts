@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -46,7 +47,9 @@ test.describe('Currency Conversion Feature', () => {
     await page.waitForTimeout(1000);
   };
 
+  let restore: (() => Promise<void>) | undefined;
   test.beforeAll(async () => {
+    restore = await saveIntegrationSettings(supabaseAdmin, true);
     // Ensure ECB (free, no key needed) is the currency provider for tests
     // Use update (not upsert) to preserve other fields like sellf_license
     await supabaseAdmin.from('integrations_config').update({
@@ -57,8 +60,7 @@ test.describe('Currency Conversion Feature', () => {
       currency_api_key_tag: null,
     }).eq('id', 1);
 
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `test-currency-${Date.now()}-${randomStr}@example.com`;
+    adminEmail = `test-currency-${crypto.randomUUID()}@example.com`;
 
     // Create admin user
     const { data: { user }, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -78,7 +80,7 @@ test.describe('Currency Conversion Feature', () => {
       .from('products')
       .insert({
         name: 'Currency Test Product',
-        slug: `currency-test-${Date.now()}`,
+        slug: `currency-test-${crypto.randomUUID()}`,
         price: 5000,
         currency: 'USD',
         description: 'Test product for currency conversion',
@@ -92,15 +94,15 @@ test.describe('Currency Conversion Feature', () => {
 
     // Create test transactions in multiple currencies
     const transactions = [
-      { amount: 9900, currency: 'USD', email: 'usd-test@example.com' },
-      { amount: 8500, currency: 'EUR', email: 'eur-test@example.com' },
-      { amount: 7500, currency: 'GBP', email: 'gbp-test@example.com' },
-      { amount: 39900, currency: 'PLN', email: 'pln-test@example.com' },
+      { amount: 9900, currency: 'USD', email: `usd-${crypto.randomUUID()}@example.com` },
+      { amount: 8500, currency: 'EUR', email: `eur-${crypto.randomUUID()}@example.com` },
+      { amount: 7500, currency: 'GBP', email: `gbp-${crypto.randomUUID()}@example.com` },
+      { amount: 39900, currency: 'PLN', email: `pln-${crypto.randomUUID()}@example.com` },
     ];
 
     for (const tx of transactions) {
       await supabaseAdmin.from('payment_transactions').insert({
-        session_id: `cs_test_currency_${Date.now()}_${Math.random()}`,
+        session_id: `cs_test_currency_${crypto.randomUUID().replaceAll('-', '')}`,
         product_id: productId,
         customer_email: tx.email,
         amount: tx.amount,
@@ -114,6 +116,7 @@ test.describe('Currency Conversion Feature', () => {
   });
 
   test.afterAll(async () => {
+    await restore?.();
     if (productId) {
       await supabaseAdmin.from('payment_transactions').delete().eq('product_id', productId);
       await supabaseAdmin.from('products').delete().eq('id', productId);
@@ -497,31 +500,23 @@ test.describe('Currency Conversion Feature', () => {
 
   test('should handle revenue goal in converted currency', async ({ page }) => {
     await loginAsAdmin(page);
-    await page.goto('/dashboard');
-    await page.waitForLoadState('domcontentloaded');
-
-    // Find Revenue Goal section
-    const revenueGoalSection = page.locator('div', { hasText: /Revenue Goal|Cel przychodu/i }).first();
-
-    // Check if revenue goal is visible (it may not be if not set)
-    const isVisible = await revenueGoalSection.isVisible().catch(() => false);
-
-    if (isVisible) {
-      // Convert to PLN
-      const currencyButton = page.locator('button', { hasText: /Grouped|Convert/i }).first();
-      await currencyButton.click();
-      await page.waitForTimeout(300);
-
-      const plnOption = page.locator('button', { hasText: 'PLN' }).filter({ has: page.locator('span', { hasText: 'zł' }) }).first();
-      await plnOption.click();
-      await page.waitForTimeout(2000);
-
-      // Revenue goal should update (hard to verify exact value, but we can check it exists)
-      await expect(revenueGoalSection).toBeVisible();
-    } else {
-      // Revenue goal section is not configured; verify dashboard still renders correctly
-      await expect(page.getByTestId('stat-card-total-revenue')).toBeVisible();
-    }
+    await page.goto(`/dashboard?productId=${productId}`);
+    const heading = page.getByRole('heading', { name: /Revenue Goal|Cel Sprzedaży/i });
+    await expect(heading).toBeVisible();
+    const section = heading.locator('..');
+    const edit = section.getByRole('button', { name: /Set Goal|Ustaw Cel/i });
+    const input = section.getByRole('textbox');
+    await edit.click();
+    await input.fill('5000');
+    await section.getByRole('button', { name: /^(Save|Zapisz)$/i }).click();
+    await expect(edit).toBeVisible();
+    await page.reload();
+    await expect(heading).toBeVisible();
+    await edit.click();
+    await expect(input).toHaveValue('5000');
+    await page.locator('button', { hasText: /Grouped|Convert/i }).first().click();
+    await page.locator('button', { hasText: 'PLN' }).filter({ has: page.locator('span', { hasText: 'zł' }) }).first().click();
+    await expect(input).toHaveValue('5000');
   });
 
   test('should handle conversion errors gracefully', async ({ page }) => {

@@ -45,11 +45,13 @@ export default function LicenseSettings() {
  setValidationError(null);
 
  try {
- const result = await updateIntegrationsConfig({ sellf_license: license || null }) as { success: boolean; error?: string; details?: Record<string, string[]> };
+ const result = await updateIntegrationsConfig({ sellf_license: license || null }) as { success: boolean; error?: string; licenseError?: 'invalid' | 'revoked'; details?: Record<string, string[]> };
 
  if (!result.success || result.error) {
  // Extract specific error message for license
- const licenseError = result.details?.sellf_license?.[0];
+ const licenseError = result.details?.sellf_license
+  ? t(result.licenseError === 'revoked' ? 'errorRevoked' : 'errorInvalid')
+  : null;
  if (licenseError) {
  setValidationError(licenseError);
  toast.error(licenseError);
@@ -203,6 +205,7 @@ function EnvLicenseStatusCard({ status, t }: { status: EnvLicenseStatus; t: Lice
  invalid_product: 'envInvalidFormat',
  invalid_tier: 'envInvalidFormat',
  keys_unavailable: 'envInvalidSignature',
+ revoked: 'envInvalidRevoked',
  no_platform_domain: 'envNoPlatformDomain',
  not_configured: 'envConfiguredDescription',
  };
@@ -240,6 +243,7 @@ const DETAIL_REASON_KEY: Record<EnvLicenseStatus['reason'], string | null> = {
  invalid_product: 'reasonProduct',
  invalid_tier: 'reasonTier',
  keys_unavailable: 'reasonKeys',
+ revoked: 'reasonRevoked',
  no_platform_domain: 'reasonNoPlatformDomain',
  not_configured: null,
 };

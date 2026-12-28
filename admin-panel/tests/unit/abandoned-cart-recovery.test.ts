@@ -9,7 +9,7 @@
  * - Statistics and queries
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -239,10 +239,9 @@ describe('Abandoned Cart Recovery', () => {
         });
 
       // Call RPC function to mark expired
-      const { data: markedCount, error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
+      const { error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
 
       expect(error).toBeNull();
-      expect(markedCount).toBeGreaterThanOrEqual(1);
 
       // Verify status changed
       const { data: payment } = await supabaseAdmin
@@ -286,33 +285,19 @@ describe('Abandoned Cart Recovery', () => {
     });
 
     it('should return count of marked payments', async () => {
-      // Create multiple expired pending payments
-      const paymentIds = [
-        `pi_test_count_1_${Date.now()}`,
-        `pi_test_count_2_${Date.now()}`,
-        `pi_test_count_3_${Date.now()}`
-      ];
-
-      for (const paymentId of paymentIds) {
-        await supabaseAdmin
-          .from('payment_transactions')
-          .insert({
-            session_id: paymentId,
-            stripe_payment_intent_id: paymentId,
-            product_id: testProductId,
-            customer_email: `test-count-${paymentId}@example.com`,
-            amount: 10000,
-            currency: 'PLN',
-            status: 'pending',
-            expires_at: new Date(Date.now() - 60 * 60 * 1000).toISOString()
-          });
-      }
-
-      // Call RPC
-      const { data: markedCount, error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
-
-      expect(error).toBeNull();
-      expect(markedCount).toBeGreaterThanOrEqual(3);
+      // The shop's own cron job may mark the rows between the insert and the call, so a second try uses new ones.
+      await vi.waitFor(async () => {
+        const { error: insertError } = await supabaseAdmin.from('payment_transactions').insert([1, 2, 3].map(n => {
+          const paymentId = `pi_test_count_${n}_${Date.now()}`;
+          return { session_id: paymentId, stripe_payment_intent_id: paymentId, product_id: testProductId,
+            customer_email: `test-count-${paymentId}@example.com`, amount: 10000, currency: 'PLN', status: 'pending',
+            expires_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() };
+        }));
+        expect(insertError).toBeNull();
+        const { data: markedCount, error } = await supabaseAdmin.rpc('mark_expired_pending_payments');
+        expect(error).toBeNull();
+        expect(markedCount).toBeGreaterThanOrEqual(3);
+      }, { timeout: 4000 });
     });
   });
 

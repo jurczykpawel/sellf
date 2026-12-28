@@ -7,16 +7,22 @@ vi.mock('@/lib/stripe/server', () => ({
 
 vi.mock('@/lib/actions/shop-config', () => ({
   getShopConfig: vi.fn(),
-  updateShopConfig: vi.fn(),
 }))
+
+/** The cache write, as the service client receives it. */
+const written = vi.hoisted(() => ({ update: vi.fn(), row: {} as Record<string, string> }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({
+  select: () => ({ maybeSingle: async () => ({ data: { id: '1', stripe_tax_rate_cache: written.row }, error: null }) }),
+  update: (values: unknown) => ({ eq: async () => { written.update(values); return { error: null } } }),
+}) }) }))
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }))
 
 import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager'
 import { getStripeServer } from '@/lib/stripe/server'
-import { getShopConfig, updateShopConfig } from '@/lib/actions/shop-config'
+import { getShopConfig } from '@/lib/actions/shop-config'
 
 const mockedGetStripeServer = vi.mocked(getStripeServer)
 const mockedGetShopConfig = vi.mocked(getShopConfig)
-const mockedUpdateShopConfig = vi.mocked(updateShopConfig)
 
 const makeMockStripe = (overrides: Record<string, unknown> = {}) => ({
   taxRates: {
@@ -29,7 +35,7 @@ const makeMockStripe = (overrides: Record<string, unknown> = {}) => ({
 describe('getOrCreateStripeTaxRate', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockedUpdateShopConfig.mockResolvedValue({ success: true })
+    written.row = {}
   })
 
   it('should return cached tax rate when valid', async () => {
@@ -85,9 +91,9 @@ describe('getOrCreateStripeTaxRate', () => {
       inclusive: true,
       description: 'VAT 23% (inclusive)',
     })
-    expect(mockedUpdateShopConfig).toHaveBeenCalledWith({
+    expect(written.update).toHaveBeenCalledWith(expect.objectContaining({
       stripe_tax_rate_cache: { '23.00_inclusive': 'txr_new' },
-    })
+    }))
   })
 
   it('should create new tax rate when cached one is inactive', async () => {
@@ -116,9 +122,9 @@ describe('getOrCreateStripeTaxRate', () => {
 
     expect(result).toBe('txr_replacement')
     expect(mockStripe.taxRates.create).toHaveBeenCalled()
-    expect(mockedUpdateShopConfig).toHaveBeenCalledWith({
+    expect(written.update).toHaveBeenCalledWith(expect.objectContaining({
       stripe_tax_rate_cache: { '23.00_inclusive': 'txr_replacement' },
-    })
+    }))
   })
 
   it('should create new tax rate when retrieve throws (deleted/invalid)', async () => {
@@ -196,9 +202,9 @@ describe('getOrCreateStripeTaxRate', () => {
         description: 'VAT 8% (exclusive)',
       }),
     )
-    expect(mockedUpdateShopConfig).toHaveBeenCalledWith({
+    expect(written.update).toHaveBeenCalledWith(expect.objectContaining({
       stripe_tax_rate_cache: { '8.00_exclusive': 'txr_excl' },
-    })
+    }))
   })
 
   it('should use custom displayName when provided', async () => {
@@ -268,6 +274,7 @@ describe('getOrCreateStripeTaxRate', () => {
       create: vi.fn().mockResolvedValue({ id: 'txr_8pct' }),
     })
     mockedGetStripeServer.mockResolvedValue(mockStripe as any)
+    written.row = { '23.00_inclusive': 'txr_existing' }
     mockedGetShopConfig.mockResolvedValue({
       id: '1',
       shop_name: 'Test',
@@ -281,11 +288,11 @@ describe('getOrCreateStripeTaxRate', () => {
 
     await getOrCreateStripeTaxRate({ percentage: 8, inclusive: true })
 
-    expect(mockedUpdateShopConfig).toHaveBeenCalledWith({
+    expect(written.update).toHaveBeenCalledWith(expect.objectContaining({
       stripe_tax_rate_cache: {
         '23.00_inclusive': 'txr_existing',
         '8.00_inclusive': 'txr_8pct',
       },
-    })
+    }))
   })
 })

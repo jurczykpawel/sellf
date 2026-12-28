@@ -15,6 +15,7 @@
  * @see /api/v1/system/upgrade-status
  */
 
+import type { UpgradeStart } from '@/lib/system/upgrade-response';
 import { NextRequest } from 'next/server';
 import { randomUUID } from 'crypto';
 import { spawn } from 'child_process';
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await authenticate(request, [API_SCOPES.SYSTEM_WRITE]);
 
-    const upgrade = getUpgradeCapability();
+    const upgrade = await getUpgradeCapability({ fresh: true });
     if (upgrade.mode !== 'in-place') {
       return jsonResponse({ error: { code: 'MANUAL_UPGRADE_REQUIRED', message: 'Use the deployment upgrade instructions for this runtime.' }, data: { upgrade } }, request, 409);
     }
@@ -161,10 +162,11 @@ async function launchUpgrade(request: NextRequest, auth: Awaited<ReturnType<type
     );
   }
 
+  let logFile: string;
   try {
     // Create log file with restricted permissions before launching.
     // upgrade.sh writes to it via its own log() function using >>.
-    const logFile = getUpgradeLogFilePath(token);
+    logFile = getUpgradeLogFilePath(token);
     const logFd = openSync(logFile, 'w', 0o600);
     closeSync(logFd);
 
@@ -240,8 +242,9 @@ async function launchUpgrade(request: NextRequest, auth: Awaited<ReturnType<type
       data: {
         status: 'upgrading',
         token,
+        log_file: logFile,
         message: 'Upgrade process started. Poll /api/v1/system/upgrade-status for progress.',
-      },
+      } satisfies UpgradeStart,
     },
     request,
     202

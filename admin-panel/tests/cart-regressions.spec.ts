@@ -10,6 +10,7 @@ import { test, startNativeCheckout } from './helpers/checkout-intent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import type { Page } from '@playwright/test';
 import { deleteCoupons } from './helpers/db-cleanup';
+import { transferPlacement } from './helpers/transfer-placement';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
@@ -196,8 +197,8 @@ for (const signedIn of [false, true]) test(`consent follows the same session rul
   await page.locator('input[name=payment-method][value=transfer]').check(); await fillBuyer(page);
   if (signedIn) await expect(legal).toHaveCount(0); else { await expect(legal).toBeVisible(); await legal.check(); }
   const place = page.getByRole('button', { name: /Place order|Order with|Zamawiam/ }); await expect(place).toBeEnabled();
-  const responsePromise = page.waitForResponse('**/api/orders/bank-transfer'); await place.click();
-  const response = await responsePromise; const order = await response.json(); expect(response.status(), JSON.stringify(order)).toBe(200);
+  const { status, body: order } = await transferPlacement(page, () => place.click());
+  expect(status, JSON.stringify(order)).toBe(200);
   const row = await db.from('payment_transactions').select('order_details').eq('id', order.orderId).single();
   expect(row.data!.order_details.buyer.terms_accepted).toBe(!signedIn);
   } finally { await setTerms(page, false); }

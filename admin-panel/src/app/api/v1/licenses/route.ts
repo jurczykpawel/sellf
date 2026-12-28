@@ -12,7 +12,7 @@ import {
   API_SCOPES, apiError, authenticate, handleApiError, handleCorsPreFlight, jsonResponse, parseJsonBody, successResponse,
 } from '@/lib/api';
 import { applyCursorToQuery, createPaginationResponse, parseLimit, validateCursor } from '@/lib/api/pagination';
-import { LICENSE_API_FIELDS, toLicenseApiView, type LicenseApiRow } from '@/lib/license-keys/api-view';
+import { LICENSE_API_FIELDS, licenseForCaller, toLicenseApiView, type LicenseApiRow } from '@/lib/license-keys/api-view';
 import { issueRequestedLicense, licenseRequestSchema } from '@/lib/license-keys/request';
 import { checkFeature } from '@/lib/license/resolve';
 import { checkRateLimit } from '@/lib/rate-limiting';
@@ -30,7 +30,7 @@ export async function OPTIONS(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    await authenticate(request, [API_SCOPES.LICENSES_READ]);
+    const { scopes } = await authenticate(request, [API_SCOPES.LICENSES_READ]);
     const admin = createAdminClient();
     if (!(await checkFeature('license-key-issuance', { dataClient: admin }))) return apiError(request, 'FORBIDDEN', FEATURE_DENIED);
     const { searchParams } = request.nextUrl;
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
     const { items, pagination } = createPaginationResponse((data ?? []) as unknown as (LicenseApiRow & Record<string, unknown>)[], limit, 'issued_at', 'desc', cursor);
     const origin = getCanonicalOrigin(request);
-    return jsonResponse(successResponse(items.map(row => toLicenseApiView(row, origin)), pagination), request);
+    return jsonResponse(successResponse(items.map(row => licenseForCaller(toLicenseApiView(row, origin), scopes)), pagination), request);
   } catch (error) {
     return handleApiError(error, request);
   }

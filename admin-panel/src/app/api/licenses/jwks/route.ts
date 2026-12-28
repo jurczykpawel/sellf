@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+const NO_STORE = { 'Cache-Control': 'no-store' };
 const querySchema = z.object({ seller: z.string().uuid() });
 
 /** `active` signs new licenses; `retired` was replaced by a planned key change and still verifies older licenses. */
@@ -47,7 +48,7 @@ function toPublishedKey(row: PublicKeyRow): PublishedKey | null {
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const parsed = querySchema.safeParse({ seller: request.nextUrl.searchParams.get('seller') });
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+    return NextResponse.json({ error: 'Bad request' }, { status: 400, headers: NO_STORE });
   }
 
   // Shared application limiter: keys on the trusted-proxy client IP (the
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // fingerprint fallback — same path as the other public endpoints.
   const allowed = await checkRateLimit('licenses_jwks', 60, 1);
   if (!allowed) {
-    return NextResponse.json({ error: 'Rate limited' }, { status: 429 });
+    return NextResponse.json({ error: 'Rate limited' }, { status: 429, headers: NO_STORE });
   }
 
   // Public keys only — read via a SECURITY DEFINER RPC so the encrypted private
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // first; retired keys follow so licenses signed before a key change still verify.
   const { data, error } = await createAdminClient().rpc('seller_license_public_keys', { seller: parsed.data.seller });
   if (error) {
-    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+    return NextResponse.json({ error: 'Server error' }, { status: 500, headers: NO_STORE });
   }
   const rows = (data ?? []) as PublicKeyRow[];
   const keys: PublishedKey[] = [];

@@ -121,6 +121,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     authenticated: !!user,
     requested,
     owned,
+    audience: redirectTarget.origin,
     secret,
   });
 

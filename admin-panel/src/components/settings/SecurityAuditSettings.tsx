@@ -73,7 +73,7 @@ function CheckRow({ check }: { check: SecurityCheckResult }) {
       {expanded && hasDetails && (
         <div className="px-4 pb-4 space-y-3 border-t border-sf-border-light pt-3">
           {/* What was found */}
-          <p className="text-sm text-sf-body">{check.message}</p>
+          <p className="break-words text-sm text-sf-body">{check.message}</p>
 
           {/* Step-by-step fix */}
           {check.steps && check.steps.length > 0 && (
@@ -96,7 +96,7 @@ function CheckRow({ check }: { check: SecurityCheckResult }) {
                   if (isSubStep) {
                     return (
                       <li key={i} className="flex gap-2 pl-4">
-                        <span className="text-xs text-sf-body">{step}</span>
+                        <span className="min-w-0 break-words text-xs text-sf-body">{step}</span>
                       </li>
                     );
                   }
@@ -105,7 +105,7 @@ function CheckRow({ check }: { check: SecurityCheckResult }) {
                       <span className="flex-shrink-0 w-5 h-5 rounded-full bg-sf-surface border border-sf-border-light text-xs flex items-center justify-center text-sf-muted font-medium">
                         {i + 1}
                       </span>
-                      <span className="text-sm text-sf-body">{step}</span>
+                      <span className="min-w-0 break-words text-sm text-sf-body">{step}</span>
                     </li>
                   );
                 })}
@@ -115,7 +115,7 @@ function CheckRow({ check }: { check: SecurityCheckResult }) {
 
           {/* Fallback: plain fix text if no steps */}
           {!check.steps && check.fix && (
-            <div className="text-sm bg-sf-surface p-3 border border-sf-border-light">
+            <div className="break-words text-sm bg-sf-surface p-3 border border-sf-border-light">
               <span className="font-medium text-sf-heading">{t('howToFix')}: </span>
               <span className="text-sf-body">{check.fix}</span>
             </div>

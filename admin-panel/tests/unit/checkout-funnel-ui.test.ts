@@ -32,7 +32,15 @@ describe('checkout funnel view', () => {
     expect(screen.getByText(/unique buyers/)).toBeTruthy();
     expect(screen.getAllByText(/40%/)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: '7' } });
-    await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith(7, 'p1'));
+    await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith(7, 'p1', false));
+  });
+
+  it('keeps every tile a term with its descriptions, hints included', async () => {
+    mocks.load.mockResolvedValue(result);
+    show();
+    await screen.findByText('Course');
+    expect(screen.getByText(en.admin.dashboard.checkoutFunnel.abandonedHint).tagName).toBe('DD');
+    expect(document.querySelectorAll('dl > div > :not(dt, dd)')).toHaveLength(0);
   });
 
   it('offers retry on a failed read instead of displaying zeros', async () => {

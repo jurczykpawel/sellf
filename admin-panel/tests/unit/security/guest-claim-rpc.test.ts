@@ -26,6 +26,7 @@ import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { execSync } from 'child_process';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { claimAs } from '../../helpers/free-claim';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -352,7 +353,7 @@ describe('claim_guest_purchases_for_user', () => {
   });
 
   it('denies access to anon role (service-role-only function)', async () => {
-    const { data, error } = await supabaseAnon.rpc('claim_guest_purchases_for_user', {
+    const { error } = await supabaseAnon.rpc('claim_guest_purchases_for_user', {
       p_user_id: userId,
     });
 
@@ -371,7 +372,7 @@ describe('claim_guest_purchases_for_user', () => {
     });
     await authClient.auth.signInWithPassword({ email: authEmail, password: 'test-password-123' });
 
-    const { data, error } = await authClient.rpc('claim_guest_purchases_for_user', {
+    const { error } = await authClient.rpc('claim_guest_purchases_for_user', {
       p_user_id: authUserId,
     });
 
@@ -461,7 +462,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('grants access to a free product', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
@@ -473,7 +474,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('rejects paid product (price > 0)', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: paidProduct.slug,
     });
 
@@ -485,7 +486,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('rejects inactive product and does not grant access', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: inactiveProduct.slug,
     });
 
@@ -499,12 +500,12 @@ describe('grant_free_product_access', () => {
 
   it('is idempotent - already has access returns true', async () => {
     // First grant
-    await authenticatedClient.rpc('grant_free_product_access', {
+    await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
     // Second grant - should return true (early return for existing access)
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: freeProduct.slug,
     });
 
@@ -522,7 +523,7 @@ describe('grant_free_product_access', () => {
   });
 
   it('respects auto_grant_duration_days', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: durationProduct.slug,
     });
 
@@ -551,7 +552,7 @@ describe('grant_free_product_access', () => {
     const client = await createAuthenticatedClient(email, PASSWORD);
 
     // First grant establishes the baseline row.
-    await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    await claimAs(client, { product_slug_param: product.slug });
     const before = await getUserAccess(uid, product.id);
     expect(before).not.toBeNull();
 
@@ -566,7 +567,7 @@ describe('grant_free_product_access', () => {
       .eq('product_id', product.id);
 
     // Second grant must proceed past the early-return and UPSERT the row.
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -600,7 +601,7 @@ describe('grant_free_product_access', () => {
     // First, verify the function works for this product (proves product exists,
     // user is valid, and the grant path succeeds). Without this, a false result
     // below could be "product not found" rather than rate limiting.
-    const { data: baseline, error: baselineErr } = await rlClient.rpc('grant_free_product_access', {
+    const { data: baseline, error: baselineErr } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(baselineErr).toBeNull();
@@ -628,7 +629,7 @@ describe('grant_free_product_access', () => {
       { onConflict: 'user_id,function_name,window_start' },
     );
 
-    const { data, error } = await rlClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
 
@@ -710,7 +711,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('grants access for PWYW product with allow_custom_price=true AND custom_price_min=0', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: pwywFreeProduct.slug,
     });
 
@@ -722,7 +723,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('rejects PWYW product with custom_price_min > 0 (partial-price, no coupon)', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: pwywPaidMinProduct.slug,
     });
 
@@ -734,7 +735,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
   });
 
   it('rejects non-PWYW paid product without a coupon', async () => {
-    const { data, error } = await authenticatedClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(authenticatedClient, {
       product_slug_param: nonPwywProduct.slug,
     });
 
@@ -757,11 +758,11 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    const first = await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    const first = await claimAs(client, { product_slug_param: product.slug });
     expect(first.error).toBeNull();
     expect(first.data).toBe(true);
 
-    const second = await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    const second = await claimAs(client, { product_slug_param: product.slug });
     expect(second.error).toBeNull();
     expect(second.data).toBe(true);
 
@@ -786,7 +787,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    await client.rpc('grant_free_product_access', { product_slug_param: product.slug });
+    await claimAs(client, { product_slug_param: product.slug });
 
     const pastExpiry = new Date(Date.now() - 60_000).toISOString();
     const oldGrantedAt = new Date(Date.now() - 60 * 60_000).toISOString();
@@ -797,7 +798,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
       .eq('user_id', uid)
       .eq('product_id', product.id);
 
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -828,7 +829,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(product.id);
     const client = await createAuthenticatedClient(email, PASSWORD);
 
-    const { data, error } = await client.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(client, {
       product_slug_param: product.slug,
     });
     expect(error).toBeNull();
@@ -856,7 +857,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
     createdProductIds.push(rlProduct.id);
     const rlClient = await createAuthenticatedClient(rlEmail, PASSWORD);
 
-    const baseline = await rlClient.rpc('grant_free_product_access', {
+    const baseline = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(baseline.error).toBeNull();
@@ -881,7 +882,7 @@ describe('grant_free_product_access — PWYW-free branch', () => {
       { onConflict: 'user_id,function_name,window_start' },
     );
 
-    const { data, error } = await rlClient.rpc('grant_free_product_access', {
+    const { data, error } = await claimAs(rlClient, {
       product_slug_param: rlProduct.slug,
     });
     expect(error).toBeNull();
@@ -990,7 +991,7 @@ describe('grant_product_access_service_role', () => {
   });
 
   it('denies access to anon role (service-role-only function)', async () => {
-    const { data, error } = await supabaseAnon.rpc('grant_product_access_service_role', {
+    const { error } = await supabaseAnon.rpc('grant_product_access_service_role', {
       user_id_param: userId,
       product_id_param: permanentProduct.id,
     });
@@ -1009,7 +1010,7 @@ describe('grant_product_access_service_role', () => {
     });
     await authClient.auth.signInWithPassword({ email: authEmail, password: 'test-password-123' });
 
-    const { data, error } = await authClient.rpc('grant_product_access_service_role', {
+    const { error } = await authClient.rpc('grant_product_access_service_role', {
       user_id_param: authUserId,
       product_id_param: permanentProduct.id,
     });
@@ -1106,8 +1107,6 @@ describe('handle_new_user_registration', () => {
   });
 
   it('registration trigger creates profile for non-first user (admin_users already seeded)', async () => {
-    // The handle_new_user_registration trigger grants admin to the first user,
-    // but tests run against a seeded DB where admin_users already has entries.
     // This test verifies the trigger completes without error for subsequent users,
     // a profile is created, and the user is NOT added to admin_users.
     const email = `non-first-user-${TEST_ID}@example.com`;
@@ -1135,7 +1134,6 @@ describe('handle_new_user_registration', () => {
     expect(profile).not.toBeNull();
 
     // Verify this user was NOT added to admin_users.
-    // This is the key assertion: the "non-first user" path must skip admin creation.
     const { data: adminRecord } = await supabaseAdmin
       .from('admin_users')
       .select('user_id')
@@ -1144,13 +1142,7 @@ describe('handle_new_user_registration', () => {
     expect(adminRecord).toBeNull();
   });
 
-  it('does not promote a new registrant to admin once the installation already has other users, even with admin_users emptied', () => {
-    // Regression: the trigger used to promote whoever registered next whenever
-    // admin_users was empty -- including right after the last admin was
-    // removed, even though the installation already had other registered
-    // users. Only the very first user of the whole installation should ever
-    // be auto-promoted.
-    //
+  it('does not promote a new registrant when admin_users is empty', () => {
     // Runs entirely inside a transaction that is always rolled back, so
     // emptying admin_users here never touches the shared local database.
     const testUserId = 'eeeeeeee-1111-4000-a000-' + TEST_ID.toString().padStart(12, '0').slice(-12);
@@ -1187,9 +1179,9 @@ describe('handle_new_user_registration', () => {
     expect(rows[rows.length - 1]).toBe('0');
   });
 
-  it('promotes the first user of an empty installation to admin', () => {
+  it('gives no role at registration, also in an empty installation', () => {
     // Rolled-back transaction: empties auth.users (constraint triggers off only
-    // for that delete), then registers one user and checks the promotion.
+    // for that delete), then registers one user. The role is assigned after a sign-in (first-admin.integration.test.ts).
     const testUserId = 'eeeeeeee-2222-4000-a000-' + TEST_ID.toString().padStart(12, '0').slice(-12);
     const email = `first-owner-${TEST_ID}@example.com`;
     const sql = `
@@ -1224,7 +1216,7 @@ describe('handle_new_user_registration', () => {
       timeout: 10000,
     });
     const rows = out.split('\n').map((l) => l.trim()).filter(Boolean);
-    expect(rows[rows.length - 1]).toBe('1');
+    expect(rows[rows.length - 1]).toBe('0');
   });
 });
 

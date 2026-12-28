@@ -5,6 +5,18 @@ description: "Kto pyta kupującego o zgodę: baner Sellf albo baner z Twojej str
 
 Wszystkie ustawienia są w panelu: `/dashboard/integrations`. Nie potrzebujesz zmiennych środowiskowych. Szczegóły techniczne banera Sellf, GTM, Meta Pixela i bazy opisuje [wersja angielska](/cookie-consent/).
 
+**Strony bez śledzenia.** Panel i strony zamówienia (`/order/…`, których adres otwiera zamówienie) nie ładują Umami, GTM ani Meta Pixel.
+
+**Adres, który dostają statystyki.** Umami, konwersje z serwera (Meta, GTM Server-Side) i dziennik zdarzeń dostają adres strony tylko z parametrami `utm_*` i kliknięć reklam (`gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid`, `twclid`, `li_fat_id`, `msclkid`). Numery zamówień, e-maile i imiona zostają w sklepie, więc lejki po UTM działają jak dotąd. GTM i Meta Pixel w przeglądarce same czytają adres.
+
+**Dane kupującego po płatności.** Strona po zakupie dopisuje e-mail i imię kupującego do adresu oferty lub strony podziękowania zalogowanemu kupującemu i w przeglądarce, która złożyła zamówienie. Zamówienia bez tego śladu (osadzony koszyk na Twojej stronie, starsze zamówienia) dostają je przy pierwszym powrocie, do 60 minut od zapłaty.
+
+**Zdarzenia zakupu.** `Purchase` z przeglądarki bierze kwotę, walutę i produkt z zapisanego zamówienia i wychodzi raz na zamówienie. Strona płatności wysyła je tylko z przeglądarki kupującego: zalogowanego kupującego, urządzenia, na którym złożono zamówienie, albo przy pierwszym powrocie z płatności, zanim wyszedł mail z linkiem logowania. Konwersje z serwera mają ten sam numer zdarzenia, więc Meta liczy je raz. Dziennik zdarzeń trzyma 90 dni.
+
+## Ciasteczko z wyborem waluty
+
+Gdy działa [sprzedaż za granicę](/pl/foreign-sales/), a kupujący wybierze walutę na stronie produktu, sklep zapisuje ten wybór w ciasteczku `sellf_currency`: sam kod waluty (na przykład `EUR`), `SameSite=Lax`, 180 dni. Zapis następuje dopiero po kliknięciu, nigdy na podstawie rozpoznanego kraju. Ciasteczko nie ma żadnego identyfikatora i służy tylko do zapamiętania wyboru kupującego. Dopisz je do listy ciasteczek w swojej polityce prywatności.
+
 ## Kto pyta o zgodę
 
 Zakładka **Zgody** → *Kto pyta kupującego o zgodę na ciasteczka*. Wybierz jedno, żeby kupujący nie dostał pytania dwa razy.
@@ -19,7 +31,7 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 ## Konfiguracja banera z Twojej strony
 
 1. Wybierz **Baner z Twojej strony** i swój system zgód (albo **Wykryj sam**).
-2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane, a kod w treści nie może zawierać `</script>`. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
+2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane, a kod w treści nie może zawierać `</script>`. Przez `async` kod w treści może ruszyć, zanim wczyta się biblioteka: jeśli Twój system daje bibliotekę i osobny skrypt startowy (np. vanilla-cookieconsent z CDN, `CookieConsent.run(…)`), poczekaj w nim, aż pojawi się `window.CookieConsent`; inaczej baner się nie pokaże. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
    - Zapis sprawdza blok regułami samego TrackStacka i podaje pole, którego TrackStack by nie przyjął.
    - `cookie.domain` musi być domeną sklepu albo domeną nadrzędną (sklep `sklep.example.com`: `example.com` albo `sklep.example.com`). Inaczej przeglądarka odrzuci ciasteczko, a baner wróci na każdej stronie.
    - Serwer GTM (sGTM) Sellf bierze tylko z Twojego `sgtmOrigins`. Sellf nie ma serwera domyślnego: bez `sgtmOrigins` GA4 wysyła dane prosto do Google.
@@ -28,7 +40,9 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 3. Uzupełnij nazwy wymagane przez system (tabela niżej) i **Zapisz**.
 4. **Sprawdź na żywo** otwiera stronę sklepu w ukrytej ramce Twojej przeglądarki i pokazuje wykryty system, Twoją decyzję widzianą przez sklep i zablokowane adresy. Najpierw zdecyduj w banerze na swojej stronie. Przy TrackStack ramka dostaje Twoją konfigurację bez narzędzi, więc nie ładuje się w niej GTM ani Pixel. **Dodaj do dozwolonych** dopisuje zablokowany adres; zapisz ponownie (działa najpóźniej po 5 minutach).
 
-| System | Jak czyta go sklep | Co wpisujesz | Link „Preferencje ciasteczek” go otwiera | Serwer czyta ciasteczko |
+W tym trybie link w stopce nazywa się „Ustawienia cookies” (po angielsku "Cookie settings"), więc Twój baner może odsyłać do niego po tej nazwie. Przy banerze Sellfa zostają „Preferencje ciasteczek”.
+
+| System | Jak czyta go sklep | Co wpisujesz | Link „Ustawienia cookies” go otwiera | Serwer czyta ciasteczko |
 |--------|--------------------|--------------|-----------|------------|
 | TrackStack | visitor-prefs | blok konfiguracji | tak | tak |
 | vanilla-cookieconsent | API | nazwę ciasteczka, jeśli nie `cc_cookie` | tak | tak |
@@ -56,6 +70,7 @@ Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądar
 - Koszyk Stripe osadzony na Twojej stronie odczytuje decyzję z Twojego banera przy tworzeniu sesji płatności. Późniejsza zmiana decyzji nie aktualizuje tej sesji.
 - Po przełączeniu trybu zgód koszyk osadzony na Twoich stronach przejmuje zmianę w ciągu około 6 minut. Jeśli masz własny CDN, ustaw, żeby zachowywał `Cache-Control` pliku `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL „Respect Existing Headers”), inaczej stary skrypt zostaje tak długo, jak ma ustawione CDN.
 - Umami bez zmian. Konwersje z serwera zostają w Sellf.
+- Adresy skryptów banera, serwerów sGTM i Umami muszą mieć zwykłą nazwę hosta (litery, cyfry, `-`, `.`); zapis odmawia innych.
 
 ## Content Security Policy
 
@@ -68,6 +83,8 @@ Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładowa
 W formularzu Sellf liczy się decyzja w chwili kliknięcia „Zapłać”, więc jeśli kupujący odrzuci wszystkie opcjonalne ciasteczka na stronie płatności, zamówienie zostanie zapisane bez zgody marketingowej.
 
 Zdarzenia Purchase i Lead wysyłane z serwera korzystają ze zgody zapisanej przy zamówieniu lub zapisie na darmowy produkt (karta, BLIK, potwierdzony przelew). Kupujący ze zgodą, który zamknął kartę przed stroną podziękowania, nadal zostanie policzony, z tym samym identyfikatorem zdarzenia (`purchase_<id>`), bez podwójnego liczenia.
+
+Przy jednorazowej płatności Stripe realizację zamówienia może zakończyć strona potwierdzenia lub webhook Stripe. Zdarzenie Purchase z serwera wysyła tylko ta ścieżka, która zakończy realizację jako pierwsza.
 
 | *Tryb wysyłania konwersji* | Zgodził się na marketing | Nie zgodził się |
 |------|------|------|
@@ -92,4 +109,4 @@ POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_c
 Cookie: _fbp=…; _fbc=…        User-Agent: <przeglądarka kupującego>
 ```
 
-`meta_event_id` to to samo ID, którego używa zakup z przeglądarki (`purchase_<sesja Stripe>`), więc Meta liczy zakup raz, także gdy kupujący zamknął kartę przed stroną podziękowania. Przy zgodzie marketingowej (`gcs=G111`) dołączane są zahaszowany e-mail, IP, przeglądarka i ciasteczka `_fbp`/`_fbc`. Zakup potwierdzony webhookiem płatności lub przelewem nie ma danych przeglądarki kupującego: Sellf nie wysyła wtedy user agenta, a kontener zgłasza własny adres połączenia (Meta dopasowuje po zahaszowanym e-mailu i `_fbp`). Bez zgody (`gcs=G101`) nic z tego nie jest wysyłane, a kontener wymagający zgody na ad storage (jak standardowy) nie przekaże zdarzenia do Meta.
+`meta_event_id` to to samo ID, którego używa zakup z przeglądarki. Przy płatności jednorazowej Sellf używa `purchase_cs_…` także po powrocie przez PaymentIntent, a dla płatności bez sesji używa `purchase_pi_…`. Przy pierwszej płatności subskrypcji przeglądarka i proxy używają identyfikatora faktury (`purchase_in_…`). Webhook subskrypcji nie wysyła osobnego Purchase do Meta. Dla płatności jednorazowej przeglądarka i webhook używają tego samego ID, więc Meta liczy zakup raz, także gdy kupujący zamknął kartę przed stroną podziękowania. Przy zgodzie marketingowej (`gcs=G111`) dołączane są zahaszowany e-mail, IP, przeglądarka i ciasteczka `_fbp`/`_fbc`. Zakup potwierdzony webhookiem płatności lub przelewem nie ma danych przeglądarki kupującego: Sellf nie wysyła wtedy user agenta, a kontener zgłasza własny adres połączenia (Meta dopasowuje po zahaszowanym e-mailu i `_fbp`). Bez zgody (`gcs=G101`) nic z tego nie jest wysyłane, a kontener wymagający zgody na ad storage (jak standardowy) nie przekaże zdarzenia do Meta.

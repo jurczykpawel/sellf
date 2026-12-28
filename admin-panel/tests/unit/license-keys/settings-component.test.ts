@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
-const mock = vi.hoisted(() => ({ upload: vi.fn(), locale: 'pl' }));
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => ((mock.locale === 'pl' ? pl : en).settings.licenseKeys as Record<string, unknown>)[key] ?? key }));
-vi.mock('@/lib/actions/license-config', () => ({ getSellerLicenseInfo: async () => ({ success: true, data: null }), generateSellerLicenseKey: vi.fn(), uploadSellerLicenseKey: mock.upload }));
+const mock = vi.hoisted(() => ({ upload: vi.fn(), locale: 'pl', translate: (key: string): unknown => key }));
+vi.mock('next-intl', () => ({ useLocale: () => mock.locale, useTranslations: () => mock.translate }));
+vi.mock('@/lib/actions/license-config', () => ({ getSellerLicenseInfo: async () => ({ success: true, data: null }), generateSellerLicenseKey: vi.fn(), uploadSellerLicenseKey: mock.upload, getRetiredLicenseKeys: async () => ({ success: true, data: [] }) }));
 vi.mock('@/components/settings/LicenseHowToUseModal', () => ({ default: () => null }));
 import LicenseKeysSettings from '@/components/settings/LicenseKeysSettings';
+// One function for every render, as next-intl gives.
+mock.translate = key => (mock.locale === 'pl' ? pl : en).settings.licenseKeys[key as keyof typeof en.settings.licenseKeys] ?? key;
 afterEach(cleanup);
 it.each(['pl', 'en'])('shows invalid imported key beside its field in %s', async locale => {
   mock.locale = locale;

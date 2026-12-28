@@ -11,6 +11,8 @@ import type {
 } from './types';
 import { currentConsentCategories, isExternalConsentMode } from '@/lib/consent/browser';
 import { settleExternalConsent } from '@/lib/consent/external';
+import { trackedUrl } from './tracked-url';
+import { isTrackingStarted, trackingStarted } from './consent-ready';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -113,7 +115,7 @@ async function sendToCAPI(
   const payload: FBCAPIRequestPayload = {
     event_name: eventName,
     event_id: eventId,
-    event_source_url: window.location.href,
+    event_source_url: trackedUrl(window.location.href),
     value: data.value,
     currency: data.currency,
     content_ids: data.items.map((i) => i.item_id),
@@ -124,11 +126,13 @@ async function sendToCAPI(
   };
 
   try {
-    await fetch('/api/tracking/fb-capi', {
+    const response = await fetch('/api/tracking/fb-capi', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    // An unread body keeps the request open in the browser.
+    await response.text();
   } catch (error) {
     // Silently fail - tracking should not break the app
     console.error('[Tracking] FB CAPI error:', error);
@@ -167,15 +171,14 @@ export async function trackEvent(
   const gtmConsent = hasGTMConsent();
   const fbConsent = hasFacebookConsent();
 
-  // 1. Push to GTM dataLayer - only if user consented
-  if (config.gtmEnabled && gtmConsent) {
-    pushToDataLayer(eventName, data, eventId);
-  }
-
-  // 2. Track Facebook Pixel (client-side) - only if user consented
-  if (config.fbPixelEnabled && fbConsent && fbEventName) {
-    trackFBPixel(fbEventName, data, eventId);
-  }
+  // 1 and 2. GTM dataLayer and Meta Pixel, only with the consent given at the time of the event. A page can
+  // report before tracking has started (full load): the event then waits, and is not awaited, so no page hangs.
+  const inBrowser = () => {
+    if (config.gtmEnabled && gtmConsent) pushToDataLayer(eventName, data, eventId);
+    if (config.fbPixelEnabled && fbConsent && fbEventName) trackFBPixel(fbEventName, data, eventId);
+  };
+  if (isTrackingStarted()) inBrowser();
+  else void trackingStarted.then(inBrowser);
 
   // 3. Send to Facebook CAPI (server-side)
   // Always send request - server decides based on consent + config

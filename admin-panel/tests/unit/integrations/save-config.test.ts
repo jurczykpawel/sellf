@@ -95,4 +95,13 @@ describe('saveIntegrationsConfig', () => {
     expect(await saveIntegrationsConfig({ consent_provider: 'sellf' }, actor)).toMatchObject({ success: false, code: 'FORBIDDEN' });
     expect(m.rpc).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['invalid', 'signature', 'License validation failed'],
+    ['revoked', 'revoked', 'This license has been revoked'],
+  ])('tells the panel why a licence is %s and keeps the API text', async (licenseError, reason, text) => {
+    vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    m.verify.mockResolvedValue({ valid: false, reason });
+    expect(await saveIntegrationsConfig({ sellf_license: 'aaa.bbb' }, actor)).toMatchObject({ licenseError, details: { sellf_license: [text] } });
+  });
 });

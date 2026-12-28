@@ -50,9 +50,11 @@ describe('API v1 operation registry ↔ route tree', () => {
       if (route.session) actual = 'session';
       else if (route.templateOperation) actual = scopeName(templateOperationScope(route.templateOperation as TemplateHttpOperation)) ?? '?';
       else if (route.scopes.length === 1) actual = route.scopes[0];
+      else if (op.extraScope && route.scopes.length === 2) actual = [...route.scopes].sort().join('+');
       else if (route.scopes.length === 0) actual = 'public';
       else actual = `ambiguous:${route.scopes.join('+')}`;
-      const documented = op.auth ?? (op.scope ? scopeName(op.scope) : undefined) ?? 'none';
+      const required = [op.scope, op.extraScope].flatMap((scope) => (scope ? [scopeName(scope)!] : []));
+      const documented = op.auth ?? (required.sort().join('+') || 'none');
       return actual === documented ? [] : [`${key(route.method, route.path)}: route=${actual} registry=${documented}`];
     });
     expect(mismatches).toEqual([]);
@@ -111,6 +113,7 @@ describe('generated OpenAPI document', () => {
         expect((op['x-mcp'] as { exclude?: boolean } | undefined)?.exclude, `${method} ${path} must be hidden from MCP`).toBe(true);
       } else {
         expect(op['x-required-scope'], `${method} ${path}`).toBe(reg.scope);
+        expect(op['x-extra-scope'], `${method} ${path}`).toBe(reg.extraScope);
         expect(op.security).toEqual([{ BearerAuth: [] }]);
       }
     }

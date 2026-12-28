@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { describeUpdateFailure } from '@/lib/system/update-failure';
 import { createElement } from 'react';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { Storage } from 'happy-dom';
@@ -299,6 +300,33 @@ it('waits for the script outcome after the new version becomes healthy', async (
   await act(async () => vi.advanceTimersByTimeAsync(3000));
   expect(result.current.upgradeInProgress).toBe(true);
   expect(result.current.upgradeProgress?.step).not.toBe('done');
+});
+
+it.each(['en', 'pl'])('explains lost status in %s with and without a log path', async locale => {
+  const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+  const messages = (await import(`../../../src/messages/${locale}.json`)).default;
+  const t = createTranslator({ locale, messages, namespace: 'systemUpdate' });
+  const token = crypto.randomUUID();
+  for (const log_file of [`/run/sellf/${token}.log`, undefined]) {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/system/upgrade') return reply({ token, log_file });
+      if (url.startsWith('/api/v1/system/upgrade-status')) return reply({ step: 'restarting' });
+      if (url === '/api/health') throw new Error('offline');
+      return reply(fresh);
+    });
+    const { result, unmount } = await mount();
+    await act(async () => result.current.startUpgrade());
+    await act(async () => vi.advanceTimersByTimeAsync(31 * 3000));
+    const progress = result.current.upgradeProgress;
+    expect(progress).toMatchObject({ step: 'failed', code: 'upgrade_status_lost' });
+    const lines = describeUpdateFailure({ code: progress!.code!, details: progress!.details ?? {} },
+      { t, formatTime: String, attempt: true });
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain(locale === 'pl' ? 'Nie wiadomo' : 'We cannot confirm');
+    expect(lines[1]).toContain(log_file ?? (locale === 'pl' ? 'log aktualizacji na serwerze.' : 'update log on the server.'));
+    expect(lines[2]).toContain('supabase_migrations.schema_migrations');
+    unmount();
+  }
 });
 
 describe('upgrade success requires the script outcome', () => {

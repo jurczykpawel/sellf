@@ -484,7 +484,7 @@ test.describe('Coupons API v1', () => {
 
       const { error: redemptionError } = await supabaseAdmin.from('coupon_redemptions').insert({
         coupon_id: couponId,
-        customer_email: `redeemed-${Date.now()}@example.com`,
+        customer_email: `redeemed-${crypto.randomUUID()}@example.com`,
         discount_amount: 10
       });
       expect(redemptionError).toBeNull();
@@ -494,7 +494,8 @@ test.describe('Coupons API v1', () => {
 
       const body = await response.json();
       expect(body.error.code).toBe('CONFLICT');
-      expect(body.error.message).toContain('redemption history');
+      expect(body.error.details.reason).toEqual(['order_linked']);
+      expect(body.error.message).toContain('unpaid');
     });
 
     test('should return 404 for non-existent coupon', async ({ page }) => {

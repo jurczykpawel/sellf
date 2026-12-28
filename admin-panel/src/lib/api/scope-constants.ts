@@ -63,6 +63,15 @@ export type WildcardScope = typeof WILDCARD_SCOPE;
 export const ALL_SCOPES: readonly ApiScope[] = Object.freeze(Object.values(API_SCOPES));
 
 /**
+ * What a key must hold to count as full access. A fixed list, because a key keeps the scopes known when
+ * it was created: comparing with ALL_SCOPES would refuse older full-access keys after every new scope.
+ */
+export const FULL_ACCESS_SCOPES: readonly ApiScope[] = Object.freeze([
+  API_SCOPES.PRODUCTS_WRITE, API_SCOPES.USERS_WRITE, API_SCOPES.COUPONS_WRITE, API_SCOPES.PAYMENTS_WRITE, API_SCOPES.PAYMENTS_REFUND,
+  API_SCOPES.WEBHOOKS_WRITE, API_SCOPES.INTEGRATIONS_WRITE, API_SCOPES.REFUND_REQUESTS_WRITE, API_SCOPES.SYSTEM_WRITE,
+]);
+
+/**
  * Convert a scope value to a camelCase i18n key. Used by UI to look up
  * label/description messages from a single source of truth (this scope
  * list) without maintaining a parallel hand-rolled mapping.

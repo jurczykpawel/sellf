@@ -1,7 +1,7 @@
 /**
  * POST /api/subscriptions/[id]/resume
  *
- * Reverses a scheduled cancellation. Only valid while
+ * Reverses a cancellation the buyer scheduled. Only valid while
  * cancel_at_period_end=true and status is not yet 'canceled'.
  *
  * Abuse controls: rate-limited per-user (Stripe mutation), CSRF-guarded via
@@ -44,7 +44,7 @@ export async function POST(
 
   const { data: subscription, error: dbError } = await supabase
     .from('subscriptions')
-    .select('id, user_id, stripe_subscription_id, status, cancel_at_period_end')
+    .select('id, user_id, stripe_subscription_id, status, cancel_at_period_end, cancel_scheduled_by_buyer')
     .eq('id', id)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -57,6 +57,9 @@ export async function POST(
   }
   if (!subscription.cancel_at_period_end) {
     return NextResponse.json({ ok: true, message: 'Already active' });
+  }
+  if (!subscription.cancel_scheduled_by_buyer) {
+    return NextResponse.json({ error: 'The seller ended this subscription, so it cannot be resumed' }, { status: 409 });
   }
 
   try {

@@ -51,6 +51,8 @@ the migration history must stay reviewable. Rules:
    wrong (see below); `schema:check` fails when the snapshot differs. Only the release build runs
    `lint:migrations --release` (against the previous tag), which also fails when more than 8
    migrations were added since that tag, so an unconsolidated release cannot be built.
+   `UPDATE` and `DELETE` always carry a `WHERE`: the updater connection refuses them without one, while
+   `db reset` and `schema:check` accept them (the gate lane `historical-upgrade` covers this path).
 8. **Transport size:** the updater shipped with 2026.11.0 and later streams SQL and JSON from
    files, so it has no per-file size limit. Releases requiring it set `MIN_UPDATER_VERSION=2`;
    CI then publishes only the v2 signed manifest. Installations on **2026.10.6 or earlier must
@@ -89,6 +91,7 @@ Migration checklist:
 - [ ] INSERT policies validate ownership, never `WITH CHECK (true)` (see Security Rules #6)
 - [ ] Functions defined BEFORE policies that reference them (see Security Rules #8)
 - [ ] Utility functions: REVOKE EXECUTE from anon/authenticated (see Security Rules #7)
+- [ ] Every new function: REVOKE, then GRANT the roles that call it (also from a policy, CHECK or trigger; see Security Rules #7)
 - [ ] Test policies with different user roles
 - [ ] Add indexes for foreign keys and frequently queried columns
 - [ ] Validate all constraints and checks
@@ -120,3 +123,34 @@ To execute SQL queries directly on the local database, use `docker exec` with th
 **CRITICAL MANDATES for DB Changes:**
 - **Representative Data**: Always add realistic sample data to `supabase/seed.sql` whenever the schema changes.
 - **Verification**: Always test new migrations or functions using the `docker exec` method described above before finalizing.
+
+### Release return templates
+
+Generate a template on a clean disposable database at the exact release timestamp
+with `bash supabase/upgrade/generate.sh TIMESTAMP supabase_db_PROJECT` from the
+repository root. Review the decompressed catalog and schema before packaging.
+Keep the previous released template and generate the current one after final
+consolidation. The first line is the sorted catalog manifest. The remainder is
+pg_dump schema SQL for public and private with a row-loading boundary, auth
+triggers and publication membership. The schema check snapshot uses canonical
+privileges that cannot be replayed as DDL. The same migration chain supplies both.
+The signed archive includes supabase/upgrade separately from migrations. Never
+apply the helper SQL through db push. A new release pair needs explicit review
+of the registry entry, data loading, grants and external dependencies before
+enabling automatic return.
+
+Generate both return manifests from clean migrations. The catalog fingerprints
+functions, policies, triggers, constraints, indexes and views and lists dependent
+objects from pg_depend, including auth triggers and publication membership.
+Compare across supported PostgreSQL majors before release. Pretty-printed
+constraints avoid differences in nested AND parentheses. PostgreSQL 17 omits
+redundant qualifiers in the two single-table views. Restore maps columns by
+name, preserves identity values and lets PostgreSQL recompute generated values.
+
+The catalog also checks column defaults, nullability, RLS flags and relation
+options. Comments are excluded from return eligibility. Only schema_migrations
+is reloaded in supabase_migrations. During schema:check the clean database
+regenerates the latest return template in a temporary directory. If its
+uncompressed content differs, regenerate the current timestamp with
+`bash supabase/upgrade/generate.sh TIMESTAMP supabase_db_PROJECT` from the
+repository root on a clean current local database and commit the gzip file.

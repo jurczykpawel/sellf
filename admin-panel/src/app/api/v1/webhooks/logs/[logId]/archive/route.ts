@@ -40,26 +40,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return apiError(request, 'INVALID_INPUT', 'Invalid log ID format');
     }
 
-    // Check if log exists
-    const { data: existingLog, error: fetchError } = await auth.supabase
-      .from('webhook_logs')
-      .select('id, status')
-      .eq('id', logId)
-      .single();
-
-    if (fetchError || !existingLog) {
-      return apiError(request, 'NOT_FOUND', 'Webhook log not found');
-    }
-
-    // Update status to archived
-    const { error } = await auth.supabase
+    const { data: archived, error } = await auth.supabase
       .from('webhook_logs')
       .update({ status: 'archived' })
-      .eq('id', logId);
+      .eq('id', logId)
+      .in('status', ['failed', 'permanently_failed'])
+      .select('id');
 
     if (error) {
       console.error('Failed to archive webhook log:', error);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to archive webhook log');
+    }
+    if (!archived?.length) {
+      const { data: log } = await auth.supabase.from('webhook_logs').select('id').eq('id', logId).maybeSingle();
+      return log ? apiError(request, 'CONFLICT', 'Only failed deliveries can be archived')
+        : apiError(request, 'NOT_FOUND', 'Webhook log not found');
     }
 
     return jsonResponse(successResponse({ archived: true }), request);

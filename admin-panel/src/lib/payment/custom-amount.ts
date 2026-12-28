@@ -38,6 +38,13 @@ export function validateCustomAmount(
   return { ok: true };
 }
 
+/** Why a price about to be charged is under the seller's minimum, or null. The SQL twin is in `_price_order_lines`. */
+export function belowSellerMinimum(price: number, product: CustomAmountProductLike): string | null {
+  if (!product.allow_custom_price) return null;
+  const minPrice = product.custom_price_min ?? minimumChargeAmount(product.currency);
+  return price < minPrice ? `Amount must be at least ${minPrice} ${product.currency}` : null;
+}
+
 /** Parse a buyer-entered display amount without rounding fractional digits. */
 export function parseCustomAmountInput(raw: string, currency: string): number | null {
   const text = raw.trim();

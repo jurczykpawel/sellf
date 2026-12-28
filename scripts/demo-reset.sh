@@ -64,20 +64,24 @@ else
   NTFY_BIN="${NTFY_BIN:-}"
   NTFY_TOPIC="${NTFY_TOPIC:-}"
   NTFY_COOLDOWN_SEC="${NTFY_COOLDOWN_SEC:-3600}"
-  COOLDOWN_FILE="/tmp/sellf-demo-reset.ntfy-cooldown"
+  # A directory only this user can write: the content ends up in arithmetic, which runs what it is given.
+  STATE_DIR="${XDG_STATE_HOME:-${HOME:-$PROJECT_ROOT}/.local/state}/sellf-demo-reset"
+  (umask 077; mkdir -p "$STATE_DIR") || true
+  COOLDOWN_FILE="$STATE_DIR/ntfy-cooldown"
 
   now=$(date +%s)
   last=0
   [ -f "$COOLDOWN_FILE" ] && last=$(cat "$COOLDOWN_FILE" 2>/dev/null || echo 0)
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
 
-  if [ -n "$NTFY_BIN" ] && [ -n "$NTFY_TOPIC" ] && [ -x "$NTFY_BIN" ] && (( now - last >= NTFY_COOLDOWN_SEC )); then
+  if [ -n "$NTFY_BIN" ] && [ -n "$NTFY_TOPIC" ] && [ -x "$NTFY_BIN" ] && (( now - 10#$last >= NTFY_COOLDOWN_SEC )); then
     # Strip quotes/backslashes/newlines — ntfy helper builds JSON by string-concat without escaping.
     short_body=$(echo "$BODY" | tr -d '"\\' | tr '\n' ' ' | head -c 300)
     msg="HTTP $HTTP_STATUS"
     [ -n "$short_body" ] && msg="$msg: $short_body"
     "$NTFY_BIN" -t "Sellf demo reset failed" -p 4 -i warning \
       "$NTFY_TOPIC" "$msg" >/dev/null 2>&1 || true
-    echo "$now" > "$COOLDOWN_FILE"
+    echo "$now" > "$COOLDOWN_FILE" || true
   fi
 
   exit 1

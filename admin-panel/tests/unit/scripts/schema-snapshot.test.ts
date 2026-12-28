@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   buildSnapshot,
+  verifyReturnTemplate,
   normalizeDump,
   rewriteConfigForSnapshot,
   snapshotDiff,
@@ -110,4 +111,9 @@ describe('rewriteConfigForSnapshot', () => {
     expect(out).toContain('major_version = 15');
     expect(out).not.toMatch(/62821|54322|54320|54327|54328/);
   });
+});
+
+it('requires a current return template and gives the regeneration command', () => {
+  expect(() => verifyReturnTemplate('old', 'new', '20261225090000')).toThrow('generate.sh 20261225090000');
+  expect(() => verifyReturnTemplate('same', 'same', '20261225090000')).not.toThrow();
 });

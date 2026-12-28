@@ -110,6 +110,9 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     if (!error.status) return polish ? 'Nie udało się połączyć. Spróbuj ponownie.' : 'Could not connect. Please try again.';
     if (error.status === 503 && error.code === 'MAINTENANCE') return polish ? 'Sklep ma przerwę techniczną. Wracamy wkrótce.' : 'The shop is down for maintenance. We’ll be back soon.';
     if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return polish ? 'Ten produkt wymaga standardowego formularza zamówienia. Otwórz stronę produktu, aby kontynuować.' : 'This product requires the standard checkout. Open the product page to continue.';
+    // Managed Payments mode: a temporary failure is worth another try, any other refusal is the seller's to fix.
+    if (error.code === 'MANAGED_SESSION_FAILED') return polish ? 'Nie udało się rozpocząć płatności. Spróbuj ponownie.' : 'Could not start the payment. Please try again.';
+    if (/^(MANAGED_|BUMP_SALES_MODE_)/.test(error.code || '')) return polish ? 'Tego produktu nie można teraz kupić. Skontaktuj się ze sprzedawcą.' : 'This product cannot be purchased right now. Contact the seller.';
     if (error.code === 'AMOUNT_BELOW_MINIMUM') return polish ? 'Tego produktu nie można teraz kupić. Sprzedawca musi poprawić cenę.' : 'This product cannot be purchased right now. The seller needs to correct its price.';
     if (error.status === 429) return polish ? 'Zbyt wiele prób. Spróbuj ponownie później.' : 'Too many attempts. Please try again later.';
     if (error.status === 404 || error.status === 403) return polish ? 'Ten produkt jest niedostępny.' : 'This product is unavailable.';
@@ -127,6 +130,8 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
 
   function showMessage(root, message) {
     root.textContent = message;
+    // In the modal the text starts beside the close cross; the padding keeps its lines clear of it.
+    if (root.parentNode && root.parentNode.className === 'sellf-modal') root.style.paddingRight = '48px';
   }
 
   function showCheckoutError(root, error, language) {
@@ -241,7 +246,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     return awaitCaptchaToken(captchaSlot, captcha, productSlug);
   }
 
-  function renderFreeForm(root, productSlug, captcha, language) {
+  function renderFreeForm(root, productSlug, email, captcha, language) {
     var form = document.createElement('form');
     var input = document.createElement('input');
     var honeypot = document.createElement('input');
@@ -255,6 +260,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     input.name = 'email';
     input.required = true;
     input.placeholder = 'Email';
+    input.value = email || '';
     input.style.cssText = 'width:100%;box-sizing:border-box;padding:12px 16px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:16px;font-family:inherit;color:#1f2937;outline:none;';
     honeypot.type = 'text';
     honeypot.name = 'website';
@@ -495,7 +501,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     function requestSession(coupon) {
       return postJson(CHECKOUT_PATH, productSlug, payload(coupon)).then(function (body) {
         if (body.kind === 'free') {
-          renderFreeForm(host, productSlug, body.captcha || null, language);
+          renderFreeForm(host, productSlug, email, body.captcha || null, language);
           return null;
         }
         ensureLayout();
@@ -543,7 +549,7 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
         if (applyButton) applyButton.disabled = false;
         if (mounted && coupon) setStatus(couponAppliedText(coupon, sessionBody, language), false);
       }, function (error) {
-        var couponProblem = coupon && error.status !== 403 && error.status !== 404 && error.code !== 'STANDARD_CHECKOUT_REQUIRED';
+        var couponProblem = coupon && error.status !== 403 && error.status !== 404 && error.code !== 'STANDARD_CHECKOUT_REQUIRED' && !/^MANAGED_/.test(error.code || '');
         if (!couponProblem) {
           showCheckoutError(host, error, language);
           return;

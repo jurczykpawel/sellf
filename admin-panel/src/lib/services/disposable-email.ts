@@ -5,63 +5,17 @@
  * email addresses commonly used for spam and fake registrations.
  * 
  * Data source: https://github.com/unkn0w/disposable-email-domain-list
- * License: MIT
+ * License: MIT (disposable-email-domains.LICENSE)
  */
 
+import domains from './disposable-email-domains.json';
 import { getDisposableEmailConfig } from './disposable-email-config';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 
 export class DisposableEmailService {
-  private static domains: Set<string> | null = null;
-  private static lastFetch: number = 0;
+  /** Ships with the release; docs/agents/release.md says how to refresh it. */
+  private static readonly domains = new Set<string>(domains);
   private static config = getDisposableEmailConfig();
-  private static readonly RAW_URL = 'https://raw.githubusercontent.com/unkn0w/disposable-email-domain-list/main/domains.json';
-
-  /**
-   * Initialize the service with disposable domain list
-   */
-  private static async initialize(): Promise<void> {
-    const now = Date.now();
-    const config = getDisposableEmailConfig();
-    
-    // Skip if memory cache is still fresh (configurable TTL)
-    if (this.domains && (now - this.lastFetch) < config.cacheDuration) {
-      return;
-    }
-
-    try {
-      // Fetch from the raw GitHub URL
-      const response = await fetch(this.RAW_URL, { redirect: 'error' });
-      
-      if (!response.ok) {
-        throw new Error(`Failed to fetch domains: ${response.status}`);
-      }
-      
-      // Direct JSON response from raw URL
-      const domains = await response.json();
-      this.domains = new Set(domains);
-      this.lastFetch = now;
-      
-    } catch (error) {
-      console.error('❌ Failed to load disposable email domains:', error);
-      
-      // Use a basic fallback list of common disposable domains if everything fails
-      if (!this.domains) {
-        this.domains = new Set([
-          '10minutemail.com',
-          'guerrillamail.com',
-          'mailinator.com',
-          'tempmail.org',
-          'temp-mail.org',
-          'yopmail.com',
-          'throwaway.email',
-          'sharklasers.com',
-          'getairmail.com',
-          'trashmail.com'
-        ]);
-      }
-    }
-  }
 
   /**
    * Check if an email address uses a disposable domain
@@ -105,11 +59,7 @@ export class DisposableEmailService {
       return true;
     }
 
-    // Initialize domains if needed
-    await this.initialize();
-
-    const isDisposable = this.domains!.has(domain);
-    return isDisposable;
+    return this.domains.has(domain);
   }
 
   /**
@@ -163,24 +113,7 @@ export class DisposableEmailService {
    * Useful for debugging and monitoring
    */
   static getDomainCount(): number {
-    return this.domains?.size || 0;
-  }
-
-  /**
-   * Clear the domain cache to force refresh on next use
-   */
-  static clearCache(): void {
-    this.domains = null;
-    this.lastFetch = 0;
-  }
-
-  /**
-   * Force refresh domains from GitHub (ignores cache)
-   */
-  static async forceRefresh(): Promise<void> {
-    this.domains = null;
-    this.lastFetch = 0;
-    await this.initialize();
+    return this.domains.size;
   }
 
   /**
@@ -194,7 +127,6 @@ export class DisposableEmailService {
       return false;
     }
 
-    await this.initialize();
-    return this.domains!.has(domain.toLowerCase());
+    return this.domains.has(domain.toLowerCase());
   }
 }

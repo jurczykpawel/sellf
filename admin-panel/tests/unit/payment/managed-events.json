@@ -1,0 +1,61 @@
+{
+  "first": {
+    "object": "refund",
+    "amount": 10000,
+    "created": 1797854507,
+    "currency": "pln",
+    "metadata": {
+      "mp0": "partial1"
+    },
+    "reason": null,
+    "status": "succeeded"
+  },
+  "rest": {
+    "object": "refund",
+    "amount": 40000,
+    "created": 1797854512,
+    "currency": "pln",
+    "metadata": {
+      "mp0": "partial2"
+    },
+    "reason": null,
+    "status": "succeeded"
+  },
+  "full": {
+    "object": "refund",
+    "amount": 50000,
+    "created": 1797857170,
+    "currency": "pln",
+    "metadata": {},
+    "reason": null,
+    "status": "succeeded"
+  },
+  "failed": {
+    "object": "refund",
+    "amount": 50000,
+    "created": 1797857170,
+    "currency": "pln",
+    "failure_reason": "expired_or_canceled_card",
+    "metadata": {},
+    "reason": null,
+    "status": "failed"
+  },
+  "open": {
+    "object": "dispute",
+    "amount": 50000,
+    "created": 1797856934,
+    "currency": "pln",
+    "metadata": {},
+    "reason": "fraudulent",
+    "status": "needs_response"
+  },
+  "lost": {
+    "object": "dispute",
+    "amount": 50000,
+    "created": 1797856934,
+    "currency": "pln",
+    "metadata": {},
+    "reason": "fraudulent",
+    "status": "lost"
+  }
+}

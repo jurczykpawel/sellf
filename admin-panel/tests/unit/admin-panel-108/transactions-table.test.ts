@@ -17,6 +17,7 @@ const { processRefund } = vi.hoisted(() => ({ processRefund: vi.fn() }));
 vi.mock('@/lib/actions/payment', () => ({ processRefund }));
 vi.mock('@/lib/actions/payment-details', () => ({
   getPaymentDetailSections: async () => ({ success:true, data:{
+    disputes: { success:true, data:[] },
     partners: { success:true, data:[] },
     event: { success:true, data:null },
     license: { success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} },
@@ -29,7 +30,7 @@ vi.mock('next-intl', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/components/admin/BankTransferSection', () => ({ default: () => null }));
-vi.mock('@/components/admin/InvoiceSection', () => ({ default: () => null }));
+vi.mock('@/components/admin/InvoiceSection', () => ({ default: () => 'invoice-section' }));
 vi.mock('@/components/admin/OrderDetailsSection', () => ({ default: () => null }));
 afterEach(() => { cleanup(); processRefund.mockReset(); vi.mocked(toast.error).mockReset(); });
 
@@ -152,4 +153,10 @@ it('has a Polish and an English message for every refund refusal', () => {
     expect(ISSUE_REFUND_ERRORS.filter(code => !errors[code])).toEqual([]);
   }
   expect(pl.admin.payments.refund).not.toEqual(en.admin.payments.refund);
+});
+
+it.each([['stripe', true], ['free', false]])('an order from %s shows the invoice section: %s', async (payment_provider, shown) => {
+  await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, payment_provider } as PaymentTransaction], initialDetailsId: tx.id })); });
+  expect(screen.getByText('transactionDetails')).toBeTruthy();
+  expect(document.body.textContent?.includes('invoice-section')).toBe(shown);
 });

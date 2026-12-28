@@ -10,6 +10,7 @@ import { createHash, randomBytes, timingSafeEqual as cryptoTimingSafeEqual } fro
 import {
   API_SCOPES,
   ALL_SCOPES,
+  FULL_ACCESS_SCOPES,
   WILDCARD_SCOPE,
   scopeToI18nKey,
   type ApiScope,
@@ -20,11 +21,11 @@ import { ApiValidationError } from './errors';
 // Re-export client-safe scope constants so existing callers can keep
 // importing from '@/lib/api/api-keys'. The runtime helpers below depend
 // on Node crypto and must not leak into client bundles.
-export { API_SCOPES, ALL_SCOPES, WILDCARD_SCOPE, scopeToI18nKey };
+export { API_SCOPES, ALL_SCOPES, FULL_ACCESS_SCOPES, WILDCARD_SCOPE, scopeToI18nKey };
 export type { ApiScope, WildcardScope };
 
 // Key format: sf_{env}_{random}
-// Example: sf_live_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
+// Example: sf_live_a1b2c3d4...
 const KEY_PREFIX_LIVE = 'sf_live_';
 const KEY_PREFIX_TEST = 'sf_test_';
 const KEY_RANDOM_LENGTH = 32; // 32 bytes = 64 hex characters
@@ -143,6 +144,17 @@ export function hasScope(keyScopes: string[], requiredScope: ApiScope): boolean 
   }
 
   return false;
+}
+
+/** Buyer data (e-mails, order ids) needs users:read or payments:read; write implies read. */
+export function canReadBuyers(scopes: string[]): boolean {
+  return hasScope(scopes, API_SCOPES.USERS_READ) || hasScope(scopes, API_SCOPES.PAYMENTS_READ);
+}
+
+/** What blocks an import revert, without the buyer's e-mail for a key that may not read buyer data. */
+export function visibleRevertBlockers(scopes: string[], blockers: unknown): unknown {
+  if (canReadBuyers(scopes) || !Array.isArray(blockers)) return blockers;
+  return blockers.map((blocker: Record<string, unknown>) => Object.fromEntries(Object.entries(blocker).filter(([key]) => key !== 'email')));
 }
 
 /**
@@ -272,16 +284,16 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.COUPONS_WRITE]: 'Create, update, delete coupons',
     [API_SCOPES.ANALYTICS_READ]: 'View analytics and reports',
     [API_SCOPES.PAYMENTS_READ]: 'View payment transactions',
-    [API_SCOPES.PAYMENTS_WRITE]: 'Update payment metadata',
+    [API_SCOPES.PAYMENTS_WRITE]: 'Add order notes, book and cancel bank transfers, set co-creator shares',
     [API_SCOPES.PAYMENTS_REFUND]: 'Issue refunds on payment transactions',
-    [API_SCOPES.WEBHOOKS_READ]: 'View webhook configurations',
-    [API_SCOPES.WEBHOOKS_WRITE]: 'Manage webhooks',
+    [API_SCOPES.WEBHOOKS_READ]: 'View webhook configuration and delivery status',
+    [API_SCOPES.WEBHOOKS_WRITE]: 'Manage webhooks, which send buyer data to the address you set',
     [API_SCOPES.INTEGRATIONS_READ]: 'View integrations configuration',
     [API_SCOPES.INTEGRATIONS_WRITE]: 'Manage integrations configuration',
     [API_SCOPES.REFUND_REQUESTS_READ]: 'View refund requests',
     [API_SCOPES.REFUND_REQUESTS_WRITE]: 'Process refund requests',
     [API_SCOPES.TEMPLATES_READ]: 'View template configuration',
-    [API_SCOPES.TEMPLATES_WRITE]: 'Edit template drafts',
+    [API_SCOPES.TEMPLATES_WRITE]: 'Edit template drafts and add template keys (replacing a working key also needs templates:activate)',
     [API_SCOPES.TEMPLATES_ACTIVATE]: 'Publish and restore templates',
     [API_SCOPES.SYSTEM_READ]: 'View system configuration',
     [API_SCOPES.SYSTEM_WRITE]: 'Trigger system operations (upgrade)',

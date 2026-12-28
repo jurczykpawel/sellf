@@ -95,11 +95,16 @@ def _test_project(workdir):
     return folder, project[1], api_url
 
 
+def run_cli(args, **kwargs):
+    """Run the chosen Supabase CLI. The npm launcher starts whatever the override names, so it must not inherit it."""
+    env = dict(os.environ)
+    return subprocess.run([env.pop('SUPABASE_CLI_BINARY_OVERRIDE', 'supabase'), *args], env=env, **kwargs)
+
+
 def wait_for_test_stack(workdir):
     """Check the matching project's live Auth and REST routes."""
     folder, _, api_url = _test_project(workdir)
-    cli = os.environ.get('SUPABASE_CLI_BINARY_OVERRIDE', 'supabase')
-    status = subprocess.run([cli, 'status', '--workdir', str(folder), '-o', 'json'], check=True, capture_output=True, text=True, timeout=30)
+    status = run_cli(['status', '--workdir', str(folder), '-o', 'json'], check=True, capture_output=True, text=True, timeout=30)
     settings = json.loads(status.stdout)
     if settings['API_URL'] != api_url:
         raise ValueError('Test API configuration changed during setup')
@@ -119,11 +124,10 @@ def reset_test_database(workdir):
         if state.stdout.strip() not in ('true', 'false'):
             raise ValueError('Unexpected local writer state')
         running = state.stdout.strip() == 'true'
-    cli = os.environ.get('SUPABASE_CLI_BINARY_OVERRIDE', 'supabase')
     try:
         if running:
             subprocess.run(['docker', 'stop', writer], check=True, timeout=30)
-        subprocess.run([cli, 'db', 'reset', '--local', '--workdir', str(folder)], check=True, timeout=120)
+        run_cli(['db', 'reset', '--local', '--workdir', str(folder)], check=True, timeout=120)
     finally:
         if running is not None:
             subprocess.run(['docker', 'start' if running else 'stop', writer], check=True, timeout=30)

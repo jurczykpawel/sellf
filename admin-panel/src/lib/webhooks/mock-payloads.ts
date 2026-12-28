@@ -2,6 +2,7 @@
  * Mock payloads for webhook testing and preview.
  * Used by both server-side WebhookService and client-side WebhookTestModal.
  */
+import { webhookSalesFields } from '@/lib/payments/sales-fields';
 import type { RefundIssuedPayload } from '@/lib/services/refund-webhook-payload';
 const ACCESS_SAMPLE = {
   customer: { locale: 'en', email: 'customer@example.com', userId: '00000000-0000-4000-8000-000000000002' }, product: { id: '00000000-0000-4000-8000-000000000003', name: 'Example course', slug: 'example-course' },
@@ -60,6 +61,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     source: 'stripe_webhook',
     licenses: [{ productId: 'prod_12345678', token: '<signed-license>', kid: 'kid-example', jwksUrl: 'https://example.com/api/licenses/jwks?seller=seller-id', expiresAt: null }],
     order: {
+      ...webhookSalesFields({ sales_mode: 'direct' }),
       orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001,
       amount: 4999, grossTotal: 4999, netTotal: null, taxTotal: null, taxSnapshotStatus: 'unavailable',
       currency: 'USD', settledVia: 'stripe',
@@ -129,7 +131,8 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   'waitlist.signup': {
     customer: {
       locale: 'en',
-      email: 'interested@example.com'
+      email: 'interested@example.com',
+      emailConfirmed: false
     },
     product: {
       id: 'prod_upcoming_123',
@@ -232,7 +235,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   ...Object.fromEntries(['dispute.created', 'dispute.closed'].map(event => [event, {
     customer: { locale: 'en', email: 'customer@example.com', userId: null },
     product: { id: '00000000-0000-4000-8000-000000000001' },
-    payment: { id: '00000000-0000-4000-8000-000000000002', amount: 1100, currency: 'PLN',
+    payment: { ...webhookSalesFields({ sales_mode: 'managed', tax_liability: 'stripe' }), id: '00000000-0000-4000-8000-000000000002', amount: 1100, currency: 'PLN',
       sessionId: 'cs_example', paymentIntentId: 'pi_example', stripeInvoiceId: null, subscriptionId: null },
     dispute: { stripeDisputeId: 'dp_example', stripeChargeId: 'ch_example',
       status: event === 'dispute.created' ? 'needs_response' : 'lost', reason: 'fraudulent',
@@ -240,7 +243,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   }])),
   'refund.updated': {
     customer: { locale: 'en', email: 'customer@example.com', userId: null }, product: { id: 'product_example' },
-    payment: { id: 'payment_example', statusAfter: 'refunded' },
+    payment: { ...webhookSalesFields({ sales_mode: 'managed', tax_liability: 'stripe' }), id: 'payment_example', statusAfter: 'refunded' },
     refund: { method: 'stripe', stripeRefundId: 're_example', previousStatus: 'pending', status: 'succeeded',
       statusVersion: 2, amount: 1100, totalRefunded: 1100, currency: 'PLN', isFullRefund: true },
   },
@@ -255,6 +258,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       icon: '🎓'
     },
     payment: {
+      ...webhookSalesFields({ sales_mode: 'direct' }),
       id: 'pay_12345678',
       orderNumber: 1001,
       amount: 4999,
@@ -339,6 +343,20 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001, revocationReason: null,
     },
     revocationReason: null,
+    product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
+  },
+  'license.reissued': {
+    licenseKey: 'example.signed-license',
+    customer: { email: 'customer@example.com', userId: null, locale: 'en' },
+    license: {
+      id: 'lic_12345678', order: 'cs_test_a1b2c3d4e5f6g7h8i9j0', email: 'customer@example.com',
+      tier: 'pro', domain: 'customer.example.com', issuanceSource: 'purchase',
+      issuedAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z', revokedAt: null,
+      orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001, revocationReason: null,
+    },
+    revocationReason: null,
+    previousKid: '0123456789abcdef',
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
     crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },

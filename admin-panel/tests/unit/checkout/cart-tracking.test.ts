@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useCartTracking } from '@/hooks/useCartTracking';
 import { trackEvent } from '@/lib/tracking/client';
+import { markTrackingStarted } from '@/lib/tracking/consent-ready';
 import { CONSENT_COOKIE_NAME } from '@/lib/constants';
 
 const data = { currency: 'PLN', value: 162, items: [
@@ -20,6 +21,7 @@ it('sends add_to_cart once on entry to payment with quantity and bumps', () => {
 });
 it('uses analytics consent for dataLayer and never emits an undefined Facebook event', async () => {
   window.dataLayer = []; window.fbq = vi.fn();
+  markTrackingStarted(); // TrackingProvider has applied the saved consent
   const config = { gtmEnabled: true, fbPixelEnabled: true, fbCAPIEnabled: false };
   document.cookie = `${CONSENT_COOKIE_NAME}=; max-age=0; path=/`;
   await trackEvent('add_to_cart', data, config);

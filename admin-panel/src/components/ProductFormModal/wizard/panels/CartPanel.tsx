@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { CheckoutProfileSection } from '../../sections/CheckoutProfileSection';
-import { CustomCheckoutFieldsSection, LeadConsentSection } from '../../sections';
+import { CustomCheckoutFieldsSection, DeliveryConsentSection, LeadConsentSection } from '../../sections';
 import type { ProductFormData, TranslationFunction } from '../../types';
 
 interface CartPanelProps {
@@ -17,6 +17,7 @@ export const CartPanel: React.FC<CartPanelProps> = ({ productId, formData, setFo
   <>
     <CheckoutProfileSection productId={productId} formData={formData} setFormData={setFormData} />
     <CustomCheckoutFieldsSection formData={formData} setFormData={setFormData} />
+    <DeliveryConsentSection formData={formData} setFormData={setFormData} t={t} />
     <LeadConsentSection formData={formData} setFormData={setFormData} t={t} />
   </>
 );

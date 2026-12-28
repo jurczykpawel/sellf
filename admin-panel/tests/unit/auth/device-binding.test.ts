@@ -119,14 +119,13 @@ describe('device binding', () => {
       expect(deviceBindingFromRequest(headers)).toBe(deviceBindingFor('B'.repeat(43)));
     });
 
-    it('until 2026.12.5 still opens a link sent before the update when the browser gets its first __Host- cookie in this request', () => {
+    it('on HTTPS never reads the plain cookie, also when this request creates the __Host- one', () => {
       https();
-      const legacyLink = deviceBindingFor(DEVICE)!;
       const request = new NextRequest('https://shop.example.com/auth/callback', { headers: { cookie: `${DEVICE_COOKIE}=${DEVICE}` } });
       const headers = new Headers(request.headers);
       ensureDeviceCookie(request, headers);
-      expect(deviceLinkMatch(legacyLink, headers)).toBe('bound');
-      expect(deviceLinkMatch(deviceBindingFor('C'.repeat(43))!, headers)).toBe('mismatch');
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, headers)).toBe('no_cookie');
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, new Headers({ cookie: `${DEVICE_COOKIE}=${DEVICE}` }))).toBe('no_cookie');
     });
   });
 

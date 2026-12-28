@@ -6,8 +6,9 @@ import type { AdapterId, ExternalConsentSettings } from '@/lib/consent/external/
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
 import { capiTokenUpdateColumns } from '@/lib/integrations/capi-token'
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain'
-import { checkFeature } from '@/lib/license/features'
-import { verifyPlatformLicenseToken } from '@/lib/license/resolve'
+import { parseLicenseClaims } from '@/lib/license-keys/format'
+import { refreshPlatformRevocation } from '@/lib/license/platform-revocation'
+import { checkFeature, verifyPlatformLicenseToken } from '@/lib/license/resolve'
 import { createPlatformClient } from '@/lib/supabase/admin'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import { validateIntegrations, type IntegrationsInput } from '@/lib/validations/integrations'
@@ -15,7 +16,7 @@ import type { Json } from '@/types/database'
 
 export type SaveIntegrationsResult =
   | { success: true; data: { id: number; updated_at: string; changed_fields: string[]; detected_consent_adapter: AdapterId | null } }
-  | { success: false; code: 'INVALID_INPUT' | 'FORBIDDEN' | 'INTERNAL_ERROR'; error: string; details?: Record<string, string[]> }
+  | { success: false; code: 'INVALID_INPUT' | 'FORBIDDEN' | 'INTERNAL_ERROR'; error: string; details?: Record<string, string[]>; licenseError?: 'invalid' | 'revoked' }
 
 const FAILED = { success: false, code: 'INTERNAL_ERROR', error: 'Failed to update integrations configuration' } as const
 const invalid = (details: Record<string, string[]>) => ({ success: false, code: 'INVALID_INPUT', error: 'Invalid fields', details }) as const
@@ -35,8 +36,19 @@ export async function saveIntegrationsConfig(
 
   if (values.sellf_license) {
     const domain = normalizeLicenseDomain(getCanonicalOriginOrNull())
-    const license = domain ? await verifyPlatformLicenseToken(values.sellf_license, domain) : null
-    if (!license?.valid) return invalid({ sellf_license: ['License validation failed'] })
+    const verify = async () => domain ? verifyPlatformLicenseToken(values.sellf_license!, domain) : null
+    let license = await verify()
+    const order = parseLicenseClaims(values.sellf_license)?.order
+    // A save is the one moment the answer must be current: the seller may have just restored it.
+    if (order && (license?.valid || license?.reason === 'revoked')) {
+      await refreshPlatformRevocation(order, { force: true })
+      license = await verify()
+    }
+    if (!license?.valid) {
+      const licenseError = license?.reason === 'revoked' ? 'revoked' as const : 'invalid' as const
+      // details is the API v1 answer; the panel translates licenseError.
+      return { ...invalid({ sellf_license: [licenseError === 'revoked' ? 'This license has been revoked' : 'License validation failed'] }), licenseError }
+    }
   }
 
   const { facebook_capi_token: capiToken, ...rest } = values

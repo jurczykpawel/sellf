@@ -117,7 +117,7 @@ describe('payment provider registry', () => {
     const fromDb = JSON.parse(rows) as Record<string, string>;
     const fromTs = Object.fromEntries(Object.entries(PAYMENT_PROVIDERS).map(([id, provider]) => [id, provider.kind]));
     expect(fromDb).toEqual(fromTs);
-    expect(Object.keys(fromDb).sort()).toEqual(['bank_transfer', 'import', 'stripe']);
+    expect(Object.keys(fromDb).sort()).toEqual(['bank_transfer', 'free', 'import', 'stripe']);
   });
 });
 

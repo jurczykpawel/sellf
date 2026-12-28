@@ -45,3 +45,20 @@ it('the default theme preset uses the muted colors from globals.css', () => {
   expect(defaultTheme.colors['text-muted'].toLowerCase()).toBe(value('dark', '--sf-text-muted').toLowerCase());
   expect(defaultTheme['colors-light']['text-muted'].toLowerCase()).toBe(value('light', '--sf-text-muted').toLowerCase());
 });
+
+describe.each(['dark', 'light'] as const)('%s status badges', mode => {
+  it.each(['info', 'success', 'warning', 'danger'])('%s on soft tint', status => {
+    const name = `--sf-${status}`;
+    const ink = value(mode, name);
+    if (mode === 'light') expect(token(blocks.light, '--color-sf-' + status)).toBe(ink);
+    for (const bg of ['--sf-bg-base', '--sf-bg-raised']) {
+      const surface = compositeOver(parseColor(value(mode, name + '-soft')), resolveOpaque(value(mode, bg)));
+      expect(contrastRatio(ink, surface), bg).toBeGreaterThanOrEqual(4.5);
+      if (status === 'danger') {
+        expect(contrastRatio(ink, value(mode, bg))).toBeGreaterThanOrEqual(4.5);
+        expect(value(mode, '--sf-danger-bg')).toBe('var(--sf-danger)');
+        expect(contrastRatio(value(mode, '--sf-danger-fg'), ink)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

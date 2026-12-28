@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
+import { computeBundleAnchor as anchorIn } from '@/lib/services/bundle-pricing';
+import type { BundleComponentPrice } from '@/lib/services/bundle-pricing';
+
+const computeBundleAnchor = (price: number, components: Omit<BundleComponentPrice, 'currency'>[]) =>
+  anchorIn(price, components.map(c => ({ ...c, currency: 'PLN' })), 'PLN');
 
 describe('computeBundleAnchor', () => {
   it('savings mode when bundle price < component sum', () => {

@@ -39,5 +39,5 @@ export const PRODUCT_ICONS: Record<string, string> = {
 
 // Get the emoji for an icon id
 export function getIconEmoji(iconId?: string): string {
-  return PRODUCT_ICONS[iconId || 'rocket'] || PRODUCT_ICONS.rocket;
+  return iconId && Object.hasOwn(PRODUCT_ICONS, iconId) ? PRODUCT_ICONS[iconId] : PRODUCT_ICONS.rocket;
 }

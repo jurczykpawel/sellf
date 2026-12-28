@@ -14,9 +14,9 @@ test('offer wrappers preserve product revisions and independent template scopes'
   const owner = await db.from('admin_users').select('id').eq('user_id', 'dddddddd-0000-4000-a000-000000000000').single();
   expect(owner.error).toBeNull();
   const keys: string[] = [], products: string[] = [];
-  const key = async (scope: string) => {
+  const key = async (...scopes: string[]) => {
     const value = `sf_test_${randomBytes(32).toString('hex')}`;
-    const inserted = await insertTestApiKey(db, value, { name: 'Offer HTTP acceptance', admin_user_id: owner.data!.id, scopes: [scope], rate_limit_per_minute: 1000 });
+    const inserted = await insertTestApiKey(db, value, { name: 'Offer HTTP acceptance', admin_user_id: owner.data!.id, scopes, rate_limit_per_minute: 1000 });
     keys.push(inserted.data!.id); return value;
   };
   try {
@@ -33,10 +33,13 @@ test('offer wrappers preserve product revisions and independent template scopes'
     const candidate = JSON.parse(readFileSync('../skills/sellf-template-author/examples/offer.json', 'utf8'));
     expect((await request.get(`/api/v1/products/${productId}/offer/config`)).status()).toBe(401);
     for (const credential of [write, activate, product]) expect((await call('config', credential)).status).toBe(403);
-    const readKeys = ['productId', 'productName', 'productSlug', 'revision', 'draft', 'published', 'validation'].sort();
+    const readKeys = ['productId', 'revision', 'draft', 'published', 'validation'].sort();
     const baseline = (await call('config', read)).data;
     expect(baseline).toMatchObject({ revision: 0, draft: null, published: null });
     expect(Object.keys(baseline).sort()).toEqual(readKeys);
+    // The product's name and slug are catalogue data: they also need products:read.
+    const catalogued = (await call('config', await key('templates:read', 'products:read'))).data;
+    expect(catalogued).toMatchObject({ productName: 'Offer workshop 0', productSlug: expect.stringMatching(/^offer-api-\d+-0$/) });
     const oversized = await request.post(`/api/v1/products/${productId}/offer/validate`, { headers: { authorization: `Bearer ${read}` }, data: ' '.repeat(1048577) });
     expect(oversized.status()).toBe(422); expect(await oversized.json()).toMatchObject({ code: 'LIMIT' });
     expect((await call('draft', read, { expectedRevision: 0, config: candidate })).status).toBe(403);

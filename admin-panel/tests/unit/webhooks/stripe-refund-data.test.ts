@@ -9,9 +9,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/stripe/server', () => mocks);
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient, createPlatformClient: vi.fn() }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true,
+vi.mock('@/lib/rate-limiting', () => ({ hasRateLimitSlot: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7', checkRateLimitForIdentifier: async () => true, checkRateLimit: async () => true,
   RATE_LIMITS: { STRIPE_WEBHOOK: { maxRequests: 100, windowMinutes: 1, actionType: 'stripe_webhook' } } }));
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
 vi.mock('@/lib/services/transaction-lookup', () => ({ findTransactionByOrderId: mocks.lookup }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: mocks.trigger } }));
 vi.mock('@/lib/services/access-revocation', () => ({ revokeTransactionAccess: mocks.revoke }));
@@ -82,7 +82,7 @@ beforeEach(() => {
   mocks.refundRetrieve.mockResolvedValue(refund);
   mocks.getStripeServer.mockResolvedValue({ refunds: { list: mocks.list, retrieve: mocks.refundRetrieve }, charges: { retrieve: mocks.retrieve }, paymentIntents: { retrieve: async () => recordedPayment }, checkout: { sessions: { list: async () => ({ data: [] }) } } });
   mocks.trigger.mockResolvedValue(undefined);
-  mocks.revoke.mockResolvedValue({ warnings: [] });
+  mocks.revoke.mockResolvedValue({ success: true, warnings: [] });
   mocks.update.mockImplementation((values) => {
     const commit = () => { Object.assign(transaction, values); return { data: [{ id: transaction.id }], error: null }; };
     const chain = { eq: () => chain, is: () => chain, select: async () => commit(),
@@ -266,7 +266,7 @@ describe('Stripe refund authoritative data', () => {
 describe('recorded refund variants', () => {
   it('revokes access before telling receivers a full refund is confirmed @J34', async () => {
     const order: string[] = [];
-    mocks.revoke.mockImplementation(async () => { order.push('revoke'); return { warnings: [] }; });
+    mocks.revoke.mockImplementation(async () => { order.push('revoke'); return { success: true, warnings: [] }; });
     mocks.trigger.mockImplementation(async (event: string) => { order.push(event); });
     expect((await deliver()).status).toBe(200);
     expect(confirmsFullRefund(mocks.trigger.mock.calls[0][1])).toBe(true);

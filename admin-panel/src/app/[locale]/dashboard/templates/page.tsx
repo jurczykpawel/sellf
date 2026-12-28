@@ -1,10 +1,12 @@
 /** Admin composition editor. @see lib/actions/storefront-templates.ts */
+import { verifyAdminAccess } from '@/lib/auth-server';
 import { getTranslations } from 'next-intl/server';
 import { storefrontTemplateAction } from '@/lib/actions/storefront-templates';
 import OfferEditor from '@/components/storefront-editor/OfferEditor';
 import StorefrontEditor from '@/components/storefront-editor/StorefrontEditor';
 
 export default async function TemplatesPage({ searchParams }: { searchParams: Promise<{ surface?: string; product?: string }> }) {
+  await verifyAdminAccess();
   const query = await searchParams;
   const offer = query.surface === 'offer' || !!query.product;
   const t = await getTranslations('offerEditor');

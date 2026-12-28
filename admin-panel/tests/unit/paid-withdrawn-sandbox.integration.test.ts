@@ -10,8 +10,9 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { extractMagicLink, waitForEmail } from '../helpers/mailpit';
 import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting';
 import { isStripeTestKey } from '../helpers/stripe-key';
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.9' }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));
 // Like the other sandbox suites: runs only with a Stripe test key and a local database (W356).
 const canRun = isStripeTestKey(process.env.STRIPE_SECRET_KEY)
@@ -31,7 +32,7 @@ it.skipIf(!canRun)('confirms a real paid intent before its webhook, sends the fi
     await checked(await db.from('products').update({ is_active: false }).eq('id', product.id));
     const verified = await verifyPaymentIntent(payment.id);
     expect(verified.error).toBeUndefined(); expect(verified.is_guest_purchase).toBe(true);
-    expect(await requestMagicLink({ email, productSlug: product.slug, locale: 'pl', flow: 'post_checkout', captchaToken: 'test-boundary' })).toEqual({ ok: true });
+    expect(await requestMagicLink({ paymentRef: payment.id, productSlug: product.slug, locale: 'pl', flow: 'post_checkout', captchaToken: 'test-boundary' })).toEqual({ ok: true });
     const mail = await waitForEmail(email);
     expect(mail.HTML).toContain('Paid sandbox course'); expect(mail.HTML).toContain('20,00');
     const link = new URL(extractMagicLink(mail.HTML!)!);

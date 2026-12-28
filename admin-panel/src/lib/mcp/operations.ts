@@ -21,6 +21,7 @@ interface SpecOperation {
   parameters?: SpecParameter[]; security?: Array<Record<string, unknown>>;
   requestBody?: { required?: boolean; description?: string; content?: Record<string, { schema?: Json }> };
   'x-required-scope'?: string;
+  'x-extra-scope'?: string;
   'x-mcp'?: { exclude?: boolean };
 }
 export interface OpenApiDocument { servers?: Array<{ url: string }>; components?: Json; paths: Record<string, Record<string, unknown>> }
@@ -31,6 +32,7 @@ export interface McpOperation {
   /** Absolute app path template, e.g. `/api/v1/products/{id}`. */
   path: string;
   scope: string;
+  extraScope?: string;
   summary: string;
   description: string;
   tags: string[];
@@ -102,6 +104,7 @@ export function mcpOperations(spec: OpenApiDocument): McpOperation[] {
         method: method.toUpperCase(),
         path: `${base}${path}`,
         scope,
+        extraScope: op['x-extra-scope'],
         summary,
         description: [summary, op.description].filter(Boolean).join('\n\n'),
         tags: op.tags ?? [],

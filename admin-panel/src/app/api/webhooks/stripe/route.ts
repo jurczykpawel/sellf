@@ -29,10 +29,11 @@ import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration'
 import { verifyWebhookSignature, getStripeServer } from '@/lib/stripe/server';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
+import { shouldWaitForManagedFulfillment } from '@/lib/payment/managed-order';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
-import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { getOrderStatusAfterRefund, getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
+import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier, hasRateLimitSlot, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
@@ -116,18 +117,21 @@ async function handleChargeRefunded(
   const transaction = await findTransactionByOrderId<Parameters<typeof processRefundForTransaction>[0]>(
     supabase,
     paymentIntentId,
-    'id, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
+    'id, sales_mode, fulfillment_pending, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
   if (!transaction || transaction.status === 'pending') {
     // A payment held for reconciliation (or for a deleted product) has no completed order and never will by itself.
     const fullyRefunded = currentCharge.refunded || currentCharge.amount_refunded >= currentCharge.amount;
-    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, fullyRefunded);
+    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, currentCharge.amount_refunded, fullyRefunded);
     if (resolved) return resolved;
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
 
+  if (shouldWaitForManagedFulfillment(transaction, currentCharge.created)) {
+    return { processed: false, message: 'Managed payment awaiting fulfillment' };
+  }
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
 }
 
@@ -165,6 +169,8 @@ async function handleRefundEvent(
 async function processRefundForTransaction(
   transaction: {
     id: string;
+    sales_mode: string | null;
+    fulfillment_pending: boolean;
     user_id: string | null;
     product_id: string;
     status: string;
@@ -188,7 +194,7 @@ async function processRefundForTransaction(
   // Determine if this is a full or partial refund
   const isFullRefund = charge.amount_refunded >= charge.amount;
   const previousRefundedAmount = transaction.refunded_amount || 0;
-  const nextStatus = getPaymentRefundStatus(charge.amount_refunded, charge.amount);
+  const nextStatus = await getOrderStatusAfterRefund(supabase, transaction, charge.amount_refunded, charge.amount);
   const refundedAt = new Date().toISOString();
   let latestRefund = eventRefund ?? charge.refunds?.data
     ?.filter((refund) => refund.created <= eventCreated)
@@ -210,31 +216,48 @@ async function processRefundForTransaction(
     return { processed: true, message: `Refund already ${transaction.refund_status}; stale ${latestRefund.status} read ignored` };
   }
 
-  // Update transaction status
-  const refundUpdate = supabase
-    .from('payment_transactions')
-    .update({
-      status: nextStatus,
-      refund_id: latestRefund.id,
-      refund_status: latestRefund.status,
-      refunded_amount: charge.amount_refunded,
-      refunded_at: refundedAt,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', transaction.id)
-    .eq('refunded_amount', previousRefundedAmount);
-  const matchRefund = transaction.refund_id
-    ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
-  const matchStatus = transaction.refund_status
-    ? matchRefund.eq('refund_status', transaction.refund_status) : matchRefund.is('refund_status', null);
-  const { data: updatedRows, error: updateError } = await matchStatus.select('id');
+  const initiator = refundInitiatorFromStripe(latestRefund);
+  let observations;
+  if (transaction.sales_mode === 'managed' && initiator.source === 'stripe_webhook') {
+    const { data, error } = await supabase.rpc('apply_managed_external_refund', {
+      p_transaction_id: transaction.id, p_refund_id: latestRefund.id, p_amount: latestRefund.amount,
+      p_currency: latestRefund.currency || charge.currency, p_status: latestRefund.status,
+      p_initial_status: initialRefundStatus ?? latestRefund.status, p_total: charge.amount_refunded,
+      p_payment_status: nextStatus, p_refunded_at: refundedAt, p_previous_total: previousRefundedAmount,
+      p_previous_id: transaction.refund_id ?? undefined, p_previous_status: transaction.refund_status ?? undefined,
+      p_previous_payment_status: transaction.status,
+    });
+    if (error) console.error('[Stripe Webhook] Managed refund refused:', error.message);
+    if (error || !data?.length) return { processed: false, message: 'Managed refund state unavailable' };
+    observations = data;
+  } else {
+    // Update transaction status
+    const refundUpdate = supabase
+      .from('payment_transactions')
+      .update({
+        status: nextStatus,
+        refund_id: latestRefund.id,
+        refund_status: latestRefund.status,
+        refunded_amount: charge.amount_refunded,
+        refunded_at: refundedAt,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', transaction.id)
+      .eq('status', transaction.status)
+      .eq('refunded_amount', previousRefundedAmount);
+    const matchRefund = transaction.refund_id
+      ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
+    const matchStatus = transaction.refund_status
+      ? matchRefund.eq('refund_status', transaction.refund_status) : matchRefund.is('refund_status', null);
+    const { data: updatedRows, error: updateError } = await matchStatus.select('id');
 
-  if (updateError) {
-    console.error('[Stripe Webhook] Failed to update refund status:', updateError);
-    return { processed: false, message: 'Failed to update transaction status' };
+    if (updateError) {
+      console.error('[Stripe Webhook] Failed to update refund status:', updateError);
+      return { processed: false, message: 'Failed to update transaction status' };
+    }
+
+    if (!updatedRows?.length) return { processed: false, message: 'Refund state changed; retry required' };
   }
-
-  if (!updatedRows?.length) return { processed: false, message: 'Refund state changed; retry required' };
 
   // Only revoke access on full refund. Revoke BEFORE notifying receivers, so a receiver that
   // reacts to a confirmed full refund never observes access that is still granted.
@@ -243,13 +266,15 @@ async function processRefundForTransaction(
     // session_id already fetched in initial query — no re-fetch needed
     const revocation = await revokeTransactionAccess(supabase, {
       transactionId: transaction.id,
-      userId: transaction.user_id,
       productId: transaction.product_id,
       sessionId: transaction.session_id,
     });
 
     if (revocation.warnings.length > 0) {
       console.error('[Stripe Webhook] Revocation warnings after refund:', revocation.warnings);
+    }
+    if (!revocation.success) {
+      return { processed: false, message: 'Full refund access revocation incomplete' };
     }
   }
 
@@ -265,11 +290,13 @@ async function processRefundForTransaction(
     previousRefundedAmount,
     totalRefunded: charge.amount_refunded,
     isFullRefund,
-    statusBefore: transaction.status,
+    statusBefore: isFullRefund && transaction.refund_id === latestRefund.id && previousRefundedAmount === charge.amount_refunded
+      ? getPaymentRefundStatus(charge.amount_refunded - latestRefund.amount, charge.amount)
+      : transaction.status,
     statusAfter: nextStatus,
     refundedAt,
-    ...refundInitiatorFromStripe(latestRefund),
-  });
+    ...initiator,
+  }, observations);
 
   if (!isFullRefund) {
     if ((latestRefund.status === 'failed' || latestRefund.status === 'canceled')
@@ -307,28 +334,36 @@ async function processRefundForTransaction(
 export async function POST(request: NextRequest) {
   let event: Stripe.Event;
 
-  // SECURITY: Get raw body for signature verification
-  // The body must not be parsed/modified before verification
-  let body: string;
-  try {
-    body = await readBodyWithByteLimit(request, STRIPE_WEBHOOK_MAX_BODY_BYTES);
-  } catch (err) {
-    if (err instanceof ApiPayloadTooLargeError) {
-      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
-    }
-    throw err;
-  }
-
-  // Get Stripe signature header
+  // What Stripe cannot have sent is turned away before the body is read.
   const headersList = await headers();
   const signature = headersList.get('stripe-signature');
 
-  if (!signature) {
-    console.error('[Stripe Webhook] Missing stripe-signature header');
+  if (!signature || !/(^|,)t=/.test(signature) || !/(^|,)v1=/.test(signature)) {
+    console.error('[Stripe Webhook] Missing or malformed stripe-signature header');
     return NextResponse.json(
       { error: 'Missing signature' },
       { status: 400 }
     );
+  }
+
+  // Failed verifications are counted per network, apart from the limit of genuine events. A network
+  // that used them up can be shared with Stripe, so its signatures are still checked: with a lower body
+  // ceiling, and a refusal is neither logged nor counted. An unreadable counter counts as used up.
+  const source = await getRateLimitIdentifier();
+  const failuresUsedUp = await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source).then((free) => !free, () => true);
+  const refused = () => NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+
+  // SECURITY: Get raw body for signature verification
+  // The body must not be parsed/modified before verification
+  let body: string;
+  try {
+    body = await readBodyWithByteLimit(request, failuresUsedUp ? 512 * 1024 : STRIPE_WEBHOOK_MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof ApiPayloadTooLargeError) {
+      if (failuresUsedUp) return refused();
+      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    }
+    throw err;
   }
 
   // SECURITY: Verify webhook signature BEFORE rate limiting.
@@ -338,8 +373,10 @@ export async function POST(request: NextRequest) {
   try {
     event = await verifyWebhookSignature(body, signature);
   } catch (err) {
+    if (failuresUsedUp) return refused();
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[Stripe Webhook] Signature verification failed:', message);
+    await checkRateLimitForIdentifier('stripe_webhook_invalid', 30, 1, source);
     return NextResponse.json(
       { error: 'Invalid signature' },
       { status: 400 }
@@ -466,7 +503,8 @@ export async function POST(request: NextRequest) {
           supabase,
           createPlatformClient(),
           stripe,
-          previousAttributes
+          previousAttributes,
+          event.id
         );
         break;
       }
@@ -474,7 +512,7 @@ export async function POST(request: NextRequest) {
       case 'customer.subscription.deleted': {
         const sub = event.data.object as Stripe.Subscription;
         const stripe = await getStripeServer();
-        result = await handleSubscriptionDeleted(sub, supabase, createPlatformClient(), stripe);
+        result = await handleSubscriptionDeleted(sub, supabase, createPlatformClient(), stripe, event.id);
         break;
       }
 
@@ -485,7 +523,8 @@ export async function POST(request: NextRequest) {
           sub,
           supabase,
           createPlatformClient(),
-          stripe
+          stripe,
+          event.id
         );
         break;
       }
@@ -500,7 +539,7 @@ export async function POST(request: NextRequest) {
       case 'invoice.upcoming': {
         const invoice = event.data.object as Stripe.Invoice;
         const stripe = await getStripeServer();
-        result = await handleInvoiceUpcoming(invoice, supabase, createPlatformClient(), stripe);
+        result = await handleInvoiceUpcoming(invoice, supabase, createPlatformClient(), stripe, event.id);
         break;
       }
 

@@ -5,6 +5,33 @@ minimal_path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # The Node process PATH plus dirname(process.execPath), as passed by the route.
 route_path=$(PATH="$minimal_path" node -e 'console.log([...new Set([...process.env.PATH.split(":"),require("path").dirname(process.execPath)])].join(":"))')
 install=/opt/sellf/admin-panel
+# Offline trial only. Use the actual runner through the end of step 6b.
+if [ "${1:-}" = trial ]; then
+  root=$(mktemp -d)
+  export PM2_BIN=/root/.bun/bin/pm2 PM2_NAME=sellf-trial INSTALL_DIR="$root/shop"
+  export TMP_DIR="$root/work" EXTRACT_DIR="$root/work/release" LOG_FILE="$root/log" PROGRESS_FILE="$root/status"
+  trap '"$PM2_BIN" kill; rm -rf "$root"' EXIT
+  mkdir -p "$INSTALL_DIR" "$EXTRACT_DIR/.next/standalone/admin-panel"
+  printf 'PORT=3333\n' > "$INSTALL_DIR/.env.local"
+  cat > "$INSTALL_DIR/server.js" <<'JS'
+const trial = process.env.SELLF_STARTUP_PROBE === '1';
+require('node:http').createServer((req, res) => {
+  if (trial) require('node:fs').writeFileSync(process.env.INSTALL_DIR + '/checked', req.url);
+  res.end(trial ? 'trial' : 'old');
+}).listen(trial ? Number(process.env.PORT) : 3333, '127.0.0.1');
+JS
+  cp "$INSTALL_DIR/server.js" "$EXTRACT_DIR/.next/standalone/admin-panel/"
+  "$PM2_BIN" start "$INSTALL_DIR/server.js" --name "$PM2_NAME"
+  test "$(curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3333/)" = old
+  sed -n '/^# ===== HELPERS =====/,/^# Stage 2 is/p; /^read_env_value() {/,/^# Read Supabase connection info/p; /^# ===== STEP 5b:/,/^# ===== STEP 7:/p' "$install/scripts/upgrade.sh" > "$root/run"
+  bash -euo pipefail "$root/run"
+  test "$(cat "$INSTALL_DIR/checked")" = /api/health
+  test ! -e "$INSTALL_DIR/MAINTENANCE"
+  "$PM2_BIN" restart "$PM2_NAME"
+  test "$(curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3333/)" = old
+  echo 'Trial completed on a separate port and PM2 restarted the installed app'
+  exit 0
+fi
 printf 'unchanged installation\n' > "$install/sentinel"
 before=$(find "$install" -type f -exec sha256sum {} + | sort)
 printf 'uid=%s route_PATH=%s\n' "$(id -u)" "$route_path"

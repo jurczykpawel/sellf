@@ -11,7 +11,7 @@ Maintenance mode puts the shop on a break. While it is on:
   with a `Retry-After` header, so search engines and browsers come back later;
 - no new payment can start: `/api/create-payment-intent`, `/api/embed/*`, `/api/orders/bank-transfer`,
   `/api/orders/{id}/pay`, free product claims, coupons and order bumps answer `503` with
-  `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`;
+  `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`. The rule reads the address after decoding it (`%69` counts as `i`), and an address that cannot be decoded is paused too;
 - nothing new is taken without a payment either: free access is not granted (also from the magic
   link or the payment return page), and lead forms (`/api/leads/*`), waitlist signups and free-product
   sign-up links answer `503`. A request the buyer made before the break still completes: the link
@@ -80,6 +80,8 @@ yourself.
 |---|---|---|---|
 | GET | `/api/v1/system/maintenance` | `system:read` | Effective state, its source (`file`, `env`, `database`), the server file path |
 | PATCH | `/api/v1/system/maintenance` | `system:write` | `{ "enabled": true, "message": "…", "expected_end_at": "…" }` switches the database source; `{ "enabled": false }` turns it off and clears the note |
+
+The maintenance page shows the expected end with a time zone abbreviation. For example, on 15 January the Polish page shows 13:00 CET (Warsaw time) and the English page shows 12:00 UTC for the same moment.
 
 The expected end must be in the future (`400` otherwise). A server-side source cannot be switched
 through the API; the response says it is on (`source: "file"`) and where the file is.

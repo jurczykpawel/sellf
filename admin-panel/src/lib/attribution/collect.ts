@@ -107,31 +107,29 @@ export function collectAttribution(input: CollectInput): CollectResult {
       return value && typeof value === 'object' && !Array.isArray(value) ? value as Stored : null;
     } catch { return null; }
   };
-  const decodeHandoff = (raw: string | null): { consent: AttributionConsent; state: Stored } | null => {
+  const decodeHandoff = (raw: string | null): Stored | null => {
     if (!raw || raw.length > 4000) return null;
     try {
       const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
       const json = decodeURIComponent(escape(atob(b64)));
       const p = JSON.parse(json);
       if (!p || p.v !== 1) return null;
-      const consent: AttributionConsent = p.consent === 'marketing' || p.consent === 'analytics' ? p.consent : 'none';
-      return { consent, state: { first: p.first ?? null, last: p.last ?? null,
+      return { first: p.first ?? null, last: p.last ?? null,
         sessions: typeof p.sessions_count === 'number' ? p.sessions_count : 0,
-        first_seen: p.first_seen_at ?? null, seen_at: input.now, click: p.click ?? null } };
+        first_seen: p.first_seen_at ?? null, seen_at: input.now, click: p.click ?? null };
     } catch { return null; }
   };
-  const rank = { none: 0, analytics: 1, marketing: 2 } as const;
-
-  // Cross-domain handoff from the seller's page: the visitor's consent and history travel
-  // with the link, so the checkout domain does not need its own cookie banner decision.
+  // Cross-domain handoff from the seller's page: the source and history travel with the link. The
+  // consent level never does (anyone can write a link): it is the one known on this page, and the
+  // history and click id of the link count only as far as that level allows.
   const handoff = decodeHandoff(params.get('sf_a'));
-  const consent: AttributionConsent = handoff && rank[handoff.consent] > rank[input.consent] ? handoff.consent : input.consent;
-  if (handoff && handoff.state.last) current.referrer_host = null;
+  const consent = input.consent;
+  if (handoff && handoff.last) current.referrer_host = null;
   const currentIsCampaign = isCampaign(current) || !!click;
 
   if (consent === 'none') {
     return {
-      payload: { v: 1, consent: 'none', mode: 'url', first: null, last: handoff?.state.last || current,
+      payload: { v: 1, consent: 'none', mode: 'url', first: null, last: handoff?.last || current,
         sessions_count: null, first_seen_at: null, click: null },
       store: null,
     };
@@ -141,9 +139,9 @@ export function collectAttribution(input: CollectInput): CollectResult {
   let base: Stored = stored || {};
   let newSession = !base.seen_at || input.now - base.seen_at > SESSION_GAP_MS || base.seen_at > input.now;
   if (handoff) {
-    base = { first: stored?.first || handoff.state.first, last: handoff.state.last || stored?.last,
-      sessions: Math.max(stored?.sessions || 0, handoff.state.sessions || 0),
-      first_seen: stored?.first_seen || handoff.state.first_seen, click: handoff.state.last ? handoff.state.click : stored?.click };
+    base = { first: stored?.first || handoff.first, last: handoff.last || stored?.last,
+      sessions: Math.max(stored?.sessions || 0, handoff.sessions || 0),
+      first_seen: stored?.first_seen || handoff.first_seen, click: handoff.last ? handoff.click : stored?.click };
     newSession = !(base.sessions && base.sessions > 0);
   }
   const sessions = Math.min(10000, (base.sessions && base.sessions > 0 ? base.sessions : 0) + (newSession ? 1 : 0));
@@ -156,7 +154,7 @@ export function collectAttribution(input: CollectInput): CollectResult {
   const next: Stored = { first, last, sessions, first_seen: firstSeen, seen_at: input.now, click: nextClick };
   return {
     payload: { v: 1, consent, mode: 'stored', first, last, sessions_count: sessions, first_seen_at: firstSeen, click: nextClick },
-    store: input.consent === 'none' ? null : JSON.stringify(next),
+    store: JSON.stringify(next),
   };
 }
 

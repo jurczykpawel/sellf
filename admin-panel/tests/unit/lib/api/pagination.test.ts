@@ -41,6 +41,8 @@ describe('Pagination', () => {
         const op = direction === 'asc' ? 'gt' : 'lt';
         expect(query.or).toHaveBeenCalledExactlyOnceWith(
           `${field}.${op}.${literal},and(${field}.eq.${literal},id.${op}.${id})`
+          // Ascending lists end with the rows that have no value.
+          + (direction === 'asc' ? `,${field}.is.null` : '')
         );
       });
     }
@@ -521,7 +523,7 @@ describe('Pagination', () => {
 
       expect(result).toBe(query);
       expect(query.or).toHaveBeenCalledWith(
-        'name.gt."Product A",and(name.eq."Product A",id.gt.00000000-0000-4000-8000-00000000001b)'
+        'name.gt."Product A",and(name.eq."Product A",id.gt.00000000-0000-4000-8000-00000000001b),name.is.null'
       );
     });
   });

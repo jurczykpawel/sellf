@@ -24,11 +24,6 @@ import {
   type PurchaseLineItemProduct,
 } from '@/lib/purchases/line-items';
 
-interface PurchaseTransactionMetadata {
-  coupon_discount?: string | null;
-  refunded_at?: string | null;
-}
-
 const formatPriceLocalized = (locale: string, price: number | null, currency: string | null = 'USD', naLabel = 'N/A', invalidLabel = 'Invalid Price') => {
   if (price === null) return naLabel;
   const numericPrice = typeof price === 'string' ? parseFloat(price) : price;
@@ -45,7 +40,8 @@ export default function MyPurchasesPage() {
   const [purchases, setPurchases] = useState<UserPurchase[]>([]);
   const [lineItemsByTransaction, setLineItemsByTransaction] = useState<Record<string, NormalizedPurchaseLineItem[]>>({});
   const [awaitingParticipants, setAwaitingParticipants] = useState<Record<string, boolean>>({});
-  const [transactionMetadataById, setTransactionMetadataById] = useState<Record<string, PurchaseTransactionMetadata | null>>({});
+  const [refundedAtById, setRefundedAtById] = useState<Record<string, string | null>>({});
+  const [sellerAnswers, setSellerAnswers] = useState<Record<string, { status: string; message: string } | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
@@ -77,34 +73,44 @@ export default function MyPurchasesPage() {
       const transactionIds = visiblePurchases.map((purchase: UserPurchase) => purchase.transaction_id);
       if (transactionIds.length === 0) {
         setLineItemsByTransaction({});
-        setTransactionMetadataById({});
+        setRefundedAtById({});
+        setSellerAnswers({});
         return;
       }
 
-      const [{ data: rawLineItems, error: lineItemsError }, { data: transactionMetadata, error: transactionMetadataError }] = await Promise.all([
+      const [{ data: rawLineItems, error: lineItemsError }, { data: transactions, error: transactionError }, { data: refundAnswers }] = await Promise.all([
         supabase
           .from('payment_line_items')
           .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
           .in('transaction_id', transactionIds),
         supabase
           .from('payment_transactions')
-          .select('id, metadata, refunded_at, order_details')
+          .select('id, refunded_at, order_details')
           .in('id', transactionIds),
+        supabase
+          .from('refund_requests')
+          .select('transaction_id, status, buyer_message, created_at')
+          .in('transaction_id', transactionIds),
       ]);
+      // The answer of the latest request of an order; a decision taken back carries none.
+      setSellerAnswers(Object.fromEntries(((refundAnswers ?? []) as { transaction_id: string; status: string; buyer_message: string | null; created_at: string }[])
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map(answer => [answer.transaction_id,
+        answer.buyer_message && (answer.status === 'approved' || answer.status === 'rejected')
+          ? { status: answer.status, message: answer.buyer_message } : null])));
 
       if (lineItemsError) throw lineItemsError;
 
       const lineItems = (rawLineItems || []) as PurchaseLineItem[];
-      const metadataMap: Record<string, PurchaseTransactionMetadata | null> = {};
+      const refundedMap: Record<string, string | null> = {};
       const detailsById: Record<string, unknown> = {};
 
-      if (!transactionMetadataError) {
-        for (const transaction of transactionMetadata || []) {
+      if (!transactionError) {
+        for (const transaction of transactions || []) {
           detailsById[transaction.id] = transaction.order_details;
-          metadataMap[transaction.id] = { ...(transaction.metadata as PurchaseTransactionMetadata | null), refunded_at: transaction.refunded_at };
+          refundedMap[transaction.id] = transaction.refunded_at;
         }
       } else {
-        console.warn('[my-purchases] Failed to load transaction metadata:', transactionMetadataError);
+        console.warn('[my-purchases] Failed to load order details:', transactionError);
       }
 
       const productIds = Array.from(new Set(lineItems.map(item => item.product_id)));
@@ -146,7 +152,7 @@ export default function MyPurchasesPage() {
       }
       setAwaitingParticipants(awaiting);
       setLineItemsByTransaction(grouped);
-      setTransactionMetadataById(metadataMap);
+      setRefundedAtById(refundedMap);
     } catch (err) {
       const error = err as Error;
       setError(error.message || 'Failed to load purchases.');
@@ -346,13 +352,12 @@ export default function MyPurchasesPage() {
 
   const getPurchaseDiscountSummary = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[]) => {
     const subtotal = lineItems.reduce((sum, item) => sum + item.grossSubtotal, 0);
-    const transactionMetadata = transactionMetadataById[purchase.transaction_id];
 
     return buildPurchaseDiscountSummary({
       subtotal,
       totalPaid: fromMinorUnits(purchase.amount, purchase.currency),
       currency: purchase.currency,
-      couponDiscount: transactionMetadata?.coupon_discount || null,
+      couponDiscount: purchase.coupon_discount,
     });
   };
 
@@ -366,8 +371,8 @@ export default function MyPurchasesPage() {
 
     if (summary.couponDiscount?.kind === 'fixed') {
       return t('discountFixedAmount', {
-        amount: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
-        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
+        amount: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
+        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
       });
     }
 
@@ -440,7 +445,7 @@ export default function MyPurchasesPage() {
                 (() => {
                   const lineItems = lineItemsByTransaction[purchase.transaction_id] || [];
                   const mixedRefundPolicies = hasMixedRefundPolicies(lineItems);
-                  const refundedAt = transactionMetadataById[purchase.transaction_id]?.refunded_at;
+                  const refundedAt = refundedAtById[purchase.transaction_id];
                   return (
                 <div
                   key={purchase.transaction_id}
@@ -491,6 +496,13 @@ export default function MyPurchasesPage() {
                       )}
                     </div>
                   </div>
+
+                  {sellerAnswers[purchase.transaction_id] && (
+                    <p data-testid="refund-answer" className="mt-4 whitespace-pre-line break-words rounded-xl border border-sf-border p-3 text-sm text-sf-heading">
+                      {t(sellerAnswers[purchase.transaction_id]!.status === 'approved' ? 'refundAnswerApproved' : 'refundAnswerRejected',
+                        { message: sellerAnswers[purchase.transaction_id]!.message })}
+                    </p>
+                  )}
 
                   {awaitingParticipants[purchase.transaction_id] && (
                     <p className="mt-4 rounded-xl border border-sf-border p-3 text-sm text-sf-heading">
@@ -551,7 +563,7 @@ export default function MyPurchasesPage() {
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (
-          <BaseModal isOpen returnFocusTo={refundOpener} onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
+          <BaseModal isOpen returnFocusTo={refundOpener} className="rounded-2xl overflow-hidden" onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
             <div className="bg-sf-raised border border-sf-border rounded-2xl max-w-md w-full p-6">
               <h2 id="buyer-refund-title" className="text-xl font-bold text-sf-heading mb-4">
                 {t('refundRequestTitle', { defaultValue: 'Request Refund' })}

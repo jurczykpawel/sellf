@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { CategoryCreateDTO } from '@/lib/api/dto/category'
 import { useTaxonomyValidation } from '@/hooks/useTaxonomyValidation'
+import { toLatinLetters } from '@/lib/utils/latin-letters'
 
 interface CategoryFormModalProps {
   isOpen: boolean
@@ -41,8 +42,7 @@ export default function CategoryFormModal({ isOpen, onClose, category }: Categor
     }
 
   const generateSlug = (value: string) => {
-    return value
-      .toLowerCase()
+    return toLatinLetters(value)
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '')
   }

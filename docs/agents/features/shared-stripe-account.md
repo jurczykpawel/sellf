@@ -1,5 +1,11 @@
 # Shared Stripe account (instance marker)
 
+**Webhook secret and env key (2026.12.6):** with `STRIPE_SECRET_KEY` the stored signing secret is used only when the
+row's `key_prefix` / `key_last_4` match that key (a row naming no key counts), or the key retrieves the registered
+endpoint from Stripe, which renames the row (`lib/stripe/webhook-secret-key.ts`; a miss is remembered for a minute).
+Otherwise the env secret applies and the panel shows the webhook as not registered. "Check permissions again" keeps the secret for
+a new key only after that key retrieved the endpoint from Stripe.
+
 Several installations may share one Stripe account, so every Stripe Checkout Session, PaymentIntent,
 subscription and refund Sellf creates carries `metadata.sellf_instance` (`stripeInstanceMetadata()` /
 `getStripeInstanceId()` in `src/lib/stripe/instance-marker.ts`: SHA-256 of `SELLF_INSTANCE_ID` when set,
@@ -28,3 +34,14 @@ failed record write stay 500). A later completion of that payment adds its order
 payment with a record and no order answers 200 and a full refund resolves the record (`resolution: 'refunded'`,
 hidden from the list) via `resolveRefundedPaymentWithoutOrder`. Unmarked payments keep the old rejections. Any new Stripe create call for a payment object must spread the marker
 (guard: `tests/unit/stripe/instance-marker.test.ts`).
+
+For one-time Managed Payments, `lib/payment/managed-order.ts` also checks the session and the saved
+order. A Payment Link without a local marker or order is acknowledged with 200 for both
+`checkout.session.completed` and `payment_intent.succeeded`. A local marker on either object or a
+stored managed order identifies a payment to retry while the session or order is unavailable.
+When the session lookup is empty, check the saved PaymentIntent ID for an unmarked payment.
+
+An unmatched refund or dispute for a managed intent carrying this installation's marker also
+needs redelivery while the session lookup is empty. See `lib/stripe/pending-payment.ts`.
+
+Dashboard and payment summaries use `is_test_payment` (also a computed field on admin reads). A completed quick payment uses the linked attempt. Renewal invoices persist Stripe's explicit `invoice_livemode` separately from the legacy default. Unknown modes count toward revenue.

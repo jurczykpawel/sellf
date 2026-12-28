@@ -109,10 +109,11 @@ describe('generate_oto_coupon skips OTO when product already owned via order bum
     productIds.length = 0;
   });
 
-  it('skips the OTO when a guest bought the OTO product as an order bump', async () => {
+  // Orders keep the address in lower case, the return page passes it as typed (#176).
+  it.each([['in lower case', ''], ['with capital letters', 'Jan.']])('skips the OTO when a guest bought the OTO product as an order bump, address typed %s', async (_name, prefix) => {
     const { source, oto } = await setupOffer();
-    const email = newEmail();
-    emails.push(email);
+    const email = prefix + newEmail();
+    emails.push(email.toLowerCase());
 
     // Guest bought the SOURCE product; the OTO product rode along as a bump.
     // Per the completion RPC, the guest's bump is recorded ONLY in line_items.

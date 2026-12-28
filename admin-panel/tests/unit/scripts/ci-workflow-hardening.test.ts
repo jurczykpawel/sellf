@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'node:os';
 import path from 'path';
+import { parse } from 'yaml';
 import { PINNED_SUPABASE_CLI } from '@/../scripts/schema-snapshot';
 
 const WORKFLOWS_DIR = path.resolve(__dirname, '../../../../.github/workflows');
@@ -86,7 +87,6 @@ describe('build-release.yml docker job hardening', () => {
   const dockerJobStart = buildRelease.indexOf('\n  docker:\n');
   const signImageJobStart = buildRelease.indexOf('\n  sign-image:\n');
   const dockerJob = buildRelease.slice(dockerJobStart, signImageJobStart === -1 ? undefined : signImageJobStart);
-  const signImageJob = signImageJobStart === -1 ? '' : buildRelease.slice(signImageJobStart);
 
   it('exposes the pushed image digest and version as job outputs', () => {
     expect(dockerJob).toContain('id: build');
@@ -104,10 +104,6 @@ describe('build-release.yml docker job hardening', () => {
     expect(validateIdx).toBeLessThan(loginIdx);
     expect(validateIdx).toBeLessThan(pushIdx);
     expect(dockerJob).toContain('PACKAGE_VERSION="$(node -p "require(\'./admin-panel/package.json\').version")"');
-  });
-
-  it('only pushes the latest tag on a real release event, never on a manual re-run', () => {
-    expect(dockerJob).toContain("type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(steps.version.outputs.VERSION, '-rc.') }}");
   });
 
   it('pins every third-party action to a full commit SHA', () => {
@@ -222,23 +218,9 @@ describe('release candidates stay in the explicit channel', () => {
     expect(buildRelease).toContain("github.event.release.prerelease == true");
     expect(buildRelease).toContain('"$PRERELEASE" != true');
   });
-  it.each([
-    ['v2026.11.1', 'false', true],
-    ['v2026.11.1', 'true', false],
-    ['v2026.11.1-rc.1', 'true', false],
-    ['v2026.11.1-rc.1', 'false', false],
-  ])('month alias for %s with prerelease=%s is %s', (version, prerelease, expected) => {
-    const line = buildRelease.split('\n').find(line => line.includes('pattern={{major}}.{{minor}}'))!;
-    const expression = line.match(/enable=\$\{\{ (.*?) \}\}/)![1];
-    const enabled = new Function('steps', 'contains', `return (${expression});`)(
-      { version: { outputs: { VERSION: version, PRERELEASE: prerelease } } },
-      (value: string, part: string) => value.includes(part),
-    );
-    expect(enabled).toBe(expected);
-  });
-  it('turns off implicit latest and stable aliases for rc images', () => {
+  // Which names each release gets is run for real in release-server.test.ts (publish-image).
+  it('turns off implicit latest aliases of the image metadata', () => {
     expect(buildRelease).toContain('latest=false');
-    expect(buildRelease).toContain("enable=${{ steps.version.outputs.PRERELEASE != 'true' && !contains(steps.version.outputs.VERSION, '-rc.') }}");
   });
 });
 
@@ -290,5 +272,62 @@ describe('release version inputs', () => {
       expect(shell).toContain('$RELEASE_TAG');
       expect(shell).toContain('$INPUT_VERSION');
     }
+  });
+});
+
+describe('a key is in a job only while it is used', () => {
+  const deployDocs = parse(readFileSync(path.join(WORKFLOWS_DIR, 'deploy-docs.yml'), 'utf8'));
+
+  it('clones the public playerstack repository without any key', () => {
+    const job = parse(buildRelease).jobs['verify-playerstack-bundle'];
+    expect(JSON.stringify(job)).not.toMatch(/secrets\.|ssh/i);
+    const clone = job.steps.find((step: { run?: string }) => step.run?.includes('git clone'));
+    expect(clone.run).toContain('git clone --no-checkout https://github.com/jurczykpawel/playerstack.git /tmp/playerstack\n');
+    expect(clone.env.GIT_TERMINAL_PROMPT).toBe('0');
+  });
+
+  it('publishes the docs from their own environment', () => {
+    expect(deployDocs.jobs.deploy.environment).toBe('docs');
+  });
+
+  it('builds the docs without the Cloudflare token', () => {
+    expect(JSON.stringify(deployDocs.jobs.build)).not.toContain('secrets.');
+    expect(JSON.stringify(deployDocs.jobs.build)).toContain('npm run build');
+  });
+
+  it('publishes the built docs in a job that runs no repository or npm command', () => {
+    const { deploy } = deployDocs.jobs;
+    expect(deploy.needs).toBe('build');
+    expect(deploy.steps.map((step: { uses?: string }) => step.uses?.split('@')[0])).toEqual([
+      'actions/download-artifact', 'cloudflare/wrangler-action',
+    ]);
+    expect(unpinnedThirdPartyActions(readFileSync(path.join(WORKFLOWS_DIR, 'deploy-docs.yml'), 'utf8'))).toEqual([]);
+  });
+});
+
+describe('build-release.yml scans tracked files for keys', () => {
+  it('runs the public text scanner over the repository in the test job', () => {
+    expect(jobSource('test')).toContain('run: python3 .github/scripts/scan_tracked_secrets.py');
+  });
+});
+
+describe('every workflow', () => {
+  const files = readdirSync(WORKFLOWS_DIR).filter(file => /\.ya?ml$/.test(file));
+  interface Step { uses?: string; with?: Record<string, unknown> }
+
+  it('leaves the security review to a local run, because Actions logs are public', () => {
+    expect(existsSync(path.join(WORKFLOWS_DIR, 'security-review.yml'))).toBe(false);
+    for (const file of files) {
+      expect(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')).not.toContain('claude-code-security-review');
+    }
+  });
+
+  it('checks out without leaving the token in the git config', () => {
+    const offenders = files.flatMap(file => Object.entries<{ steps?: Step[] }>(
+      parse(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')).jobs,
+    ).flatMap(([job, { steps = [] }]) => steps
+      .filter(step => step.uses?.startsWith('actions/checkout@') && step.with?.['persist-credentials'] !== false)
+      .map(() => `${file}: ${job}`)));
+    expect(offenders).toEqual([]);
   });
 });

@@ -29,7 +29,7 @@ function client(results: Result[] = [], rpcResult: (name: string, args: Record<s
   const from = vi.fn(() => {
     const q = Promise.resolve({ data: null, error: null, ...results.shift() });
     const methods: Record<string, ReturnType<typeof vi.fn>> = {};
-    for (const name of ['select', 'update', 'eq', 'single', 'maybeSingle', 'is', 'lt', 'lte', 'limit', 'not', 'in', 'contains']) {
+    for (const name of ['select', 'update', 'eq', 'single', 'maybeSingle', 'is', 'lt', 'lte', 'limit', 'not', 'in', 'contains', 'or']) {
       methods[name] = vi.fn(() => q); Object.assign(q, { [name]: methods[name] });
     }
     queries.push(methods); return q;
@@ -135,10 +135,10 @@ describe('buyer mail', () => {
   });
   it('a failed delivery stays pending for the next job', async () => {
     magic.mockResolvedValue({ ok: false, code: 'rate_limited' });
-    const { db, queries } = client([{ data: row }, { data: { slug: 'w', name: 'Warsztat' } }, { data: { id } }, {}]);
+    const { db, queries } = client([{ data: row }, { data: { slug: 'w', name: 'Warsztat' } }, { data: { id, notice_mail_attempts: 0 } }, {}]);
     await sendOrderNotice(db, id, 'reminder');
     expect(queries[2].update).toHaveBeenCalledWith(expect.objectContaining({ reminder_mail_sent_at: expect.any(String) }));
-    expect(queries[3].update).toHaveBeenCalledWith({ reminder_mail_sent_at: null, reminder_mail_delivery_unknown: false });
+    expect(queries[3].update).toHaveBeenCalledWith({ reminder_mail_sent_at: null, reminder_mail_delivery_unknown: false, notice_mail_attempts: 1, notice_mail_retry_at: null });
   });
 });
 
@@ -212,7 +212,7 @@ it('requires an explicit administrator retry of an old unknown delivery', async 
   await sendOrderNotice(db, id, 'placed', true);
   expect(magic).toHaveBeenCalledOnce();
   expect(queries[2].eq).toHaveBeenCalledWith('transfer_mail_sent_at', tx.transfer_mail_sent_at);
-  expect(queries[3].update).toHaveBeenCalledWith({ transfer_mail_delivery_unknown: false });
+  expect(queries[3].update).toHaveBeenCalledWith({ transfer_mail_delivery_unknown: false, notice_mail_attempts: 0, notice_mail_retry_at: null });
 });
 it('does not retry a recent or confirmed delivery', async () => {
   for (const unknown of [true, false]) {

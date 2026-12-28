@@ -52,7 +52,7 @@ export function classifyTaxId(value: string, countryInput: string): TaxIdClassif
 
   if (type === 'pl_nip') {
     const normalized = normalizeNIP(raw, true);
-    return { type, country, normalized, valid: raw.length <= TAX_ID_MAX_LENGTH && validateNIPChecksum(normalized) };
+    return { type, country, normalized, valid: raw.length <= TAX_ID_MAX_LENGTH && /^\d{10}$/.test(normalized) && validateNIPChecksum(normalized) };
   }
 
   if (type === 'eu_vat') {

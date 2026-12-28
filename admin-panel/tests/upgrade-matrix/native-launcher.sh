@@ -35,7 +35,7 @@ require('http').createServer(async (req, res) => {
   }
   const { getUpgradeCapability } = await import('/tmp/sellf-ui-upgrade-matrix/capability.mjs');
   res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify({ ...getUpgradeCapability(), pid: process.pid }));
+  res.end(JSON.stringify({ ...await getUpgradeCapability(), pid: process.pid }));
 }).listen(55341, '127.0.0.1');
 JS
 cd "$INSTALL/.next/standalone/admin-panel"

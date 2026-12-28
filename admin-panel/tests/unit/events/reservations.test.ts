@@ -116,11 +116,11 @@ describe('event availability and reservations', () => {
   it('enforces three email holds and five IP holds, with release allowing replacement', async () => {
     await checked(await db.from('product_sessions').update({ capacity: null }).eq('id', session));
     const email = `${crypto.randomUUID()}@example.com`;
-    const held = await Promise.all(Array.from({ length: 4 }, () => place({ customer_email: email })));
+    const held = await Promise.all(Array.from({ length: 4 }, () => place({ customer_email: email, metadata: { event_ip: '192.0.2.2' } })));
     expect(held.filter(r => !r.error)).toHaveLength(3);
     expect(held.find(r => r.error)?.error?.message).toBe('event_hold_limit');
     await checked(await db.from('payment_transactions').update({ status: 'abandoned' }).eq('id', held.find(r => !r.error)!.data.transaction_id));
-    expect((await place({ customer_email: email })).error).toBeNull();
+    expect((await place({ customer_email: email, metadata: { event_ip: '192.0.2.2' } })).error).toBeNull();
     await clear();
     const results = await Promise.all(Array.from({ length: 6 }, () => place({ metadata: { event_ip: '192.0.2.1' } })));
     expect(results.filter(r => !r.error)).toHaveLength(5);

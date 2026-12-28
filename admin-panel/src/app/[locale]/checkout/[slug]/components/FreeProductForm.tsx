@@ -1,5 +1,6 @@
 'use client';
 
+import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Product } from '@/types';
@@ -12,9 +13,9 @@ import CaptchaWidget from '@/components/captcha/CaptchaWidget';
 import { useCaptcha } from '@/hooks/useCaptcha';
 import TermsCheckbox from '@/components/TermsCheckbox';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
+import { isValidEmailFormat } from '@/lib/validations/email-format';
 import {
   validateCustomFieldValues,
-  isValidEmailFormat,
   type CustomFieldDefinition,
   type CustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
@@ -28,8 +29,9 @@ import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import ProductShowcase from './ProductShowcase';
+import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
-import type { BundleComponentSummary } from './BundleContentsPreview';
+import type { BundleContents } from './BundleContentsPreview';
 import FunnelTestBanner from './FunnelTestBanner';
 import AccessGrantedCard from './AccessGrantedCard';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
@@ -41,10 +43,10 @@ const noop = () => {};
 interface FreeProductFormProps {
   product: Product;
   collectTermsOfService: boolean;
-  bundleComponents?: BundleComponentSummary[];
+  bundleContents?: BundleContents;
 }
 
-export default function FreeProductForm({ product, collectTermsOfService, bundleComponents }: FreeProductFormProps) {
+export default function FreeProductForm({ product, collectTermsOfService, bundleContents }: FreeProductFormProps) {
   const tAuth = useTranslations('auth');
   const tDemo = useTranslations('demo');
   const t = useTranslations('productView');
@@ -53,6 +55,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
   const tCompliance = useTranslations('compliance');
   const locale = useLocale();
   const { user, isAdmin } = useAuth();
+  useReloadAfterSignOut();
   const { oauthProviders, siteUrl } = useConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -109,7 +112,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
       currency: product.currency,
       items: [{
         item_id: product.id,
-        item_name: product.name,
+        item_name: product.canonical_name ?? product.name,
         price: 0,
         quantity: 1,
       }],
@@ -159,7 +162,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           currency: product.currency,
           items: [{
             item_id: product.id,
-            item_name: product.name,
+            item_name: product.canonical_name ?? product.name,
             price: 0,
             quantity: 1,
           }],
@@ -172,7 +175,6 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
             locale,
             baseUrl: siteUrl,
             otoProductSlug: data.otoInfo.oto_product_slug,
-            customerEmail: user.email || undefined,
             couponCode: data.otoInfo.coupon_code,
           });
           leaving = true;
@@ -203,7 +205,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
     setMessage({ type: null, text: '' });
     // Every problem is shown next to its own field in one pass, not one per attempt.
     const validation = validateCustomFieldValues(customFieldDefs, customFieldValues, { requireAll: true });
-    const emailProblem = !email.trim() ? t('enterEmailAddress') : email.trim().length > 254 ? t('emailTooLong') : !isValidEmailFormat(email) ? tCheckout('invalidEmail') : null;
+    const emailProblem = !email.trim() ? t('enterEmailAddress') : email.trim().length > 254 ? t('emailTooLong') : !isValidEmailFormat(email.trim()) ? tCheckout('invalidEmail') : null;
     const termsProblem = showTos && !termsAccepted ? tCompliance('pleaseAcceptTerms') : null;
     setEmailError(emailProblem);
     setTermsError(termsProblem);
@@ -253,7 +255,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         currency: product.currency,
         items: [{
           item_id: product.id,
-          item_name: product.name,
+          item_name: product.canonical_name ?? product.name,
           price: 0,
           quantity: 1,
         }],
@@ -283,11 +285,13 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
     // does not allow arbitrary query params — only the exact registered URL passes.
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `sf_oauth_redirect=${encodeURIComponent(authRedirectPath)}; path=/; max-age=300; SameSite=Lax${secure}`;
+    // Marks this click as a free claim: the sign-in form sets the cookie above too, from the page address.
+    document.cookie = `sf_free_claim=${encodeURIComponent(product.slug)}; path=/; max-age=300; SameSite=Lax${secure}`;
     await signInWithOAuth(provider, `${window.location.origin}/auth/callback`);
   };
 
   const renderProductInfo = () => (
-    <ProductShowcase product={product} bundleComponents={bundleComponents} />
+    <ProductShowcase product={product} bundleContents={bundleContents} />
   );
 
   // Admin-only funnel preview: banner + simulation button → walks the free → OTO
@@ -318,12 +322,18 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           {user ? t('getYourFreeProduct') : t('getInstantAccess')}
         </h2>
         
-        {message.type && (
-          <div className={`mb-4 p-3 rounded-lg text-sm ${
-            message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
-            message.type === 'error' ? 'bg-sf-danger-soft border border-sf-danger/20 text-sf-danger' :
-            'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
-          }`}>
+        <div role="status">
+          {message.type && message.type !== 'error' && (
+            <div className={`mb-4 p-3 rounded-lg text-sm ${
+              message.type === 'success' ? 'bg-sf-success-soft border border-sf-success/20 text-sf-success' :
+              'bg-sf-accent-soft border border-sf-accent/20 text-sf-accent'
+            }`}>
+              {message.text}
+            </div>
+          )}
+        </div>
+        {message.type === 'error' && (
+          <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-sf-danger-soft border border-sf-danger/20 text-sf-danger">
             {message.text}
           </div>
         )}
@@ -436,6 +446,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
           )}
         </form>
       </div>
+      {!hasAccess && <OtoDeclineButton />}
     </div>
   );
 

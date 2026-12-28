@@ -1,3 +1,4 @@
+import { saveIntegrationSettings } from './helpers/integration-settings';
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -15,6 +16,43 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !ANON_KEY) {
 }
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/(?:www\.googletagmanager\.com|connect\.facebook\.net|cloud\.umami\.is|analytics\.test\.com)\//, route =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }));
+});
+
+
+let restore: (() => Promise<void>) | undefined;
+test.beforeEach(async () => {
+  restore = await saveIntegrationSettings(supabaseAdmin);
+  await supabaseAdmin.from('integrations_config').upsert({
+    id: 1,
+    gtm_container_id: null,
+    gtm_server_container_url: null,
+    facebook_pixel_id: null,
+    fb_capi_enabled: false,
+    facebook_capi_token: null,
+    facebook_capi_token_encrypted: null,
+    facebook_capi_token_iv: null,
+    facebook_capi_token_tag: null,
+    umami_website_id: null,
+    umami_script_url: null,
+    cookie_consent_enabled: true,
+    consent_logging_enabled: false,
+    currency_api_provider: 'ecb',
+    currency_api_enabled: true,
+    currency_api_key_encrypted: null,
+    currency_api_key_iv: null,
+    currency_api_key_tag: null,
+    consent_provider: 'sellf',
+    external_consent: null,
+    gtm_ss_enabled: false,
+  }).throwOnError();
+});
+test.afterEach(async () => {
+  await restore?.();
+  restore = undefined;
+});
 
 test.describe('Integrations & Script Injection', () => {
   let adminEmail: string;
@@ -30,13 +68,11 @@ test.describe('Integrations & Script Injection', () => {
     // Simulate login via client-side auth state injection
     await setAuthSession(page, adminEmail, adminPassword);
 
-    await page.waitForTimeout(1000);
   };
 
   test.beforeAll(async () => {
     // 1. Create Admin User
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `int-test-admin-${Date.now()}-${randomStr}@example.com`;
+    adminEmail = `int-test-admin-${crypto.randomUUID()}@example.com`;
 
     const { data: { user }, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: adminEmail,
@@ -61,34 +97,9 @@ test.describe('Integrations & Script Injection', () => {
     }
   });
 
-  test.afterEach(async () => {
-    // Reset integrations config after each test to avoid pollution.
-    // Use upsert (not delete) so the row still exists for subsequent UPDATE calls in the app.
-    await supabaseAdmin.from('integrations_config').upsert({
-      id: 1,
-      gtm_container_id: null,
-      gtm_server_container_url: null,
-      facebook_pixel_id: null,
-      fb_capi_enabled: false,
-      facebook_capi_token: null,
-      facebook_capi_token_encrypted: null,
-      facebook_capi_token_iv: null,
-      facebook_capi_token_tag: null,
-      umami_website_id: null,
-      umami_script_url: null,
-      cookie_consent_enabled: true,
-      consent_logging_enabled: false,
-      currency_api_provider: 'ecb',
-      currency_api_enabled: true,
-      currency_api_key_encrypted: null,
-      currency_api_key_iv: null,
-      currency_api_key_tag: null,
-    });
-  });
-
   test('should save integration settings and verify tracking on product page @J106', async ({ page }) => {
     // Create product for this test
-    const productSlug = `int-product-${Date.now()}-1`;
+    const productSlug = `int-product-${crypto.randomUUID()}-1`;
     const { data: product1 } = await supabaseAdmin.from('products').insert({
       name: 'Integration Test Product 1',
       slug: productSlug,
@@ -107,7 +118,7 @@ test.describe('Integrations & Script Injection', () => {
     
     // 2. Configure Google Tag Manager
     await page.getByRole('button', { name: 'Analytics' }).click();
-    const gtmId = `GTM-TEST${Date.now()}`;
+    const gtmId = `GTM-TEST${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     await page.locator('input[placeholder="GTM-XXXXXX"]').fill(gtmId);
     
     // 3. Configure Umami
@@ -122,7 +133,7 @@ test.describe('Integrations & Script Injection', () => {
         const acceptBtn = banner.locator('[data-role="all"], button:has-text("Accept"), button:has-text("Zgoda")').first();
         if (await acceptBtn.isVisible()) {
             await acceptBtn.click();
-            await page.waitForTimeout(500);
+            await expect(acceptBtn).toBeHidden();
         } else {
             await page.evaluate(() => {
                 const el = document.getElementById('cc-main');
@@ -131,27 +142,10 @@ test.describe('Integrations & Script Injection', () => {
         }
     }
 
-    // Save Config - Trigger form submission directly
-    await page.evaluate(() => {
-        const form = document.querySelector('form');
-        if (form) form.requestSubmit();
-    });
-    
-    // Setup listener for Server Action response
-    const responsePromise = page.waitForResponse(response => 
-        response.url().includes('/dashboard/integrations') && 
-        response.request().method() === 'POST'
-    , { timeout: 10000 }).catch(() => null);
-    
-    const response = await responsePromise;
-    if (response) {
-        console.log(`Server Action Response: ${response.status()}`);
-        if (response.status() >= 400) {
-             console.log('Server Action Failed');
-        }
-    } else {
-        console.log('No Server Action request detected');
-    }
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes('/dashboard/integrations') && response.request().method() === 'POST'),
+      page.locator('form').first().evaluate(form => (form as HTMLFormElement).requestSubmit()),
+    ]);
 
     // Check for any toast message (success or error)
     const toast = page.locator('[data-sonner-toast]').first();
@@ -167,10 +161,13 @@ test.describe('Integrations & Script Injection', () => {
     const acceptBtn = page.getByRole('button', { name: /Accept|Zgoda|Akceptuję/i });
     if (await acceptBtn.isVisible()) {
       await acceptBtn.click();
-      await page.waitForTimeout(500);
+      await expect(acceptBtn).toBeHidden();
     }
 
     // A) Verify GTM (Script content check)
+    await expect.poll(() => page.content()).toContain(gtmId);
+    await expect.poll(() => page.content()).toContain(umamiId);
+    await expect.poll(() => page.content()).toContain(umamiUrl);
     const pageContent = await page.content();
     expect(pageContent).toContain(gtmId);
 
@@ -181,7 +178,7 @@ test.describe('Integrations & Script Injection', () => {
 
   test('should verify consent blocking behavior', async ({ page }) => {
     // Create NEW product for this test to avoid cache
-    const productSlug = `int-product-${Date.now()}-2`;
+    const productSlug = `int-product-${crypto.randomUUID()}-2`;
     const { data: product2 } = await supabaseAdmin.from('products').insert({
       name: 'Integration Test Product 2',
       slug: productSlug,
@@ -199,9 +196,6 @@ test.describe('Integrations & Script Injection', () => {
     await page.addStyleTag({ content: '#cc-main { display: none !important; }' });
 
     await page.getByRole('button', { name: 'Analytics' }).click();
-    const gtmId = 'GTMCONSENT1'; // Must match ^GTM-[A-Z0-9]+$ so no hyphens allowed in suffix? Wait, prefix is GTM-. 
-    // Regex is ^GTM-[A-Z0-9]+$. So suffix must be alphanumeric.
-    // So 'GTM-CONSENT1' is valid.
     const validGtmId = 'GTM-CONSENT1'; 
     await page.locator('input[placeholder="GTM-XXXXXX"]').fill(validGtmId);
     
@@ -225,7 +219,7 @@ test.describe('Integrations & Script Injection', () => {
             try {
                 const body = await response.text();
                 console.log(`Save Response Body: ${body.substring(0, 200)}...`); 
-            } catch (e) {}
+            } catch {}
             return true;
         }
         return false;
@@ -236,8 +230,6 @@ test.describe('Integrations & Script Injection', () => {
     await responsePromise;
     await expect(page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 15000 });
     
-    // Wait for cache revalidation propagation
-    await page.waitForTimeout(3000);
 
     // Verify DB update
     const { data: config } = await supabaseAdmin.from('integrations_config').select('gtm_container_id, cookie_consent_enabled').single();
@@ -273,7 +265,7 @@ test.describe('Integrations & Script Injection', () => {
     await acceptBtn.click();
     
     // 3. Verify GTM loads after consent
-    await page.waitForTimeout(2000); // Give it a moment to inject
+
     
     // Wait for the script to actually appear in the DOM
     try {
@@ -282,7 +274,7 @@ test.describe('Integrations & Script Injection', () => {
             validGtmId,
             { timeout: 10000 }
         );
-    } catch (e) {
+    } catch {
         console.log('Timed out waiting for GTM ID in DOM');
     }
     
@@ -303,6 +295,7 @@ test.describe('Integrations & Script Injection', () => {
 test.describe('Integrations - Field Persistence & Validation', () => {
   test.describe.configure({ mode: 'serial' });
 
+  let adminUserId: string;
   let adminEmail: string;
   const adminPassword = 'password123';
 
@@ -327,12 +320,10 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     await setAuthSession(page, adminEmail, adminPassword);
 
-    await page.waitForTimeout(1000);
   };
 
   test.beforeAll(async () => {
-    const randomStr = Math.random().toString(36).substring(7);
-    adminEmail = `int-persist-${Date.now()}-${randomStr}@example.com`;
+    adminEmail = `int-persist-${crypto.randomUUID()}@example.com`;
 
     const { data: { user }, error } = await supabaseAdmin.auth.admin.createUser({
       email: adminEmail,
@@ -340,6 +331,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
       email_confirm: true,
     });
     if (error) throw error;
+    adminUserId = user!.id;
 
     await supabaseAdmin
       .from('admin_users')
@@ -347,17 +339,9 @@ test.describe('Integrations - Field Persistence & Validation', () => {
   });
 
   test.afterAll(async () => {
-    // Cleanup integrations config
-    await supabaseAdmin
-      .from('integrations_config')
-      .delete()
-      .neq('id', '00000000-0000-0000-0000-000000000000');
-
-    // Delete test user
-    const { data: users } = await supabaseAdmin.auth.admin.listUsers();
-    const testUser = users.users.find((u: any) => u.email === adminEmail);
-    if (testUser) {
-      await supabaseAdmin.auth.admin.deleteUser(testUser.id);
+    if (adminUserId) {
+      await supabaseAdmin.from('admin_users').delete().eq('user_id', adminUserId);
+      await supabaseAdmin.auth.admin.deleteUser(adminUserId);
     }
   });
 
@@ -370,7 +354,6 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Switch to Marketing tab
     await page.getByRole('button', { name: 'Marketing' }).click();
-    await page.waitForTimeout(500);
 
     // Fill Pixel ID (placeholder is "1234567890")
     const pixelInput = page.locator('input[placeholder="1234567890"]');
@@ -378,7 +361,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Save
     await page.locator('button[type="submit"]').click();
-    await page.waitForTimeout(3000);
+    await expect(page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 15000 });
 
     // Verify in DB
     const { data: config } = await supabaseAdmin
@@ -396,12 +379,10 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Switch to Marketing tab
     await page.getByRole('button', { name: 'Marketing' }).click();
-    await page.waitForTimeout(500);
 
     // Fill CAPI token first (checkbox is disabled until token exists)
     const tokenInput = page.locator('input[type="password"]').first();
     await tokenInput.fill('EAAtest_capi_token_12345');
-    await page.waitForTimeout(300);
 
     // Now the checkbox should be enabled — check it
     const capiCheckbox = page.locator('#fb_capi_enabled');
@@ -411,7 +392,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Save
     await page.locator('button[type="submit"]').click();
-    await page.waitForTimeout(3000);
+    await expect(page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 15000 });
 
     // Verify in DB
     const { data: config } = await supabaseAdmin
@@ -444,6 +425,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Try to save
     await page.locator('button[type="submit"]').click();
+    // Observe the database for a delayed invalid save.
     await page.waitForTimeout(3000);
 
     // Verify DB does NOT have the invalid value
@@ -462,7 +444,6 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Switch to Marketing tab
     await page.getByRole('button', { name: 'Marketing' }).click();
-    await page.waitForTimeout(500);
 
     // Fill invalid Pixel ID (non-numeric) — placeholder is "1234567890"
     const pixelInput = page.locator('input[placeholder="1234567890"]');
@@ -470,6 +451,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Try to save
     await page.locator('button[type="submit"]').click();
+    // Observe the database for a delayed invalid save.
     await page.waitForTimeout(3000);
 
     // Verify DB does NOT have the invalid value
@@ -488,24 +470,23 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Analytics tab — GTM section
     await page.getByRole('button', { name: 'Analytics' }).click();
-    await page.waitForTimeout(500);
 
     const serverUrlInput = page.locator('input[placeholder="https://gtm.yourdomain.com"]');
     const ssCheckbox = page.getByText(/Enable server-to-server|Włącz wysyłkę eventów/i);
 
     // 1. With empty URL — checkbox must NOT be visible
     await serverUrlInput.fill('');
-    await page.waitForTimeout(300);
+
     await expect(ssCheckbox).not.toBeVisible();
 
     // 2. Fill URL — checkbox must appear
     await serverUrlInput.fill('https://gtm.example.com');
-    await page.waitForTimeout(300);
+
     await expect(ssCheckbox).toBeVisible();
 
     // 3. Clear URL — checkbox must disappear again
     await serverUrlInput.fill('');
-    await page.waitForTimeout(300);
+
     await expect(ssCheckbox).not.toBeVisible();
   });
 
@@ -517,23 +498,20 @@ test.describe('Integrations - Field Persistence & Validation', () => {
     await page.waitForLoadState('domcontentloaded');
 
     await page.getByRole('button', { name: 'Analytics' }).click();
-    await page.waitForTimeout(500);
 
     // Fill GTM Server Container URL
     const serverUrlInput = page.locator('input[placeholder="https://gtm.yourdomain.com"]');
     await serverUrlInput.fill(serverUrl);
-    await page.waitForTimeout(300);
 
     // Enable GTM SS checkbox — visible only when server URL is filled
     const ssLabel = page.locator('label').filter({ hasText: /Enable server-to-server|Włącz wysyłkę eventów/i });
     await expect(ssLabel).toBeVisible({ timeout: 5000 });
     const ssCheckboxInput = ssLabel.locator('input[type="checkbox"]');
     await ssCheckboxInput.check();
-    await page.waitForTimeout(300);
 
     // Save
     await page.locator('button[type="submit"]').click();
-    await page.waitForTimeout(3000);
+    await expect(page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 15000 });
 
     // Verify in DB
     const { data: config } = await supabaseAdmin
@@ -574,7 +552,6 @@ test.describe('Integrations - Field Persistence & Validation', () => {
     await page.waitForLoadState('domcontentloaded');
 
     await page.getByRole('button', { name: 'Analytics' }).click();
-    await page.waitForTimeout(500);
 
     // Verify URL is pre-filled
     const serverUrlInput = page.locator('input[placeholder="https://gtm.yourdomain.com"]');
@@ -596,7 +573,6 @@ test.describe('Integrations - Field Persistence & Validation', () => {
     await page.waitForLoadState('domcontentloaded');
 
     await page.getByRole('button', { name: 'Analytics' }).click();
-    await page.waitForTimeout(500);
 
     // Fill invalid URL (HTTP, not HTTPS)
     const serverUrlInput = page.locator('input[placeholder="https://gtm.yourdomain.com"]');
@@ -604,6 +580,7 @@ test.describe('Integrations - Field Persistence & Validation', () => {
 
     // Save
     await page.locator('button[type="submit"]').click();
+    // Observe the database for a delayed invalid save.
     await page.waitForTimeout(3000);
 
     // Verify DB does NOT have the invalid value

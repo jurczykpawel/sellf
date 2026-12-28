@@ -18,7 +18,12 @@ import type { PermissionStatus, ValidationResult, WizardState } from '@/types/st
 const validate = vi.hoisted(() => vi.fn())
 const save = vi.hoisted(() => vi.fn())
 
-vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
+import en from '@/messages/en.json'
+import pl from '@/messages/pl.json'
+
+let messages = en.stripe.actionErrors
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: (ns: string) => (key: string) =>
+  ns === 'stripe.actionErrors' ? Reflect.get(messages, key) : key }))
 vi.mock('@/lib/actions/stripe-config', () => ({ validateStripeKey: validate, saveStripeConfig: save }))
 vi.mock('@/components/stripe/context/StripeConfigContext', () => ({
   useStripeConfig: () => {
@@ -71,7 +76,7 @@ async function enterAndValidate(key: string) {
 const tickAllWrites = () => { for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box) }
 const saveButton = () => screen.getByRole('button', { name: /saveButton\.save/ }) as HTMLButtonElement
 
-afterEach(() => { cleanup(); validate.mockReset(); save.mockReset() })
+afterEach(() => { messages = en.stripe.actionErrors; cleanup(); validate.mockReset(); save.mockReset() })
 
 describe('Step4EnterKey', () => {
   it('shows a probe Stripe did not answer as "could not check", not as missing, and allows a retry', async () => {
@@ -196,4 +201,20 @@ describe('StripeKeyPermissionCheck', () => {
     render(createElement(StripeKeyPermissionCheck, { ...props, check: { status: 'failed' } }))
     expect(screen.getByText('permissionCheck.failed')).toBeTruthy()
   })
+})
+
+it.each([
+  [pl, 'AUTHENTICATION_FAILED', 'Stripe nie przyjmuje tego klucza. Skopiuj go jeszcze raz z panelu Stripe.'],
+  [en, 'AUTHENTICATION_FAILED', 'Stripe rejected this key. Copy it again from the Stripe Dashboard.'],
+  [pl, 'NEW_CODE', 'Coś poszło nie tak. Spróbuj ponownie za chwilę.'],
+] as const)('shows localized Stripe errors %#', async (catalog, errorCode, expected) => {
+  messages = catalog.stripe.actionErrors
+  validate.mockResolvedValue({ success: true, data: {
+    isValid: false, formatValidation: { isValid: true, errors: [] },
+    connectionTest: { success: false, errorCode, error: 'Invalid API key' },
+  } })
+  render(createElement(Step4EnterKey))
+  await enterAndValidate(KEY)
+  expect(screen.queryByText(expected)).toBeTruthy()
+  expect(screen.queryByText('Invalid API key')).toBeNull()
 })

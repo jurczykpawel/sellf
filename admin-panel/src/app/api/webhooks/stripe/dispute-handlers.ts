@@ -2,15 +2,21 @@
  * Apply the stored dispute decision before delivering its durable consumer notification.
  * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
+import { isDemoMode } from '@/lib/demo-guard';
+import { deliverRestoredKeys } from '@/lib/license-keys/restored-mail';
+import { webhookSalesFields, type SalesRow } from '@/lib/payments/sales-fields';
 import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
+import { shouldWaitForManagedFulfillment } from '@/lib/payment/managed-order';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
+
+const STRIPE_REDELIVERY_SECONDS = 3 * 86400;
 
 /**
  * @param eventCreated Stripe event time (seconds) of `eventDispute`; a dispute recorded on a held payment keeps the
@@ -19,6 +25,7 @@ import type { createAdminClient } from '@/lib/supabase/admin';
 export async function handleChargeDispute(
   eventDispute: Stripe.Dispute, db: ReturnType<typeof createAdminClient>, stripe: Stripe,
   closed: boolean, eventCreated: number = Math.floor(Date.now() / 1000),
+  source: 'webhook' | 'fulfillment' = 'webhook',
 ): Promise<{ processed: boolean; message: string }> {
   let dispute = eventDispute.charge ? eventDispute : await stripe.disputes.retrieve(eventDispute.id);
   const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
@@ -37,9 +44,9 @@ export async function handleChargeDispute(
   }
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
-  const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
-  const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
-    db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
+  const outcomeClosed = closed || ['won', 'lost', 'warning_closed', 'prevented'].includes(dispute.status);
+  const transaction = await findTransactionByOrderId<SalesRow & { customer_email: string | null; user_id: string | null; metadata: { locale?: string } | null; fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; stripe_invoice_id: string | null; status: string; refunded_amount: number | null }>(
+    db,paymentIntentId,'id, customer_email, user_id, metadata, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at, product_id, session_id, stripe_invoice_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
     // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
@@ -53,11 +60,13 @@ export async function handleChargeDispute(
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(db,stripe,paymentIntentId);
   }
-  // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the
-  // completion of a held payment) changes nothing, so only its notification is sent.
-  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)
+  // A stored outcome can finish notification even if a win returned the order to completed.
+  const awaitingFulfillment = source === 'webhook' && shouldWaitForManagedFulfillment(transaction, charge.created);
+  const awaitingRefund = charge.amount_refunded !== (transaction.refunded_amount ?? 0);
+  if ((awaitingFulfillment || awaitingRefund)
     && !await isDisputeStateStored(db, dispute.id, transaction.id, dispute.status, outcomeClosed)) {
-    return { processed: false, message: 'Refund state awaiting reconciliation' };
+    return { processed: false, message: awaitingFulfillment
+      ? 'Managed payment awaiting fulfillment' : 'Refund state awaiting reconciliation' };
   }
   const { data, error } = await db.rpc('apply_payment_dispute', {
     p_transaction_id: transaction.id, p_dispute_id: dispute.id, p_status: dispute.status,
@@ -103,15 +112,47 @@ export async function handleChargeDispute(
   const guestChanges = details.accessRevoked === true
     ? await suspendedGuestAccess(db, dispute.id) : restoredGuestAccess(details.restoredAccess);
   if (!guestChanges) return { processed: false, message: 'Suspended guest access unavailable' };
+  // A chargeback after a closed inquiry suspends the same purchases again.
+  const round = details.reopenedAt ? `:${details.reopenedAt}` : '';
   for (const change of guestChanges) {
     const accessProduct = await productFor(change.productId);
     if (!accessProduct) return { processed: false, message: 'Disputed product unavailable' };
     await WebhookService.trigger('access.updated', guestAccessEvent(change, accessProduct), db, change.productId,
-      `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
+      `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}${round}`);
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
-    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
+    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
   },db,transaction.product_id);
+  // The plain guest fallback may already be gone. A restored order uses the same
+  // durable mail claim as fulfillment, including on replay of the stored outcome.
+  if (restoredLicenses.length && !isDemoMode() && transaction.customer_email) {
+    const email = transaction.customer_email;
+    const { data: keys, error } = await db.from('issued_licenses').select('product_id,license_key')
+      // Licenses are saved under any of the order's references: subscriptions use the invoice.
+      .in('order_id', [transaction.id, transaction.session_id, paymentIntentId, transaction.stripe_invoice_id].filter((ref): ref is string => !!ref))
+      .is('revoked_at', null).order('product_id');
+    if (error) return { processed: false, message: 'Restored licenses unavailable' };
+    if (keys.length) {
+      // Only while Stripe can still redeliver the payment does fulfillment finish the set; then send what exists.
+      if (transaction.fulfillment_pending && Date.now() / 1000 - charge.created < STRIPE_REDELIVERY_SECONDS) {
+        const lines = await db.from('payment_line_items').select('product_id').eq('transaction_id', transaction.id).throwOnError();
+        const components = await db.rpc('order_granted_components', { p_transaction_id: transaction.id }).throwOnError();
+        const ids = [transaction.product_id, ...components.data, ...lines.data.flatMap(l => l.product_id ?? [])];
+        const expected = await db.from('products').select('id').in('id', ids).eq('issue_license_on_purchase', true).throwOnError();
+        if (expected.data.some(p => !keys.some(k => k.product_id === p.id))) {
+          const scheduled = await db.from('auth_mail_retries').upsert({
+            email: email.trim().toLowerCase(), kind: 'license', redirect_to: 'restored:' + transaction.id,
+            data: { restored_order: transaction.id }, last_error: 'awaiting_fulfillment',
+            next_attempt_at: new Date((charge.created + STRIPE_REDELIVERY_SECONDS) * 1000).toISOString(),
+          }, { onConflict: 'email,redirect_to', ignoreDuplicates: true });
+          if (scheduled.error) return { processed: false, message: 'License check unavailable' };
+          return { processed: true, message: 'Fulfillment will mail the complete order' };
+        }
+      }
+      if (!await deliverRestoredKeys(db, transaction, email, keys))
+        return { processed: false, message: 'License mail registration unavailable' };
+    }
+  }
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };
 }
 

@@ -14,11 +14,12 @@ test.beforeEach(async () => {
     id: productId, name: 'Chart units', slug: `chart-units-${productId}`, price: 10, currency: 'PLN', is_active: true,
   });
   if (productError) throw productError;
+  // Live ids: the dashboard leaves out test payments.
   const { error } = await supabaseAdmin.from('payment_transactions').insert([
     { amount: 330840, currency: 'PLN', created_at: '2026-10-24T12:00:00Z' },
     { amount: 1000, currency: 'JPY', created_at: '2026-10-24T12:00:00Z' },
     { amount: 351160, currency: 'PLN', created_at: '2026-10-25T12:00:00Z' },
-  ].map(transaction => ({ ...transaction, product_id: productId, session_id: `cs_test_${randomUUID().replaceAll('-', '')}`,
+  ].map(transaction => ({ ...transaction, product_id: productId, session_id: `cs_live_${randomUUID().replaceAll('-', '')}`,
     customer_email: 'chart@example.com', status: 'completed' })));
   if (error) throw error;
 });

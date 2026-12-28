@@ -1,3 +1,4 @@
+import en from '@/messages/en.json';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
@@ -258,7 +259,7 @@ test.describe('Stripe Configuration Wizard', () => {
     await keyInput.blur();
 
     // Should show error
-    await expect(page.locator('text=too short')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(en.stripe.actionErrors.INVALID_FORMAT)).toBeVisible({ timeout: 5000 });
 
     // Validate button should be disabled
     const validateButton = page.locator('button', { hasText: /Validate API Key/i });
@@ -279,8 +280,7 @@ test.describe('Stripe Configuration Wizard', () => {
     const validateButton = page.locator('button', { hasText: /Validate API Key/i });
     await expect(validateButton).toBeEnabled({ timeout: 5000 });
 
-    await expect(page.locator('text=too short')).not.toBeVisible();
-    await expect(page.locator('text=Invalid key prefix')).not.toBeVisible();
+    await expect(page.getByText(en.stripe.actionErrors.INVALID_FORMAT)).not.toBeVisible();
   });
 
   test('should handle exit confirmation', async ({ page }) => {
@@ -391,8 +391,7 @@ test.describe('Stripe Configuration Wizard', () => {
     const validateButton = page.locator('button', { hasText: /Validate API Key/i });
     await expect(validateButton).toBeEnabled({ timeout: 5000 });
 
-    await expect(page.locator('text=too short')).not.toBeVisible();
-    await expect(page.locator('text=Invalid key prefix')).not.toBeVisible();
+    await expect(page.getByText(en.stripe.actionErrors.INVALID_FORMAT)).not.toBeVisible();
 
     // Note: We don't actually validate against real Stripe API in tests
     // Just verify the UI accepts the format correctly
@@ -413,8 +412,7 @@ test.describe('Stripe Configuration Wizard', () => {
     const validateButton = page.locator('button', { hasText: /Validate API Key/i });
     await expect(validateButton).toBeEnabled({ timeout: 5000 });
 
-    await expect(page.locator('text=too short')).not.toBeVisible();
-    await expect(page.locator('text=Invalid key prefix')).not.toBeVisible();
+    await expect(page.getByText(en.stripe.actionErrors.INVALID_FORMAT)).not.toBeVisible();
 
     // Note: We don't actually validate against real Stripe API in tests
     // Just verify the UI accepts the sk_* format correctly
@@ -431,7 +429,7 @@ test.describe('Stripe Configuration Wizard', () => {
     await keyInput.blur();
 
     // Should show error about invalid prefix
-    await expect(page.locator('text=/Invalid key prefix/i')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(en.stripe.actionErrors.INVALID_FORMAT)).toBeVisible({ timeout: 5000 });
 
     // Validate button should be disabled
     const validateButton = page.locator('button', { hasText: /Validate API Key/i });

@@ -5,6 +5,7 @@
  * PATCH /api/v1/payments/:id/metadata - Update payment metadata (merge, not replace)
  */
 
+import { paymentSalesFields } from '@/lib/payments/sales-fields';
 import { NextRequest } from 'next/server';
 import {
   handleCorsPreFlight,
@@ -17,6 +18,7 @@ import {
   parseJsonBody,
   API_SCOPES,
 } from '@/lib/api';
+import { reservedMetadataKeys } from '@/lib/orders/reserved-metadata';
 import { validateUUID } from '@/lib/validations/product';
 
 interface RouteParams {
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { data: payment, error } = await adminClient
       .from('payment_transactions')
       .select(`
-        id,order_number,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
         transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
         transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
         reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,provider_payment_ref,source_system,source_ref,source_gateway,
@@ -77,6 +79,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         coupon_redemptions(coupons!coupon_redemptions_coupon_id_fkey(code)),
         invoices(status,number,view_url,error,attempts),
         user_id,
+        is_test_payment,
         session_id,
         refund_id,
         refund_status,
@@ -86,6 +89,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         refund_reason,
         metadata,
         custom_field_values,
+        delivery_consent,
         net_total,
         tax_total,
         tax_snapshot_status,
@@ -136,6 +140,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       successResponse({
         id: payment.id,
         order_number: payment.order_number,
+        ...paymentSalesFields(payment),
         user_id: payment.user_id, refunded_amount: payment.refunded_amount ?? 0,
         coupon_code: firstRelated<{ code: string }>(payment.coupons)?.code ?? firstRelated<{ code: string }>(firstRelated<{ coupons: unknown }>(payment.coupon_redemptions)?.coupons)?.code ?? null,
         invoice: firstRelated(payment.invoices) ?? null, payment_provider: payment.payment_provider, subscription_id: payment.subscription_id ?? null, payment_due_at: payment.payment_due_at,
@@ -170,6 +175,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           };
         })(),
         user: userInfo,
+        is_test_payment: payment.is_test_payment,
         session_id: payment.session_id,
         net_total: payment.net_total,
         tax_total: payment.tax_total,
@@ -184,6 +190,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         } : null,
         metadata: payment.metadata,
         custom_field_values: payment.custom_field_values ?? null,
+        delivery_consent: payment.delivery_consent ?? null,
         created_at: payment.created_at,
         updated_at: payment.updated_at,
       }),
@@ -199,6 +206,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  *
  * Update payment metadata. Merges with existing metadata (does not replace).
  * Only the `metadata` field can be modified — all other fields are read-only.
+ * Keys the shop uses are refused (@see lib/orders/reserved-metadata.ts); the merged object is capped at 32 KB.
  *
  * Body: { metadata: { ... } }
  */
@@ -226,36 +234,27 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'VALIDATION_ERROR', `Only metadata can be modified. Unexpected fields: ${extraKeys.join(', ')}`);
     }
 
-    const adminClient = auth.supabase;
-
-    // Verify payment exists
-    const { data: existing, error: fetchError } = await adminClient
-      .from('payment_transactions')
-      .select('id, metadata')
-      .eq('id', id)
-      .single();
-
-    if (fetchError || !existing) {
-      return apiError(request, 'NOT_FOUND', 'Payment not found');
+    const patch = body.metadata as Record<string, unknown>;
+    const reserved = reservedMetadataKeys(patch);
+    if (reserved.length > 0) {
+      return apiError(request, 'VALIDATION_ERROR', `These metadata keys are used by the shop and cannot be changed: ${reserved.join(', ')}`);
     }
 
-    // Merge metadata (existing || operator in jsonb)
-    const mergedMetadata = { ...(existing.metadata as Record<string, unknown>), ...(body.metadata as Record<string, unknown>) };
-
-    const { data: updated, error: updateError } = await adminClient
-      .from('payment_transactions')
-      .update({
-        metadata: mergedMetadata as unknown as Record<string, never>,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', id)
-      .select('id, metadata, updated_at')
-      .single();
-
+    const { data, error: updateError } = await auth.supabase.rpc('merge_order_metadata', {
+      p_transaction_id: id,
+      p_patch: patch as unknown as Record<string, never>,
+      p_actor: auth.admin.userId,
+      ...(auth.method === 'api_key' ? { p_api_key_id: auth.apiKey.id } : {}),
+    });
     if (updateError) {
+      if (updateError.message.includes('metadata_too_large')) {
+        return apiError(request, 'VALIDATION_ERROR', 'Order metadata may hold at most 32 KB');
+      }
       console.error('Error updating payment metadata:', updateError);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to update metadata');
     }
+    if (!data) return apiError(request, 'NOT_FOUND', 'Payment not found');
+    const updated = data as { id: string; metadata: Record<string, unknown>; updated_at: string };
 
     return jsonResponse(successResponse({
       id: updated.id,

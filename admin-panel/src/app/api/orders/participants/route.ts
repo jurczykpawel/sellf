@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { canEditParticipants } from '@/lib/orders/participants-access';
-import { submitParticipants } from '@/lib/orders/participants-service';
+import { verifyParticipantsToken } from '@/lib/orders/participants-token';
+import { isOwnPageWrite } from '@/lib/security/session-write-guard';
+import { orderSeats, submitParticipants } from '@/lib/orders/participants-service';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { NextRequest } from 'next/server';
@@ -18,12 +20,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const parsed = inputSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400);
     const { orderId, token, people } = parsed.data;
+    // The signed link authorises itself; the session cookie only for a request of the shop's own page.
+    if (!isOwnPageWrite(request) && !verifyParticipantsToken(token, orderId)) return reply({ error: 'Forbidden' }, 403);
     const db = createAdminClient();
     const { data: tx } = await db.from('payment_transactions').select('user_id,order_details').eq('id', orderId).maybeSingle();
     if (!tx || !await canEditParticipants(orderId, token, tx.user_id)) return reply({ error: 'Not found' }, 404);
-    const details = tx.order_details as { quantity?: { value?: number }; participants?: { people?: unknown[] } } | null;
+    const details = tx.order_details as { participants?: { people?: unknown[] } } | null;
     if ((details?.participants?.people?.length ?? 0) > 0) return reply({ success: false, code: 'already_complete' }, 409);
-    const quantity = Number(details?.quantity?.value ?? 1);
+    const quantity = await orderSeats(db, orderId, tx.order_details);
     const result = await submitParticipants(db, orderId, quantity, people);
     if (result.ok) return reply({ success: true });
     if (STATUS[result.code]) return reply({ success: false, code: result.code }, STATUS[result.code]);

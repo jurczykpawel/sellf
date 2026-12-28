@@ -11,7 +11,8 @@ partner coupons are the `affiliate` channel; small groups are never merged.
 embed loader and `gate.js` via `browser-script.ts`, used directly by React checkout forms via
 `browser.ts`) sends `attribution` with every checkout request → the route normalizes it
 (`normalize.ts`: untrusted labels, field-by-field validation, device from User-Agent, country from
-`cf-ipcountry`) and stores it in `checkout_attribution` under every checkout reference
+`cf-ipcountry`; with `CLIENT_IP_HEADER=cf-connecting-ip` that header only, with another named header
+`cf-ipcountry` is ignored, so the country is certain only behind the operator's own CDN) and stores it in `checkout_attribution` under every checkout reference
 (`store.ts`: Stripe session / intent / subscription id and `sf_attr_ref` in Stripe + order
 metadata; guest free signups under `free:<slug>:<HMAC-SHA256(APP_ENCRYPTION_KEY, email)>`) → the AFTER trigger
 `snapshot_purchase_attribution` on `payment_transactions` copies it once when the order becomes a
@@ -27,6 +28,11 @@ marketing. With `none`, it also clears `first`, `sessions_count` and `first_seen
 and setting `mode` to `url` when `last` exists or `none` otherwise. Increasing consent does not
 restore cleared data. A failed write or no matching row
 stops confirmation. Stripe Embedded Checkout on a seller's page captures consent at session creation.
+Consent never travels in `sf_a`: the collector uses the level of its own page and keeps the link's
+first touch, session count and click id only at that level. `attributionRequestContext(headers)` returns
+`none` on the shop's own pages when the Sellf banner has no cookie; the two embed routes pass `'seller'`
+so the page's declaration counts.
+
 Orders paid outside Sellf (provider kind `external`, history import) get no automatic attribution row; the
 history import writes the previous shop's source explicitly (same payload as `checkout_attribution`) through
 `insert_purchase_attribution(…, p_created_at => placed_at)`, so it counts in the month of the purchase.

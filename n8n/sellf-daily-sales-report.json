@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 400,
-        "content": "## Get a daily Sellf sales report on Telegram\n\n### How it works\nEvery morning at 9:00 this workflow pulls your shop's numbers from the [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products REST API - today's revenue and orders, active users and products, plus the top five products by revenue - formats them into one tidy Telegram message and sends it to your chat. Your daily pulse without opening the admin panel.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the analytics read scope.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL, the API key and your Telegram chat id.\n3. Connect your Telegram bot credentials on **Send to Telegram** (create a bot with @BotFather, add it to your chat).\n4. Adjust the hour on **Every Day at 9:00** and activate.\n\n### Customization tips\nEdit **Format Report** to add refund counts, conversion rates or week-over-week deltas - everything the analytics endpoints return is available. Prefer Slack or Discord? Swap the Telegram node for an HTTP node posting to an incoming webhook."
+        "content": "## Get a daily Sellf sales report on Telegram\n\n### How it works\nEvery morning at 9:00 this workflow pulls your shop's numbers from the [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products REST API - today's revenue and orders, active users and products, plus the top five products by revenue - formats them into one tidy Telegram message and sends it to your chat. Your daily pulse without opening the admin panel.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the analytics read scope.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL and your Telegram chat id. On **Get Dashboard Stats** and **Get Top Products** select a Header Auth credential: Name `Authorization`, Value `Bearer <API key>`.\n3. Connect your Telegram bot credentials on **Send to Telegram** (create a bot with @BotFather, add it to your chat).\n4. Adjust the hour on **Every Day at 9:00** and activate.\n\n### Customization tips\nEdit **Format Report** to add refund counts, conversion rates or week-over-week deltas - everything the analytics endpoints return is available. Prefer Slack or Discord? Swap the Telegram node for an HTTP node posting to an incoming webhook."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys. telegramChatId: message @userinfobot on Telegram to find yours."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Get Dashboard Stats, Get Top Products): Name Authorization, Value Bearer <API key>."
     },
     {
       "id": "http-1",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/analytics/dashboard",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -146,18 +133,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/analytics/top-products?period=day&sort_by=revenue&limit=5",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -170,7 +150,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const dashboard = $('Get Dashboard Stats').first().json;\nconst topProducts = $('Get Top Products').first().json;\n\nconst s = dashboard.data || dashboard;\nconst products = ((topProducts.data && topProducts.data.products) || topProducts.products || []).slice(0, 5);\n\nconst topList = products.length > 0\n  ? products.map((p, i) => `  ${i+1}. ${p.name || p.product_name} - ${p.revenue || p.total_revenue || 0}`).join('\\n')\n  : '  No sales yet';\n\nconst msg = `\\u{1F4CA} *Sellf Daily Report*\\n` +\n  `\\u{1F4C5} ${new Date().toISOString().split('T')[0]}\\n\\n` +\n  `\\u{1F4B0} Revenue today: *${(s.revenue && s.revenue.today) || 0}*\\n` +\n  `\\u{1F6D2} Orders today: *${(s.transactions && s.transactions.today) || 0}*\\n` +\n  `\\u{1F465} Users with access: *${(s.users && s.users.with_access) || 0}*\\n` +\n  `\\u{1F4E6} Active products: *${(s.products && s.products.active) || 0}*\\n` +\n  `\\u21A9\\uFE0F Pending refunds: *${(s.refunds && s.refunds.pending_count) || 0}*\\n\\n` +\n  `\\u{1F3C6} *Top products (today):*\\n${topList}`;\n\nreturn [{ json: { message: msg } }];"
+        "jsCode": "const dashboard = $('Get Dashboard Stats').first().json;\nconst topProducts = $('Get Top Products').first().json;\n\nconst s = dashboard.data || dashboard;\nconst products = ((topProducts.data && topProducts.data.products) || topProducts.products || []).slice(0, 5);\n\n// Telegram reads the message as HTML, so every value from the API is encoded.\nconst text = (v) => String(v).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n\nconst topList = products.length > 0\n  ? products.map((p, i) => `  ${i+1}. ${text(p.name || p.product_name)} - ${text(p.revenue || p.total_revenue || 0)}`).join('\\n')\n  : '  No sales yet';\n\nconst msg = `\\u{1F4CA} <b>Sellf Daily Report</b>\\n` +\n  `\\u{1F4C5} ${new Date().toISOString().split('T')[0]}\\n\\n` +\n  `\\u{1F4B0} Revenue today: <b>${text((s.revenue && s.revenue.today) || 0)}</b>\\n` +\n  `\\u{1F6D2} Orders today: <b>${text((s.transactions && s.transactions.today) || 0)}</b>\\n` +\n  `\\u{1F465} Users with access: <b>${text((s.users && s.users.with_access) || 0)}</b>\\n` +\n  `\\u{1F4E6} Active products: <b>${text((s.products && s.products.active) || 0)}</b>\\n` +\n  `\\u21A9\\uFE0F Pending refunds: <b>${text((s.refunds && s.refunds.pending_count) || 0)}</b>\\n\\n` +\n  `\\u{1F3C6} <b>Top products (today):</b>\\n${topList}`;\n\nreturn [{ json: { message: msg } }];"
       }
     },
     {
@@ -188,7 +168,7 @@
         "chatId": "={{ $('Configuration (EDIT ME)').item.json.telegramChatId }}",
         "text": "={{ $json.message }}",
         "additionalFields": {
-          "parse_mode": "Markdown"
+          "parse_mode": "HTML"
         }
       },
       "notes": "Connect your Telegram bot credentials. Prefer Slack/Discord? Swap for an HTTP node posting to an incoming webhook."

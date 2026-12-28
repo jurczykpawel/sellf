@@ -6,8 +6,8 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.12.5-blue)
-![Tests](https://img.shields.io/badge/Vitest%20tests-12,000%2B-brightgreen)
+![Version](https://img.shields.io/badge/version-2026.12.7-blue)
+![Tests](https://img.shields.io/badge/Vitest%20tests-14,000%2B-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
@@ -36,7 +36,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - **Sales funnels built-in:** One-Time Offers, Order Bumps, Coupons
 - **Validate before you build:** waitlists for upcoming products with webhook delivery to your mailer
 - **EU-compliant:** Omnibus Directive price history, GDPR consent management
-- **Battle-tested:** 12,000+ Vitest unit and integration tests plus broad Playwright E2E coverage
+- **Battle-tested:** 14,000+ Vitest unit and integration tests plus broad Playwright E2E coverage
 
 ---
 
@@ -46,6 +46,9 @@ Sellf gives you **complete control** over your digital product business. No mont
 <summary><strong>Payments & Checkout</strong></summary>
 
 - Stripe Checkout Sessions with embedded Elements UI
+- [Foreign sales](https://docs.sellf.app/foreign-sales/) let buyers choose a currency on eligible one-time purchases. Orders show both amounts.
+- [Managed Payments](https://docs.sellf.app/payment-mode/) let Stripe sell eligible digital products through Link and issue the sales document.
+- [Consent to immediate delivery](https://docs.sellf.app/custom-checkout/#consent-to-immediate-delivery) for card and bank transfer orders, with a copy emailed to the buyer
 - Guest checkout with Magic Link login
 - Prices in 16 currencies from the product editor (33 accepted by the API); the dashboard can convert revenue to one currency
 - Pay What You Want (PWYW) pricing
@@ -66,11 +69,11 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - Recurring billing on monthly, yearly, or any Stripe interval (day/week/month/year + count)
 - Optional free trials per product (set `trial_days`, card collected upfront, charge after trial)
-- Anonymous checkout, no forced login at purchase. Account materializes via webhook after first payment, login (magic link) only needed for the customer portal
-- Customer portal in Sellf: cancel/resume, view invoices, update card via Stripe `<PaymentElement>` + SetupIntent. No redirect to a separate Stripe-hosted portal
+- Anonymous checkout, no forced login at purchase. Account materializes via webhook after first payment, login (magic link) only needed to manage the subscription
+- Buyer's subscription list in Sellf: cancel at period end and resume
 - Cancel always at period end (customer keeps access until paid period expires)
-- Refund policy honors `refund_period_days`. Refund of the first invoice auto-cancels at period end
-- Coupons with Stripe-native `duration` (once / repeating N cycles / forever) for promotional pricing
+- Refund policy honors `refund_period_days`. A full refund of a subscription payment ends the subscription at once
+- After a failed renewal, access lasts `payment_grace_days` (0–90, default 14, per product)
 - Outgoing webhooks for every lifecycle event (`subscription.created`, `subscription.updated`, `subscription.canceled`, `subscription.trial_ending`, `subscription.renewal_upcoming`, `invoice.paid`, `invoice.payment_failed`). Plug into n8n, Make, Listmonk, or your own mailer
 
 </details>
@@ -125,7 +128,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Partner commissions and co-creator shares with terms acceptance and payout eligibility: [Affiliates](https://docs.sellf.app/configuration/#affiliate-commission-worker)
 - Purchase attribution: the campaign and channel of each order in payment details: [Purchase attribution](https://docs.sellf.app/purchase-attribution/)
 - Ready-made [n8n workflows](./n8n/README.md) for invoices, sales reports, lead nurturing and win-back emails
-- Revenue dashboard with goals
+- Revenue dashboard with goals, excluding known Stripe test payments by default
 - Real-time sales notifications
 
 </details>
@@ -135,7 +138,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - 100+ operations covering products, users, payments, refunds, coupons, webhooks, licenses, history imports, analytics, and more
 - Registry-generated `/llms.txt` for agent discovery
-- Fine-grained API keys with 25 permission scopes (`products:read`, `users:write`, `*`, ...)
+- Fine-grained API keys with 25 permission scopes. `*` grants all scopes available when you create the key.
 - Zero-downtime key rotation with configurable grace period
 - Per-key rate limiting (1–1000 req/min)
 - Cursor-based pagination with sorting (`sort_by`, `sort_order`), OpenAPI 3.1 spec
@@ -153,11 +156,12 @@ Sellf gives you **complete control** over your digital product business. No mont
 - EU Omnibus Directive (30-day price history)
 - GDPR consent logging
 - Cloudflare Turnstile CAPTCHA
-- AES-256-GCM encryption for API keys
+- Sellf API keys stored as SHA-256 hashes, Stripe keys encrypted with AES-256-GCM when saved in the panel
 - Row Level Security (RLS) policies
 - Rate limiting (database, or Upstash Redis when configured)
 - Audit logging
 - Cookie consent: the built-in banner, or the banner from your site (Cookiebot, CookieYes, OneTrust, TrackStack; Pro): [Cookie consent](https://docs.sellf.app/cookie-consent/)
+- The [standalone updater](https://docs.sellf.app/ui-upgrades/) tests startup and attempts a local database backup before migration. Check the log for backup warnings.
 - Maintenance mode for updates and repairs: [Maintenance](https://docs.sellf.app/maintenance/)
 
 </details>
@@ -168,7 +172,7 @@ For the complete feature list, see **[FEATURES.md](./FEATURES.md)**.
 
 ## Payment Model: Own Stripe Account
 
-Sellf connects to **your own Stripe account**. You are the seller, payments go directly to you. No middleman, no revenue sharing.
+Sellf connects to **your own Stripe account**. In a regular sale, you sell directly to the buyer. With optional Managed Payments, Stripe sells through Link for an additional fee. The examples below assume regular sales.
 
 ### Cost Comparison at $10,000/month Revenue
 
@@ -190,7 +194,7 @@ Other competitor context, checked **2026-10-15**: [ThriveCart Standard monthly p
 <details>
 <summary><strong>What about taxes? (MoR vs Own Stripe)</strong></summary>
 
-Platforms like Paddle, LemonSqueezy, and Gumroad act as the **Merchant of Record (MoR)**: they process payments on your behalf and handle tax compliance. Sellf takes a different approach:
+Platforms like Paddle, LemonSqueezy, and Gumroad act as the **Merchant of Record (MoR)**: they process payments on your behalf and handle tax compliance. Here is how that compares with a regular sale in Sellf.
 
 | | MoR (Paddle, LS, Gumroad) | Sellf + Own Stripe |
 |---|---|---|
@@ -273,7 +277,7 @@ cp .env.example .env.local
 bun run dev
 ```
 
-Open **http://localhost:3000**. The first registered user becomes admin.
+Open **http://localhost:3000**. Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
 
 ### Build for Production
 
@@ -391,7 +395,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 - [x] Built-in MCP endpoint generated from the OpenAPI description
 - [ ] MCP sign-in with OAuth (Claude.ai / ChatGPT connectors)
 - [x] Simple Funnel System (OTO chaining)
-- [x] Stripe Subscriptions (recurring billing, trials, coupon duration, customer portal)
+- [x] Stripe Subscriptions (recurring billing, trials, cancel and resume)
 - [ ] Zero-Config Setup Wizard (no .env needed)
 - [x] Signed buyer-notification webhooks and optional Supabase email retries
 - [ ] Native email-provider integrations and delivery analytics
@@ -408,10 +412,10 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 
 ```
 ├── Vitest unit/integration tests and Playwright E2E coverage
-├── 150 API routes (v1 REST API + admin + public)
-├── 95 database tables, all with Row Level Security
-├── 290+ RPC functions
-├── 178 RLS policies
+├── 150+ API routes (v1 REST API + admin + public)
+├── 101 database tables, all with Row Level Security
+├── 320+ RPC functions
+├── 182 RLS policies
 ├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```
@@ -453,8 +457,8 @@ Sellf handles sensitive data (Stripe API keys, payment transactions, user accoun
 
 - **Regular penetration testing** — automated and manual security audits covering OWASP Top 10, with 280+ test cases across authentication, authorization, input validation, CORS, CSRF, injection vectors, business logic, and infrastructure
 - **Row Level Security (RLS)** on every database table — enforced at the PostgreSQL level, not just the application layer
-- **Zero platform access to your keys** — Stripe credentials stay on your server: in `.env.local`, or encrypted (AES-256-GCM) in your own database when you use the setup wizard. Sellf calls Supabase, Stripe, the integrations you turn on (for example GUS, exchange rates, Fakturownia, Facebook CAPI and your webhooks), GitHub (update check and the disposable-email list), the legal document generator when you use it, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
-- **Built-in Security Audit panel** — Settings > System runs 18 automated checks against your Supabase and app configuration, with actionable fix instructions for each issue found
+- **Zero platform access to your keys** — Stripe credentials stay on your server: in `.env.local`, or encrypted (AES-256-GCM) in your own database when you use the setup wizard. Sellf calls Supabase, Stripe, the integrations you turn on (for example GUS, exchange rates, Fakturownia, Facebook CAPI and your webhooks), GitHub (update check), the legal document generator when you use it, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
+- **Built-in Security Audit panel** — Settings > System runs 20 automated checks against your Supabase and app configuration, with actionable fix instructions for each issue found
 - **Secure defaults** — CORS locked to your domain only, `HttpOnly` + `Secure` cookies, Content-Type validation, rate limiting on all public endpoints, webhook signature verification
 
 **Your Stripe keys stay on your server.** Sellf is fully self-hosted — there is no SaaS component, no cloud dependency, and no way for anyone (including us) to access your credentials.

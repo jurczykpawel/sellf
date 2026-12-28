@@ -1,4 +1,5 @@
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
+import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { DEFAULT_ECB_BASE_URL } from '@/lib/services/currencyService';
 
 export function assertTrustedProxyConfig(): void {
@@ -134,13 +135,32 @@ export function assertPublicBaseUrl(): void {
   }
 }
 
+/** An optional SELLF_ADMIN_EMAIL that is not one address would leave a new shop without an administrator. */
+export function assertAdminEmail(): void {
+  const value = process.env.SELLF_ADMIN_EMAIL?.trim();
+  if (!value || isValidEmailFormat(value)) return;
+  throw new Error('Refusing to start: SELLF_ADMIN_EMAIL is not an e-mail address. Set one address, without quotes, or remove it.');
+}
+
+/** A template line copied with its comment (`NAME=   # openssl rand ...`) is a publicly known value. */
+export function assertSecretsAreNotTemplateText(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+  for (const name of ['CHECKOUT_BINDING_SECRET', 'LOGINWALL_SECRET', 'APP_ENCRYPTION_KEY', 'CRON_SECRET']) {
+    if (process.env[name]?.trim().startsWith('#')) {
+      throw new Error(`Refusing to start: ${name} starts with "#", so it holds a comment instead of a secret. Generate a value and set it.`);
+    }
+  }
+}
+
 /** Run every production startup gate in one call. */
 export function assertProductionStartupConfig(): void {
   assertNodeEnvIsSet();
   assertPublicBaseUrl();
   assertTrustedProxyConfig();
   assertNonProductionFlagsOff();
+  assertSecretsAreNotTemplateText();
   assertCheckoutBindingSecret();
   assertAppEncryptionKey();
   assertCurrencyProviderBaseUrl();
+  assertAdminEmail();
 }

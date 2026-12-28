@@ -7,6 +7,7 @@ import { fillInvoiceParty, mockGusNotFound } from './helpers/invoice-section';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
 import { deleteCoupons } from './helpers/db-cleanup';
+import { transferPlacement } from './helpers/transfer-placement';
 
 let product: { id: string; slug: string }, code: string, couponId: string;
 let bank: Record<string, unknown>;
@@ -62,10 +63,9 @@ test('product 49 from coupon link places a transfer for 30', async ({ page }) =>
   await page.getByLabel('Email', { exact: true }).fill(`price-${randomUUID()}@example.com`);
   await page.getByRole('checkbox', { name: /Zgadzam/ }).check();
   await expect(page.getByTestId('order-summary-total')).toContainText('30,00');
-  const response = page.waitForResponse('**/api/orders/bank-transfer');
-  await page.getByRole('button', { name: 'Zamawiam z obowiązkiem zapłaty' }).click();
-  const result = await response; expect(result.status()).toBe(200);
-  const body = await result.json(); expect(body.amount).toBe(3000);
+  const { status, body } = await transferPlacement<{ orderId: string; amount: number }>(page, () => page.getByRole('button', { name: 'Zamawiam z obowiązkiem zapłaty' }).click());
+  expect(status).toBe(200);
+  expect(body.amount).toBe(3000);
   const tx = await checked(await db.from('payment_transactions').select('amount,coupon_id').eq('id', body.orderId).single());
   expect(Number(tx.amount)).toBe(3000); expect(tx.coupon_id).toBe(couponId);
 });

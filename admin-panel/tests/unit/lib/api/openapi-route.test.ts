@@ -27,6 +27,22 @@ describe('GET /api/v1/openapi.json', () => {
     expect(await second.text()).toBe('');
   });
 
+  it.each([
+    ['weak form', (etag: string) => `W/${etag}`],
+    ['list', (etag: string) => `"other", ${etag}`],
+    ['any', () => '*'],
+  ])('answers 304 to If-None-Match in %s', async (_name, header) => {
+    const etag = (await GET(new NextRequest(url))).headers.get('etag')!;
+    const response = await GET(new NextRequest(url, { headers: { 'if-none-match': header(etag) } }));
+    expect(response.status).toBe(304);
+  });
+
+  it('sends the document for another ETag', async () => {
+    const response = await GET(new NextRequest(url, { headers: { 'if-none-match': 'W/"other", "else"' } }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).openapi).toBe('3.1.0');
+  });
+
   it('ignores a forged Host header (relative server URL)', async () => {
     const response = await GET(new NextRequest(url, { headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example' } }));
     expect(await response.text()).not.toContain('evil.example');

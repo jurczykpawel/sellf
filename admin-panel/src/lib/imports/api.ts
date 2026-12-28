@@ -335,13 +335,14 @@ const DEADLOCK = '40P01';
  * `import_history_items`, repeated on a deadlock (two requests locking the same buyers in a different order): the
  * transaction was rolled back, so a repeat is safe. Other errors are returned for the route to map.
  */
-export async function callImportHistoryItems(admin: SupabaseClient, args: { batch: string; items: unknown[]; rejections: (string | null)[]; dryRun: boolean },
+export async function callImportHistoryItems(admin: SupabaseClient, args: { batch: string; items: unknown[]; rejections: (string | null)[]; dryRun: boolean; actor?: string; apiKeyId?: string },
   attempts: number = IMPORT_RPC_ATTEMPTS): Promise<{ data: ImportRpcResult | null; error: { code?: string; message: string } | null }> {
   let last: { data: ImportRpcResult | null; error: { code?: string; message: string } | null } = { data: null, error: null };
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const { data, error } = await admin.rpc('import_history_items', {
       p_batch: args.batch, p_items: args.items, p_dry_run: args.dryRun,
       p_rejections: args.rejections.some(Boolean) ? args.rejections : null,
+      ...(args.actor ? { p_actor: args.actor } : {}), ...(args.apiKeyId ? { p_api_key_id: args.apiKeyId } : {}),
     });
     last = { data: data as ImportRpcResult | null, error };
     if (error?.code !== DEADLOCK) return last;

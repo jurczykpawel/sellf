@@ -49,6 +49,10 @@ function createRecordingClient(options: { row?: Record<string, unknown> | null; 
               record.filters.push(['is', column, value]);
               return chain;
             },
+            not(column: string, operator: string, value: unknown) {
+              record.filters.push(['not', column, `${operator} ${value}`]);
+              return chain;
+            },
             select: () => chain,
             then: (resolve: (value: typeof result) => unknown) => resolve(result),
           };
@@ -116,7 +120,8 @@ describe('capi-token storage helper', () => {
     expect(JSON.stringify(update.payload)).not.toContain(TOKEN);
     // Compare-and-swap: only replaces the exact legacy value, never a newer save.
     expect(update.filters).toContainEqual(['eq', 'id', 1]);
-    expect(update.filters).toContainEqual(['eq', 'facebook_capi_token', TOKEN]);
+    expect(update.filters).toContainEqual(['not', 'facebook_capi_token', 'is null']);
+    expect(JSON.stringify(update.filters)).not.toContain(TOKEN);
     expect(update.filters).toContainEqual(['is', 'facebook_capi_token_encrypted', null]);
 
     const decrypted = await decryptSecret({

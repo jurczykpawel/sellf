@@ -274,7 +274,7 @@ test.describe('Link bound to the requesting browser', () => {
       await otherPage.goto(link);
       const pressed = otherPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/auth/callback'));
       await otherPage.locator(SIGN_IN_BUTTON).click();
-      expect((await pressed).status()).toBe(303);
+      expect((await pressed).status()).toBe(200);
       await expect(otherPage).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
     } finally {
       await other.close();

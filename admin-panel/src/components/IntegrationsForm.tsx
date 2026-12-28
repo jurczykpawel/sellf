@@ -57,10 +57,10 @@ export default function IntegrationsForm({ initialData, hasExternalConsent }: In
       const result = await updateIntegrationsConfig(changedData)
       if (result.error) {
         const details = 'details' in result ? result.details : undefined
-        const messages = Object.entries(details ?? {}).flatMap(([field, errors]) =>
-          field === 'ga4_measurement_id' ? [t('gtm.ga4MeasurementIdInvalid')] : errors
-        )
-        const summary = details && Object.hasOwn(details, 'ga4_measurement_id') ? '' : result.error
+        const fields = Object.entries(details ?? {})
+        const translated = (field: string) => t.has(`invalidFields.${field}`)
+        const messages = fields.flatMap(([field, errors]) => translated(field) ? [t(`invalidFields.${field}`)] : errors)
+        const summary = fields.length > 0 && fields.every(([field]) => translated(field)) ? '' : result.error
         toast.error([summary, messages.join(' ')].filter(Boolean).join(': '))
       } else {
         toast.success(t('messages.saveSuccess'))
@@ -178,6 +178,8 @@ export default function IntegrationsForm({ initialData, hasExternalConsent }: In
         {/* Content */}
         <div className="p-6">
           <form onSubmit={handleConfigSubmit}>
+            {/* Locked during a save: a change made then would stay on screen without being sent. */}
+            <fieldset disabled={loading} className="min-w-0">
             {/* Analytics Tab */}
             {activeTab === 'analytics' && (
               <div className="space-y-6 animate-in fade-in slide-in-from-top-2">
@@ -608,6 +610,7 @@ Facebook: 1 konwersja (deduplikacja po event_id)`}
                     <button type="submit" disabled={loading} className="px-4 py-2 bg-sf-accent-bg hover:bg-sf-accent-hover text-white">{loading ? t('messages.saving') : t('saveConfig')}</button>
                 </div>
             )}
+            </fieldset>
           </form>
 
           {/* Currency Tab */}

@@ -18,6 +18,7 @@ import { supabaseAdmin, createTestUser, createTestAdmin, setAuthSession } from '
 import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { extractMagicLink, waitForEmail, searchMessages, openMagicLink } from '../helpers/mailpit';
+import { arriveAtProduct } from '../helpers/guest-details';
 import { declineLinkSignup } from '../helpers/stripe-link';
 import { describeUnacknowledged, unacknowledged, type LogRow } from '../helpers/webhook-ack-report';
 
@@ -234,7 +235,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     }
     if (options.subscriptionFields && s.buyerId) {
       clock=await stripe.testHelpers.testClocks.create({frozen_time:Math.floor(Date.now()/1000)});
-      const customer=await stripe.customers.create({test_clock:clock.id,email:s.email});
+      const customer=await stripe.customers.create({test_clock:clock.id,email:s.email,metadata:{sellf_user_id:s.buyerId}});
       expect((await supabaseAdmin.from('stripe_customers').upsert({user_id:s.buyerId,stripe_customer_id:customer.id})).error).toBeNull();
     }
     if (options.event) {
@@ -347,7 +348,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
       await page.getByRole('button', { name: /Add to order/i }).click();
       await startNativeCheckout(page);
     }
-    if (hasProfile) {
+    if (hasProfile || options.loggedIn) {
       const emailInput = page.locator('input#checkoutEmail');
       const emailBox = page.locator('[data-test-email]');
       await expect(emailBox).toBeVisible({ timeout: 90000 });
@@ -371,7 +372,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     }
     if (!s.profile && !options.event && !s.netCouponQuantity) await page.locator('#fullName').fill('Stripe Test Buyer');
     if ((!s.subscription || options.subscriptionFields) && !options.event) await page.getByLabel(/License domain/).fill(s.domain);
-    const consents = page.getByRole('checkbox', { name: /^(I agree to the|I confirm the product will be linked to my account)/ });
+    const consents = page.getByRole('checkbox', { name: /^I agree to the/ });
     for (const consent of await consents.all()) if (await consent.isVisible()) await consent.check();
     if (!hasProfile) await expect(page.getByRole('checkbox', { name: 'I want a company invoice', exact: true })).not.toBeChecked();
     await fillCard(page, card);
@@ -540,7 +541,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         const magicLink = extractMagicLink(message.HTML || message.Text || '');
         expect(magicLink, 'Delivered post-checkout magic link').toBeTruthy();
         await openMagicLink(page, magicLink!);
-        await expect(page).toHaveURL(new RegExp(`/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
+        await arriveAtProduct(page, slug);
         await page.goto('/en/my-products');
         await expect(page).toHaveURL(/\/my-products(?:[/?]|$)/);
         const { data: buyerId, error: buyerError } = await supabaseAdmin.rpc('find_user_id_by_email', { p_email: s.email });

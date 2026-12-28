@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin } from './helpers/admin-auth';
-import { restoreBaselineTaxMode, setTaxMode } from './helpers/tax-mode';
+import { preserveTaxMode, restoreBaselineTaxMode, setTaxMode } from './helpers/tax-mode';
 import { formSectionButton, openFormSection } from './helpers/product-form';
 import { clickRowMenuItem, findProductRow } from './helpers/product-row';
 import pl from '../src/messages/pl.json';
@@ -41,12 +41,7 @@ test.afterAll(async () => {
   await adminCleanup();
 });
 
-// shop_config is a GLOBAL singleton. The stripe_tax badge test flips tax_mode='stripe_tax';
-// guarantee the baseline is restored after EVERY test in this file (see helpers/tax-mode.ts,
-// which also waits out the public shop_config cache) so no later checkout test sees stripe_tax.
-test.afterEach(async () => {
-  await restoreBaselineTaxMode(supabaseAdmin);
-});
+preserveTaxMode(supabaseAdmin);
 
 async function goToProducts(page: Page) {
   await loginAsAdmin(page, adminEmail, adminPassword);
@@ -293,7 +288,7 @@ test.describe('Product Creation Wizard', () => {
     const vatInput = page.locator('input#vat_rate');
     await expect(vatInput).not.toBeVisible();
 
-    // (tax_mode is restored to 'local' by the guaranteed afterEach — no in-body cleanup that
+    // (tax_mode is restored by the guaranteed afterEach — no in-body cleanup that
     //  would be skipped if an assertion above throws.)
 
     // Close without saving
@@ -716,9 +711,8 @@ test.describe('Section layout', () => {
 
 test.describe('Edit mode uses wizard', () => {
 
-  let editProductId: string;
-  const editSlug = `edit-mode-test-${Date.now()}`;
-  const editProductName = `Edit Mode Test Product ${Date.now()}`;
+  const editSlug = `edit-mode-test-${crypto.randomUUID()}`;
+  const editProductName = `Edit Mode Test Product ${crypto.randomUUID()}`;
 
   test.beforeAll(async () => {
     // Create a product to edit
@@ -739,7 +733,7 @@ test.describe('Edit mode uses wizard', () => {
       .single();
 
     if (error) throw error;
-    editProductId = data.id;
+    expect(data.slug).toBe(editSlug);
     createdProductSlugs.push(editSlug);
   });
 
@@ -814,9 +808,8 @@ test.describe('Edit mode uses wizard', () => {
 
 test.describe('Duplicate mode uses wizard', () => {
 
-  let sourceProductId: string;
-  const duplicateSourceName = `Duplicate Source Product ${Date.now()}`;
-  const sourceSlug = `dup-source-${Date.now()}`;
+  const duplicateSourceName = `Duplicate Source Product ${crypto.randomUUID()}`;
+  const sourceSlug = `dup-source-${crypto.randomUUID()}`;
 
   test.beforeAll(async () => {
     const { data, error } = await supabaseAdmin
@@ -836,7 +829,7 @@ test.describe('Duplicate mode uses wizard', () => {
       .single();
 
     if (error) throw error;
-    sourceProductId = data.id;
+    expect(data.slug).toBe(sourceSlug);
     createdProductSlugs.push(sourceSlug);
   });
 

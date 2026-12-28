@@ -5,7 +5,7 @@
  *
  * @see docs/agents/features/consent-providers.md
  */
-import { ADAPTER_SCRIPT_HOSTS, externalSettings, resolveConfiguredAdapter, type ConsentModeConfig, type SnippetScript } from './settings';
+import { ADAPTER_SCRIPT_HOSTS, cspOrigin, externalSettings, resolveConfiguredAdapter, type ConsentModeConfig, type SnippetScript } from './settings';
 
 /** TrackStack's visitor-prefs.js, served by Sellf itself. */
 export const TRACKSTACK_SCRIPT_PATH = '/vendor/trackstack/visitor-prefs.js';
@@ -52,16 +52,6 @@ export function consentHeadScripts(config: ConsentModeConfig | null | undefined,
 
 export interface ExternalCspSources { connect: string[]; frame: string[]; style: string[]; font: string[]; img: string[] }
 
-function httpsOrigin(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' ? url.origin : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Origins the banner code and the TrackStack tools talk to; empty for the Sellf banner. */
 export function externalConsentCspSources(config: ConsentModeConfig | null | undefined): ExternalCspSources {
   const out: ExternalCspSources = { connect: [], frame: [], style: [], font: [], img: [] };
@@ -73,7 +63,7 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
   };
   const all = ['connect', 'frame', 'style', 'font', 'img'] as const;
 
-  for (const script of settings.snippet) add(httpsOrigin(script.src), ...all);
+  for (const script of settings.snippet) add(cspOrigin(script.src), ...all);
   for (const origin of settings.origins ?? []) add(origin, ...all);
   const adapter = resolveConfiguredAdapter(settings);
   for (const host of (adapter && ADAPTER_SCRIPT_HOSTS[adapter]) || []) add(`https://${host}`, ...all);
@@ -82,7 +72,7 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
   if (ts) {
     const tools = Array.isArray(ts.tools) ? ts.tools.filter((t): t is string => typeof t === 'string') : [];
     const sgtm = (Array.isArray(ts.sgtmOrigins) ? ts.sgtmOrigins : [])
-      .map(httpsOrigin).filter((o): o is string => o !== null);
+      .map(cspOrigin).filter((o): o is string => o !== null);
     if (tools.length) {
       add('https://www.googletagmanager.com', 'connect', 'img');
       for (const origin of sgtm) add(origin, 'connect', 'img', 'frame');
@@ -93,7 +83,7 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
     }
     if (tools.includes('meta-pixel')) add('https://www.facebook.com', 'connect', 'img');
     const umami = ts.umami as { src?: unknown } | undefined;
-    if (umami) add(httpsOrigin(umami.src), 'connect');
+    if (umami) add(cspOrigin(umami.src), 'connect');
   }
   return out;
 }
