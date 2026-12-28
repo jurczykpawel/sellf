@@ -92,7 +92,7 @@ Defaults: disabled, no external analytics requests, no consent banner. Copy `.en
 - `PUBLIC_GTM_ID` enables a GTM container.
 - `ANALYTICS_EXTRA_ORIGINS` lists additional HTTPS origins required by that container, separated by spaces, for the generated CSP. Do not add a wildcard.
 
-Nothing loads before consent. Reject and accept have equal prominence. Visitors can save granular choices, reopen settings, or withdraw consent. The choice is kept in local storage for 180 days. CTA and section events carry a shared `event_id` across Umami/GTM. Configure server-side deduplication in the chosen container. Withdrawal reloads the page and clears common first-party measurement cookies. Complete provider/retention disclosures in the privacy pages before enabling a real container; container tags and server-side destinations require separate verification.
+Umami sets no cookies, so on `sellf.app` it counts visits from the first page view, without a banner (house rule for all our sites). The consent dialog appears only with `PUBLIC_GTM_ID`, and GTM never loads before consent. Reject and accept have equal prominence. Visitors can save granular choices, reopen settings, or withdraw consent. The choice is kept in local storage for 180 days. CTA and section events carry a shared `event_id` across Umami/GTM. Configure server-side deduplication in the chosen container. Withdrawal reloads the page and clears common first-party measurement cookies. Complete provider/retention disclosures in the privacy pages before enabling a real container; container tags and server-side destinations require separate verification.
 
 ## Verification
 
@@ -108,6 +108,7 @@ Artifacts, screenshots and recordings go to ignored `artifacts/`. Analytics test
 ```sh
 PUBLIC_ANALYTICS_ENABLED=true PUBLIC_UMAMI_WEBSITE_ID=00000000-0000-0000-0000-000000000000 PUBLIC_UMAMI_SCRIPT_URL=https://metrics.example.test/script.js PUBLIC_GTM_ID=GTM-TEST bunx astro build --outDir artifacts/analytics-dist
 PUBLIC_ANALYTICS_ENABLED=true PUBLIC_UMAMI_WEBSITE_ID=00000000-0000-0000-0000-000000000000 PUBLIC_UMAMI_SCRIPT_URL=https://metrics.example.test/script.js PUBLIC_GTM_ID=GTM-TEST PUBLISH_DIR=../artifacts/analytics-dist/ node scripts/publishing.mjs
+# the same two commands without PUBLIC_GTM_ID, into artifacts/umami-dist
 bun run test:consent
 ```
 
