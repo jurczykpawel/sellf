@@ -126,7 +126,11 @@ Zmiana koszyka aktualizuje pozycje w tej samej otwartej sesji Stripe Checkout na
 
 Jeśli po kliknięciu **Zapłać** połączenie się urwie, kupujący odświeży stronę albo wróci z banku, kasa sprawdzi wynik poprzedniej próby. Gdy widać komunikat **Sprawdzamy płatność**, warto zostawić stronę otwartą. Jeśli bank nadal czeka na zgodę, kupujący może zatwierdzić płatność w aplikacji banku albo wybrać **Zacznij od nowa**.
 
-Kasa czeka na zatwierdzenie do 90 sekund. Po tym czasie, po zmianie koszyka lub po kliknięciu **Zacznij od nowa** kasa prosi Stripe o zamknięcie niezatwierdzonej próby. Kolejną płatność umożliwi dopiero wtedy, gdy Stripe potwierdzi zamknięcie.
+Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi Stripe o zamknięcie próby tylko wtedy, gdy kolejne sprawdzenie potwierdzi, że bank nadal czeka na zgodę. Ponowienie po chwilowym błędzie z tym samym koszykiem pozostawia płatność otwartą.
+
+Po zmianie koszyka lub wybraniu **Zacznij od nowa** kasa od razu prosi Stripe o zamknięcie próby. Podczas anulowania wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie.
+
+Jeśli pierwsza płatność za subskrypcję się nie uda, kasa sprawdza jeszcze raz, czy bank w międzyczasie pobrał pieniądze. Gdy Stripe potwierdzi odmowę, kasa kończy subskrypcję i unieważnia otwartą fakturę. Dzięki temu Stripe nie pobierze za nią pieniędzy po rozpoczęciu kolejnej próby.
 
 Gdy bank już przetwarza płatność, nawet kupon na 100% zniżki nie uruchomi kolejnej płatności ani nie przyzna darmowego dostępu. Po udanej płatności kupujący zobaczy potwierdzenie. Po nieudanej próbie, także przy subskrypcji, kasa pokaże powód odmowy, jeśli go zna, i pozwoli dokończyć zakup z aktualną zawartością koszyka.
 

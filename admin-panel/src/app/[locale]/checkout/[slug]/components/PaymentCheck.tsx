@@ -45,12 +45,6 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
     !attempt.code || attempt.code === CHECKOUT_PAYMENT_ACTION ? 'action' : 'waiting',
   );
   useEffect(() => {
-    if (phase !== 'action') return;
-    const timeout = setTimeout(() => setPhase('restart'), 90_000);
-    return () => clearTimeout(timeout);
-  }, [phase]);
-
-  useEffect(() => {
     notice.current?.focus();
     const { clientSecret, bindingToken, code } = attempt;
     const paid = () => {
@@ -60,29 +54,49 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
       window.location.replace(url.replace('{CHECKOUT_SESSION_ID}', sessionId));
     };
     if (code === CHECKOUT_PAYMENT_PAID) return paid();
-    let stopped = false;
+    const deadline = phase === 'action' ? Date.now() + 90_000 : Infinity;
+    let generation = 0;
     let delay = 3000;
     let timer: ReturnType<typeof setTimeout>;
     async function check() {
+      const request = ++generation;
+      const afterDeadline = Date.now() >= deadline;
       try {
         const response = await closeAttempt(productId, { clientSecret, bindingToken }, { cancelAction: phase === 'restart' });
-        if (stopped) return;
+        if (request !== generation) return;
         if (response.status === 403) return onClosed();
         const data = await response.json();
-        if (stopped) return;
+        if (request !== generation) return;
         if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PAID) return paid();
-        if (response.status === 409 && data.code === CHECKOUT_PAYMENT_ACTION) setPhase('action');
+        if (response.status === 409 && data.code === CHECKOUT_PAYMENT_ACTION) {
+          setPhase(afterDeadline ? 'restart' : 'action');
+        }
         if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PENDING) setPhase('waiting');
         if (response.ok && data.success === true) return onClosed();
       } catch { /* A lost response leaves the outcome unknown. */ }
-      if (!stopped) {
-        timer = setTimeout(check, delay);
+      if (request === generation) {
+        const remaining = deadline - Date.now();
+        timer = setTimeout(check, afterDeadline ? delay : Math.min(delay, Math.max(0, remaining)));
         delay = Math.min(delay * 2, 30000);
       }
     }
+    function stop() {
+      generation++;
+      clearTimeout(timer);
+    }
+    function onVisibilityChange() {
+      stop();
+      if (!document.hidden) void check();
+    }
     if (phase === 'restart') void check();
-    else timer = setTimeout(check, delay);
-    return () => { stopped = true; clearTimeout(timer); };
+    else {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      if (!document.hidden) timer = setTimeout(check, delay);
+    }
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [phase, productId, slug, attempt, onClosed, locale, successUrl]);
 
   return (
@@ -91,7 +105,7 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
         <LoaderCircle aria-hidden className="size-6 shrink-0 text-sf-accent motion-safe:animate-spin" />
         <h2 className="text-xl font-semibold text-sf-heading">{t('checkingPayment')}</h2>
       </div>
-      <p className="mt-3 leading-relaxed text-sf-body">{t('checkingPaymentNote')}</p>
+      <p className="mt-3 leading-relaxed text-sf-body">{t(phase === 'restart' ? 'cancelingPaymentNote' : 'checkingPaymentNote')}</p>
       {phase === 'action' && (
         <>
           <p className="mt-2 text-sm text-sf-body">{t('bankApprovalNote')}</p>

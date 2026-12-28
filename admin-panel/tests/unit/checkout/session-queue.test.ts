@@ -23,7 +23,7 @@ describe('checkout session queue', () => {
     queue.update({ key: 'two-bumps', run: runLast, apply, fail: vi.fn() });
     expect(runLast).not.toHaveBeenCalled();
     first.resolve(identity('cs_test_first'));
-    await vi.waitFor(() => expect(runLast).toHaveBeenCalledWith(identity('cs_test_first')));
+    await vi.waitFor(() => expect(runLast).toHaveBeenCalledWith(identity('cs_test_first'), true));
     expect(runIntermediate).not.toHaveBeenCalled();
     expect(apply).not.toHaveBeenCalled();
     last.resolve(identity('cs_test_last'));
@@ -54,7 +54,7 @@ describe('checkout session queue', () => {
     await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(1));
     const retry = vi.fn(async () => identity('cs_test_retry'));
     queue.update({ key: 'bump', run: retry, apply, fail });
-    await vi.waitFor(() => expect(retry).toHaveBeenCalledWith(identity('cs_test_first')));
+    await vi.waitFor(() => expect(retry).toHaveBeenCalledWith(identity('cs_test_first'), true));
   });
   it('recreates the original cart when a superseded replacement fails after expiration', async () => {
     const apply = vi.fn();
@@ -68,7 +68,7 @@ describe('checkout session queue', () => {
     const retry = vi.fn(async () => identity('cs_test_retry'));
     queue.update({ key: 'base', run: retry, apply, fail });
     reject(new Error('replacement unavailable'));
-    await vi.waitFor(() => expect(retry).toHaveBeenCalledWith(identity('cs_test_first')));
+    await vi.waitFor(() => expect(retry).toHaveBeenCalledWith(identity('cs_test_first'), false));
     expect(fail).not.toHaveBeenCalled();
   });
 
@@ -142,7 +142,7 @@ it('replaces a retained quote only when the priced cart changed', async () => {
   await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce()); queue.pause();
   const changed = vi.fn(async () => ({ clientSecret: 'quote-b' }));
   queue.update({ key: 'quantity-2', run: changed, apply, fail: vi.fn() });
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(quote));
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(quote, true));
   await vi.waitFor(() => expect(apply).toHaveBeenLastCalledWith({ clientSecret: 'quote-b' }));
   queue.update(null); await vi.waitFor(() => expect(expire).toHaveBeenCalledWith({ clientSecret: 'quote-b' }, false));
 });

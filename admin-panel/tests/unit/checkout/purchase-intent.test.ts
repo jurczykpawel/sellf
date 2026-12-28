@@ -43,6 +43,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
     return React.createElement('div', { 'data-testid': 'payment-fields' });
   },
 }));
+import PaymentCheck from '@/app/[locale]/checkout/[slug]/components/PaymentCheck';
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
 afterEach(() => { vi.useRealTimers(); cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
 it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a separate continue step', async locale => {
@@ -582,4 +583,78 @@ it.each(['processing', 'restart'])('keeps waiting through %s when there is no co
   expect(requests.slice(1).every(body => body.expireOnly && !!body.cancelAction === (mode === 'restart'))).toBe(true);
   expect(screen.queryByTestId('payment-fields')).toBeNull();
   expect(window.sessionStorage.getItem(key)).toContain('cs_test_bank');
+});
+
+it('retries the same event session after returning from the bank and a 503 without canceling approval', async () => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Workshop', price: 49, currency: 'PLN', event_mode: true } as Product;
+  const session = { id: crypto.randomUUID(), title: 'Workshop', startsAt: '2099-01-01T12:00:00Z', timezone: 'UTC', currentTier: { price: 49 } };
+  const pair = { clientSecret: 'cs_test_event_secret_value', bindingToken: 'binding', checkoutSessionId: 'cs_test_event' };
+  const requests: Record<string, unknown>[] = [];
+  mocks.search = 'email=' + product.slug + '@example.com';
+  mocks.fetch.mockImplementation(async (url, init) => {
+    if (url.includes('/availability')) return Response.json({ sessions: [session] });
+    if (url === '/api/update-payment-metadata') return Response.json({ success: true });
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (!body.clientSecret) return Response.json(pair);
+    if (body.expireOnly) return Response.json({}, { status: 503 });
+    return Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  mocks.confirm.mockReturnValueOnce(new Promise(() => {}));
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false })));
+  await screen.findByTestId('payment-fields');
+  fireEvent.click(screen.getByRole('button', { name: /Pay/ }));
+  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce());
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); });
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose a session' }));
+  await screen.findByRole('button', { name: 'Start over' });
+  expect(requests.at(-1)).toMatchObject({ clientSecret: pair.clientSecret, sessionId: session.id });
+  expect(requests.some(body => body.cancelAction)).toBe(false);
+});
+
+function renderApproval(locale: 'en' | 'pl') {
+  const attempt = { clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', code: 'CHECKOUT_PAYMENT_ACTION' };
+  const onClosed = vi.fn();
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', mocks.fetch);
+  render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en },
+    React.createElement(PaymentCheck, { productId: crypto.randomUUID(), slug: crypto.randomUUID(), attempt, onClosed })));
+  return onClosed;
+}
+
+it.each(['ACTION', 'PENDING'])('checks a resumed tab before acting on a fresh %s response', async code => {
+  const cancels: boolean[] = [];
+  let respond!: (response: Response) => void;
+  mocks.fetch.mockImplementation((_, init) => {
+    cancels.push(!!JSON.parse(init.body).cancelAction);
+    return new Promise<Response>(resolve => { respond = resolve; });
+  });
+  renderApproval('en');
+  vi.setSystemTime(Date.now() + 300_000);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(cancels).toEqual([false]);
+  await act(async () => { vi.advanceTimersByTime(91_000); });
+  expect(cancels).toEqual([false]);
+  await act(async () => respond(Response.json({ code: 'CHECKOUT_PAYMENT_' + code }, { status: 409 })));
+  expect(cancels).toEqual(code === 'ACTION' ? [false, true] : [false]);
+});
+
+it.each([
+  ['en', 'We’re canceling your previous payment attempt. This may take a moment.'],
+  ['pl', 'Anulujemy poprzednią próbę płatności. To może chwilę potrwać.'],
+] as const)('reports cancellation through a temporary outage in %s', async (locale, message) => {
+  let offline = true;
+  mocks.fetch.mockImplementation(async () => offline ? Response.json({}, { status: 503 }) : Response.json({ success: true }));
+  const closed = renderApproval(locale);
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByRole('status').textContent).toContain(message);
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+  expect(screen.getByRole('status').textContent).toContain(message);
+  expect(closed).not.toHaveBeenCalled();
+  offline = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(closed).toHaveBeenCalledOnce();
 });

@@ -701,7 +701,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
     sessionQueue.update({
       key: checkoutSessionSignature,
-      run: async previous => {
+      run: async (previous, cartChanged) => {
         const update = async () => {
           const attribution = await readBrowserAttribution();
           // One wait covers the retries too: Stripe Elements bounds the whole server update.
@@ -721,7 +721,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               quantity,
               sessionId: product.event_mode ? eventSessionId : undefined,
               clientSecret: prior?.clientSecret,
-              cancelAction: previous ? true : undefined,
+              cancelAction: cartChanged || undefined,
               bindingToken: prior?.bindingToken ?? undefined,
               ownSession: own,
               email: email?.trim() || undefined,

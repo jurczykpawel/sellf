@@ -56,7 +56,8 @@ interface ManagedCheckoutProps {
 export default function ManagedCheckout(props: ManagedCheckoutProps) {
   const { productId, slug, userId, stripe, disabled } = props;
   const t = useTranslations('checkout.managed');
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [session, setSession] = useState<ManagedSession | null>(null);
+  const clientSecret = session?.clientSecret;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailInvalid, setEmailInvalid] = useState(false);
@@ -93,9 +94,10 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
           : data.details || data.errors ? t('fixFields') : t('failed'));
         return;
       }
-      store(slug, { clientSecret: data.clientSecret, bindingToken: data.bindingToken, userId });
+      const opened = { clientSecret: data.clientSecret, bindingToken: data.bindingToken, userId };
+      store(slug, opened);
       props.onOrder(data);
-      setClientSecret(data.clientSecret);
+      setSession(opened);
     } catch {
       setError(t('failed'));
     } finally {
@@ -106,18 +108,18 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
   async function back() {
     setBusy(true);
     setError(null);
-    const previous = readManagedSession(slug, userId);
     try {
-      if (!clientSecret) return;
-      const response = await closeAttempt(productId, { clientSecret, bindingToken: previous?.bindingToken }, { cancelAction: true });
-      if (previous && response.status === 409) {
+      if (!session) return;
+      const { clientSecret, bindingToken } = session;
+      const response = await closeAttempt(productId, { clientSecret, bindingToken }, { cancelAction: true });
+      if (response.status === 409) {
         const { code } = await response.json();
-        if (needsPaymentCheck(code)) return props.onPaymentCheck?.({ ...previous, code });
+        if (needsPaymentCheck(code)) return props.onPaymentCheck?.({ ...session, code });
       }
       if (!response.ok && response.status !== 403) throw new Error('Unable to close the payment');
       forgetFinishedSession(slug, clientSecret.split('_secret_')[0]);
       props.onOrder(null);
-      setClientSecret(null);
+      setSession(null);
     } catch {
       setError(t('backFailed'));
     } finally {

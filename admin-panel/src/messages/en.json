@@ -551,6 +551,7 @@
     },
     "loadError": "Failed to load checkout. Please try again later.",
     "startOver": "Start over",
+    "cancelingPaymentNote": "We’re canceling your previous payment attempt. This may take a moment.",
     "bankApprovalNote": "We’ll wait up to 90 seconds for bank approval. Starting over cancels this attempt.",
     "checkingPayment": "Checking your payment",
     "checkingPaymentNote": "Please don’t pay again. We’ll show you the result as soon as your bank responds.",

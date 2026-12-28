@@ -4,6 +4,7 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
+import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
@@ -37,13 +38,8 @@ async function intentStatus(stripe: Stripe, reference?: string | Stripe.PaymentI
   return typeof reference === 'string' ? (await stripe.paymentIntents.retrieve(reference)).status : reference?.status;
 }
 
-async function subscriptionPaymentStatus(stripe: Stripe, subscription: Stripe.Checkout.Session['subscription']) {
-  const sub = typeof subscription === 'string' ? await stripe.subscriptions.retrieve(subscription) : subscription;
-  const invoice = sub?.latest_invoice;
-  if (!invoice) return;
-  const payments = await stripe.invoicePayments.list({
-    invoice: typeof invoice === 'string' ? invoice : invoice.id, expand: ['data.payment.payment_intent'],
-  });
+async function invoicePaymentStatus(stripe: Stripe, invoice: string) {
+  const payments = await stripe.invoicePayments.list({ invoice, expand: ['data.payment.payment_intent'] });
   if (payments.data.some(item => item.status === 'paid')) return 'succeeded';
   const open = payments.data.filter(item => item.status === 'open');
   // An incomplete list or several outstanding attempts cannot establish failure.
@@ -52,9 +48,33 @@ async function subscriptionPaymentStatus(stripe: Stripe, subscription: Stripe.Ch
   if (payments.data.length && payments.data.every(item => item.status === 'canceled')) return 'canceled';
 }
 
+async function subscriptionPaymentStatus(stripe: Stripe, session: Stripe.Checkout.Session) {
+  const sub = typeof session.subscription === 'string' ? await stripe.subscriptions.retrieve(session.subscription) : session.subscription;
+  if (sub?.status === 'canceled' || sub?.status === 'incomplete_expired') return 'canceled';
+  if (!sub?.latest_invoice) return;
+  const id = typeof sub.latest_invoice === 'string' ? sub.latest_invoice : sub.latest_invoice.id;
+  const status = await invoicePaymentStatus(stripe, id);
+  if (status !== 'requires_payment_method' && status !== 'canceled') return status;
+
+  // A retry can settle the first invoice while the buyer returns to checkout.
+  const latest = await stripe.checkout.sessions.retrieve(session.id);
+  if (latest.payment_status === 'paid' || latest.payment_status === 'no_payment_required') return 'succeeded';
+  const invoice = await stripe.invoices.retrieve(id);
+  if (invoice.status === 'paid') return 'succeeded';
+  if (invoice.billing_reason !== 'subscription_create') return;
+  const current = await invoicePaymentStatus(stripe, id);
+  if (current !== 'requires_payment_method' && current !== 'canceled') return current;
+  await endInStripe(stripe, sub.id);
+  // Stripe can void the first invoice itself. Otherwise cancellation stops only automatic collection.
+  const finalInvoice = await stripe.invoices.retrieve(id);
+  if (finalInvoice.status === 'paid') return 'succeeded';
+  if (finalInvoice.status === 'open') await stripe.invoices.voidInvoice(id);
+  return 'canceled';
+}
+
 async function paymentOutcome(stripe: Stripe, session: Stripe.Checkout.Session, cancelAction: boolean): Promise<ExpirationResult | null> {
   const status = session.mode === 'subscription' && session.status === 'complete' && session.payment_status === 'unpaid'
-    ? await subscriptionPaymentStatus(stripe, session.subscription) : await intentStatus(stripe, session.payment_intent);
+    ? await subscriptionPaymentStatus(stripe, session) : await intentStatus(stripe, session.payment_intent);
   if (session.payment_status === 'paid' || status === 'succeeded'
     || (session.status === 'complete' && session.payment_status === 'no_payment_required')) {
     return { success: true, outcome: 'paid' };

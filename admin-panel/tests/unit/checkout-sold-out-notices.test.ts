@@ -31,13 +31,16 @@ it.each([[true, 0], [false, 1]])('sale units gone=%s shows the lowest-price row 
   expect(screen.queryAllByTestId('omnibus')).toHaveLength(rows);
 });
 
-it.each(['open', 'back', 'refused'])('checks the saved managed payment on %s', async action => {
+it.each(['open', 'back', 'cleared', 'refused'])('checks the saved managed payment on %s', async action => {
   const slug = crypto.randomUUID();
   const key = 'sellf:managed-session:' + slug;
   const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding', userId: null };
   const onPaymentCheck = vi.fn();
   const pending = { code: 'CHECKOUT_PAYMENT_PENDING' };
-  const post = vi.fn(async () => Response.json(pending, { status: action === 'refused' ? 403 : 409 }));
+  const post = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    return Response.json(pending, { status: action === 'refused' || body.bindingToken !== pair.bindingToken ? 403 : 409 });
+  });
   if (action === 'open') window.localStorage.setItem(key, JSON.stringify(pair));
   else post.mockResolvedValueOnce(Response.json(pair));
   vi.stubGlobal('fetch', post);
@@ -46,13 +49,20 @@ it.each(['open', 'back', 'refused'])('checks the saved managed payment on %s', a
       askEmail: false, email: '', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
       validate: () => true, buildBody: async () => ({}), onPaymentCheck, onRefused: vi.fn(), onFreeAccess: vi.fn(), onOrder: vi.fn() }));
     fireEvent.click(screen.getByRole('button'));
-    if (action !== 'open') fireEvent.click(await screen.findByRole('button', { name: /back/ }));
+    if (action !== 'open') {
+      const back = await screen.findByRole('button', { name: /back/ });
+      if (action === 'cleared') window.localStorage.removeItem(key);
+      fireEvent.click(back);
+      expect(JSON.parse(String(post.mock.calls[1][1].body))).toMatchObject({
+        clientSecret: pair.clientSecret, bindingToken: pair.bindingToken, cancelAction: true, expireOnly: true,
+      });
+    }
     if (action === 'refused') {
       await waitFor(() => expect(window.localStorage.getItem(key)).toBeNull());
       expect(screen.queryByTestId('managed-payment')).toBeNull();
       return;
     }
     await waitFor(() => expect(onPaymentCheck).toHaveBeenCalledWith({ ...pair, ...pending }));
-    expect(window.localStorage.getItem(key)).toBe(JSON.stringify(pair));
+    expect(window.localStorage.getItem(key)).toBe(action === 'cleared' ? null : JSON.stringify(pair));
   } finally { window.localStorage.removeItem(key); }
 });
