@@ -53,6 +53,8 @@ export default {
         release();
         const toast = r.page.getByText(m('checkout.couponAutoApplied').replace('{code}', data.code), { exact: true });
         await toast.waitFor({ timeout: 60_000 });
+        // Only a look puts the message in the film; the picture below is for the text.
+        await r.look(toast);
         await total.getByText(data.total).first().waitFor({ timeout: 60_000 });
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [title, toast, total], 40, 440);
