@@ -31,7 +31,7 @@ export default {
         // The toast sits in the column of the page, and the answer waits for the sentence that announces it.
         await r.page.addInitScript(() => {
           const sheet = new CSSStyleSheet();
-          sheet.replaceSync('[data-sonner-toaster] { left:50% !important; right:auto !important; transform:translateX(-50%) }');
+          sheet.replaceSync('html body [data-sonner-toaster] { display:block !important; left:50% !important; right:auto !important; transform:translateX(-50%) }');
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
         const gate = new Promise((done) => { release = done; });
