@@ -79,10 +79,10 @@ export default {
     },
     {
       say: {
-        pl: 'Adres Ewy idzie od razu do programu do maili, a Magda widzi go w logach webhooka. Przed kolejną edycją pisze do tej listy i zmienia obie daty. Kto kupił wcześniej, nadal ma dostęp.',
-        en: 'Emma’s address goes straight to the email tool, and Megan sees it in the webhook log. Before the next round she writes to that list and changes both dates. Everyone who bought keeps their access.',
+        pl: 'Adres Ewy idzie od razu do programu do maili, a w logach webhooka widać udaną wysyłkę. Przed kolejną edycją pisze do tej listy i zmienia obie daty. Kto kupił wcześniej, nadal ma dostęp.',
+        en: 'Emma’s address goes straight to the email tool, and the webhook log shows the successful delivery. Before the next round she writes to that list and changes both dates. Everyone who bought keeps their access.',
       },
-      shot: { name: 'krok-3-adres', alt: { pl: 'Log webhooka z adresem osoby zapisanej na listę', en: 'The webhook log with the address of the person who joined the waitlist' } },
+      shot: { name: 'krok-3-logi', alt: { pl: 'Logi webhooka z udaną wysyłką zapisu na listę', en: 'Webhook logs with a successful waitlist delivery' } },
       async run(r, { locale, data, m, signIn }) {
         // The reader's address stays on screen instead of the temporary public one.
         await r.page.route('**/api/v1/webhooks**', async (route) => {
@@ -95,12 +95,9 @@ export default {
         await r.go(`/${locale}/dashboard/webhooks`, logs);
         await r.click(logs, { wide: true });
         const dialog = r.page.getByRole('dialog');
-        await r.click(dialog.getByRole('button', { name: 'waitlist.signup' }));
-        const payload = dialog.locator('pre').first();
-        await r.page.addStyleTag({ content: '[role="dialog"] pre { height: auto !important; white-space: pre-wrap; word-break: break-all }' });
-        await payload.getByText(data.buyer).waitFor({ timeout: 60_000 });
-        await r.look(payload);
-        await r.shot(this.shot.name, [payload], 8, 440);
+        const row = dialog.getByText('200').first();
+        await r.look(row);
+        await r.shot(this.shot.name, [row, dialog.getByRole('heading').first()], 8, 440);
       },
     },
   ],

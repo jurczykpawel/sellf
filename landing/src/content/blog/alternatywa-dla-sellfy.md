@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Jaka alternatywa dla Sellfy, gdy kończy się limit sprzedaży? Możesz przejść na wyższy plan, płacić dopłatę od nadwyżki albo przenieść sklep na własny. Przy 12 000 $ rocznie Sellf kosztuje o 636 $ mniej niż Sellfy Business, ale serwerem zajmujesz się Ty.
+Jaka alternatywa dla Sellfy, gdy kończy się limit sprzedaży? Możesz przejść na wyższy plan, dopłacać 2% od nadwyżki albo przenieść się do własnego sklepu. Przy 12 000 $ rocznie Sellf kosztuje o 636 $ mniej niż Sellfy Business, ale serwerem zajmujesz się Ty.
 
 ## Kiedy kończy się limit i co wtedy?
 

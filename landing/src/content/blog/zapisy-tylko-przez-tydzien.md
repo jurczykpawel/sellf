@@ -37,7 +37,7 @@ W dniu startu i w dniu zamknięcia Magda nie klika niczego.
 
 Na liście wpisuje e-mail, akceptuje regulamin i klika **Powiadom mnie**. Adres trafia od razu do programu do maili, a w **Webhookach** widać, że wysyłka się udała. Sellf sam nie trzyma tej listy, więc to z programu do maili Magda napisze przed kolejną edycją.
 
-Poza terminem kurs znika ze sklepu i wyszukiwarki w sklepie. Do strony z zapisem prowadzi więc link, który sama rozsyłasz.
+Poza terminem kurs znika ze sklepu i z jego wyszukiwarki. Do strony z zapisem prowadzi więc link, który sama rozsyłasz.
 
 Jeśli nie włączysz zapisu na listę, nowa osoba po terminie nie zobaczy strony kursu wcale.
 
@@ -51,7 +51,7 @@ Okno czasowe sprawdza się, gdy kurs już istnieje. Jeśli dopiero badasz, czy k
 
 ## Ile zostaje z jednej edycji?
 
-To przykład, a nie wynik klientki. W jeden tydzień kupuje 20 osób po 390 zł. Stripe za standardową kartę z Europejskiego Obszaru Gospodarczego bierze 1,5% i 1 zł ([cennik Stripe](https://stripe.com/en-pl/pricing), sprawdzony 29.12.2026).
+To przykład, a nie wynik klientki. W tydzień kupuje 20 osób po 390 zł. Stripe za standardową kartę z Europejskiego Obszaru Gospodarczego bierze 1,5% i 1 zł ([cennik Stripe](https://stripe.com/en-pl/pricing), sprawdzony 29.12.2026).
 
 | | 20 osób po 390 zł |
 |---|---|
