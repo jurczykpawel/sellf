@@ -2747,5 +2747,6 @@
   "8f59b439ceaa1fde718e4b2f8e12d9a5323da469": ["none — the open checkout now matches what it shows after a refresh"],
   "982d6d8936eeef8260564e2518f7f7ae446c47e2": ["none — the sign-in button now reaches the page the buyer came from, as buyer-emails.md already describes"],
   "c30b63d1aa2c332646ce3423272f0c6970ae2334": ["none — clearer wording of an existing API refusal; status and response shape are unchanged"],
-  "d7e5a2304b4a0adc5e27d5c338c1db2164a77e75": ["custom-checkout.md"]
+  "d7e5a2304b4a0adc5e27d5c338c1db2164a77e75": ["custom-checkout.md"],
+  "19032663d004e811f19bd00716e4ca518f8b626d": ["none — the open checkout now matches what it shows after a refresh; the price and steps are unchanged"]
 }
