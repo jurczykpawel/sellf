@@ -2,7 +2,6 @@
 title: "Automatic discount for returning customers"
 keyword: "automatic discount for returning customers"
 description: "How to give an automatic discount for returning customers: tie a coupon to their email, and the price drops at checkout once they are signed in."
-date: 2026-12-28
 topic: products
 cover:
   product: "Sweater pattern PDF"
@@ -26,7 +25,7 @@ Olivia has bought two patterns from Beth and is signed in. She opens a third one
 
 This nice surprise works when the customer is signed in with the address on the coupon. The shop will not show the discount to someone who only knows that address.
 
-<figure><img src="/assets/blog/rabat-sam-sie-naklada/en/rabat-w-kasie.webp" alt="Checkout with coupon FOR-OLIVIA, a price of $12 and a message that the coupon was applied" width="1056" height="1500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/rabat-sam-sie-naklada/en/rabat-w-kasie.webp" alt="Checkout with coupon FOR-OLIVIA, a price of $12 and a message that the coupon was applied" width="1044" height="1452" loading="lazy" class="phone"></figure>
 
 ## How do you set up an automatic discount for returning customers?
 
@@ -38,7 +37,7 @@ This nice surprise works when the customer is signed in with the address on the 
 
 If you tick only this pattern under **Product Restriction**, the discount will not show on other products. You can also set **Valid Until**, for example to the end of the month.
 
-<figure><img src="/assets/blog/rabat-sam-sie-naklada/en/email-w-kuponie.webp" alt="Coupon form with Olivia’s address in the Email Restriction field" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/rabat-sam-sie-naklada/en/email-w-kuponie.webp" alt="Coupon form with Olivia’s address in the Email Restriction field" width="931" height="355" loading="lazy" class="phone"></figure>
 
 ## When should you surprise a customer?
 

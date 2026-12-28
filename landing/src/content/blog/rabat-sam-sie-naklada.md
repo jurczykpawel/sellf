@@ -26,7 +26,7 @@ Ola kupiła u Basi już dwa wzory i jest zalogowana. Otwiera trzeci, „Wzór sw
 
 To miłe zaskoczenie działa, gdy klient jest zalogowany na adres z kuponu. Sklep nie pokaże rabatu nikomu innemu, kto tylko zna ten adres.
 
-<figure><img src="/assets/blog/rabat-sam-sie-naklada/pl/rabat-w-kasie.webp" alt="Kasa z kuponem DLA-OLI, ceną 45 zł i komunikatem o zastosowanym kuponie" width="1056" height="1500" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/rabat-sam-sie-naklada/pl/rabat-w-kasie.webp" alt="Kasa z kuponem DLA-OLI, ceną 45 zł i komunikatem o zastosowanym kuponie" width="1044" height="1536" loading="lazy" class="phone"></figure>
 
 ## Jak ustawić rabat dla stałego klienta?
 
@@ -38,7 +38,7 @@ To miłe zaskoczenie działa, gdy klient jest zalogowany na adres z kuponu. Skle
 
 Jeśli w **Ograniczeniu produktu** zaznaczysz tylko ten wzór, rabat nie pojawi się przy innych. Możesz też ustawić **Ważny do**, na przykład koniec miesiąca.
 
-<figure><img src="/assets/blog/rabat-sam-sie-naklada/pl/email-w-kuponie.webp" alt="Formularz kuponu z adresem Oli w polu Ograniczenie e-mail" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/rabat-sam-sie-naklada/pl/email-w-kuponie.webp" alt="Formularz kuponu z adresem Oli w polu Ograniczenie e-mail" width="931" height="355" loading="lazy" class="phone"></figure>
 
 ## Kiedy zaskoczyć klienta rabatem?
 
