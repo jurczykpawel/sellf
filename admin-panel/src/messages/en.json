@@ -550,6 +550,8 @@
       "endToast": "End of funnel - no further steps"
     },
     "loadError": "Failed to load checkout. Please try again later.",
+    "checkingPayment": "Checking your payment",
+    "checkingPaymentNote": "Please don’t pay again. We’ll show you the result as soon as your bank responds.",
     "createSessionError": "Failed to create checkout session",
     "couponOwnedProduct": "You already have access to this product, so a 100% coupon cannot be used. Remove the coupon to buy only the add-ons.",
     "amountBelowMinimum": "This product cannot be purchased right now. The seller needs to correct its price.",

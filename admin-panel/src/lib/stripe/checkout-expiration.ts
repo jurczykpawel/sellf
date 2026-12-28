@@ -8,11 +8,9 @@ import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/in
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
-interface ExpirationResult {
-  success: boolean;
-  error?: string;
-  status?: number;
-}
+type ExpirationResult =
+  | { success: true; outcome: 'closed' | 'pending' | 'paid' | 'foreign'; error?: never }
+  | { success: false; error: string; status: number };
 
 export async function abandonPendingCheckoutSession(
   supabase: ReturnType<typeof createAdminClient>,
@@ -26,13 +24,29 @@ export async function abandonPendingCheckoutSession(
       .eq('status', 'pending');
     if (!error) {
       const cleanup = await supabase.from('subscription_checkout_fields').delete().eq('stripe_object_id', sessionId);
-      return cleanup.error ? { success: false, error: 'Unable to reconcile checkout session', status: 503 } : { success: true };
+      return cleanup.error ? { success: false, error: 'Unable to reconcile checkout session', status: 503 } : { success: true, outcome: 'closed' };
     }
     console.error('[abandonPendingCheckoutSession] Update failed:', error);
   } catch (error) {
     console.error('[abandonPendingCheckoutSession] Request failed:', error instanceof Error ? error.message : 'Unknown error');
   }
   return { success: false, error: 'Unable to reconcile checkout session', status: 503 };
+}
+
+async function paymentOutcome(stripe: Stripe, session: Stripe.Checkout.Session): Promise<ExpirationResult | null> {
+  const intent = typeof session.payment_intent === 'string'
+    ? await stripe.paymentIntents.retrieve(session.payment_intent) : session.payment_intent;
+  if (session.payment_status === 'paid' || intent?.status === 'succeeded'
+    || (session.status === 'complete' && session.payment_status === 'no_payment_required')) {
+    return { success: true, outcome: 'paid' };
+  }
+  // A completed session can still have an outstanding bank debit or authorization.
+  const failed = session.payment_status === 'unpaid' && (intent?.status === 'requires_payment_method' || intent?.status === 'canceled');
+  if (intent?.status === 'processing' || intent?.status === 'requires_capture'
+    || (session.status === 'complete' && !failed) || !session.status) {
+    return { success: true, outcome: 'pending' };
+  }
+  return null;
 }
 
 export async function expireBoundCheckoutSession(
@@ -45,7 +59,7 @@ export async function expireBoundCheckoutSession(
     return { success: false, error: 'Invalid checkout session format', status: 400 };
   }
   try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
     const productId = session.metadata?.product_id;
     if (!productId || typeof input.bindingToken !== 'string' || !verifyCheckoutBinding(input.bindingToken, {
       stripeObjectId: sessionId,
@@ -55,16 +69,22 @@ export async function expireBoundCheckoutSession(
       return { success: false, error: 'Invalid checkout binding', status: 403 };
     }
     // Another installation's session (shared Stripe account, restored copy): never touched here.
-    if (await isForeignStripeMarker(readStripeInstanceMarker(session))) return { success: true };
-    if (session.status === 'complete') return { success: true };
-    if (session.payment_intent) {
-      const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent.id;
-      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
-      if (['processing', 'requires_capture', 'requires_action', 'succeeded'].includes(paymentIntent.status)) {
-        return { success: true };
+    if (await isForeignStripeMarker(readStripeInstanceMarker(session))) return { success: true, outcome: 'foreign' };
+    const payment = await paymentOutcome(stripe, session);
+    if (payment) return payment;
+    // Expiring an open session also cancels an unfinished 3DS challenge.
+    if (session.status === 'open') {
+      try {
+        await stripe.checkout.sessions.expire(sessionId);
+      } catch (error) {
+        // Stripe refuses expiration if confirmation finished after the first read.
+        if ((error as Stripe.errors.StripeError)?.statusCode !== 400) throw error;
+        const latest = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
+        const outcome = await paymentOutcome(stripe, latest);
+        if (outcome) return outcome;
+        if (latest.status === 'open') throw error;
       }
     }
-    if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId);
     return await abandonPendingCheckoutSession(supabase, sessionId);
   } catch (error) {
     console.error('[expireBoundCheckoutSession] Expiration failed:', error instanceof Error ? error.message : 'Unknown error');

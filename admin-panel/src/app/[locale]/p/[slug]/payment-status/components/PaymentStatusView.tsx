@@ -8,6 +8,7 @@ import { usePaymentStatus } from '../hooks';
 import { PaymentStatusViewProps } from '../types';
 import ManagedSaleNote from './ManagedSaleNote';
 import { getStatusInfo } from '../utils/helpers';
+import { forgetFinishedSession } from '@/lib/checkout/remembered-session';
 import { useTracking } from '@/hooks/useTracking';
 import { generatePurchaseEventId } from '@/lib/tracking/types';
 import {
@@ -42,6 +43,11 @@ export default function PaymentStatusView({
     const timer = setInterval(() => router.refresh(), 3000);
     return () => clearInterval(timer);
   }, [paymentStatus, autoRefresh, router]);
+  useEffect(() => {
+    if (sessionId && ['completed', 'magic_link_sent', 'guest_purchase', 'disputed', 'refunded'].includes(paymentStatus)) {
+      forgetFinishedSession(product.slug, sessionId);
+    }
+  }, [product.slug, sessionId, paymentStatus]);
   const refreshPayment = useCallback(() => router.refresh(), [router]);
   const { track } = useTracking();
   const purchaseTracked = useRef(false);

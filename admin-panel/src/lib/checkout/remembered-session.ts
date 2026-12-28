@@ -58,3 +58,24 @@ export function rememberCheckoutSession(slug: string, userId: string | null,
 export function forgetCheckoutSession(slug: string): void {
   try { window.sessionStorage.removeItem(key(slug)); } catch { /* Storage may be disabled. */ }
 }
+
+/** One open session per product and browser: local storage is shared by the buyer's tabs. */
+export const managedSessionKey = (slug: string) => `sellf:managed-session:${slug}`;
+export interface ManagedSession { clientSecret: string; bindingToken: string; userId: string | null }
+
+export function readManagedSession(slug: string, userId: string | null): ManagedSession | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(managedSessionKey(slug)) ?? 'null') as ManagedSession | null;
+    return value && value.userId === userId ? value : null;
+  } catch { return null; }
+}
+
+/** A receipt from an older tab must leave a newer cart alone. */
+export function forgetFinishedSession(slug: string, sessionId: string): void {
+  const matches = (secret?: string) => secret?.split('_secret_')[0] === sessionId;
+  if (matches(ownCheckoutSession(slug)?.clientSecret)) forgetCheckoutSession(slug);
+  try {
+    const key = managedSessionKey(slug);
+    if (matches(JSON.parse(window.localStorage.getItem(key) ?? 'null')?.clientSecret)) window.localStorage.removeItem(key);
+  } catch { /* Storage may be disabled. */ }
+}

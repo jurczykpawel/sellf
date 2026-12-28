@@ -191,3 +191,16 @@ it('keeps an unapplied response pending while Stripe is refreshing',async()=>{
   await queue.update({key:'B',run:async()=>identity('cs_test_b'),apply,fail});
   expect(apply).toHaveBeenCalledOnce();expect(pending).toHaveBeenLastCalledWith(false);
 });
+
+it('waits for payment even if a cart change arrived while closing', async () => {
+  const closing = deferred<'pending'>();
+  const queue = createCheckoutSessionQueue(() => closing.promise);
+  const apply = vi.fn(), fail = vi.fn();
+  await queue.update({ key: 'paid', run: async () => identity('cs_test_first'), apply, fail });
+  const result = queue.update(null);
+  const run = vi.fn(async () => identity('cs_test_next'));
+  queue.update({ key: 'changed', run, apply, fail });
+  closing.resolve('pending');
+  await result;
+  expect(run).not.toHaveBeenCalled();
+});

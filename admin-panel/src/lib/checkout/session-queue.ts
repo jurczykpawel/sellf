@@ -16,11 +16,12 @@ export interface CheckoutSessionTask<T extends CheckoutSessionIdentity> {
 }
 
 export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
-  expire: (identity: CheckoutSessionIdentity) => Promise<void>,
+  expire: (identity: CheckoutSessionIdentity) => Promise<void | 'pending'>,
   onPendingChange: (pending: boolean) => void = () => {},
-): { update: (task: CheckoutSessionTask<T> | null, quiet?: boolean) => Promise<void>; pause: () => void } {
+): { update: (task: CheckoutSessionTask<T> | null, quiet?: boolean, remembered?: CheckoutSessionIdentity) => Promise<void>; pause: () => void; reset: () => void } {
   let desired: CheckoutSessionTask<T> | null = null;
   let identity: CheckoutSessionIdentity | null = null;
+  let closedSecret: string | undefined;
   let signature: string | null = null;
   let running = false;
   let draining: Promise<void> = Promise.resolve();
@@ -39,7 +40,8 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
         if (!task) {
           if (identity) {
             onPendingChange(true);
-            await expire(identity);
+            if (await expire(identity) === 'pending') return;
+            closedSecret = identity.clientSecret;
             identity = null;
             signature = null;
             result = null;
@@ -86,12 +88,20 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
   }
 
   return {
-    update(task, quiet = false) {
+    update(task, quiet = false, remembered) {
+      if (!task && !identity && remembered?.clientSecret && remembered.clientSecret !== closedSecret) identity = remembered;
       paused = false;
       quietExpiration = quiet;
       desired = task;
       if (!running) draining = drain();
       return draining;
+    },
+    reset() {
+      identity = null;
+      result = null;
+      signature = null;
+      applyOnReturn = false;
+      onPendingChange(false);
     },
     pause() {
       paused = true;

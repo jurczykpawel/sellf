@@ -30,7 +30,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing-display';
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
-import { closeRememberedCheckoutSession, forgetCheckoutSession, ownCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
+import { closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -65,6 +65,8 @@ import type { EventSession } from '@/lib/events/presentation';
 import type { CheckoutAmounts } from '@/lib/orders/checkout-order';
 import type { CheckoutSessionIdentity } from '@/lib/checkout/session-queue';
 import type { BundleContents } from './BundleContentsPreview';
+import type { PaymentAttempt } from './PaymentCheck';
+import PaymentCheck, { closeAttempt, needsPaymentCheck } from './PaymentCheck';
 import ProductShowcase from './ProductShowcase';
 import CustomPaymentForm from './CustomPaymentForm';
 import FunnelTestBanner from './FunnelTestBanner';
@@ -216,18 +218,20 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     setSessionDeadline(undefined);
     setLastCheckoutSessionSignature(null);
   }, []);
+  const [paymentCheck, setPaymentCheck] = useState<PaymentAttempt | null>(null);
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
     if (!identity.clientSecret?.startsWith('cs_')) return;
-    closeRememberedCheckoutSession(product.slug);
+    if (!managed) closeRememberedCheckoutSession(product.slug);
     try {
-      const response = await fetch('/api/create-payment-intent', {
-        signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
-        method: 'POST',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: product.id, ...identity, expireOnly: true }),
-      });
+      const response = await closeAttempt(product.id, identity, true);
+      if (response.status === 409) {
+        const { code } = await response.json();
+        if (needsPaymentCheck(code)) {
+          setPaymentCheck({ clientSecret: identity.clientSecret, bindingToken: identity.bindingToken, code });
+          return 'pending';
+        }
+      }
       if (!response.ok) throw new Error('Unable to expire checkout session');
     } catch (error) {
       if (!departed.current) setError(t('createSessionError'));
@@ -651,17 +655,30 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   }, [purchaseStarted, managedPaying, checkoutVisit, track, effectiveUnitPrice, product]);
 
   const { setOrder, refuse, refresh } = buyer;
+  const resumeCheckout = useCallback(() => {
+    if (paymentCheck) forgetFinishedSession(product.slug, paymentCheck.clientSecret.split('_secret_')[0]);
+    handleConfirmationChange(false);
+    setError(null);
+    sessionQueue.reset();
+    clearPaymentSession();
+    setOrder(null);
+    setPaymentCheck(null);
+  }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange]);
+
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
     if (departed.current) return;
-    if (paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon) {
+    if (paymentCheck) confirmationPending.current = true;
+    if (paymentCheck || paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon) {
       sessionQueue.pause();
       return;
     }
     // The payment form is off the page, so its closed session must not come back with it.
     if (isFreeAccess || error || hasAccess || isFunnelTest) {
       clearPaymentSession();
-      sessionQueue.update(null);
+      const saved = isFreeAccess && !authLoading && !isFunnelTest
+        ? (managed ? readManagedSession : readRememberedCheckoutSession)(product.slug, user?.id ?? null) : null;
+      sessionQueue.update(null, false, saved ? { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
       return;
     }
     if (clientSecret && serverUpdateSession !== clientSecret) {
@@ -719,13 +736,19 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             response = await send();
           }
           // A remembered session the server no longer takes is dropped and the checkout opens once without it.
-          if (!previous && prior && [400, 403, 404, 503].includes(response.status)) {
+          if (!previous && prior && response.status === 403) {
             forgetCheckoutSession(product.slug);
             prior = null;
             response = await send();
           }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
+            const attempt = prior ?? own;
+            if (attempt?.clientSecret && response.status === 409 && needsPaymentCheck(data.code)) {
+              sessionQueue.pause();
+              setPaymentCheck({ clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });
+              throw new Error(data.code);
+            }
             if (data.code === SALE_UNITS_CODE) throw Object.assign(new Error(data.error), { saleLeft: data.left as number });
             if (product.event_mode && (response.status === 409 || response.status === 429)) {
               throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
@@ -805,7 +828,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       },
     });
   }, [
-    paymentProcessing, activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
+    managed, paymentCheck, paymentProcessing, activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
     eventReady, eventEmailReady, eventSessionId, refreshEvents, eventText, purchaseStarted, hasAccess, error, authLoading,
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
@@ -836,7 +859,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           customAmount={customAmount}
           customAmountInput={customAmountInput}
           customAmountError={amountUntouched ? null : customAmountError}
-          isFreeAccess={isFreeAccess}
+          isFreeAccess={isFreeAccess && !clientSecret && !sessionQueuePending && !authLoading}
           isFullDiscountCoupon={isFullDiscountCoupon}
           hasAccess={hasAccess}
           error={error}
@@ -854,7 +877,11 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         />
       );
 
-  const renderCheckoutForm = () => (
+  const renderCheckoutForm = () => paymentCheck ? (
+    <div className={checkoutFormClassName}>
+      <PaymentCheck productId={product.id} slug={product.slug} attempt={paymentCheck} onClosed={resumeCheckout} />
+    </div>
+  ) : (
     <div className={checkoutFormClassName}>
       {/* Funnel Test Banner */}
       {isFunnelTest && <FunnelTestBanner />}
@@ -1116,6 +1143,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
+                onConfirmationUnknown={() => setPaymentCheck({ clientSecret, bindingToken })}
                 pricing={pricing}
                 paymentMethodOrder={paymentMethodOrder}
                 expressCheckoutConfig={expressCheckoutConfig}
@@ -1138,7 +1166,6 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 }}
                 onSessionExpired={async () => {
                   confirmationPending.current = false;
-                  forgetCheckoutSession(product.slug);
                   setPaymentProcessing(false);
                   await sessionQueue.update(null);
                   if (product.event_mode) await refreshEvents();
@@ -1177,6 +1204,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 saleSoldOut: saleSoldOut || undefined,
                 attribution: await readBrowserAttribution(),
               })}
+              onPaymentCheck={setPaymentCheck}
               onRefused={(refusal: ManagedRefusal) => {
                 if (refusal.details) setCustomFieldErrors(refusal.details);
                 if (refusal.errors) profileForm.setErrors(refusal.errors as never);
@@ -1212,8 +1240,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase saleSoldOut={saleSoldOut || transferSaleEnded} freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
-            baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing} />
+          <ProductShowcase saleSoldOut={saleSoldOut || transferSaleEnded} freeWithCoupon={!paymentCheck && isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+            baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing || !!paymentCheck} />
           {renderCheckoutForm()}
         </div>
       </div>

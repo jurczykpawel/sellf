@@ -46,17 +46,17 @@ function input(token?: string) {
 }
 
 describe('checkout expiration', () => {
-  it.each(['processing', 'requires_capture', 'requires_action', 'succeeded'] as const)('retains a session whose PaymentIntent is %s', async status => {
+  it.each(['processing', 'requires_capture', 'succeeded'] as const)('retains a session whose PaymentIntent is %s', async status => {
     const f = fixtures('open', 'pending', status);
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: status === 'succeeded' ? 'paid' : 'pending' });
     expect(f.intents.retrieve).toHaveBeenCalledWith('pi_test_first');
     expect(f.sessions.expire).not.toHaveBeenCalled();
     expect(f.update).not.toHaveBeenCalled();
     expect(f.row.status).toBe('pending');
   });
-  it.each(['requires_payment_method', 'requires_confirmation', 'canceled'] as const)('closes an unpaid session whose PaymentIntent is %s', async status => {
+  it.each(['requires_action', 'requires_payment_method', 'requires_confirmation', 'canceled'] as const)('closes an unpaid session whose PaymentIntent is %s', async status => {
     const f = fixtures('open', 'pending', status);
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
     expect(f.intents.retrieve).toHaveBeenCalledWith('pi_test_first');
     expect(f.sessions.expire).toHaveBeenCalledWith('cs_test_first');
     expect(f.row.status).toBe('abandoned');
@@ -70,7 +70,7 @@ describe('checkout expiration', () => {
   });
   it('expires a bound open session and abandons its pending transaction', async () => {
     const f = fixtures();
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
     expect(f.sessions.expire).toHaveBeenCalledWith('cs_test_first');
     expect(f.row.status).toBe('abandoned');
   });

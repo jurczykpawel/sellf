@@ -63,6 +63,8 @@ Jeśli produkt nie pasuje, panel pokaże powód i co zmienić.
 
 ## Co widzi kupujący
 
+Jeśli kupujący wróci do edycji zamówienia, gdy bank jeszcze przetwarza płatność, kasa poczeka na wynik. Po udanej płatności pokaże potwierdzenie, a po odmowie pozwoli spróbować ponownie.
+
 - Przed płatnością informację, że płatność i dokument obsługuje Link.
 - Dokument w e-mailu od Link. Dostęp do kursu wysyła Twój sklep.
 - Na wyciągu z karty nazwę zaczynającą się od `LINK.COM*`.

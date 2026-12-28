@@ -8,8 +8,8 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { Product } from '@/types';
 import type { AppliedCoupon } from '@/types/coupon';
-const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn(), search: '' }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }));
+const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), validate: vi.fn(async () => ({ type: 'success' })), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn(), search: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => React.useMemo(() => new URLSearchParams(mocks.search), [mocks.search]) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, isAdmin: false, loading: false }) }));
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ stripePublishableKey: 'pk_test_example' }) }));
 vi.mock('@/components/providers/theme-provider', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
@@ -28,14 +28,23 @@ vi.mock('@/components/checkout/InvoiceSection', () => ({ default: () => null }))
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: mocks.coupon, couponCode: '', setCouponCode: vi.fn(), showCouponInput: false, isVerifyingCoupon: mocks.verifying, couponError: null, removeCoupon: vi.fn(), handleVerifyCoupon: vi.fn(), applyOtoCoupon: vi.fn() }) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
-  useCheckoutElements: () => ({ type: 'success', checkout: { confirm: mocks.confirm, updateEmail: async () => ({ type: 'success' }), updateBillingAddress: async () => ({ type: 'success' }) } }),
+  useCheckoutElements: () => React.useMemo(() => ({
+    type: 'success',
+    checkout: {
+      runServerUpdate: async (run: () => Promise<void>) => { await run(); return { type: 'success' }; },
+      confirm: mocks.confirm,
+      validateElements: mocks.validate,
+      updateEmail: async () => ({ type: 'success' }),
+      updateBillingAddress: async () => ({ type: 'success' }),
+    },
+  }), []),
   PaymentElement: ({ onReady }: { onReady: () => void }) => {
     React.useEffect(() => { onReady(); }, [onReady]);
     return React.createElement('div', { 'data-testid': 'payment-fields' });
   },
 }));
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
-afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
+afterEach(() => { vi.useRealTimers(); cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
 it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a separate continue step', async locale => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -333,4 +342,115 @@ it('shows the remaining session seats and blocks excessive quantity before reque
   await act(async () => {});
   expect(mocks.fetch.mock.calls.filter(([url]) => url === '/api/create-payment-intent')).toHaveLength(0);
   expect(screen.getByLabelText('Quantity').getAttribute('aria-invalid')).toBe('true');
+});
+
+it.each([20, 100, 0])('waits after a lost confirmation with a discount of %i percent', async discount => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding-first' };
+  const sessions: string[] = [];
+  const checks: unknown[] = [];
+  let failed = false;
+  mocks.fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/update-payment-metadata') return Response.json({ success: true });
+    const body = JSON.parse(init.body);
+    if (body.expireOnly) {
+      checks.push(body);
+      if (checks.length === 2) throw new TypeError('Network error');
+      if (checks.length === 3) return Response.json({}, { status: 429 });
+      return failed ? Response.json({ success: true }) : Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 });
+    }
+    sessions.push(body.couponCode ?? 'regular');
+    return Response.json({ ...pair, checkoutSessionId: 'cs_test_first' });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  if (discount === 0) mocks.confirm.mockRejectedValueOnce(new TypeError('Network error'));
+  else mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'We are experiencing issues connecting to our payments provider.' } });
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }));
+  const view = render(tree());
+  await screen.findByTestId('payment-fields');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+  vi.useFakeTimers();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Pay/ })));
+  expect(mocks.confirm).toHaveBeenCalledOnce();
+  if (discount) mocks.coupon = { code: 'SAVE', discount_type: 'percentage', discount_value: discount };
+  view.rerender(tree());
+  await act(async () => {});
+  expect(sessions).toEqual(['regular']);
+  expect(screen.queryByTestId('free-access-view')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Pay/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  expect(checks).toEqual([expect.objectContaining(pair)]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+  expect(checks).toHaveLength(3);
+  expect(sessions).toEqual(['regular']);
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  failed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  if (discount === 100) expect(screen.getByTestId('free-access-view')).toBeTruthy();
+  else expect((screen.getByRole('button', { name: discount ? /Pay.*80/ : /Pay.*100/ }) as HTMLButtonElement).disabled).toBe(false);
+  expect(sessions).toEqual(discount === 100 ? ['regular'] : ['regular', discount ? 'SAVE' : 'regular']);
+});
+
+it.each([20, 100])('follows the original session after a discount of %i percent returns a pending payment', async discount => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding-first' };
+  let paid = false;
+  const requests: Record<string, unknown>[] = [];
+  mocks.fetch.mockImplementation(async (_, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (requests.length === 1) return Response.json({ ...pair, checkoutSessionId: 'cs_test_first' });
+    return Response.json({ code: paid ? 'CHECKOUT_PAYMENT_PAID' : 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 });
+  });
+  const redirect = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+  vi.stubGlobal('fetch', mocks.fetch);
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }));
+  try {
+    const view = render(tree());
+    await screen.findByTestId('payment-fields');
+    vi.useFakeTimers();
+    mocks.coupon = { code: 'SAVE', discount_type: 'percentage', discount_value: discount };
+    await act(async () => { view.rerender(tree()); });
+    expect(requests[1]).toMatchObject({ ...pair, ...(discount === 100 ? { expireOnly: true } : { couponCode: 'SAVE' }) });
+    expect(screen.getByRole('status').textContent).toContain('Nie płać ponownie');
+    expect(screen.queryByTestId('free-access-view')).toBeNull();
+    expect(screen.queryByTestId('payment-fields')).toBeNull();
+    paid = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(requests.at(-1)).toMatchObject({ ...pair, expireOnly: true });
+    expect(redirect).toHaveBeenCalledWith(expect.stringContaining('/payment/success?session_id=cs_test_first&'));
+    expect(redirect).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); redirect.mockRestore(); }
+});
+
+it('checks the saved payment before a full discount on a reloaded page', async () => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_reload_secret_value', bindingToken: 'binding', userId: null, closed: true };
+  window.sessionStorage.setItem('sellf:checkout-session:' + product.slug, JSON.stringify(pair));
+  mocks.coupon = { code: 'FREE', discount_type: 'percentage', discount_value: 100 };
+  mocks.fetch.mockImplementation(async () => Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 }));
+  vi.stubGlobal('fetch', mocks.fetch);
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  expect(screen.queryByTestId('free-access-view')).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toMatchObject({ expireOnly: true, clientSecret: pair.clientSecret });
+});
+
+it('keeps incomplete card fields available for correction', async () => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  mocks.fetch.mockImplementation(async () => Response.json({ clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding' }));
+  vi.stubGlobal('fetch', mocks.fetch);
+  mocks.validate.mockResolvedValueOnce({ type: 'error' });
+  mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Your card number is incomplete.' } });
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false })));
+  const fields = await screen.findByTestId('payment-fields');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: /Pay/ }));
+  expect(await screen.findByText('Your card number is incomplete.')).toBeTruthy();
+  expect(screen.getByTestId('payment-fields')).toBe(fields);
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
 });

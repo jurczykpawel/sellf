@@ -87,6 +87,7 @@ interface CustomPaymentFormProps {
   clientSecret?: string;
   bindingToken?: string;
   sessionDeadline?: number;
+  onConfirmationUnknown?: () => void;
   onConfirmationChange?: (pending: boolean) => void;
   onProcessingChange?: (processing: boolean) => void;
   pricing: PricingResult;
@@ -127,7 +128,7 @@ export default function CustomPaymentForm({
   customAmountError, quantityInvalid = false, cartUpdating = false, cartSignature,
   clientSecret,
   bindingToken, sessionDeadline,
-  onConfirmationChange, onProcessingChange,
+  onConfirmationChange, onConfirmationUnknown, onProcessingChange,
   pricing,
   paymentMethodOrder,
   expressCheckoutConfig,
@@ -292,6 +293,7 @@ export default function CustomPaymentForm({
       }
     }
 
+    let confirming = false;
     submitting.current = true;
     setIsProcessing(true);
     setErrorMessage('');
@@ -446,14 +448,20 @@ export default function CustomPaymentForm({
         return;
       }
       onConfirmationChange?.(true);
+      confirming = true;
       const result = await checkout.confirm();
 
       if (result.type === 'error') {
+        // Stripe uses a null code for both incomplete fields and a lost confirmation response.
+        if (result.error.code === null && onConfirmationUnknown && (await checkout.validateElements()).type === 'success') {
+          return onConfirmationUnknown();
+        }
         onConfirmationChange?.(false);
         refuse(result.error.message || t('paymentFailed'));
         setIsProcessing(false);
       }
     } catch (err) {
+      if (confirming && onConfirmationUnknown) return onConfirmationUnknown();
       onConfirmationChange?.(false);
       refuse(err instanceof Error ? err.message : t('unexpectedError'));
       setIsProcessing(false);

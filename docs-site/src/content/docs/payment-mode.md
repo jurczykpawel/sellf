@@ -63,6 +63,8 @@ The [embedded checkout](/custom-checkout/) works in this mode too. It collects n
 
 ## What the buyer sees
 
+If the buyer returns to change the order while the bank is still processing payment, checkout waits for the result. It shows the confirmation page after a successful payment and lets the buyer try again after a failed payment.
+
 - Before paying, a note that Link handles the payment and the sales document.
 - The document in an e-mail from Link. Your shop sends the access to the course.
 - A name starting with `LINK.COM*` on the card statement.

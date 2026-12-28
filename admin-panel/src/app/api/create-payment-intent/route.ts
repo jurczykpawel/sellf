@@ -21,7 +21,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
-import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
+import { CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { normalizeBumpIds, validateUUID } from '@/lib/validations/product';
@@ -188,24 +188,25 @@ export async function POST(request: NextRequest) {
 
     const dataClient = createAdminClient();
 
-    // The buyer's previous session is closed only when it cannot be updated for the new cart
-    // (W219): released once, right before another session is created or access is granted.
-    const hasPreviousSession = (typeof clientSecret === 'string' && clientSecret.startsWith('cs_')) || expireOnly === true;
-    let previousReleased = !hasPreviousSession;
+    // A returning tab names a session it asked to close. Exclude its holds as usual,
+    // but verify the outcome before replacing it or granting free access.
+    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
+      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId });
+    const previous = !clientSecret && ownSessionId ? ownSession : { clientSecret, bindingToken: previousBindingToken };
     const releasePreviousSession = async (): Promise<NextResponse | null> => {
-      if (previousReleased) return null;
+      if (expireOnly !== true && !previous.clientSecret) return null;
       const stripe = await getStripeServer();
       if (!stripe) {
         return NextResponse.json({ error: 'Payment system not configured' }, { status: 503 });
       }
-      const expiration = await expireBoundCheckoutSession(stripe, dataClient, {
-        clientSecret,
-        bindingToken: previousBindingToken,
-      });
+      const expiration = await expireBoundCheckoutSession(stripe, dataClient, previous);
       if (!expiration.success) {
-        return NextResponse.json({ error: expiration.error }, { status: expiration.status ?? 503 });
+        return NextResponse.json({ error: expiration.error }, { status: expiration.status });
       }
-      previousReleased = true;
+      if (expiration.outcome === 'pending' || expiration.outcome === 'paid') {
+        const code = expiration.outcome === 'paid' ? CHECKOUT_PAYMENT_PAID : CHECKOUT_PAYMENT_PENDING;
+        return NextResponse.json({ code, error: 'Check the previous payment' }, { status: 409 });
+      }
       return null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
@@ -259,10 +260,6 @@ export async function POST(request: NextRequest) {
     }
 
     const eventIp = rateLimitSource(getClientIp(request));
-    // The buyer's own session behind this checkout: what it holds is free for them.
-    // A page that came back names a session it closed: recognised as their own, never continued.
-    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
-      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId });
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
       replacing: ownSessionId,
@@ -352,6 +349,8 @@ export async function POST(request: NextRequest) {
           canRepurchaseTipJar = explicitRepurchase && product.checkout_template === 'tip-jar';
 
           if (!product.allow_repeat_purchase && !canRenewLicense && !canRepurchaseTipJar) {
+            const released = await releasePreviousSession();
+            if (released) return released;
             return NextResponse.json(
               { error: 'You already have access to this product' },
               { status: 400 }
@@ -497,7 +496,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid checkout session format' }, { status: 400 });
     }
 
-    let reusable = !previousReleased && !product.event_mode
+    let reusable = clientSecret && !product.event_mode
       ? await findReusableCheckoutSession(await getStripeServer(), {
           currency, salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
@@ -730,12 +729,6 @@ export async function POST(request: NextRequest) {
     }
     const released = await releasePreviousSession();
     if (released) return released;
-    // The session the page named as closed may still be open (its request on the way out was lost).
-    // Its hold would refuse this buyer at "Pay"; a paid session or one waiting for the bank stays.
-    if (!clientSecret && ownSessionId) {
-      const closed = await expireBoundCheckoutSession(stripe, dataClient, ownSession);
-      if (!closed.success) console.error('[create-payment-intent] Left session stays open:', closed.error);
-    }
 
     // stripe_tax + on-site (Elements): the session is otherwise a guest-by-email checkout with
     // no Customer. Attach a Customer NOW so that update-payment-metadata can later set the

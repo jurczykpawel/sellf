@@ -282,6 +282,18 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
     return mocks.adminRpc.mock.calls.map(([name]) => name);
   }
 
+  it.each([true, false])('waits before granting free access (remembered: %s)', async remembered => {
+    mocks.userRpc.mockResolvedValue({ data: [], error: null });
+    mocks.verifyBinding.mockReturnValue(true);
+    const pair = { clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding' };
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'complete', payment_status: 'unpaid',
+      payment_intent: { id: 'pi_1', status: 'processing' }, metadata: { product_id: PRODUCT.id, user_id: SIGNED_IN.id } });
+    const res = await POST(makeRequest({ couponCode: 'free100', ...(remembered ? { ownSession: pair } : pair) }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PENDING' });
+    expect(adminRpcNames()).not.toContain('grant_free_for_user');
+  });
+
   it('grants for the signed-in buyer with the coupon code', async () => {
     mocks.userRpc.mockResolvedValue({ data: [], error: null });
 
@@ -445,6 +457,18 @@ describe('order placement', () => {
     });
     expect(mocks.adminInserts.filter(w => w.table === 'payment_transactions')).toHaveLength(0);
   });
+  it('returns the original payment result when fulfillment already granted access', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
+    mocks.existingAccess = true;
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValueOnce({ status: 'complete', payment_status: 'paid',
+      metadata: { product_id: PRODUCT.id, user_id: SIGNED_IN.id } });
+    const res = await POST(makeRequest({ ownSession: { clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding' } }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])('repeat purchase flag %s governs existing access', async (allow_repeat_purchase) => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
     mocks.existingAccess = true;
@@ -751,6 +775,63 @@ describe('cart change on an open checkout session (W219)', () => {
     expect(rpcCalls('begin_pending_order_update')[0][1].p_order).toMatchObject({ coupon_id: 'coupon-1', metadata: expect.objectContaining({ coupon_id: 'coupon-1' }) });
   });
 
+  // Stripe test-mode responses plus intermediate states and missing intent expansions.
+  it.each([
+    ['complete', 'unpaid', 'processing', 'PENDING'],
+    ['open', 'unpaid', 'processing', 'PENDING'],
+    ['complete', 'unpaid', 'requires_capture', 'PENDING'],
+    ['complete', 'paid', 'succeeded', 'PAID'],
+    ['open', 'unpaid', 'succeeded', 'PAID'],
+    ['complete', 'paid', null, 'PAID'],
+    ['complete', 'unpaid', null, 'PENDING'],
+  ])('keeps the original order for %s / %s / %s', async (status, payment_status, intent, outcome) => {
+    Object.assign(session, { status, payment_status, payment_intent: intent && { id: 'pi_1', status: intent } });
+    mocks.piRetrieve.mockResolvedValue(session.payment_intent);
+    const ownSession = { clientSecret: OPEN_SECRET, bindingToken: 'binding' };
+    for (const response of [
+      await change({ couponCode: 'half' }),
+      await change({ expireOnly: true }),
+      await POST(makeRequest({ ownSession })),
+    ]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: `CHECKOUT_PAYMENT_${outcome}` });
+    }
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+    expect(rpcCalls('place_order')).toHaveLength(0);
+  });
+
+  it.each([
+    ['open', 'requires_action', 1],
+    ['complete', 'requires_payment_method', 0],
+    ['complete', 'canceled', 0],
+  ])('reopens after %s / %s', async (status, intent, expires) => {
+    Object.assign(session, { status, payment_status: 'unpaid', payment_intent: { id: 'pi_1', status: intent } });
+    mocks.piRetrieve.mockResolvedValue(session.payment_intent);
+    expect((await change({ quantity: 2 })).status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledTimes(expires);
+    expect(mocks.sessionsCreate).toHaveBeenCalledOnce();
+  });
+
+  it('returns the result when payment finishes just before expiration', async () => {
+    mocks.sessionsExpire.mockImplementationOnce(async () => {
+      Object.assign(session, { status: 'complete', payment_status: 'paid' });
+      throw Object.assign(new Error('Checkout Session is complete'), { statusCode: 400 });
+    });
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+    expect(mocks.sessionsExpire).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a remembered session when Stripe cannot be reached', async () => {
+    mocks.sessionsRetrieve.mockRejectedValueOnce(new Error('offline'));
+    const response = await POST(makeRequest({ ownSession: { clientSecret: OPEN_SECRET, bindingToken: 'binding' } }));
+    expect(response.status).toBe(503);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it('keeps one session across successive cart changes', async () => {
     for (const quantity of [2, 4, 1]) expect((await change({ quantity })).status).toBe(200);
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
@@ -760,8 +841,6 @@ describe('cart change on an open checkout session (W219)', () => {
   it.each([
     ['a different email', () => { session.metadata = { ...(session.metadata as object), email: 'other@example.com' }; }],
     ['a different language', () => { session.locale = 'pl'; }],
-    ['a completed session', () => { session.status = 'complete'; }],
-    ['a payment already in progress', () => { session.payment_intent = { id: 'pi_1', status: 'processing' }; mocks.piRetrieve.mockResolvedValue({ id: 'pi_1', status: 'processing' }); }],
     ['an event product', () => {
       mocks.productOverride = { ...QUANTITY_PROFILE, event_mode: true };
       const original = mocks.adminRpc.getMockImplementation()!;
