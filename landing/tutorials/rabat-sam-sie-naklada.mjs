@@ -82,8 +82,8 @@ export default {
     },
     {
       say: {
-        pl: 'Dwadzieścia pięć procent i gotowe. Klientce, która się nie zalogowała, wyślij po prostu link z kodem.',
-        en: 'Twenty five percent off, and that is all. If a customer is not signed in, just send them a link with the code.',
+        pl: 'Dwadzieścia pięć procent i gotowe. Klientce, która się nie zalogowała, wyślij po prostu link z kodem. Wpisze swój e-mail i kliknie Zastosuj.',
+        en: 'Twenty five percent off, and that is all. If a customer is not signed in, just send them a link with the code. They enter their email and click Apply.',
       },
       async run(r, { data }) {
         await r.look(r.page.getByRole('dialog').getByText(data.email, { exact: true }));
