@@ -21,7 +21,10 @@ vi.mock('@/hooks/useFreeAccess', () => ({ useFreeAccess: () => ({}) }));
 vi.mock('@/hooks/useCheckoutRedirect', () => ({ useCheckoutRedirect: () => ({}) }));
 vi.mock('@/hooks/useInvoiceData', () => ({ useInvoiceData: () => ({ fullName: 'Buyer' }) }));
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: state.coupon, isVerifyingCoupon: state.verifying, showCouponInput: false }) }));
-vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ default: () => null }));
+vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ default: ({ saleSoldOut }: { saleSoldOut?: boolean }) => saleSoldOut ? null : React.createElement('div', null, 'Lowest price row') }));
+vi.mock('@/lib/orders/transfer-public', () => ({ getTransferAvailability: async () => ({ enabled: true, dueDays: 14, reservationHours: null, accessOnPlacement: false }) }));
+vi.mock('@/components/checkout/BankTransferForm', () => ({ default: ({ onPriceChange }: { onPriceChange(price: number): void }) => React.createElement(React.Fragment, null,
+  [100, 60].map(price => React.createElement('button', { key: price, onClick: () => onPriceChange(price) }, `Server price ${price}`))) }));
 vi.mock('@/app/[locale]/checkout/[slug]/components/PwywSection', () => ({ default: () => null }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
@@ -292,4 +295,20 @@ it('closes a checkout still loading its card fields and opens only the last paid
   expect(calls[2]).toMatchObject({ couponCode: 'HALF', ownSession: { bindingToken: 'binding' } });
   expect(calls[2]).not.toHaveProperty('clientSecret');
   expect(screen.getByLabelText('Card')).toBeTruthy();
+});
+
+it('hides the lowest-price row on a bank transfer only once the server returns the regular price', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ clientSecret: 'cs_test_open_secret_value', checkoutSessionId: 'cs_test_open' })));
+  const product = { id: 'sale', slug: 'sale', name: 'Course', price: 100, sale_price: 50, currency: 'PLN', is_active: true,
+    checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }] } };
+  const { container } = render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm,
+    { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>)));
+  await waitFor(() => expect(container.querySelector('input[value="transfer"]')).not.toBeNull());
+  fireEvent.click(container.querySelector('input[value="transfer"]')!);
+  fireEvent.click(await screen.findByText('Server price 60'));
+  expect(screen.queryByText('Lowest price row')).not.toBeNull();
+  fireEvent.click(screen.getByText('Server price 100'));
+  expect(screen.queryByText('Lowest price row')).toBeNull();
+  fireEvent.click(container.querySelector('input[value="online"]')!);
+  expect(screen.queryByText('Lowest price row')).not.toBeNull();
 });

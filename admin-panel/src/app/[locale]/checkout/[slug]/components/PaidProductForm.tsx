@@ -515,6 +515,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   // The server refused the sale price: `saleLeft` units are free for this buyer.
   const saleSoldOut = saleLeft === 0;
+  // A transfer refused with the regular price has no sale left to describe either.
+  const transferSaleEnded = activeMethod === 'transfer' && transferPrice != null && transferPrice >= product.price;
   const saleTooMany = saleLeft !== null && saleLeft > 0 && quantity > saleLeft;
   // Counts refusals of a used trial: the next session is a new one also for an unchanged address.
   const [trialRefusals, setTrialRefusals] = useState(0);
@@ -1202,7 +1204,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase saleSoldOut={saleSoldOut} freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
+          <ProductShowcase saleSoldOut={saleSoldOut || transferSaleEnded} freeWithCoupon={isFullDiscountCoupon} trialDays={trialDays} product={managed ? { ...shownProduct, vat_rate: null, vat_exempt: false } : shownProduct} taxMode={checkoutTaxMode} bundleContents={bundleContents}
             baseProduct={shownBase} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
