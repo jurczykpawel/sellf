@@ -4,11 +4,17 @@ import { buy, showPayment } from './skad-przychodza-kupujacy.mjs';
 
 export default {
   data: {
-    pl: { slug: 'kurs-fotografii', currency: 'PLN', price: 149, shop: 'Pracownia Marty', name: 'Kurs fotografii', note: 'Lekcja 1: światło i kadr.', buyer: ['anna@example.com', 'Anna Nowak'] },
-    en: { slug: 'photography-course', currency: 'USD', price: 39, shop: 'Martha’s Photo School', name: 'Photography course', note: 'Lesson 1: light and framing.', buyer: ['anna.smith@example.com', 'Anna Smith'] },
+    pl: { slug: 'kurs-fotografii', currency: 'PLN', price: 149, shop: 'Pracownia Marty', name: 'Kurs fotografii', note: 'Lekcja 1: światło i kadr.', lesson: 'Stań bokiem do okna i zrób trzy zdjęcia.', buyer: ['anna@example.com', 'Anna Nowak'] },
+    en: { slug: 'photography-course', currency: 'USD', price: 39, shop: 'Martha’s Photo School', name: 'Photography course', note: 'Lesson 1: light and framing.', lesson: 'Stand side-on to a window and take three photos.', buyer: ['anna.smith@example.com', 'Anna Smith'] },
   },
 
-  seed: seedShop,
+  // The lesson differs from the product description, so seeing it proves the course page opened.
+  async seed(db, data) {
+    await seedShop(db, data);
+    const content_config = { content_items: [{ id: 'lesson', type: 'markdown_text', title: data.name, config: { markdown: data.lesson }, order: 0, is_active: true }] };
+    const { error } = await db.from('products').update({ content_config }).eq('slug', data.slug);
+    if (error) throw error;
+  },
 
   steps: [
     {
@@ -38,7 +44,7 @@ export default {
         const rows = r.page.locator('tbody tr').filter({ hasText: data.buyer[0] });
         if ((await rows.count()) !== 2) throw new Error(`expected two orders, found ${await rows.count()}`);
         await r.look(r.page.locator('table'));
-        await r.shot(this.shot.name, [rows.first(), rows.last()], 8, 800);
+        await r.shot(this.shot.name, upToStatus(r, rows), 8, 900);
       },
     },
     {
@@ -55,7 +61,9 @@ export default {
         const confirm = dialog.getByRole('button', { name: m('admin.payments.refund.fullRefundSentence'), exact: true });
         await r.look(confirm);
         await r.shot(this.shot.name, [dialog.getByRole('heading').first(), dialog.locator('#sf-refund-amount'), confirm], 16, 440);
-        await r.click(confirm, { act: async () => { await confirm.click(); await dialog.waitFor({ state: 'detached', timeout: 90_000 }); }, wide: true });
+        await r.click(confirm, { act: async () => { await confirm.click(); await dialog.waitFor({ state: 'detached', timeout: 90_000 });
+          // The Refund button sits at the right edge; show the statuses with the table back at its left side.
+          await r.page.locator('table').evaluate((table) => { for (let el = table; el; el = el.parentElement) el.scrollLeft = 0; }); }, wide: true });
       },
     },
     {
@@ -69,7 +77,7 @@ export default {
         await rows.filter({ hasText: m('admin.payments.transactions.statuses.refunded') }).first().waitFor({ timeout: 60_000 });
         await rows.filter({ hasText: m('admin.payments.transactions.statuses.completed') }).first().waitFor();
         await r.look(r.page.locator('table'));
-        await r.shot(this.shot.name, [rows.first(), rows.last()], 8, 800);
+        await r.shot(this.shot.name, upToStatus(r, rows), 8, 900);
       },
     },
     {
@@ -80,17 +88,22 @@ export default {
       shot: { name: 'krok-4-kurs', alt: { pl: 'Kurs fotografii nadal otwarty dla Anny po zwrocie', en: 'Photography course still open for Anna after the refund' } },
       async run(r, { locale, data, m }) {
         await signInBuyer(r, data.buyer[0]);
-        const card = r.page.getByText(data.name, { exact: true }).first();
-        await r.go(`/${locale}/my-products`, card);
-        const lesson = r.page.getByText(data.note, { exact: true }).first();
-        await r.click(card, { act: async () => { await card.click(); await lesson.waitFor({ timeout: 90_000 }); }, wide: true });
+        const open = r.page.getByRole('link', { name: m('myProducts.openProduct'), exact: true }).first();
+        await r.go(`/${locale}/my-products`, open);
+        const lesson = r.page.getByText(data.lesson, { exact: true }).first();
+        await r.click(open, { act: async () => { await open.click(); await r.page.waitForURL(`**/p/${data.slug}**`); await lesson.waitFor({ timeout: 90_000 }); }, wide: true });
         await r.arrive(lesson);
         await r.look(lesson);
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), lesson], 24, 440);
+        await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        const frame = lesson.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), frame], 24, 440);
       },
     },
   ],
 };
+
+/** The table from its first column to Status; the rest does not fit the picture and would be cut in half. */
+const upToStatus = (r, rows) => [r.page.locator('thead th').first(), rows.last().locator('td').nth(3)];
 
 /** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {

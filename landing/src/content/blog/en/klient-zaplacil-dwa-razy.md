@@ -28,19 +28,19 @@ Example: Martha sells a photography course for $39. Anna forgot she already had 
 3. Under **Refund Reason** pick **Duplicate Payment** and leave the amount empty.
 4. Click **Full refund**.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-1-dwa-zamowienia.webp" alt="Two of Anna’s orders for the photography course in Payments" width="800" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-1-dwa-zamowienia.webp" alt="Two of Anna’s orders for the photography course in Payments" width="1440" height="455" loading="lazy"></figure>
 
 The refund window shows the full amount going back to the buyer.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-2-zwrot.webp" alt="Refund window with the Duplicate Payment reason and the Full refund button" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-2-zwrot.webp" alt="Refund window with the Duplicate Payment reason and the Full refund button" width="936" height="1123" loading="lazy" class="phone"></figure>
 
 After the refund, one order shows **Refunded** and the other **Completed**.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-3-statusy.webp" alt="One order with the Refunded status and the other with Completed" width="800" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-3-statusy.webp" alt="One order with the Refunded status and the other with Completed" width="1440" height="430" loading="lazy"></figure>
 
 Anna signs in and still opens the course. You give back $39, and the first purchase stays paid.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-4-kurs.webp" alt="Photography course still open for Anna after the refund" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-4-kurs.webp" alt="Photography course still open for Anna after the refund" width="1056" height="715" loading="lazy" class="phone"></figure>
 
 ## What to check before you refund
 

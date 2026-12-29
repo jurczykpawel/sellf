@@ -29,15 +29,15 @@ Example: two months ago Martha sold 50 crochet courses for $39 and wants to run 
 
 **You** have 50 units at the lower price again, without creating a new product. **The buyer** sees the lower price and how many units are left. We describe the first sale in [a price for the first 50 buyers](/en/blog/pierwsze-50-sztuk-taniej/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-1-licznik.webp" alt="The Sold at Sale Price field showing 50 of 50 with a Reset counter button" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-1-licznik.webp" alt="The Sold at Sale Price field showing 50 of 50 with a Reset counter button" width="922" height="298" loading="lazy" class="phone"></figure>
 
 After the click and a confirmation, the counter shows zero and the limit starts again.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-2-wyzerowany.webp" alt="Message confirming that the sale counter was reset" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-2-wyzerowany.webp" alt="Message confirming that the sale counter was reset" width="922" height="355" loading="lazy" class="phone"></figure>
 
 The course page shows $39 and 50 units again.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-3-znowu-promocja.webp" alt="Course page with $50 crossed out, $39 and 50 units left at this price" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/en/krok-3-znowu-promocja.webp" alt="Course page with $50 crossed out, $39 and 50 units left at this price" width="854" height="566" loading="lazy" class="phone"></figure>
 
 ### Sign-in links work with work email
 

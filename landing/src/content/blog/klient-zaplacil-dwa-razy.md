@@ -29,19 +29,19 @@ Przykład: Marta sprzedaje kurs fotografii za 149 zł. Anna zapomniała, że ju�
 3. Jako **Powód zwrotu** wybierz **Duplikat płatności**, a pole kwoty zostaw puste.
 4. Kliknij **Pełny zwrot**.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-1-dwa-zamowienia.webp" alt="Dwa zamówienia Anny na kurs fotografii w Płatnościach" width="800" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-1-dwa-zamowienia.webp" alt="Dwa zamówienia Anny na kurs fotografii w Płatnościach" width="1440" height="476" loading="lazy"></figure>
 
 W oknie zwrotu widzisz całą kwotę, która wróci do klientki.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-2-zwrot.webp" alt="Okno zwrotu z powodem Duplikat płatności i przyciskiem Pełny zwrot" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-2-zwrot.webp" alt="Okno zwrotu z powodem Duplikat płatności i przyciskiem Pełny zwrot" width="936" height="1123" loading="lazy" class="phone"></figure>
 
 Po zwrocie jedno zamówienie ma status **Zwrócona**, a drugie **Zakończona**.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-3-statusy.webp" alt="Jedno zamówienie ze statusem Zwrócona i drugie ze statusem Zakończona" width="800" height="300" loading="lazy"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-3-statusy.webp" alt="Jedno zamówienie ze statusem Zwrócona i drugie ze statusem Zakończona" width="1440" height="430" loading="lazy"></figure>
 
 Anna loguje się i nadal otwiera kurs. Oddajesz 149 zł, a pierwszy zakup zostaje opłacony.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-4-kurs.webp" alt="Kurs fotografii nadal otwarty dla Anny po zwrocie" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/pl/krok-4-kurs.webp" alt="Kurs fotografii nadal otwarty dla Anny po zwrocie" width="1056" height="715" loading="lazy" class="phone"></figure>
 
 ## Co sprawdzić przed zwrotem
 

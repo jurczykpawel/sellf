@@ -30,15 +30,15 @@ Przykład: Marta dwa miesiące temu sprzedała 50 kursów szydełkowania po 149 
 
 **Ty** masz znów 50 sztuk w niższej cenie, bez zakładania nowego produktu. **Klient** widzi niższą cenę i informację, ile sztuk zostało. Pierwszą promocję opisujemy w [promocji dla pierwszych 50 osób](/blog/pierwsze-50-sztuk-taniej/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-1-licznik.webp" alt="Pole Sprzedane po cenie promocyjnej z wynikiem 50 na 50 i przyciskiem Wyzeruj licznik" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-1-licznik.webp" alt="Pole Sprzedane po cenie promocyjnej z wynikiem 50 na 50 i przyciskiem Wyzeruj licznik" width="922" height="298" loading="lazy" class="phone"></figure>
 
 Po kliknięciu i potwierdzeniu licznik pokazuje zero, a limit liczy się od nowa.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-2-wyzerowany.webp" alt="Komunikat o wyzerowaniu licznika promocji" width="800" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-2-wyzerowany.webp" alt="Komunikat o wyzerowaniu licznika promocji" width="922" height="355" loading="lazy" class="phone"></figure>
 
 Na stronie kursu znów widać 149 zł i 50 sztuk.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-3-znowu-promocja.webp" alt="Strona kursu z przekreśloną ceną 200 zł, ceną 149 zł i 50 sztukami w tej cenie" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-2/pl/krok-3-znowu-promocja.webp" alt="Strona kursu z przekreśloną ceną 200 zł, ceną 149 zł i 50 sztukami w tej cenie" width="854" height="614" loading="lazy" class="phone"></figure>
 
 ### Link logowania działa z firmową pocztą
 
