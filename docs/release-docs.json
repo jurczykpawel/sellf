@@ -2778,5 +2778,6 @@
   "8aeed112fd5b444d2784efdce6b7125fe1cb49c1": ["configuration.md", "email-setup.md"],
   "2e12f43137ba279e0c87d5e14775fd2bcec2a42a": ["configuration.md"],
   "b1c5b195b488a748020f500940545bbc546c0839": ["none — mails with names over 500 characters in the subject are now sent instead of refused; no step or setting changes"],
-  "306ad02eca09bd8dc7c27f731fafd0273f484fa6": ["ui-upgrades.md"]
+  "306ad02eca09bd8dc7c27f731fafd0273f484fa6": ["ui-upgrades.md"],
+  "9988e51fccfd5fd3274045f6d1cc3b50dbb710ce": ["ui-upgrades.md"]
 }

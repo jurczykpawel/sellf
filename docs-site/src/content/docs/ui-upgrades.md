@@ -214,13 +214,17 @@ From 2026.12.7 the panel attempts a database backup before maintenance. If the d
 
 When upgrading from 2026.12.7 to 2026.12.8, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. A shop on 2026.12.6 or older that updates straight to 2026.12.8 gets the backup file only. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
 
+**If the previous code is running and the database stayed on 2026.12.8**, your shop can keep taking orders on 2026.12.7. Your orders are safe. Run the update again. The updater skips the migration that already ran and keeps the orders placed since then. You cannot use `--restore-database` from the restored 2026.12.7 code.
+
 **Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes.
 
 The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to restart the installed version and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If the restart does not work, run `pm2 start <name>`.
 
 New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear.
 
-If the new order or account count changes or another shop table changes, run the command again to review the new preview. Session refreshes and further changes in tables already listed do not block return. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the database is already at 2026.12.7, it restores only the matching code.
+Run the command again for a new preview and backup if the number of new orders or accounts changes, or if another shop table changes. Once the backup starts, even a change in a table you already reviewed stops the return. Session refreshes do not block it.
+
+The updater also checks the schema, external dependencies and migration history. Automatic return always checks for data changes. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the registry and schema both match 2026.12.7, it restores only the matching code.
 
 You need the previous code in `.backup` and the matching database copy. JSONL alone cannot restore the shop. The database copy contains customer data and stays in `sellf_backup` until the next update replaces the code backup, even if there are no new migrations. To remove it earlier and give up database return, run this in the Supabase SQL Editor while no update is running.
 

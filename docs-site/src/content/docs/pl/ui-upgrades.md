@@ -217,13 +217,17 @@ Od wersji 2026.12.7 aktualizator z panelu próbuje zapisać kopię bazy przed pr
 
 Przy przejściu z 2026.12.7 na 2026.12.8 aktualizator tworzy dodatkową kopię w transakcji migracji. Jeśli nowa wersja nie wystartuje, próbuje przywrócić bazę przed uruchomieniem poprzedniej wersji. Nowe zamówienie, zwrot, konto lub inna zmiana danych blokuje powrót bazy. Wyjątkiem są liczniki limitów zapytań. Baza może zostać w nowej wersji również przy różnicy struktury, braku wzorca, aktualizacji ze starszej wersji lub przekroczeniu limitu czasu. Sklep z wersją 2026.12.6 lub starszą, który przechodzi od razu na 2026.12.8, dostaje tylko kopię w pliku. Wynik i ścieżkę pliku znajdziesz w dzienniku. Jeśli rejestr nie potwierdzi wyniku, sklep pozostanie zatrzymany.
 
+**Jeśli poprzedni kod już działa, a baza pozostała w wersji 2026.12.8**, sklep w wersji 2026.12.7 nadal przyjmuje zamówienia. Twoje zamówienia są bezpieczne. Ponów aktualizację. Aktualizator pominie wykonaną migrację i zachowa zamówienia złożone od tego czasu. Po przywróceniu kodu 2026.12.7 nie można już użyć `--restore-database` do cofnięcia tej aktualizacji.
+
 **Powrót na żądanie usuwa późniejsze zmiany w sklepie.** W katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont oraz listę zmienionych tabel. Wpisz `RESTORE` tylko wtedy, gdy zgadzasz się na utratę zmian.
 
 Aktualizator włączy przerwę techniczną i zatrzyma aplikację. Następnie zapisze i sprawdzi nową kopię, poda ścieżkę pliku i dopiero wtedy przywróci bazę. Jeśli kopia się nie uda albo przerwiesz polecenie (Ctrl+C, zamknięty terminal), zanim zacznie się powrót bazy, aktualizator anuluje powrót, spróbuje ponownie uruchomić obecną wersję i usunie utworzony przez siebie plik przerwy. Gdy powrót bazy już trwa, przerwanie nie działa i polecenie dochodzi do końca. Jeśli ponowne uruchomienie się nie uda, wykonaj `pm2 start <nazwa>`.
 
 Nowe zamówienia zostaną tylko w tym pliku. Sklep nie użyje ponownie ich numerów. Nowe konta nadal pozwolą się zalogować, ale znikną ich nowe profile, zakupy i dostępy.
 
-Jeśli zmieni się liczba nowych zamówień lub kont albo dojdzie zmiana w kolejnej tabeli sklepu, uruchom polecenie ponownie i sprawdź nowy podgląd. Odświeżenie sesji i dalsze zmiany w tabelach już widocznych na liście nie blokują powrotu. Aktualizator sprawdza również strukturę, zależności zewnętrzne i rejestr migracji. Automatyczny powrót zawsze wymaga niezmienionych danych. Jeśli wynik jest nieznany, pozostaw sklep zatrzymany i ponów polecenie, gdy rejestr będzie dostępny. Jeżeli baza wróciła już do 2026.12.7, polecenie przywróci tylko zgodny kod.
+Jeśli zmieni się liczba nowych zamówień lub kont albo dane w kolejnej tabeli sklepu, ponów polecenie, żeby sprawdzić nowy podgląd i zapisać świeżą kopię. Od chwili rozpoczęcia kopii nawet zmiana w tabeli już widocznej na liście zatrzyma powrót. Odświeżenie sesji nie blokuje powrotu.
+
+Aktualizator sprawdza również strukturę, zależności zewnętrzne i rejestr migracji. Automatyczny powrót zawsze wymaga niezmienionych danych. Jeśli wynik jest nieznany, pozostaw sklep zatrzymany i ponów polecenie, gdy rejestr będzie dostępny. Jeśli rejestr i struktura bazy odpowiadają wersji 2026.12.7, polecenie przywróci tylko zgodny kod.
 
 Potrzebujesz poprzedniego kodu w `.backup` i odpowiadającej mu kopii w bazie. Sam plik JSONL nie wystarczy. Kopia w bazie zawiera dane klientów i pozostaje w schemacie `sellf_backup`, dopóki kolejna aktualizacja nie zastąpi kopii kodu, nawet jeśli nie ma nowych migracji. Aby usunąć ją wcześniej i zrezygnować z powrotu bazy, wykonaj poniższe polecenia w edytorze SQL Supabase poza czasem aktualizacji.
 
