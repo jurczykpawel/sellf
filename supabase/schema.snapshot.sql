@@ -240,7 +240,7 @@ CREATE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent','shop_name']
 $$;
 
 
@@ -14526,7 +14526,7 @@ BEGIN
     OR length(p_data->>'participants_url')>2048
     OR (p_data->>'participants_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/participants\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
     OR (p_data ? 'access_on_placement' AND p_data->>'access_on_placement' NOT IN ('true','false'))
-    OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
+    OR length(p_data->>'shop_name')>200 OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
     OR length(p_data->>'cancel_reason_text')>2000 OR length(p_data->>'license_expires_text')>100
     OR length(p_data->>'license_expires_at')>50
     OR (p_data ? 'license_keys' AND (jsonb_typeof(p_data->'license_keys') <> 'object'
@@ -17438,6 +17438,45 @@ ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timest
 
 COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
 
+
+--
+-- Name: set_shop_logo(text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_shop_logo(p_png_base64 text, p_performed_by uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_png bytea := decode(p_png_base64, 'base64');
+  v_hash text := encode(sha256(v_png), 'hex');
+  v_url text := '/auth-email-logo.png?v=' || left(v_hash, 16);
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_performed_by IS NULL OR octet_length(v_png) > 1048576 THEN
+    RAISE EXCEPTION 'Invalid logo' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_png IS NULL THEN
+    DELETE FROM public.shop_logo WHERE only_row;
+  ELSE
+    INSERT INTO public.shop_logo (png_base64, hash) VALUES (p_png_base64, v_hash)
+    ON CONFLICT (only_row) DO UPDATE SET png_base64 = EXCLUDED.png_base64, hash = EXCLUDED.hash, updated_at = now();
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  UPDATE public.shop_config SET logo_url = v_url, updated_at = now() WHERE id IS NOT NULL;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, new_values)
+  VALUES ('shop_logo', CASE WHEN v_png IS NULL THEN 'DELETE' ELSE 'UPDATE' END, p_performed_by, p_performed_by,
+    CASE WHEN v_png IS NOT NULL THEN jsonb_build_object('hash', v_hash, 'bytes', octet_length(v_png)) END);
+  RETURN v_url;
+END;
+$$;
+
+
+ALTER FUNCTION public.set_shop_logo(p_png_base64 text, p_performed_by uuid) OWNER TO postgres;
 
 --
 -- Name: set_webhook_endpoint_scoping(uuid, text, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21184,6 +21223,22 @@ COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to t
 
 
 --
+-- Name: shop_logo; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.shop_logo (
+    only_row boolean DEFAULT true NOT NULL,
+    png_base64 text NOT NULL,
+    hash text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT shop_logo_only_row_check CHECK (only_row),
+    CONSTRAINT shop_logo_png_base64_check CHECK ((length(png_base64) <= 1398104))
+);
+
+
+ALTER TABLE public.shop_logo OWNER TO postgres;
+
+--
 -- Name: storefront_config; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -22603,6 +22658,14 @@ ALTER TABLE ONLY public.seller_license_keys
 
 ALTER TABLE ONLY public.shop_config
     ADD CONSTRAINT shop_config_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: shop_logo shop_logo_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.shop_logo
+    ADD CONSTRAINT shop_logo_pkey PRIMARY KEY (only_row);
 
 
 --
@@ -27438,6 +27501,13 @@ CREATE POLICY "Service role full access" ON public.seller_license_keys TO servic
 
 
 --
+-- Name: shop_logo Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.shop_logo TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: stripe_configurations Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -28455,6 +28525,12 @@ ALTER TABLE public.seller_license_keys ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.shop_config ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: shop_logo; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.shop_logo ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: storefront_config; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -30253,6 +30329,8 @@ function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.set_shop_logo(p_png_base64 text, p_performed_by uuid) | postgres | EXECUTE | postgres | -
+function | public.set_shop_logo(p_png_base64 text, p_performed_by uuid) | service_role | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | postgres | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.settle_subscription_state() | postgres | EXECUTE | postgres | -
@@ -32053,6 +32131,20 @@ table | public.shop_config | service_role | SELECT | postgres | -
 table | public.shop_config | service_role | TRIGGER | postgres | -
 table | public.shop_config | service_role | TRUNCATE | postgres | -
 table | public.shop_config | service_role | UPDATE | postgres | -
+table | public.shop_logo | postgres | DELETE | postgres | -
+table | public.shop_logo | postgres | INSERT | postgres | -
+table | public.shop_logo | postgres | REFERENCES | postgres | -
+table | public.shop_logo | postgres | SELECT | postgres | -
+table | public.shop_logo | postgres | TRIGGER | postgres | -
+table | public.shop_logo | postgres | TRUNCATE | postgres | -
+table | public.shop_logo | postgres | UPDATE | postgres | -
+table | public.shop_logo | service_role | DELETE | postgres | -
+table | public.shop_logo | service_role | INSERT | postgres | -
+table | public.shop_logo | service_role | REFERENCES | postgres | -
+table | public.shop_logo | service_role | SELECT | postgres | -
+table | public.shop_logo | service_role | TRIGGER | postgres | -
+table | public.shop_logo | service_role | TRUNCATE | postgres | -
+table | public.shop_logo | service_role | UPDATE | postgres | -
 table | public.storefront_config | authenticated | SELECT | postgres | -
 table | public.storefront_config | postgres | DELETE | postgres | -
 table | public.storefront_config | postgres | INSERT | postgres | -
@@ -32725,6 +32817,7 @@ seat_reservations | 0
 seller_embed_settings | 0
 seller_license_keys | 0
 shop_config | 0
+shop_logo | 0
 storefront_config | 1
 storefront_config_history | 1
 stripe_configurations | 0

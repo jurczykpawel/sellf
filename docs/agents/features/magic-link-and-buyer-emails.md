@@ -68,6 +68,12 @@ When a resend is queued until the inbox limit resets after a successful send, th
 
 **A new guest's first mail** (`confirmation.html`): after a payment it thanks for the purchase, a claimed free or fully discounted product reads as an order, a plain sign-up is unchanged. `deliverMagicLink` appends the shop name to `purchase_product_subject` (no new mail key, so no database change); the template header shows it. All of it needs `supabase_buyer_emails`. Test: `tests/unit/auth/guest-first-mail.integration.test.ts`.
 
+### Shop logo and name in mails
+
+Every mail `deliverMagicLink` prepares carries `shop_name` (also with buyer mails off), read with the buyer-mail policy in one `shop_config` read (`readShopMailSettings`); `private.event_mail_keys()` lists it, `prepare_event_mail` limits it to 200 characters. Templates use `{{ or .Data.shop_name .SiteURL }}`, so Auth's own mails (recovery, invite, e-mail change) show the shop address.
+
+The logo address `/auth-email-logo.png` is what pasted templates use: `src/app/auth-email-logo.png/route.tsx` serves the upload from `public.shop_logo` (service role only) or draws the initial (`lib/shop-logo/shared.ts`); 5 minute public cache with `ETag`, 503 `no-store` on a database error. The browser prepares a 256 × 256 PNG (`lib/shop-logo/prepare.ts`), `saveShopLogo` checks it and `set_shop_logo` saves the file, `shop_config.logo_url` and the audit entry in one transaction. Panel pages without the shop row take name and logo from `ShopBrandingContext` (`[locale]/layout.tsx`). Tests: `tests/unit/shop-logo/`, `tests/shop-logo.spec.ts`.
+
 ### Buyer email channel
 
 `shop_config.supabase_buyer_emails` is false on new shops, true for existing installations on upgrade. Settings → Shop exposes the validated admin-only toggle. `deliverMagicLink` strips transactional context when off and skips notification-only messages; authentication and guest access links remain. Retry workers apply the current policy. `order.participants_needed` carries the personal link for each reminder stage, `license.issued` adds `licenseKey` at signed delivery time, and `purchase.completed` includes entitled event details under `buyerMail`. See docs-site buyer-emails pages for Mailstack setup.

@@ -4254,6 +4254,22 @@
       }
     },
     "shop": {
+      "logo": {
+        "label": "Logo sklepu",
+        "choose": "Wybierz plik",
+        "change": "Zmień logo",
+        "remove": "Usuń",
+        "saving": "Zapisywanie…",
+        "help": "PNG, JPG albo WebP, do 1 MB. Najlepiej kwadrat, np. 512 × 512. Pokażemy je w mailach do klientów i w panelu klienta.",
+        "saved": "Logo zapisane",
+        "removed": "Logo usunięte",
+        "saveError": "Nie udało się zapisać logo. Spróbuj ponownie.",
+        "errors": {
+          "type": "Wybierz plik PNG, JPG albo WebP.",
+          "size": "Plik ma ponad 1 MB. Wybierz mniejszy.",
+          "broken": "Tego pliku nie da się odczytać jako obrazu. Wybierz inny."
+        }
+      },
       "title": "Konfiguracja sklepu",
       "subtitle": "Podstawowe ustawienia i preferencje sklepu",
       "shopName": "Nazwa sklepu",

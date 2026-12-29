@@ -4768,6 +4768,27 @@ export type Database = {
         }
         Relationships: []
       }
+      shop_logo: {
+        Row: {
+          hash: string
+          only_row: boolean
+          png_base64: string
+          updated_at: string
+        }
+        Insert: {
+          hash: string
+          only_row?: boolean
+          png_base64: string
+          updated_at?: string
+        }
+        Update: {
+          hash?: string
+          only_row?: boolean
+          png_base64?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       storefront_config: {
         Row: {
           draft: Json | null
@@ -8881,6 +8902,10 @@ export type Database = {
           p_start_date: string
         }
         Returns: undefined
+      }
+      set_shop_logo: {
+        Args: { p_performed_by: string; p_png_base64: string }
+        Returns: string
       }
       set_webhook_endpoint_scoping: {
         Args: { p_endpoint_id: string; p_mode: string; p_product_ids: string[] }

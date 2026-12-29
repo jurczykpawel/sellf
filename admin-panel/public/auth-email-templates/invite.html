@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Zaproszenie do Sellf</title>
+  <title>Zaproszenie - {{ or .Data.shop_name .SiteURL }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0B1120;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -14,7 +14,7 @@
           <tr>
             <td align="center" style="padding: 30px 40px; background: linear-gradient(135deg, #111B2E 0%, #0D2E50 100%); border-radius: 16px 16px 0 0;">
               <img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt="" style="display: block; margin: 0 auto 16px; border: 0;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">Sellf</h1>
+              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">{{ or .Data.shop_name .SiteURL }}</h1>
             </td>
           </tr>
 
@@ -25,7 +25,7 @@
                 Zostałeś zaproszony!
               </h2>
               <p style="margin: 0 0 24px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Otrzymałeś zaproszenie do dołączenia do platformy Sellf. Twoje konto zostało utworzone i jest gotowe do aktywacji.
+                Otrzymałeś zaproszenie do założenia konta w sklepie {{ or .Data.shop_name .SiteURL }}. Twoje konto zostało utworzone i jest gotowe do aktywacji.
               </p>
 
               <!-- Invitation details -->
@@ -54,15 +54,10 @@
                 </tr>
               </table>
 
-              <!-- What is Sellf -->
-              <div style="margin-top: 32px; padding: 20px; background-color: rgba(0,120,187,0.08); border-radius: 12px;">
-                <h3 style="margin: 0 0 12px 0; color: #ffffff; font-size: 14px; font-weight: 600;">
-                  Czym jest Sellf?
-                </h3>
-                <p style="margin: 0; color: #94a3b8; font-size: 14px; line-height: 1.6;">
-                  Sellf to platforma do sprzedaży i ochrony produktów cyfrowych. Po aktywacji konta uzyskasz dostęp do zakupionych materiałów, kursów i zasobów.
-                </p>
-              </div>
+              <!-- About the shop -->
+              <p style="margin: 32px 0 0 0; padding: 20px; background-color: rgba(0,120,187,0.08); border-radius: 12px; color: #94a3b8; font-size: 14px; line-height: 1.6;">
+                Po aktywacji konta uzyskasz dostęp do materiałów kupionych w sklepie {{ or .Data.shop_name .SiteURL }}.
+              </p>
 
               <!-- Security note -->
               <p style="margin: 32px 0 0 0; color: #64748b; font-size: 13px; line-height: 1.5;">
@@ -75,7 +70,7 @@
           <tr>
             <td style="padding: 24px 40px; background-color: #06080D; border-radius: 0 0 16px 16px; border-top: 1px solid #1a2740;">
               <p style="margin: 0 0 8px 0; color: #64748b; font-size: 12px; text-align: center;">
-                Ten email został wysłany automatycznie przez Sellf.
+                Ten email został wysłany automatycznie przez sklep {{ or .Data.shop_name .SiteURL }}.
               </p>
               <p style="margin: 0; color: #64748b; font-size: 12px; text-align: center;">
                 &copy; {{ .SiteURL }} | Wszystkie prawa zastrzeżone

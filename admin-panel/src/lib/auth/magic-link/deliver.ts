@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
-import { readBuyerEmailPolicy } from './buyer-email-policy';
+import { readShopMailSettings } from './buyer-email-policy';
 import type { MagicLinkResult } from './types';
 
 /**
@@ -22,15 +22,6 @@ export function toMailSubjectText(value: string): string {
   });
 }
 
-async function shopName(client: ReturnType<typeof createAdminClient>): Promise<string | undefined> {
-  try {
-    const { data } = await client.from('shop_config').select('shop_name').single();
-    return data?.shop_name?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export interface DeliverMagicLinkInput {
   transactionalOnly?: boolean;
   email: string;
@@ -48,7 +39,7 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
     const client = createAdminClient();
     const redirect = new URL(input.redirectTo);
     const destination = redirect.searchParams.get('redirect_to') ?? redirect.pathname;
-    const enabled = await readBuyerEmailPolicy(client);
+    const { buyerEmails: enabled, shopName } = await readShopMailSettings(client);
     if (enabled === null && input.transactionalOnly) return { ok: false, code: 'send_failed' };
     if (!enabled && input.transactionalOnly) return { ok: true, skipped: true };
     const data: NonNullable<DeliverMagicLinkInput['data']> = { ...(enabled ? input.data : {}),
@@ -56,9 +47,11 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
       ...(input.data?.lead_consent ? { lead_consent: input.data.lead_consent } : {}),
       // So does the confirmation of the consent to immediate delivery, with the products it names.
       ...(input.data?.delivery_consent ? { delivery_consent: input.data.delivery_consent, purchase_product: input.data.purchase_product } : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
+    // Every mail names the shop; the database refuses a name over 200 characters.
+    if (shopName) data.shop_name = Array.from(shopName).slice(0, 200).join('');
     if (typeof data.purchase_product === 'string') {
       // A purchase or claim names the shop, so a new buyer recognises the mail. Order, license and transfer mails name it already or keep their subject.
-      const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : await shopName(client);
+      const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : shopName;
       data.purchase_product_subject = toMailSubjectText(shop ? `${data.purchase_product} (${shop})` : data.purchase_product);
     }
     const prepared = await client.rpc('prepare_event_mail', { p_email: input.email, p_data: data });

@@ -216,6 +216,12 @@ items are written to `content_config.content_items` with `type` `external_link`
 After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
 key that belongs to another type; keys that no type uses are stored as sent.
 
+## Shop name and logo
+
+Set them in **Settings → Shop**. The logo sits under the shop name: PNG, JPG or WebP up to 1 MB. Sellf fits it into a 256 × 256 square keeping its proportions; a logo with transparency gets a dark background when the logo itself is light and a white one otherwise, so it reads in mails and in both themes. Choosing a file or removing it is saved at once and recorded in the audit log. Without a logo the first letter of the shop name is shown.
+
+The logo appears in the customer and seller panel and in every mail Supabase Auth sends for the shop (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. [Mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
+
 ## Price display
 
 Prices follow the selected page language in the storefront, checkout and admin panel.

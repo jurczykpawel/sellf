@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { getMyShopConfig, updateShopConfig, type ShopConfig } from '@/lib/actions/shop-config';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import ShopLogoField from './ShopLogoField';
 
 const CURRENCIES = [
  { code: 'USD', symbol: '$', name: 'US Dollar' },
@@ -20,7 +21,9 @@ export default function ShopSettings() {
  const [loading, setLoading] = useState(true);
  const [saving, setSaving] = useState(false);
 
- const [formData, setFormData] = useState({
+ const [logo, setLogo] = useState<{ url: string | null; name: string }>({ url: null, name: '' });
+
+  const [formData, setFormData] = useState({
  default_currency: 'USD',
  shop_name: '',
  contact_email: '',
@@ -34,6 +37,7 @@ export default function ShopSettings() {
  const data = await getMyShopConfig();
  if (cancelled) return;
  if (data) {
+          setLogo({ url: data.logo_url ?? null, name: data.shop_name });
  setFormData({
  default_currency: data.default_currency,
  shop_name: data.shop_name,
@@ -114,7 +118,9 @@ export default function ShopSettings() {
  />
  </div>
 
- {/* Default Currency */}
+ <ShopLogoField initialUrl={logo.url} shopName={formData.shop_name || logo.name} />
+
+        {/* Default Currency */}
  <div>
  <label htmlFor="shop-currency" className="block text-sm font-medium text-sf-body mb-2">
  {t('defaultCurrency')}

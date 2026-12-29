@@ -10,6 +10,8 @@ import LocalizedFormValidation from '@/components/providers/LocalizedFormValidat
 import DocumentLang from '@/components/providers/DocumentLang';
 import WhitelabelProvider from '@/components/providers/whitelabel-provider';
 import { loadThemeData } from '@/lib/theme-loader';
+import { getShopConfig } from '@/lib/actions/shop-config';
+import { ShopBrandingProvider } from '@/contexts/ShopBrandingContext';
 
 type Props = {
   children: React.ReactNode;
@@ -31,9 +33,10 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   // Get messages for the locale
-  const [messages, { theme, licenseValid }] = await Promise.all([
+  const [messages, { theme, licenseValid }, shop] = await Promise.all([
     getMessages(),
     loadThemeData(),
+    getShopConfig(),
   ]);
 
   return (
@@ -44,7 +47,9 @@ export default async function LocaleLayout({
       <AuthProvider>
         <WhitelabelProvider theme={theme} licenseValid={licenseValid}>
           <div className="min-h-screen bg-sf-deep print:min-h-0">
-            {children}
+            <ShopBrandingProvider value={shop && { shop_name: shop.shop_name, logo_url: shop.logo_url }}>
+              {children}
+            </ShopBrandingProvider>
           </div>
         </WhitelabelProvider>
         <AppToaster />

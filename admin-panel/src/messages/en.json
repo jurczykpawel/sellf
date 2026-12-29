@@ -4254,6 +4254,22 @@
       }
     },
     "shop": {
+      "logo": {
+        "label": "Shop logo",
+        "choose": "Choose file",
+        "change": "Change logo",
+        "remove": "Remove",
+        "saving": "Saving…",
+        "help": "PNG, JPG or WebP, up to 1 MB. A square works best, e.g. 512 × 512. It appears in the emails to your customers and in the customer panel.",
+        "saved": "Logo saved",
+        "removed": "Logo removed",
+        "saveError": "The logo could not be saved. Try again.",
+        "errors": {
+          "type": "Choose a PNG, JPG or WebP file.",
+          "size": "The file is larger than 1 MB. Choose a smaller one.",
+          "broken": "This file is not a readable image. Choose another one."
+        }
+      },
       "title": "Shop Configuration",
       "subtitle": "Basic shop settings and preferences",
       "shopName": "Shop Name",

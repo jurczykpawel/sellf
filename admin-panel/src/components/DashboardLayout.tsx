@@ -16,6 +16,8 @@ import SkipToContent from '@/components/ui/SkipToContent'
 import type { StorefrontConfig } from '@/lib/storefront-templates/schemas';
 import type { ShopConfig } from '@/lib/actions/shop-config'
 import SiteMenu from './SiteMenu'
+import ShopMark from './ShopMark'
+import { useShopBranding } from '@/contexts/ShopBrandingContext'
 import DemoBanner from './DemoBanner'
 import UpdateNotificationModal from './UpdateNotificationModal'
 import TutorialMenu from '@/components/tutorials/TutorialMenu'
@@ -213,8 +215,10 @@ export default function DashboardLayout({ children, user: userProp, isAdmin: isA
   const updateCheck = useUpdateCheck(!!isAdmin)
 
   // Extract branding from shop config
-  const shopName = shopConfig?.shop_name || 'Sellf'
-  const logoUrl = shopConfig?.logo_url
+  const loadedBranding = useShopBranding()
+  const branding = shopConfig ?? (user ? loadedBranding : null)
+  const shopName = branding?.shop_name || 'Sellf'
+  const logoUrl = branding?.logo_url
   const handleSignOut = async () => {
     signOut()
   }
@@ -548,18 +552,7 @@ export default function DashboardLayout({ children, user: userProp, isAdmin: isA
           onMouseLeave={() => setIsHovered(false)}
         >
           <Link href="/" className="flex items-center gap-3 px-5 flex-1 min-w-0">
-            {logoUrl ? (
-              <Image unoptimized loading="eager" width={28} height={28} src={logoUrl} alt={shopName} className="w-7 h-7 object-contain flex-shrink-0" />
-            ) : (
-              <div
-                className="w-7 h-7 flex items-center justify-center flex-shrink-0"
-                style={{ background: 'linear-gradient(to right, var(--sf-accent), var(--sf-accent-hover))' }}
-              >
-                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                </svg>
-              </div>
-            )}
+            <ShopMark logoUrl={logoUrl} name={shopName} />
             <span
               className="text-[15px] font-bold text-sf-heading whitespace-nowrap tracking-tight"
               style={{
@@ -631,18 +624,7 @@ export default function DashboardLayout({ children, user: userProp, isAdmin: isA
           <div className="fixed inset-y-0 left-0 w-[260px] bg-sf-sidebar-bg flex flex-col h-full transform transition-transform duration-300 ease-in-out">
             <div className="h-[68px] flex items-center justify-between px-6 border-b border-sf-border-subtle">
               <div className="flex items-center gap-3">
-                {logoUrl ? (
-                  <Image unoptimized loading="eager" width={28} height={28} src={logoUrl} alt={shopName} className="w-7 h-7 object-contain" />
-                ) : (
-                  <div
-                    className="w-7 h-7 flex items-center justify-center"
-                    style={{ background: 'linear-gradient(to right, var(--sf-accent), var(--sf-accent-hover))' }}
-                  >
-                    <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                    </svg>
-                  </div>
-                )}
+                <ShopMark logoUrl={logoUrl} name={shopName} />
                 <span className="text-[15px] font-bold text-sf-heading">{shopName}</span>
               </div>
               <button

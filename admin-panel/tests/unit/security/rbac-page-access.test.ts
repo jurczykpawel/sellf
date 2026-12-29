@@ -560,6 +560,7 @@ describe('All server action files have auth wrappers', () => {
       'stripe-config.ts',
       'stripe-tax.ts',
       'tags.ts',
+      'shop-logo.ts', // Logo upload and removal via withAdminClient (mutating)
       'theme.ts',
       'tutorial-progress.ts',
     // Locale text of products the signed-in buyer may already see (owned or listed): session-based, reads only name/description/image_alt

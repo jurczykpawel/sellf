@@ -219,6 +219,12 @@ zapisujesz w `content_config.content_items` z `type` `external_link`
 Po zmianie typu zapis usuwa ustawienia innych typów. Na klucz w `config` należący do innego typu
 API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez zmian.
 
+## Nazwa i logo sklepu
+
+Ustawiasz je w **Ustawienia → Sklep**. Logo jest pod nazwą sklepu: PNG, JPG albo WebP, do 1 MB. Sellf wpisuje je w kwadrat 256 × 256 z zachowaniem proporcji; logo z przezroczystością dostaje ciemne tło, gdy samo jest jasne, a w pozostałych przypadkach białe, dzięki czemu jest czytelne w mailach i w obu motywach. Wybór pliku i usunięcie zapisują się od razu i trafiają do dziennika zmian. Bez logo widać pierwszą literę nazwy sklepu.
+
+Logo pojawia się w panelu klienta i sprzedawcy oraz w każdym mailu, który Supabase Auth wysyła dla sklepu (`/auth-email-logo.png`), bez licencji. Plik jest w bazie danych, więc przetrwa aktualizację i jest częścią kopii zapasowej bazy. [Szablony maili](/pl/email-setup/) pokazują też nazwę sklepu.
+
 ## Wyświetlanie cen
 
 Ceny w sklepie, checkout i panelu administracyjnym używają wybranego języka strony.

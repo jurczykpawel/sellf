@@ -2,10 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ otp: vi.fn(async (_input: any) => ({ error: null })) }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/auth/magic-link/buyer-email-policy', () => ({ readBuyerEmailPolicy: async () => false }));
+vi.mock('@/lib/auth/magic-link/buyer-email-policy', () => ({ readShopMailSettings: async () => ({ buyerEmails: false, shopName: 'Shop' }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({
   rpc: async () => ({ data: 'id', error: null }), auth: { signInWithOtp: mocks.otp },
-  from: () => ({ select: () => ({ single: async () => ({ data: { shop_name: 'Shop' } }) }) }),
 }) }));
 import { deliverMagicLink } from '@/lib/auth/magic-link/deliver';
 
