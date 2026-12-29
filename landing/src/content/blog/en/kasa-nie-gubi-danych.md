@@ -26,13 +26,13 @@ Take an example. Peter sells a contract template for $30 per person, and a “Ch
 
 She changes the quantity from 1 to 3, and the total goes from $30 to $90. She adds the checklist and pays $100. Company details and email are where they were. The card number stays too. If each person should get their own access, also turn on **Participants** under **Checkout details**.
 
-<figure><img src="/assets/blog/kasa-nie-gubi-danych/en/email-i-suma.webp" alt="Checkout with the add-on: $100 total and the typed email below" width="1000" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kasa-nie-gubi-danych/en/email-i-suma.webp" alt="Checkout with the add-on: $100 total and the typed email below" width="931" height="408" loading="lazy" class="phone"></figure>
 
 What about a discount code? It arrives with a link that carries the code, so the buyer types nothing. A 10% code that is not limited to one product is taken from the whole order, add-on included: $100 minus $10 is $90. More in [the post on the code field](/en/blog/pole-na-kod-rabatowy/).
 
 Peter gets an order with the amount the buyer saw at checkout.
 
-<figure><img src="/assets/blog/kasa-nie-gubi-danych/en/zamowienie.webp" alt="Megan’s $100 order on the payments list" width="1440" height="120" loading="lazy"></figure>
+<figure><img src="/assets/blog/kasa-nie-gubi-danych/en/zamowienie.webp" alt="Megan’s $100 order on the payments list" width="1440" height="167" loading="lazy"></figure>
 
 ## When do details have to be typed again?
 

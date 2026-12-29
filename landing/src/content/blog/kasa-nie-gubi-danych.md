@@ -27,13 +27,13 @@ Weźmy przykład. Piotr sprzedaje wzór umowy o dzieło za 120 zł od osoby i do
 
 Zmienia liczbę sztuk z 1 na 3, a suma rośnie z 120 zł do 360 zł. Dodaje checklistę i płaci 400 zł. Dane firmy i e-mail są tam, gdzie były. Numer karty też zostaje. Jeśli każda osoba ma dostać własny dostęp, w **Danych w koszyku** włącz też **Uczestników**.
 
-<figure><img src="/assets/blog/kasa-nie-gubi-danych/pl/email-i-suma.webp" alt="Kasa z dodatkiem: razem 400 zł, a pod spodem wpisany e-mail" width="1000" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kasa-nie-gubi-danych/pl/email-i-suma.webp" alt="Kasa z dodatkiem: razem 400 zł, a pod spodem wpisany e-mail" width="931" height="444" loading="lazy" class="phone"></figure>
 
 A kod rabatowy? Trafia do kasy z linku z kodem, więc klient go nie przepisuje. Kod −10% bez ograniczenia do produktu liczy się od całego zamówienia razem z dodatkiem: 400 zł minus 40 zł to 360 zł. Więcej o tym we wpisie [o polu na kod](/blog/pole-na-kod-rabatowy/).
 
 Dla Ciebie to mniej pytań typu „ile mam teraz zapłacić?”, bo suma na przycisku **Zapłać** zmienia się razem z koszykiem. Piotr dostaje zamówienie z kwotą, którą klientka widziała w koszyku.
 
-<figure><img src="/assets/blog/kasa-nie-gubi-danych/pl/zamowienie.webp" alt="Zamówienie Magdy na 400 zł na liście płatności" width="1440" height="120" loading="lazy"></figure>
+<figure><img src="/assets/blog/kasa-nie-gubi-danych/pl/zamowienie.webp" alt="Zamówienie Magdy na 400 zł na liście płatności" width="1440" height="167" loading="lazy"></figure>
 
 ## Kiedy coś trzeba wpisać ponownie?
 
