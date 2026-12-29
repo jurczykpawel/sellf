@@ -48,6 +48,7 @@ export default {
       },
       shot: { name: 'krok-1-licznik', alt: { pl: 'Strona rejsu z licznikiem: 4 miejsca po 390 zł, potem 450 zł', en: 'A cruise page with the counter: 4 seats at $100, then $115' } },
       async run(r) {
+        await hideEmptyFrame(r.page);
         await r.page.context().clearCookies({ name: /^sb-/ });
         await r.page.goto(`${site}/`);
         const counter = r.page.locator('a[href*="session="]');
@@ -79,9 +80,11 @@ export default {
         en: 'She pays by card, without creating an account first, and the seat is hers.',
       },
       async run(r, { data, m }) {
-        const email = r.page.getByPlaceholder('you@example.com').first();
+        const email = r.page.getByLabel(data.lang === 'pl' ? 'E-mail nabywcy' : 'Buyer email');
         await waitForHydration(email);
         await r.type(email, data.buyer[0]);
+        // An event's card fields appear once the address is confirmed.
+        await email.press('Enter');
         await r.type(r.page.getByPlaceholder(/Kowalski|Doe|Smith/), data.buyer[1]);
         const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
@@ -127,7 +130,16 @@ function serve() {
     const snippet = post.match(/```html\n([\s\S]*?)```/)[1].replace(/https:\/\/\w+\.example\.com/, shop);
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html><html lang="${page.lang}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.boat}</title>
-<style>body{margin:0;background:#eef5f9;color:#14303f;font:18px/1.5 Georgia,serif}header{background:#14597a;color:#fff;padding:14px 20px;font-weight:bold}main{max-width:560px;margin:auto;padding:12px 16px 40px}h1{font-size:28px;margin:12px 0}#miejsca a,#seats a{display:block;background:#fff;border-radius:12px;padding:14px 18px;margin:10px 0;color:#14597a;font-weight:bold}</style></head>
+<style>body{margin:0;background:#eef5f9;color:#14303f;font:18px/1.5 Georgia,serif}header{background:#14597a;color:#fff;padding:14px max(20px,calc(50% - 264px));font-weight:bold}main{max-width:560px;margin:auto;padding:12px 16px 40px}h1{font-size:28px;margin:12px 0}#miejsca a,#seats a{display:block;background:#fff;border-radius:12px;padding:14px 18px;margin:10px 0;color:#14597a;font-weight:bold}</style></head>
 <body><header>${page.boat}</header><main><h1>${page.title}</h1><p>${page.text}</p>${snippet}</main></body></html>`);
   }).listen(port);
+}
+
+/** A product without a picture would fill half of the screen with its empty frame. */
+async function hideEmptyFrame(page) {
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display: none !important }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
 }

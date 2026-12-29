@@ -16,14 +16,17 @@ export default {
     }
     const file = { id: 'file', type: 'download_link', title: 'ZIP', order: 0, is_active: true, config: { download_url: 'https://drive.google.com/file/d/1aB2c3D4e5/view', file_name: 'brushes.zip' } };
     const common = { currency: data.currency, is_active: true, ...(data.currency === 'PLN' && { vat_rate: 23 }) };
-    const { error } = await db.from('products').insert([
+    // Two inserts: in one batch the columns missing from a row would be sent as null.
+    for (const row of [
       { ...common, name: data.name, slug: data.slug, price: data.price, icon: '🖌️', description: data.note, content_delivery_type: 'content', content_config: { content_items: [file] } },
       {
         ...common, name: data.tipName, slug: data.tip, price: 0, icon: '☕', description: data.tipName, long_description: data.about, checkout_template: 'tip-jar', allow_custom_price: true, custom_price_min: data.min, show_price_presets: true, custom_price_presets: data.presets,
         custom_checkout_fields: [{ id: 'message', type: 'textarea', label: { en: 'Say something nice', pl: 'Powiedz coś miłego' }, required: false, max_length: 200, placeholder: data.placeholder }],
       },
-    ]);
-    if (error) throw error;
+    ]) {
+      const { error } = await db.from('products').insert(row);
+      if (error) throw error;
+    }
     // The panel shows the dollar sales in dollars.
     const { data: users } = await db.auth.admin.listUsers();
     const saved = await db.auth.admin.updateUserById(users.users[0].id, { user_metadata: { preferences: { displayCurrency: data.currency, currencyViewMode: 'grouped' } } });
@@ -38,11 +41,13 @@ export default {
       },
       shot: { name: 'krok-1-sklep', alt: { pl: 'Sklep Zosi z paczką pędzli i kawą na napiwki', en: 'Sophie’s store with the brush pack and coffee tips' } },
       async run(r, { locale, data }) {
+        await hideEmptyFrame(r.page);
         await r.page.context().clearCookies({ name: /^sb-/ });
         const card = (name) => r.page.getByRole('article').filter({ hasText: name });
         await r.go(`/${locale}`, card(data.name));
         await r.look(card(data.name));
-        await r.shot(this.shot.name, [card(data.name), card(data.tipName)], 16, 440);
+        const group = r.page.getByText(locale === 'pl' ? 'Płatne produkty' : 'Paid products', { exact: true });
+        await r.shot(this.shot.name, [group, card(data.name), card(data.tipName)], 16, 440);
       },
     },
     {
@@ -60,7 +65,7 @@ export default {
         pl: 'Potem chce jeszcze podziękować za pędzle. Wybiera kawę za dwadzieścia złotych i w polu Powiedz coś miłego pisze kilka słów.',
         en: 'Then he wants to say thank you. He picks a five dollar coffee and writes a few words under Say something nice.',
       },
-      shot: { name: 'krok-2-napiwek', alt: { pl: 'Napiwek: trzy kwoty, własna kwota i wiadomość od Bartka', en: 'A tip: three amounts, an own amount and a message from Ben' } },
+      shot: { name: 'krok-2-napiwek', alt: { pl: 'Napiwek: trzy propozycje kwot i pole na własną, z wybraną kwotą', en: 'A tip: three suggested amounts and an own-amount field, one chosen' } },
       async run(r, { locale, data, m }) {
         await r.page.evaluate(() => localStorage.clear());
         await r.page.context().clearCookies({ name: /^sb-/ });
@@ -70,7 +75,7 @@ export default {
         await r.click(block.getByRole('button').filter({ hasText: String(data.chosen) }), { wide: true });
         const message = r.page.getByPlaceholder(data.placeholder);
         await r.type(message, data.message);
-        await r.shot(this.shot.name, [block, message], 16, 440);
+        await r.shot(this.shot.name, [block], 10, 440);
         await r.type(field, data.buyer[0]);
         await r.type(r.page.getByPlaceholder(/Kowalski|Doe|Smith/), data.buyer[1]);
         const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
@@ -100,7 +105,9 @@ export default {
         await showPayment(r, locale, data.buyer[0]);
         const table = r.page.locator('table');
         await r.look(table);
-        await r.shot(this.shot.name, [table], 8, 800);
+        // Who, how much and the status: the whole table would be unreadable on a phone.
+        const cells = table.locator('tr').locator('th:nth-child(2), th:nth-child(4), td:nth-child(2), td:nth-child(4)');
+        await r.shot(this.shot.name, [cells.first(), cells.last()], 8, 800);
       },
     },
     {
@@ -114,3 +121,12 @@ export default {
     },
   ],
 };
+
+/** A product without a picture would fill half of the screen with its empty frame. */
+async function hideEmptyFrame(page) {
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('div.aspect-video.bg-sf-accent-soft { display: none !important }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}

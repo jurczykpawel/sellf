@@ -14,12 +14,18 @@ cover:
 
 Licznik wolnych miejsc na stronie, którą już masz, zrobisz z gotowego fragmentu kodu. Terminy i ceny ustawiasz w Sellfie, a Twoja strona pyta sklep, ile miejsc zostało i ile teraz kosztują. Kliknięcie w licznik otwiera zakup właśnie tego terminu.
 
+<figure class="film">
+<player-stack src="/assets/blog/wolne-miejsca-na-mojej-stronie/film-pl.mp4" poster="/assets/blog/wolne-miejsca-na-mojej-stronie/film-pl.webp" title="Licznik wolnych miejsc na stronie rejsu"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/wolne-miejsca-na-mojej-stronie/film-pl.webp" src="/assets/blog/wolne-miejsca-na-mojej-stronie/film-pl.mp4"></video></noscript>
+<figcaption>Licznik na stronie organizatora przed zakupem i po nim, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Jak zrobić licznik wolnych miejsc na stronie?
 
 Tomek organizuje weekendowe rejsy po jeziorze. Opis wyjazdu ma na swojej stronie, a miejsca sprzedaje w Sellfie. Rejs ma 12 miejsc: 6 po 390 zł i 6 po 450 zł. Gdy sprzeda wszystkie, zbierze 6 × 390 zł i 6 × 450 zł, czyli 5040 zł. Po dwóch sprzedanych licznik mówi „4 miejsca po 390 zł, potem 450 zł”. To przykład, Twoje liczby mogą być inne.
 
 1. Ustaw w sklepie termin z pulą i progami. Krok po kroku pokazuje to [sprzedaż miejsc na warsztaty](/blog/sprzedaz-miejsc-na-warsztaty/).
-2. Dopisz adres swojej strony w ustawieniach hostingu sklepu, żeby mogła zapytać o miejsca, i uruchom sklep ponownie. Ten sam krok opisuje [kasa na własnej stronie](/blog/formularz-zapisu-na-wlasnej-stronie/).
+2. Dopisz adres swojej strony w ustawieniach hostingu sklepu, w zmiennej `SELLF_EMBED_ALLOWED_ORIGINS`, żeby mogła zapytać o miejsca. Wpisz sam początek, np. `https://rejsytomka.pl`, bez dalszej części linku, i uruchom sklep ponownie. Ten sam krok opisuje [kasa na własnej stronie](/blog/formularz-zapisu-na-wlasnej-stronie/).
 3. Wklej fragment tam, gdzie ma stać licznik, i zmień dwie linijki: adres sklepu i adres produktu.
 
 ```html
@@ -50,9 +56,21 @@ Tomek organizuje weekendowe rejsy po jeziorze. Opis wyjazdu ma na swojej stronie
 
 Każdy przyszły termin dostaje swoją linijkę z datą, więc jeden fragment obsłuży cały sezon rejsów. Czytelnik widzi liczbę i cenę od razu przy opisie wyjazdu, a po kliknięciu ląduje w sklepie z zaznaczoną datą. Termin, który już się zaczął, znika z licznika sam. Gdy sklep nie odpowie, na stronie zostaje zwykły link „Sprawdź wolne miejsca”.
 
+Na stronie Tomka przed zakupem stoją cztery miejsca po 390 zł.
+
+<figure><img src="/assets/blog/wolne-miejsca-na-mojej-stronie/pl/krok-1-licznik.webp" alt="Strona rejsu z licznikiem: 4 miejsca po 390 zł, potem 450 zł" width="936" height="590" loading="lazy" class="phone"></figure>
+
+Po kliknięciu kupujący widzi ten sam termin, już zaznaczony, i te same cztery miejsca.
+
+<figure><img src="/assets/blog/wolne-miejsca-na-mojej-stronie/pl/krok-2-koszyk.webp" alt="Koszyk rejsu z wybranym terminem, ceną 390 zł i 4 miejscami w tej cenie" width="893" height="658" loading="lazy" class="phone"></figure>
+
+Po jednym zakupie ta sama strona pokazuje trzy miejsca, bez żadnej zmiany w kodzie.
+
+<figure><img src="/assets/blog/wolne-miejsca-na-mojej-stronie/pl/krok-3-po-zakupie.webp" alt="Ta sama strona po zakupie: 3 miejsca po 390 zł, potem 450 zł" width="936" height="590" loading="lazy" class="phone"></figure>
+
 ## Kiedy liczba się zmienia?
 
-Gdy kupujący przechodzi do płatności, miejsce znika z licznika na 30 minut. Po zapłacie już nie wraca. Jeśli ktoś przerwie płatność, po tym czasie miejsce znów się pojawia. Przy przelewie tradycyjnym miejsce czeka domyślnie 48 godzin, a czas możesz zmienić w [ustawieniach przelewu](https://docs.sellf.app/pl/bank-transfers/). Miejsce wraca też po pełnym zwrocie pieniędzy.
+Gdy kupujący przechodzi do płatności, miejsce znika z licznika na 30 minut. Po zapłacie zostaje zajęte. Jeśli ktoś przerwie płatność, po tym czasie miejsce znów się pojawia. Przy przelewie tradycyjnym miejsce czeka domyślnie 48 godzin, a czas możesz zmienić w [ustawieniach przelewu](https://docs.sellf.app/pl/bank-transfers/). Miejsce wraca też po pełnym zwrocie pieniędzy.
 
 ## Co pokazać przy jakim terminie?
 

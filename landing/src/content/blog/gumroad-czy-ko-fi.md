@@ -14,6 +14,12 @@ cover:
 
 Gumroad czy Ko-fi na pliki i wpłaty? Ko-fi zostawia Ci więcej pieniędzy, a Gumroad za Ciebie rozlicza podatek od sprzedaży na całym świecie. Przy 100 paczkach po 15 $ w miesiącu różnica to ponad 100 $.
 
+<figure class="film">
+<player-stack src="/assets/blog/gumroad-czy-ko-fi/film-pl.mp4" poster="/assets/blog/gumroad-czy-ko-fi/film-pl.webp" title="Trzecia droga: pędzle i napiwki we własnym sklepie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/gumroad-czy-ko-fi/film-pl.webp" src="/assets/blog/gumroad-czy-ko-fi/film-pl.mp4"></video></noscript>
+<figcaption>Trzecia droga z końca wpisu: zakup pędzli i napiwek w sklepie w Sellfie, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Gumroad czy Ko-fi: ile zostaje ze sprzedaży?
 
 Zosia rysuje ilustracje, sprzedaje paczkę pędzli do rysowania za 15 $, a obserwujący czasem dorzucają jej napiwek. To przykład. Opłaty Gumroad sprawdzone 29.12.2026: [cennik](https://gumroad.com/pricing) i [opis opłat](https://gumroad.com/help/article/66-gumroads-fees). Ko-fi sprawdzone 24.12.2026: [plan Gold](https://ko-fi.com/gold) i [opłaty w pomocy](https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee).
@@ -53,5 +59,17 @@ W Ko-fi sprzedawcą jesteś Ty. [Regulamin Ko-fi](https://more.ko-fi.com/terms) 
 ## Trzecia droga: własny sklep
 
 Własny sklep ma sens, gdy sprzedajesz stale albo chcesz przyjmować złotówki i BLIK-a. W Sellfie Zosia trzyma pędzle i napiwki w jednym miejscu, bez prowizji od sprzedaży. Potrzebuje serwera (ok. 6 $ miesięcznie, [cennik DigitalOcean](https://www.digitalocean.com/pricing/droplets)) i płaci Stripe za obsługę płatności. Klientów sprowadza sama, a VAT rozlicza sama albo oddaje Stripe za 3,5% ([Managed Payments](/blog/stripe-czy-paddle/)).
+
+W sklepie Zosi pędzle i kawa na napiwki stoją obok siebie.
+
+<figure><img src="/assets/blog/gumroad-czy-ko-fi/pl/krok-1-sklep.webp" alt="Sklep Zosi z paczką pędzli i kawą na napiwki" width="1018" height="926" loading="lazy" class="phone"></figure>
+
+Przy kawie kupujący wybiera jedną z trzech kwot albo wpisuje własną.
+
+<figure><img src="/assets/blog/gumroad-czy-ko-fi/pl/krok-2-napiwek.webp" alt="Napiwek: trzy propozycje kwot i pole na własną, z wybraną kwotą" width="946" height="552" loading="lazy" class="phone"></figure>
+
+W Płatnościach Zosia widzi obie wpłaty od Bartka: za pędzle i za kawę.
+
+<figure><img src="/assets/blog/gumroad-czy-ko-fi/pl/krok-3-platnosci.webp" alt="Lista płatności z dwiema wpłatami od Bartka" width="1066" height="523" loading="lazy" class="phone"></figure>
 
 Jak dodać plik do sprzedaży, pokazuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/). Jeśli wahasz się między innymi serwisami, zobacz [Gumroad czy Payhip](/blog/gumroad-czy-payhip/). Sprawdź też, [co Sellf daje za darmo](/#pricing).
