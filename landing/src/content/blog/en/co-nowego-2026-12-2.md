@@ -25,7 +25,7 @@ The full list is in the release notes on GitHub: [2026.12.1](https://github.com/
 
 ### Start a sale again with one button
 
-Example: Martha sold 50 crochet courses for $39 and wants to run the sale again. In the product she sees **Sold at Sale Price** and clicks **Reset counter**.
+Example: two months ago Martha sold 50 crochet courses for $39 and wants to run the sale again. In the product she sees **Sold at Sale Price** and clicks **Reset counter**.
 
 **You** have 50 units at the lower price again, without creating a new product. **The buyer** sees the lower price and how many units are left. We describe the first sale in [a price for the first 50 buyers](/en/blog/pierwsze-50-sztuk-taniej/).
 

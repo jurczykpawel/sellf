@@ -26,7 +26,7 @@ Pełna lista zmian jest w notatkach wydań na GitHubie: [2026.12.1](https://gith
 
 ### Promocja od nowa jednym przyciskiem
 
-Przykład: Marta sprzedała 50 kursów szydełkowania po 149 zł i chce powtórzyć promocję. W produkcie widzi pole **Sprzedane po cenie promocyjnej** i klika **Wyzeruj licznik**.
+Przykład: Marta dwa miesiące temu sprzedała 50 kursów szydełkowania po 149 zł i chce powtórzyć promocję. W produkcie widzi pole **Sprzedane po cenie promocyjnej** i klika **Wyzeruj licznik**.
 
 **Ty** masz znów 50 sztuk w niższej cenie, bez zakładania nowego produktu. **Klient** widzi niższą cenę i informację, ile sztuk zostało. Pierwszą promocję opisujemy w [promocji dla pierwszych 50 osób](/blog/pierwsze-50-sztuk-taniej/).
 

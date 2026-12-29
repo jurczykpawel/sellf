@@ -24,8 +24,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Marta sprzedała pięćdziesiąt kursów szydełkowania po sto czterdzieści dziewięć złotych. Promocja się skończyła i strona kursu pokazuje zwykłą cenę, dwieście złotych.',
-        en: 'Martha sold fifty crochet courses for thirty nine dollars. The sale is over, and the course page now shows the regular price of fifty dollars.',
+        pl: 'Dwa miesiące temu Marta sprzedała pięćdziesiąt kursów szydełkowania po sto czterdzieści dziewięć złotych. Dziś strona kursu pokazuje zwykłą cenę, dwieście złotych.',
+        en: 'Two months ago Martha sold fifty crochet courses for thirty nine dollars. Today the course page shows the regular price of fifty dollars.',
       },
       async run(r, { locale, data }) {
         await prepareGuest(r.page, data);
