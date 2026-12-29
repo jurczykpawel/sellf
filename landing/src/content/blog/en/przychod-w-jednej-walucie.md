@@ -30,7 +30,7 @@ Mark teaches guitar. One course sells for $49, the other, for students in Europe
 
 The shop remembers the choice on your account, so it stays after you reload the page. The same switch is in **Payments**.
 
-<figure><img src="/assets/blog/przychod-w-jednej-walucie/en/krok-1-osobno.webp" alt="Revenue in euros and dollars shown separately" width="902" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przychod-w-jednej-walucie/en/krok-1-osobno.webp" alt="Revenue in euros and dollars shown separately" width="989" height="382" loading="lazy" class="phone"></figure>
 
 ## What does it add up to?
 
@@ -45,7 +45,7 @@ An example: 20 sales at $49 and 10 at €39, with the European Central Bank refe
 
 The dashboard rounds it to whole dollars, $1,396, when the rate is the one in the example. By default the panel uses the European Central Bank rate. You can choose another rate source under **Integrations**, on the **Currency** tab.
 
-<figure><img src="/assets/blog/przychod-w-jednej-walucie/en/krok-2-razem.webp" alt="One total in dollars after conversion" width="902" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przychod-w-jednej-walucie/en/krok-2-razem.webp" alt="One total in dollars after conversion" width="989" height="420" loading="lazy" class="phone"></figure>
 
 ## Is this the number for your accountant?
 

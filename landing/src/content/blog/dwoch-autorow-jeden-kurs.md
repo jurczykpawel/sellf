@@ -32,7 +32,7 @@ Najpierw kilka rzeczy na start:
 4. Ewa publikuje **Regulamin twórcy** w programie partnerskim.
 5. Ania otwiera **Moje prowizje** i akceptuje regulamin. Udziały zbierają się już wcześniej, ale dopiero po akceptacji Ewa może je wypłacić.
 
-<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/pl/krok-1-udzial.webp" alt="Udział współtwórcy 40% zapisany przy kursie" width="902" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/pl/krok-1-udzial.webp" alt="Udział współtwórcy 40% zapisany przy kursie" width="902" height="2100" loading="lazy" class="phone"></figure>
 
 Udział liczy się od zakupów po zapisaniu i dotyczy produktów jednorazowych, więc abonamenty go nie dają. Jeśli wolisz stałą kwotę zamiast procentu, wybierz **Stała kwota**.
 
@@ -57,7 +57,7 @@ Ewa otwiera **Program partnerski**, potem **Wypłaty**, i wybiera Anię. Widzi, 
 
 Ania w **Moich prowizjach** widzi swoje kwoty bez pytania Ewy.
 
-<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/pl/krok-2-prowizje.webp" alt="Prowizja 80 zł na koncie drugiej autorki" width="859" height="689" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/pl/krok-2-prowizje.webp" alt="Prowizja 80 zł na koncie drugiej autorki" width="859" height="593" loading="lazy" class="phone"></figure>
 
 ## A jeśli ktoś poleca kurs?
 

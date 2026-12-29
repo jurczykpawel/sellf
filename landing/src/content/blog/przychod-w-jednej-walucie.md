@@ -31,7 +31,7 @@ Marek uczy gry na gitarze. Jeden kurs sprzedaje po 199 zł, drugi, dla uczniów 
 
 Sklep pamięta wybór na Twoim koncie, więc po odświeżeniu strony widok zostaje. Ten sam przełącznik jest w **Płatnościach**.
 
-<figure><img src="/assets/blog/przychod-w-jednej-walucie/pl/krok-1-osobno.webp" alt="Przychód w euro i złotówkach pokazany osobno" width="902" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przychod-w-jednej-walucie/pl/krok-1-osobno.webp" alt="Przychód w euro i złotówkach pokazany osobno" width="989" height="545" loading="lazy" class="phone"></figure>
 
 ## Ile to jest w złotówkach?
 
@@ -46,7 +46,7 @@ Przykład: 20 sprzedaży po 199 zł i 10 po 49 €, kurs średni NBP z 28.12.202
 
 Na pulpicie zobaczysz tę sumę zaokrągloną do złotówek, 6149 zł, gdy kurs jest taki jak w przykładzie. Panel domyślnie bierze kurs Europejskiego Banku Centralnego, więc Twoja suma może się trochę różnić. Inne źródło kursów wybierzesz w **Integracje**, na karcie **Waluty**.
 
-<figure><img src="/assets/blog/przychod-w-jednej-walucie/pl/krok-2-razem.webp" alt="Jedna suma w złotówkach po przeliczeniu" width="902" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/przychod-w-jednej-walucie/pl/krok-2-razem.webp" alt="Jedna suma w złotówkach po przeliczeniu" width="989" height="420" loading="lazy" class="phone"></figure>
 
 ## Czy to kwota dla księgowej?
 

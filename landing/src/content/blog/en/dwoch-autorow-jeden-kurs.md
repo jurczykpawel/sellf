@@ -31,7 +31,7 @@ A few things to do first:
 4. Emma publishes the **Creator terms** in the affiliate program.
 5. Anna opens **Partner earnings** and accepts the terms. Shares add up before that too, but Emma can only pay them out after Anna accepts.
 
-<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/en/krok-1-udzial.webp" alt="A 40% co-creator share saved on the course" width="902" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/en/krok-1-udzial.webp" alt="A 40% co-creator share saved on the course" width="902" height="2100" loading="lazy" class="phone"></figure>
 
 The share counts for purchases made after saving, and only one-time products earn it, so subscriptions do not. If you prefer a fixed amount to a percentage, pick **Fixed amount**.
 
@@ -54,7 +54,7 @@ Emma opens **Affiliate program**, then **Payouts**, and picks Anna. She sees wha
 
 Anna sees her amounts in **Partner earnings** without asking Emma.
 
-<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/en/krok-2-prowizje.webp" alt="A $20 share on the co-creator’s account" width="859" height="689" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dwoch-autorow-jeden-kurs/en/krok-2-prowizje.webp" alt="A $20 share on the co-creator’s account" width="859" height="593" loading="lazy" class="phone"></figure>
 
 ## What if someone only recommends the course?
 
