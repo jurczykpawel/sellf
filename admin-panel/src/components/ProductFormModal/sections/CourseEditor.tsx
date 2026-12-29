@@ -21,8 +21,12 @@ type Props = Pick<ContentDeliverySectionProps, 'formData' | 'setFormData' | 't' 
   setErrors?: ContentDeliverySectionProps['setCourseErrors'];
 };
 
-const BUTTON = 'min-h-11 min-w-11 px-3 text-sm border-2 border-sf-border-medium text-sf-heading hover:bg-sf-hover aria-disabled:opacity-40 aria-disabled:cursor-default';
-const FIELD = 'w-full min-h-11 px-3 text-sm border-2 border-sf-border-medium bg-sf-input text-sf-heading';
+const CONTROL = 'min-h-11 px-3 text-sm border-2 border-sf-border-medium';
+const BUTTON_SHAPE = `${CONTROL} min-w-11 hover:bg-sf-hover aria-disabled:opacity-40 aria-disabled:cursor-default`;
+const BUTTON = `${BUTTON_SHAPE} text-sf-heading`;
+const DANGER_BUTTON = `${BUTTON_SHAPE} text-sf-danger`;
+const SELECT = `${CONTROL} bg-sf-input text-sf-heading`;
+const FIELD = `${SELECT} w-full`;
 const NEW_KINDS = ['video_embed', 'markdown_text', 'external_link', 'download_link', 'prompt', 'image'] as const;
 type NewKind = typeof NEW_KINDS[number];
 
@@ -195,7 +199,7 @@ export function CourseEditor({ formData, setFormData, t, validateContentItemUrl,
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-sm font-medium text-sf-body">
           {t('course.language')}
-          <select value={lang} onChange={e => { setLang(e.target.value as CourseLang); setLinking(null); }} className={`${FIELD} w-auto`}>
+          <select value={lang} onChange={e => { setLang(e.target.value as CourseLang); setLinking(null); }} className={SELECT}>
             <option value="pl">{t('course.langPl')}</option>
             <option value="en">{t('course.langEn')}</option>
           </select>
@@ -217,7 +221,7 @@ export function CourseEditor({ formData, setFormData, t, validateContentItemUrl,
           {refusal(`section:${section.id}:title`)}
           <div className="flex flex-wrap gap-2">
             {arrows({ sectionId: section.id }, `course-section-${section.id}`, section.title)}
-            <button type="button" className={`${BUTTON} text-sf-danger`} aria-disabled={sections.length === 1}
+            <button type="button" className={DANGER_BUTTON} aria-disabled={sections.length === 1}
               aria-label={`${t('course.removeSection')}: ${section.title}`}
               onClick={() => sections.length > 1 && remove(section.title, section.lessons, !section.lessons.length, [...removeOps(section.lessons), { op: 'remove_section', id: section.id }])}>
               {t('course.removeSection')}
@@ -255,7 +259,7 @@ export function CourseEditor({ formData, setFormData, t, validateContentItemUrl,
                           setFocusTarget({ id: `course-lesson-${key}` });
                           setAnnouncement(t('course.lessonPosition', lessonNumber(next, lang, lesson.id)));
                         }} />
-                      <button type="button" className={`${BUTTON} text-sf-danger`} aria-label={`${t('course.removeLesson')}: ${name}`}
+                      <button type="button" className={DANGER_BUTTON} aria-label={`${t('course.removeLesson')}: ${name}`}
                         onClick={() => remove(name, [lesson], !lesson.item_ids.length, removeOps([lesson]))}>
                         {t('course.removeLesson')}
                       </button>
