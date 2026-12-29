@@ -74,7 +74,8 @@ export default {
         await o.click(edit, { wide: true });
         const price = o.page.locator('#price');
         await o.type(price, String(data.lower));
-        await o.shot('nowa-cena', [price.locator('xpath=ancestor::div[label][1]')], 16, 440);
+        // The label and the field with its currency, without the VAT notes below.
+        await o.shot('nowa-cena', [o.page.locator('label[for="price"]'), price.locator('xpath=..')], 8, 440);
         const save = o.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         await o.click(save, { act: async () => { await save.click(); await save.waitFor({ state: 'detached' }); }, wide: true });
       },

@@ -29,11 +29,11 @@ Example: Mark sells a proposal template for $30. Olivia opens the checkout and t
 
 Olivia’s checkout still says $30, while Mark’s panel already has the new price.
 
-<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/nowa-cena.webp" alt="The product price field changed to $25" width="941" height="965" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/nowa-cena.webp" alt="The product price field changed to $25" width="902" height="206" loading="lazy" class="phone"></figure>
 
 Olivia pays $30. In **Payments** Mark sees an ordinary order with the status **Completed**, and she has access.
 
-<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/zamowienie-120.webp" alt="Completed client order for $30 in Payments" width="1440" height="196" loading="lazy"></figure>
+<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/zamowienie-120.webp" alt="Completed client order for $30 in Payments" width="1440" height="195" loading="lazy"></figure>
 
 Want to give back the $5 difference? Next to the order in **Payments** click **Refund**, enter 5 in **Refund amount (USD)** and confirm **Refund $5.00**. A partial refund keeps the access.
 

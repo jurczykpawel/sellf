@@ -30,11 +30,11 @@ Przykład: Marek sprzedaje szablon ofert za 120 zł. Ola otwiera kasę i wpisuje
 
 Kasa Oli nadal pokazuje 120 zł, a w panelu Marka jest już nowa cena.
 
-<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/nowa-cena.webp" alt="Pole ceny produktu po zmianie na 99 zł" width="941" height="926" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/nowa-cena.webp" alt="Pole ceny produktu po zmianie na 99 zł" width="902" height="206" loading="lazy" class="phone"></figure>
 
 Ola płaci 120 zł. Marek widzi w **Płatnościach** zwykłe zamówienie ze statusem **Zakończona**, a klientka ma dostęp.
 
-<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/zamowienie-120.webp" alt="Zakończone zamówienie klientki na 120 zł w Płatnościach" width="1440" height="197" loading="lazy"></figure>
+<figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/zamowienie-120.webp" alt="Zakończone zamówienie klientki na 120 zł w Płatnościach" width="1440" height="195" loading="lazy"></figure>
 
 Chcesz oddać różnicę 21 zł? Przy zamówieniu w **Płatnościach** kliknij **Zwrot**, w **Kwota zwrotu (PLN)** wpisz 21 i potwierdź **Zwróć 21,00 zł**. Po częściowym zwrocie dostęp zostaje.
 
