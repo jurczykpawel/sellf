@@ -28,6 +28,8 @@ Załóżmy, że Ewa zaczyna w poniedziałek sprzedaż kursu za 199 zł i chce za
 2. W karcie **Cel Sprzedaży** kliknij **Ustaw Cel**.
 3. Wpisz 6000 i kliknij **Zapisz**. Kwota jest w domyślnej walucie sklepu.
 
+<figure><img src="/assets/blog/cel-sprzedazy-na-pulpicie/pl/cel.webp" alt="Cel Sprzedaży 6000 zł dla kursu ceramiki, na start 0%" width="1018" height="389" loading="lazy" class="phone"></figure>
+
 Obok zobaczysz datę, od której liczy się pasek. Bez zapisanego celu pokazuje całą sprzedaż kursu, również tę sprzed premiery.
 
 ## Co liczy się do paska?
@@ -42,6 +44,8 @@ Sama zmiana kwoty nie rusza daty. Gdy chcesz liczyć od nowa, na przykład przed
 ## Co zrobić, gdy w połowie premiery pasek stoi?
 
 Środa, Ewa ma 12 sprzedaży, czyli 2388 zł i 40% celu. Do 6000 zł brakuje 3612 zł, to jeszcze 19 sprzedaży w dwa dni. Są trzy rzeczy, które możesz zrobić od razu:
+
+<figure><img src="/assets/blog/cel-sprzedazy-na-pulpicie/pl/pasek.webp" alt="Pasek celu po dwunastu sprzedażach: 2388 zł z 6000 zł, 40%" width="1018" height="389" loading="lazy" class="phone"></figure>
 
 1. **Wyślij przypomnienie do listy.** Napisz, co kurs zmienia i do kiedy trwa premiera. Pomysły na treść znajdziesz w [mailach przed premierą](/blog/maile-przed-premiera/).
 2. **Dodaj dodatek do koszyka.** Zeszyt ćwiczeń za 29 zł kupi część klientów, a każda taka sprzedaż przesuwa pasek. Zobacz, [jak zwiększyć wartość zamówienia](/blog/jak-zwiekszyc-wartosc-zamowienia/).

@@ -43,13 +43,15 @@ US and UK stitch names differ: what Americans call single crochet is double croc
 3. Set **Global Usage Limit** to 5, pick a **Valid Until** date and under **Product Restriction** tick only this pattern.
 4. Click **Save Coupon** and send the pattern link ending in `?coupon=TESTERS`.
 
+<figure><img src="/assets/blog/sprzedaz-wzorow-na-szydelko/en/kupon.webp" alt="Coupon with a limit of 5 uses, an end date and the fox pattern ticked" width="931" height="1241" loading="lazy" class="phone"></figure>
+
 A tester opens the link on her phone, types her email, clicks **Send magic link** and opens the message. No card needed. The code works for five people, and the sixth sees the normal price. It counts as used only after the link in the email is clicked. Read more about [free access without a card](/en/blog/darmowy-dostep-bez-karty/).
 
 ## What happens after a fix?
 
 Beth writes that row 14 is one stitch short. Ivy fixes the PDF, saves it to Google Drive and, under **What the buyer gets** on the product, pastes the new address into the download link. Then she clicks **Update Product**. Testers and buyers get the new version right away under **My Products**. A file they already downloaded stays as it was, so tell them about the fix. [The same trick works for spreadsheets](/en/blog/sprzedaz-arkuszy-excel/).
 
-<img src="/assets/blog/sprzedaz-wzorow-na-szydelko/en/wzor.webp" class="phone" width="950" height="974" alt="Fox pattern version 1.1 with the Download button">
+<figure><img src="/assets/blog/sprzedaz-wzorow-na-szydelko/en/wzor.webp" alt="Fox pattern version 1.1 with the Download button" width="1037" height="245" loading="lazy" class="phone"></figure>
 
 ## What do you keep from 40 sales?
 

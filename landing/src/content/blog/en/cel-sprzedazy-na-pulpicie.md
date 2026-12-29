@@ -27,6 +27,8 @@ Suppose Emma opens sales of a $49 course on Monday and wants $1,500 from the lau
 2. Under **Revenue Goal**, click **Set Goal**.
 3. Type 1500 and click **Save**. The amount is in your shop's default currency.
 
+<figure><img src="/assets/blog/cel-sprzedazy-na-pulpicie/en/cel.webp" alt="Revenue Goal of $1,500 for the pottery course, starting at 0%" width="1018" height="389" loading="lazy" class="phone"></figure>
+
 You will see the date the bar counts from. Without a saved goal the bar shows every sale of the course, including those from before the launch.
 
 ## What counts toward the bar?
@@ -41,6 +43,8 @@ Changing only the amount keeps the start date. When you want to count again, say
 ## What if sales stall halfway through?
 
 On Wednesday Emma has 12 sales, $588 and 39% of the goal. She is $912 short, which means 19 more sales in two days. Here are three things you can do right away:
+
+<figure><img src="/assets/blog/cel-sprzedazy-na-pulpicie/en/pasek.webp" alt="Goal bar after twelve sales: $588 of $1,500, 39%" width="1018" height="389" loading="lazy" class="phone"></figure>
 
 1. **Send a reminder to your list.** Say what the course changes and when the launch ends. Our post on [pre-launch emails](/en/blog/maile-przed-premiera/) has ideas.
 2. **Offer an add-on at checkout.** Some buyers will take a $9 workbook, and each of those sales moves the bar. See [how to raise order value](/en/blog/jak-zwiekszyc-wartosc-zamowienia/).

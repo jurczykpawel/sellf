@@ -42,13 +42,15 @@ Po testach poprawiasz to, co zgłosiły, i dopiero wtedy ogłaszasz sprzedaż. U
 3. Ustaw **Globalny limit użycia** na 5, datę w **Ważny do** i w polu **Ograniczenie produktu** zaznacz tylko ten wzór.
 4. Kliknij **Zapisz kupon** i wyślij link do wzoru z dopiskiem `?coupon=TESTERKI`.
 
+<figure><img src="/assets/blog/sprzedaz-wzorow-na-szydelko/pl/kupon.webp" alt="Kupon z limitem 5 użyć, datą końca i zaznaczonym wzorem liska" width="931" height="1318" loading="lazy" class="phone"></figure>
+
 Testerka otwiera link na telefonie, wpisuje e-mail, klika **Wyślij magiczny link** i otwiera wiadomość. Karty nie podaje. Kod działa dla pięciu osób, a szósta zobaczy zwykłą cenę. Kod liczy się jako użyty dopiero po kliknięciu linku z maila. Więcej o tym, [jak dać dostęp bez karty](/blog/darmowy-dostep-bez-karty/).
 
 ## Co po poprawce?
 
 Basia pisze, że w rzędzie 14 brakuje oczka. Iga poprawia PDF, zapisuje go na Dysku Google i w produkcie, w sekcji **Co dostaje klient**, wkleja nowy adres przy linku do pobrania. Potem klika **Aktualizuj produkt**. Testerki i kupujące mają nową wersję od razu u siebie, w zakładce **Moje produkty**. Plik, który już pobrały, zostaje bez zmian, więc napisz do nich o poprawce. [Ten sam sposób działa przy arkuszach](/blog/sprzedaz-arkuszy-excel/).
 
-<img src="/assets/blog/sprzedaz-wzorow-na-szydelko/pl/wzor.webp" class="phone" width="950" height="974" alt="Wzór liska w wersji 1.1 z przyciskiem Pobierz">
+<figure><img src="/assets/blog/sprzedaz-wzorow-na-szydelko/pl/wzor.webp" alt="Wzór liska w wersji 1.1 z przyciskiem Pobierz" width="1037" height="245" loading="lazy" class="phone"></figure>
 
 ## Ile zostaje z 40 sprzedaży?
 
