@@ -32,7 +32,9 @@ Przykład. Kasia prowadzi kursy fotografii i wybiera sklep na lata. Zanim wystaw
 
 W pliku każdy wiersz to jedno zamówienie: e-mail kupującego, produkt, kwota, waluta, stan płatności, zwrot i data. Są tam też zamówienia niedokończone, więc kupujących wybierzesz po stanie płatności.
 
-<figure><img src="/assets/blog/moje-dane-gdy-odejde/pl/krok-2-plik.webp" alt="Pobrany plik z e-mailami, produktami i datami" width="1440" height="536" loading="lazy"></figure>
+Trzy z kolumn pobranego pliku: e-mail, produkt i data. Nagłówki w pliku są po angielsku.
+
+<figure><img src="/assets/blog/moje-dane-gdy-odejde/pl/krok-2-plik.webp" alt="Trzy z kolumn pobranego pliku: e-mail, produkt i data" width="1440" height="536" loading="lazy"></figure>
 
 Ten sam plik przydaje się przy rozliczeniach. Opisuje to [zestawienie sprzedaży dla księgowej](/blog/zestawienie-dla-ksiegowej/). Pobrany plik zawiera dane klientów, więc trzymaj go tak jak faktury.
 
@@ -57,7 +59,7 @@ Osobnego przycisku do pobrania listy użytkowników w panelu nie ma. Klientów z
 
 Numery kart zostają w Stripe. Abonamenty też są zapisane na Twoim koncie Stripe i [pobierają opłaty, dopóki ktoś ich nie anuluje](https://docs.stripe.com/billing/subscriptions/cancel), także po zmianie sklepu. Nowe narzędzie musi je rozpoznać i dawać za nie dostęp, a to osobna praca do zaplanowania.
 
-Haseł nie ma czego przenosić, bo kupujący logują się linkiem z maila.
+Haseł nie przenosisz, bo ich nie ma: kupujący logują się linkiem z maila.
 
 Kopia wszystkiego to baza danych: w Supabase albo na Twoim serwerze. Darmowy plan Supabase [nie ma codziennych kopii](https://supabase.com/docs/guides/platform/backups), więc rób je co jakiś czas samodzielnie. Jak to zrobić na własnym serwerze, opisuje [dokumentacja Sellfa](https://docs.sellf.app/pl/deployment-coolify/#backup).
 

@@ -56,7 +56,7 @@ Przy pierwszym wejściu strona na chwilę się pokazuje, przechodzi przez sklep 
 
 Po płatności samo odświeżenie nie wystarczy. Przycisk włącza się, gdy Ewa kliknie link z maila i wróci na kalkulator.
 
-Gdy sklep nie odpowiada, strona z kalkulatorem też się nie otworzy, razem z darmową częścią. Miej to w pamięci, wybierając miejsce na sklep.
+Kalkulator otwiera się razem ze sklepem. Gdy sklep nie działa, strona z kalkulatorem też się nie otworzy, także darmowa część. Wybierz więc dla sklepu pewny serwer.
 
 ## Co warto wiedzieć, zanim to wystawisz?
 

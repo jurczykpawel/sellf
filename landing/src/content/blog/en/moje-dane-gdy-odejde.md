@@ -31,7 +31,9 @@ An example. Kate teaches photography and is choosing a shop for years. Before sh
 
 Each row in the file is one order: the buyer’s email, product, amount, currency, payment status, refund and date. Unfinished orders are there too, so pick your buyers by payment status.
 
-<figure><img src="/assets/blog/moje-dane-gdy-odejde/en/krok-2-plik.webp" alt="The downloaded file with emails, products and dates" width="1440" height="536" loading="lazy"></figure>
+Three of the columns in the downloaded file: email, product and date.
+
+<figure><img src="/assets/blog/moje-dane-gdy-odejde/en/krok-2-plik.webp" alt="Three of the columns in the downloaded file: email, product and date" width="1440" height="536" loading="lazy"></figure>
 
 The same file helps with bookkeeping, as in [exporting sales for your accountant](/en/blog/zestawienie-dla-ksiegowej/). It holds customer data, so keep it as carefully as your invoices.
 
@@ -56,7 +58,7 @@ The panel has no separate button for downloading a list of users. You can read c
 
 Card numbers stay with Stripe. Subscriptions are saved in your Stripe account too and [keep charging until someone cancels them](https://docs.stripe.com/billing/subscriptions/cancel), even after you change shops. The new tool has to recognise them and give access for them, which is a job to plan.
 
-There are no passwords to move, because buyers sign in with a link sent by email.
+There are no passwords to move: buyers sign in with a link sent by email.
 
 A copy of everything is the database: in Supabase or on your server. The free Supabase plan [has no daily backups](https://supabase.com/docs/guides/platform/backups), so make your own from time to time. The [Sellf docs](https://docs.sellf.app/deployment-coolify/#backup) show how on your own server.
 

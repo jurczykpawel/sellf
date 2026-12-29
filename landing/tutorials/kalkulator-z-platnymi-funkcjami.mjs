@@ -112,7 +112,7 @@ export default {
         const offer = r.page.locator('#offer');
         await offer.waitFor({ state: 'visible' });
         await r.look(offer);
-        await r.shot(this.shot.name, [button, offer], 16, 390);
+        await r.shot(this.shot.name, [button, offer], 8, 390);
       },
     },
   ],

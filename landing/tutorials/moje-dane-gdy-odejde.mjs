@@ -60,7 +60,7 @@ export default {
         pl: 'W pliku jest e-mail kupującego, produkt i data. Są też kwota, waluta, stan płatności i zwroty. Numerów kart tu nie ma, bo trzyma je Stripe.',
         en: 'The file has the buyer’s email, the product and the date. It also has the amount, currency, payment status and refunds. Card numbers stay with Stripe.',
       },
-      shot: { name: 'krok-2-plik', alt: { pl: 'Pobrany plik z e-mailami, produktami i datami', en: 'The downloaded file with emails, products and dates' } },
+      shot: { name: 'krok-2-plik', alt: { pl: 'Trzy z kolumn pobranego pliku: e-mail, produkt i data', en: 'Three of the columns in the downloaded file: email, product and date' } },
       async run(r, { data }) {
         const [headers, ...rows] = csv.trim().split(/\r?\n/).map((line) => Array.from(line.matchAll(/"((?:[^"]|"")*)"/g), (match) => match[1].replaceAll('""', '"')));
         const indexes = columns.map((key) => headers.indexOf(key));

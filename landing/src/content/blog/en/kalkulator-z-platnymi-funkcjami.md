@@ -55,7 +55,7 @@ On the first visit the page shows for a moment, passes through the shop and come
 
 After payment a refresh alone is not enough. The button switches on once Emma clicks the link in the email and returns to the calculator.
 
-When the shop does not answer, the calculator page does not open either, free part included. Keep that in mind when you choose where to host the shop.
+The calculator opens together with the shop. When the shop is down, the calculator page does not open either, free part included. So pick a reliable server for the shop.
 
 ## What should you know before you sell it?
 
