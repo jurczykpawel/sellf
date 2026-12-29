@@ -24,7 +24,7 @@ To stop bot signups in Sellf, you use two things: protection against bots and a 
 
 Martha gives away a free guide to houseplants. Her list grows, but part of it is random strings and 10-minute mailboxes. The shop defends itself in several places at once.
 
-1. **Protection against bots.** Sellf knows two: ALTCHA and Cloudflare Turnstile. ALTCHA runs on your server with no account at another service. It needs one variable, `ALTCHA_HMAC_KEY`, with a long random string. Turnstile needs a free Cloudflare account and two keys. Without either one, a live shop sends nobody a link.
+1. **Protection against bots.** Sellf knows two: ALTCHA and Cloudflare Turnstile. ALTCHA runs on your server with no account at another service. Whoever sets up your shop adds one setting: `ALTCHA_HMAC_KEY`. Turnstile needs a free Cloudflare account and two keys. Without either one, a live shop sends nobody a link.
 2. **Checking.** Open **Settings**, the **System** tab, and in **Security Audit** click **Run audit**. Look for **Captcha (bot protection)**.
 3. **Temporary addresses.** The block works right after installation. The shop ships with a list of throwaway mailbox domains and refuses them on the free product, the waitlist, sign-in and paid checkout. You can add or allow domains as the [configuration guide](https://docs.sellf.app/configuration/) shows.
 
@@ -46,7 +46,7 @@ With a permanent address, an email with a link arrives. After one click the read
 
 ## How many tries are there?
 
-The shop accepts 5 link requests in 15 minutes from one network. It sends at most 5 such emails a day to one address from that network. The waitlist takes 5 sign-ups in 5 minutes.
+The shop accepts 5 link requests in 15 minutes from one network. It sends at most 5 such emails a day to one address from that network. The waitlist has its own limit.
 
 You can also turn on CAPTCHA in Supabase sign-in, which the shop runs on. It closes the way for someone who skips your form and talks to the sign-in service directly. It takes Turnstile or hCaptcha, not ALTCHA. The steps are in the [email setup guide](https://docs.sellf.app/email-setup/).
 
@@ -58,6 +58,6 @@ If nobody clicks, the shop keeps an account with an unconfirmed address and no a
 
 ## What do bots cost your list?
 
-An example. You have 200 sign-ups and 60 of them are bots. You send a message and 56 people open it. Counted against 200 addresses that is 28%. Counted against the 140 real ones it is 40%. With dead addresses on the list you cannot tell whether the subject line was weak or nobody was there. If your email tool charges by the number of contacts, you pay for those 60 too.
+An example of a list collected with an unprotected form. You have 200 sign-ups and 60 of them are bots. You send a message and 56 people open it. Counted against 200 addresses that is 28%. Counted against the 140 real ones it is 40%. With dead addresses on the list you cannot tell whether the subject line was weak or nobody was there. If your email tool charges by the number of contacts, you pay for those 60 too.
 
 Read more about giving something away for an email in [free access without a card](/en/blog/darmowy-dostep-bez-karty/). Before a launch, a [waitlist](/en/blog/lista-oczekujacych-przed-kursem/) and [emails before launch](/en/blog/maile-przed-premiera/) help. See [what comes with Sellf](/en/#pricing).

@@ -21,7 +21,7 @@ Here is how to pay affiliate commissions in Sellf: in **Payouts** you check what
 
 ## How to pay affiliate commissions at month end?
 
-Olivia sells a photography course and already runs an [affiliate program](/en/blog/program-partnerski/) with two partners, Kate and Megan. At the end of November she settles the October sales.
+Olivia sells a photography course and already runs an [affiliate program](/en/blog/program-partnerski/) with two partners, Kate and Megan. At the end of December she settles the November sales.
 
 1. **Pick the person.** Open **Affiliate program**, the **Payouts** tab, and choose the **Partner** and the **Currency**. You see **Available earnings**, **Debt offset**, **Still on hold** and **Ready to pay**.
 2. **Reserve the amount.** Click **Reserve for payout**. That amount stays the same while you go to the bank. A commission that arrives later goes into the next payout.

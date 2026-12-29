@@ -8,8 +8,8 @@ const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString()
 
 export default {
   data: {
-    pl: { slug: 'kurs-fotografii-jesien', product: 'Kurs fotografii', price: 200, currency: 'PLN', threshold: '10000', paid: 18000, partners: [['Kasia', 'kasia@example.com', 'KASIA10', 8, 1], ['Monika', 'monika@example.com', 'MONIKA10', 2, 0]], amount: '252', reference: 'PRZELEW-1130', invoice: 'FV-11/2026' },
-    en: { slug: 'autumn-photo-course', product: 'Photography course', price: 50, currency: 'USD', threshold: '2500', paid: 4500, partners: [['Kate', 'kate@example.com', 'KATE10', 8, 1], ['Megan', 'megan@example.com', 'MEGAN10', 2, 0]], amount: '63', reference: 'TRANSFER-1130', invoice: 'INV-11-2026' },
+    pl: { slug: 'kurs-fotografii-jesien', product: 'Kurs fotografii', price: 200, currency: 'PLN', threshold: '10000', paid: 18000, partners: [['Kasia', 'kasia@example.com', 'KASIA10', 8, 1], ['Monika', 'monika@example.com', 'MONIKA10', 2, 0]], amount: '252', reference: 'PRZELEW-1229', invoice: 'FV-12/2026' },
+    en: { slug: 'autumn-photo-course', product: 'Photography course', price: 50, currency: 'USD', threshold: '2500', paid: 4500, partners: [['Kate', 'kate@example.com', 'KATE10', 8, 1], ['Megan', 'megan@example.com', 'MEGAN10', 2, 0]], amount: '63', reference: 'TRANSFER-1229', invoice: 'INV-12-2026' },
   },
 
   async seed(db, { slug, product, price, currency, threshold, paid, partners }) {

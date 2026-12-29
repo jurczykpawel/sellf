@@ -22,7 +22,7 @@ Rozliczanie prowizji partnerów w Sellfie wygląda tak: w **Wypłatach** sprawdz
 
 ## Jak przebiega rozliczanie prowizji partnerów na koniec miesiąca?
 
-Ola prowadzi kurs fotografii i ma już włączony [program partnerski](/blog/program-partnerski/) z dwiema partnerkami, Kasią i Moniką. Na koniec listopada rozlicza sprzedaż z października.
+Ola prowadzi kurs fotografii i ma już włączony [program partnerski](/blog/program-partnerski/) z dwiema partnerkami, Kasią i Moniką. Na koniec grudnia rozlicza sprzedaż z listopada.
 
 1. **Wybierz osobę.** Otwórz **Program partnerski**, zakładkę **Wypłaty**, i wskaż **Partnera** oraz **Walutę**. Zobaczysz **Dostępne prowizje**, **Potrącenie długu**, **Jeszcze wstrzymane** i **Do wypłaty**.
 2. **Zarezerwuj kwotę.** Kliknij **Zarezerwuj do wypłaty**. Ta kwota już się nie zmienia, gdy idziesz do banku. Prowizja, która dojdzie później, trafi do następnej wypłaty.
