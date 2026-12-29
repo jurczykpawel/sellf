@@ -5,7 +5,7 @@ description: "Switch Stripe account on your store after you register a company: 
 topic: payments
 cover:
   product: "New Stripe account"
-  price: "2 steps"
+  price: "3 steps"
   button: "Create Webhook"
   result: "Access stays"
 draft: true
@@ -31,7 +31,7 @@ The wizard ends with a request: **Set up the webhook on the new Stripe account**
 
 <figure><img src="/assets/blog/zmiana-konta-stripe/en/krok-1-nowe-konto.webp" alt="The last wizard screen asking for a webhook on the new account" width="800" height="800" loading="lazy" class="phone"></figure>
 
-4. On your store’s server, put the new account’s publishable key (it starts with `pk_`) in `STRIPE_PUBLISHABLE_KEY` and restart the store. The wizard does not change this key, and without it checkout cannot take payments.
+4. On your store’s server, put the new account’s publishable key (it starts with `pk_`) in `STRIPE_PUBLISHABLE_KEY` and restart the store. A store on Vercel has this variable in the project settings, and after the change you make a new deployment. The wizard does not change this key, and without it checkout cannot take payments.
 5. Click **Create Webhook**. Without it the store may not learn about a payment or open access, so do the key and the webhook one after the other, ideally in a quiet hour.
 
 <figure><img src="/assets/blog/zmiana-konta-stripe/en/krok-2-webhook.webp" alt="The Create Webhook button in the payment settings" width="800" height="800" loading="lazy" class="phone"></figure>
@@ -47,7 +47,7 @@ The switch does not touch what a customer already has: products, orders or acces
 | Case | What to do |
 |---|---|
 | Refund for an order from before the switch | Make it in the old Stripe, then remove access under **Users** |
-| Subscription started before the switch | The old account keeps charging and the store will not hear about it. Cancel it in the old Stripe and ask the buyer to sign up again |
+| Subscription started before the switch | The old account keeps charging and the store will not hear about it. First cancel it in the old Stripe, then under **Users** click **Stop payments and remove access**, and last ask the buyer to sign up again. While the store still shows access, it will not let them buy twice |
 | Customers and cards | You can [copy them between accounts](https://docs.stripe.com/get-started/data-migrations/pan-copy-self-serve), but not payments or subscriptions |
 
 The buyer also cannot cancel an old subscription from **My Purchases**, so write to those people in advance.

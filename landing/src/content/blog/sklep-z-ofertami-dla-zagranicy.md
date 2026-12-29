@@ -25,7 +25,7 @@ Sprzedaż usług cyfrowych do firmy z UE to zwykle cena bez VAT: podatek rozlicz
 
 Przykład: Ola sprzedaje szablony umów po angielsku za 200 zł netto. Kupuje je agencja z Berlina. Agencja zaznacza **Chcę fakturę na firmę** i wpisuje numer w polu **NIP lub numer VAT UE**. Sklep sprawdza numer w unijnej bazie VIES.
 
-| Kto kupuje | Co widzi w kasie |
+| Kto kupuje | Ile płaci |
 |---|---|
 | Firma z Polski | 200 zł i 46 zł VAT, razem 246 zł |
 | Firma z Niemiec z dobrym numerem | 200 zł, bez VAT |
@@ -51,7 +51,7 @@ Numer VAT w Niemczech zaczyna się od DE, we Francji od FR, w Grecji od EL. Gdy 
 
 Od tej chwili stawka wpisana przy produkcie nie liczy się, a o podatku decyduje Stripe. Przy **Stałej stawce** sklep dolicza tę samą stawkę także firmie z zagranicy, a numer VAT tylko zapisuje.
 
-<figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/pl/krok-2-kasa.webp" alt="Kasa agencji z Berlina z numerem VAT i sumą bez podatku" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/pl/krok-2-kasa.webp" alt="Kasa agencji z Berlina z numerem VAT i danymi firmy" width="800" height="800" loading="lazy" class="phone"></figure>
 
 Agencja płaci, a po zakupie Ola widzi numer w **Płatnościach**, przy zamówieniu.
 

@@ -24,7 +24,7 @@ When you sell to EU businesses, reverse charge usually applies: the buyer accoun
 
 An example: Olivia sells contract templates for €50 net, from Poland. An agency in Berlin buys them. The agency ticks **I want a company invoice** and types its number in **NIP or EU VAT number**. The store checks the number in the EU database, VIES.
 
-| Who buys | What they see at checkout |
+| Who buys | What they pay |
 |---|---|
 | Company from Poland | €50 and €11.50 VAT, €61.50 in total |
 | German company, valid number | €50, no VAT |
@@ -50,7 +50,7 @@ A German VAT number starts with DE, a French one with FR, a Greek one with EL. W
 
 From now on the rate set on a product no longer counts: Stripe decides about the tax. With a **Fixed Rate**, the store adds the same rate to a foreign company too and only records the VAT number.
 
-<figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/en/krok-2-kasa.webp" alt="Checkout of the Berlin agency with a VAT number and a total without tax" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/en/krok-2-kasa.webp" alt="Checkout of the Berlin agency with a VAT number and company details" width="800" height="800" loading="lazy" class="phone"></figure>
 
 The agency pays, and after the purchase Olivia sees the number under **Payments**, on the order.
 

@@ -6,7 +6,7 @@ date: 2026-12-29
 topic: payments
 cover:
   product: "Nowe konto Stripe"
-  price: "2 kroki"
+  price: "3 kroki"
   button: "Utwórz webhook"
   result: "Dostęp zostaje"
 draft: true
@@ -32,7 +32,7 @@ Kreator kończy się prośbą: **Skonfiguruj webhook na nowym koncie Stripe**. P
 
 <figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-1-nowe-konto.webp" alt="Ostatni ekran kreatora z prośbą o webhook na nowym koncie" width="800" height="800" loading="lazy" class="phone"></figure>
 
-4. Na serwerze sklepu podmień klucz publiczny nowego konta (zaczyna się od `pk_`) w zmiennej `STRIPE_PUBLISHABLE_KEY` i uruchom sklep ponownie. Kreator tego klucza nie zmienia, a bez niego kasa nie przyjmie płatności.
+4. Na serwerze sklepu podmień klucz publiczny nowego konta (zaczyna się od `pk_`) w zmiennej `STRIPE_PUBLISHABLE_KEY` i uruchom sklep ponownie. Sklep na Vercelu ma tę zmienną w ustawieniach projektu, a po zmianie robisz nowe wdrożenie. Kreator tego klucza nie zmienia, a bez niego kasa nie przyjmie płatności.
 5. Kliknij **Utwórz webhook**. Bez niego sklep może nie dowiedzieć się o płatności i nie otworzyć dostępu, więc klucz i webhook zrób jedno po drugim, najlepiej w spokojnej godzinie.
 
 <figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-2-webhook.webp" alt="Przycisk Utwórz webhook w ustawieniach płatności" width="800" height="800" loading="lazy" class="phone"></figure>
@@ -50,7 +50,7 @@ Przy okazji sprawdź nazwę, którą kupujący zobaczą na wyciągu i na potwier
 | Sprawa | Co zrobić |
 |---|---|
 | Zwrot za zamówienie sprzed zmiany | Zrób go w starym Stripe, a dostęp odbierz w **Użytkownikach** |
-| Abonament założony przed zmianą | Stare konto dalej pobiera opłaty, a sklep o nich nie usłyszy. Anuluj go w starym Stripe i poproś kupującego o nowy zapis |
+| Abonament założony przed zmianą | Stare konto dalej pobiera opłaty, a sklep o nich nie usłyszy. Najpierw anuluj go w starym Stripe, potem w **Użytkownikach** kliknij **Zakończ opłaty i odbierz dostęp**, a na końcu poproś o nowy zapis. Dopóki sklep widzi dostęp, nie pozwoli kupić drugi raz |
 | Klienci i karty | Możesz [skopiować je między kontami](https://docs.stripe.com/get-started/data-migrations/pan-copy-self-serve), ale bez płatności i abonamentów |
 
 Kupujący nie anuluje też starego abonamentu z **Moich zakupów**, więc napisz do takich osób zawczasu.
