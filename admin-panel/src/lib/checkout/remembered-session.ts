@@ -28,11 +28,14 @@ export function readRememberedCheckoutSession(slug: string, userId: string | nul
   (RememberedCheckoutSession & { closed?: boolean }) | undefined {
   const entry = readEntry(slug);
   if (!entry) return undefined;
-  if (entry.userId !== userId) {
+  // A guest who has since signed in: their session is named as own, never continued as the account's.
+  const asGuest = entry.userId === null && userId !== null;
+  if (entry.userId !== userId && !asGuest) {
     forgetCheckoutSession(slug);
     return undefined;
   }
-  const { clientSecret, bindingToken, closed } = entry;
+  const { clientSecret, bindingToken } = entry;
+  const closed = asGuest || entry.closed;
   return { clientSecret, bindingToken, ...(closed && { closed }) };
 }
 
@@ -67,7 +70,8 @@ export interface ManagedSession { clientSecret: string; bindingToken: string; us
 export function readManagedSession(slug: string, userId: string | null): ManagedSession | null {
   try {
     const value = JSON.parse(window.localStorage.getItem(managedSessionKey(slug)) ?? 'null') as ManagedSession | null;
-    return value && value.userId === userId ? value : null;
+    // The server only checks and closes a guest's session for the signed-in buyer.
+    return value && (value.userId === userId || value.userId === null) ? value : null;
   } catch { return null; }
 }
 

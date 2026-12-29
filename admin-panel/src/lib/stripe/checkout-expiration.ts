@@ -4,9 +4,10 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
-import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
+import { boundCheckoutSessionId, verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
+import { getStripeServer } from '@/lib/stripe/server';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
@@ -158,4 +159,28 @@ export async function expireBoundCheckoutSession(
     console.error('[expireBoundCheckoutSession] Expiration failed:', error instanceof Error ? error.message : 'Unknown error');
     return { success: false, error: 'Unable to expire checkout session', status: 503 };
   }
+}
+
+/** The tab's own session: the account's, or the one it started as a guest before signing in. A renewal has no guest one. */
+export function ownCheckoutSessionId(clientSecret: unknown, token: unknown,
+  owner: { userId: string | null; productId: string; renewal?: string }): string | null {
+  return boundCheckoutSessionId(clientSecret, token, owner)
+    ?? (owner.userId && !owner.renewal ? boundCheckoutSessionId(clientSecret, token, { userId: null, productId: owner.productId }) : null);
+}
+
+/** Before this tab orders again: null once its previous session can no longer charge, else why it has to wait. */
+export async function releaseCheckoutSession(
+  supabase: ReturnType<typeof createAdminClient>,
+  previous: { clientSecret: unknown; bindingToken: unknown },
+  cancelAction = false,
+  /** The account's own pending order: Stripe may no longer know its session, while the order still holds the slot. */
+  accountSessionId?: string,
+): Promise<ReturnType<typeof checkoutExpirationProblem>> {
+  const stripe = await getStripeServer();
+  if (!stripe) return { status: 503, error: 'Payment system not configured' };
+  let expiration = await expireBoundCheckoutSession(stripe, supabase, previous, cancelAction);
+  if (accountSessionId && expiration.success && expiration.outcome === 'closed') {
+    expiration = await abandonPendingCheckoutSession(supabase, accountSessionId);
+  }
+  return checkoutExpirationProblem(expiration);
 }

@@ -21,7 +21,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { checkoutExpirationProblem, abandonPendingCheckoutSession, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -46,7 +46,7 @@ import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checko
 import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { getCanonicalOrigin } from '@/lib/utils/canonical-url';
-import { boundCheckoutSessionId, signCheckoutBinding } from '@/lib/security/checkout-binding';
+import { signCheckoutBinding } from '@/lib/security/checkout-binding';
 import { canRenewExpiredLicenseWithActiveAccess } from '@/lib/license-keys/renewal';
 import { findIssuedLicense } from '@/lib/license-keys/lookup';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -202,7 +202,7 @@ export async function POST(request: NextRequest) {
 
     // A returning tab names a session it asked to close. Exclude its holds as usual,
     // but verify the outcome before replacing it or granting free access.
-    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
+    const ownSessionId = ownCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
       previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId,
         renewal: renewal && renewalRef(renewal) });
     let previous = !clientSecret && ownSessionId ? ownSession : { clientSecret, bindingToken: previousBindingToken };
@@ -227,16 +227,7 @@ export async function POST(request: NextRequest) {
     const releasePreviousSession = async (): Promise<NextResponse | null> => {
       if (expireOnly !== true && (!previous.clientSecret ||
         Boolean(renewal) !== (typeof previous.bindingToken === 'string' && previous.bindingToken.startsWith('r.')))) return null;
-      const stripe = await getStripeServer();
-      if (!stripe) {
-        return NextResponse.json({ error: 'Payment system not configured' }, { status: 503 });
-      }
-      let expiration = await expireBoundCheckoutSession(stripe, dataClient, previous, body.cancelAction === true);
-      // Stripe may no longer know this account's own session, while its order still holds the slot.
-      if (accountSessionId && expiration.success && expiration.outcome === 'closed') {
-        expiration = await abandonPendingCheckoutSession(dataClient, accountSessionId);
-      }
-      const problem = checkoutExpirationProblem(expiration);
+      const problem = await releaseCheckoutSession(dataClient, previous, body.cancelAction === true, accountSessionId);
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });

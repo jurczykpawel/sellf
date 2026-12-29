@@ -680,6 +680,23 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     setPaymentCheck(null);
   }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange]);
 
+  const transferCardSession = () => {
+    const saved = readRememberedCheckoutSession(sessionKey, user?.id ?? null)
+      ?? (clientSecret && bindingToken ? { clientSecret, bindingToken } : undefined);
+    return saved && { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken };
+  };
+  const handleTransferCardAnswer = (card: { clientSecret: string; bindingToken: string }, status: number, code?: string) => {
+    if (status === 409 && needsPaymentCheck(code)) {
+      setPaymentCheck({ ...card, code });
+      return true;
+    }
+    // A placed order leaves no session behind. Otherwise it may be closed already: the next card payment asks again.
+    if (status === 200 || code === 'CHECKOUT_BINDING') forgetFinishedSession(product.slug, card.clientSecret.split('_secret_')[0]);
+    sessionQueue.reset();
+    clearPaymentSession();
+    return false;
+  };
+
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
     if (departed.current) return;
@@ -1024,7 +1041,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
               {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm shownUnitPrice={effectiveUnitPrice} onPriceChange={setTransferPrice}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm cardSession={transferCardSession} onCardAnswer={handleTransferCardAnswer} shownUnitPrice={effectiveUnitPrice} onPriceChange={setTransferPrice}
               consent={deliveryConsent} onSaleUnits={left => { setTransferPrice(null); setSaleLeft(left); }} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 

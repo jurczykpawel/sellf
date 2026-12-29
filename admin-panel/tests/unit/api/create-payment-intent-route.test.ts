@@ -1419,3 +1419,30 @@ describe('Managed Payments — product page (MP5)', () => {
     expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_mp');
   });
 });
+
+describe('the session a guest started, after signing in', () => {
+  const pair = { clientSecret: 'cs_test_guest_secret_x', bindingToken: 'binding' };
+  const guestSession = (fields: Record<string, unknown>) => ({ id: 'cs_test_guest', status: 'open', payment_status: 'unpaid',
+    payment_intent: null, metadata: { product_id: PRODUCT.id, user_id: '' }, ...fields });
+  beforeEach(() => {
+    mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
+    // The token is signed for a guest.
+    mocks.verifyBinding.mockImplementation((...args: unknown[]) => (args[1] as { userId: string | null }).userId === null);
+  });
+  it.each(['one_time', 'subscription'])('opens no account session while the guest payment is processing (%s)', async type => {
+    mocks.productOverride = { product_type: type, billing_interval: 'month', billing_interval_count: 1, recurring_price: 100 };
+    mocks.sessionsRetrieve.mockResolvedValue(guestSession({ status: 'complete', payment_intent: { status: 'processing' } }));
+    const response = await POST(makeRequest({ ownSession: pair }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe('CHECKOUT_PAYMENT_PENDING');
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+  it('expires the unpaid guest session and opens one for the account', async () => {
+    mocks.sessionsRetrieve.mockResolvedValue(guestSession({}));
+    const response = await POST(makeRequest({ ownSession: pair }));
+    expect(response.status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_guest');
+    expect((await response.json()).checkoutSessionId).toBe('cs_test_1');
+    expect(mocks.sessionsCreate.mock.calls[0][0].metadata.user_id).toBe(SIGNED_IN.id);
+  });
+});

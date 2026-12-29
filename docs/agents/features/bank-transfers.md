@@ -4,6 +4,8 @@ Placement is counted per e-mail and NIP with `checkIdentityRateLimit()`, right b
 
 The transfer form shows the email length limit next to the address and clears its field summary when the last email, profile or custom field error clears.
 
+**The card payment comes first.** The form sends `cardSession: { clientSecret, bindingToken }`, the tab's current or remembered Checkout Session. After the order is validated, and before it is written or takes a seat, the route runs `releaseCheckoutSession`, the same check as `create-payment-intent`. A paid, processing or bank-approval payment returns 409 `CHECKOUT_PAYMENT_{PAID,PENDING,ACTION}` and the page shows `PaymentCheck`; a Stripe failure returns 503; both place no order. Otherwise the session is expired and the order is placed. The session's own seat and sale holds do not count against that order. A pair bound to neither this account nor a guest returns 403 `CHECKOUT_BINDING`. Without a pair the route asks Stripe nothing. After any other answer the page resets its card state, so returning to card payment checks the remembered session again. Tests in `tests/unit/orders/bank-transfer-placement.test.ts` and `tests/checkout-payment-switch.spec.ts`.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.

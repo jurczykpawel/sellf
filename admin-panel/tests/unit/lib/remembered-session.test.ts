@@ -1,6 +1,6 @@
 /** The checkout session of a tab survives a reload for the same buyer and product only. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeRememberedCheckoutSession, forgetCheckoutSession, ownCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
+import { closeRememberedCheckoutSession, forgetCheckoutSession, ownCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession, managedSessionKey, readManagedSession } from '@/lib/checkout/remembered-session';
 
 const pair = { clientSecret: 'cs_test_abc_secret_x', bindingToken: 'signed' };
 const storage = new Map<string, string>();
@@ -25,6 +25,25 @@ describe('remembered checkout session', () => {
     closeRememberedCheckoutSession('course');
     expect(readRememberedCheckoutSession('course', 'user-a')).toEqual({ ...pair, closed: true });
     expect(ownCheckoutSession('course')).toEqual(pair);
+  });
+
+  it('names the guest pair as own for the account that signed in, never to be continued', () => {
+    rememberCheckoutSession('course', null, pair);
+    expect(readRememberedCheckoutSession('course', 'user-a')).toEqual({ ...pair, closed: true });
+    expect(ownCheckoutSession('course')).toEqual(pair);
+  });
+
+  it('does not give the pair of an account to a guest', () => {
+    rememberCheckoutSession('course', 'user-a', pair);
+    expect(readRememberedCheckoutSession('course', null)).toBeUndefined();
+  });
+
+  it('gives a Managed guest session to the account that signed in', () => {
+    const local = new Map([[managedSessionKey('course'), JSON.stringify({ ...pair, userId: null })]]);
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => local.get(key) ?? null } });
+    expect(readManagedSession('course', 'user-a')).toEqual({ ...pair, userId: null });
+    local.set(managedSessionKey('course'), JSON.stringify({ ...pair, userId: 'user-b' }));
+    expect(readManagedSession('course', 'user-a')).toBeNull();
   });
 
   it('drops the pair of another buyer', () => {

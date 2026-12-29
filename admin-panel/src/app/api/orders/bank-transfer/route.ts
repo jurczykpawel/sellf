@@ -30,6 +30,7 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttributio
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { paymentModeProblem } from '@/lib/orders/payment-mode';
+import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -50,6 +51,8 @@ const inputSchema = z.object({
   shownBumpOffers: z.array(z.uuid()).max(20).optional(),
   shownUnitPrice: z.number().nonnegative().optional(),
   deliveryConsent: acceptedConsentSchema.optional(),
+  /** The card session this tab started before the buyer chose a transfer. */
+  cardSession: z.object({ clientSecret: z.string().max(2000), bindingToken: z.string().max(500) }).strict().optional(),
 }).strict();
 /** Orders an hour for one e-mail or NIP (each): per network and across networks. */
 const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
@@ -96,16 +99,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!defs.ok) return fail('Invalid checkout configuration', 500);
     const custom = validateOrderFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
     if (!custom.ok) return NextResponse.json({ error: 'Invalid custom fields', fieldErrors: custom.errors }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    const card = body.cardSession;
+    const cardSessionId = card ? ownCheckoutSessionId(card.clientSecret, card.bindingToken, { userId: user?.id ?? null, productId: product.id }) : null;
+    if (card && !cardSessionId) return NextResponse.json({ error: 'Invalid checkout binding', code: 'CHECKOUT_BINDING' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
     let price = getEffectiveUnitPrice(product);
     const ip = rateLimitSource(getClientIp(request));
     if (product.event_mode) {
-      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: null });
+      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: cardSessionId });
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
     }
     // The buyer accepted the regular price after the sale units ran out; the database counts the units at placement.
     if (body.saleSoldOut && !product.event_mode && product.sale_quantity_limit != null && price === product.sale_price) {
-      const units = await holdCheckout(db, { sessionId: null, productId: product.id, couponId: null, quantity: validation.quantity,
+      const units = await holdCheckout(db, { sessionId: cardSessionId, store: false, productId: product.id, couponId: null, quantity: validation.quantity,
         unitPrice: price, currency: product.currency, email, source: null, expiresAt: null });
       if (!units.ok && units.left === 0) price = product.price;
     }
@@ -172,6 +178,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }) > ORDER_PAYLOAD_MAX_BYTES) {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
     }
+    // One payment per order: the card session is settled before the order exists and takes a seat.
+    const waiting = card ? await releaseCheckoutSession(db, card) : null;
+    if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code }, { status: waiting.status, headers: { 'Cache-Control': 'no-store' } });
     // Counted last, so a form that fails a check uses up nobody's allowance.
     const network = await getRateLimitIdentifier();
     for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {
