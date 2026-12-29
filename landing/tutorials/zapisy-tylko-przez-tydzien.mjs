@@ -81,8 +81,8 @@ export default {
     },
     {
       say: {
-        pl: 'Adres Ewy idzie od razu do programu do maili, a w logach webhooka widać udaną wysyłkę. Przed kolejną edycją pisze do tej listy i zmienia obie daty. Kto kupił wcześniej, nadal ma dostęp.',
-        en: 'Emma’s address goes straight to the email tool, and the webhook log shows the successful delivery. Before the next round she writes to that list and changes both dates. Everyone who bought keeps their access.',
+        pl: 'Adres Ewy idzie od razu do programu do maili, a w logach webhooka widać udaną wysyłkę. Przed kolejną edycją Magda pisze do tej listy i zmienia obie daty. Kto kupił wcześniej, nadal ma dostęp.',
+        en: 'Emma’s address goes straight to the email tool, and the webhook log shows the successful delivery. Before the next round Megan writes to that list and changes both dates. Everyone who bought keeps their access.',
       },
       shot: { name: 'krok-3-logi', alt: { pl: 'Logi webhooka z udaną wysyłką zapisu na listę', en: 'Webhook logs with a successful waitlist delivery' } },
       async run(r, { locale, data, m, signIn }) {

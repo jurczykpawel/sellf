@@ -14,6 +14,12 @@ draft: true
 
 An open cart window for a course launch takes two dates: when sales start and when they end. Your shop opens and closes by itself, and outside those dates it shows a waitlist signup instead of the checkout. Buyers keep their access.
 
+<figure class="film">
+<player-stack src="/assets/blog/zapisy-tylko-przez-tydzien/film-en.mp4" poster="/assets/blog/zapisy-tylko-przez-tydzien/film-en.webp" title="A course on sale for one week"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/zapisy-tylko-przez-tydzien/film-en.webp" src="/assets/blog/zapisy-tylko-przez-tydzien/film-en.mp4"></video></noscript>
+<figcaption>From typing the two dates to the waitlist after closing, with made-up data.</figcaption>
+</figure>
+
 ## Open cart window for a course launch: how do I set it up?
 
 Megan teaches a group photography course twice a year. She wants to open enrollment for one week and then get on with teaching.
@@ -26,6 +32,8 @@ Megan teaches a group photography course twice a year. She wants to open enrollm
 
 On launch day and on closing day Megan does not click anything.
 
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/en/krok-1-daty.webp" alt="The Available From and Available Until dates with the waitlist signup switched on" width="931" height="871" loading="lazy" class="phone"></figure>
+
 ## What does a visitor see?
 
 | When they arrive | What they see |
@@ -35,6 +43,10 @@ On launch day and on closing day Megan does not click anything.
 | After it closes | The name and description, “This product is no longer available” and the waitlist form |
 
 On the waitlist a visitor types their email, accepts the terms and clicks **Notify Me**. The address goes straight to the email tool, and **Webhooks** shows that the delivery worked. Sellf does not keep the list itself, so Megan writes to it from her email tool before the next round.
+
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/en/krok-2-lista.webp" alt="The course page after closing with the waitlist form and the confirmation" width="936" height="1586" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/en/krok-3-logi.webp" alt="Webhook logs with a successful waitlist delivery" width="941" height="586" loading="lazy"></figure>
 
 Outside the window the course leaves the shop and its search. The waitlist page is reached by the link you send out.
 

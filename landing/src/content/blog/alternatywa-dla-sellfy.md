@@ -14,6 +14,12 @@ draft: true
 
 Jaka alternatywa dla Sellfy, gdy kończy się limit sprzedaży? Możesz przejść na wyższy plan, dopłacać 2% od nadwyżki albo przenieść się do własnego sklepu. Przy 12 000 $ rocznie Sellf kosztuje o 636 $ mniej niż Sellfy Business, ale serwerem zajmujesz się Ty.
 
+<figure class="film">
+<player-stack src="/assets/blog/alternatywa-dla-sellfy/film-pl.mp4" poster="/assets/blog/alternatywa-dla-sellfy/film-pl.webp" title="Zakup we własnym sklepie Tomka"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/alternatywa-dla-sellfy/film-pl.webp" src="/assets/blog/alternatywa-dla-sellfy/film-pl.mp4"></video></noscript>
+<figcaption>Zakup paczki za 30 $ i płatność z pełną kwotą w Sellfie, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Kiedy kończy się limit i co wtedy?
 
 Każdy plan Sellfy ma roczny limit sprzedaży: Starter 10 000 $, Business 50 000 $, Premium 200 000 $. Prowizji od sprzedaży Sellfy nie bierze. Ceny sprawdzone 29.12.2026 w [cenniku Sellfy](https://sellfy.com/pricing/): Starter 29 $ miesięcznie albo 22 $ przy płatności za rok, Business 79 $ albo 59 $.
@@ -31,6 +37,10 @@ To przykład, a nie wynik klienta. Tomek sprzedaje paczki dźwięków do filmów
 | Sellf na własnym serwerze | 72 $ | 276 $ | **348 $** |
 
 Płacąc za Business co miesiąc, Tomek wyda 1224 $. Dopłata zamiast wyższego planu wygląda tanio, ale Sellfy opisuje ją jako stan przed przejściem wyżej, więc nie planuj na niej całego roku. Stripe lub PayPal mogą mieć inne stawki dla kart spoza Europy.
+
+<figure><img src="/assets/blog/alternatywa-dla-sellfy/pl/krok-1-strona.webp" alt="Paczka dźwięków za 30 $ w sklepie Tomka na telefonie" width="1056" height="1258" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-sellfy/pl/krok-2-platnosc.webp" alt="Wiersz w Płatnościach z kwotą zakupu 30 $" width="718" height="202" loading="lazy"></figure>
 
 ## Kiedy zostać w Sellfy?
 

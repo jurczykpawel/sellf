@@ -13,6 +13,12 @@ draft: true
 
 Which Sellfy alternative makes sense when you hit the sales cap? You can move up a plan, pay an overage fee, or move to your own shop. At $12,000 a year Sellf costs $636 less than Sellfy Business, but the server is your job.
 
+<figure class="film">
+<player-stack src="/assets/blog/alternatywa-dla-sellfy/film-en.mp4" poster="/assets/blog/alternatywa-dla-sellfy/film-en.webp" title="A purchase in Tom’s own shop"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/alternatywa-dla-sellfy/film-en.webp" src="/assets/blog/alternatywa-dla-sellfy/film-en.mp4"></video></noscript>
+<figcaption>A $30 pack bought and the payment with the full amount in Sellf, with made-up data.</figcaption>
+</figure>
+
 ## What happens when you reach the sales limit?
 
 Every Sellfy plan has a yearly sales limit: $10,000 on Starter, $50,000 on Business and $200,000 on Premium. Sellfy takes no commission on sales. Prices checked on 29 December 2026 on the [Sellfy pricing page](https://sellfy.com/pricing/): Starter is $29 a month or $22 billed yearly, Business $79 or $59.
@@ -30,6 +36,10 @@ This is an example, not a customer result. Tom sells sound effect packs for vide
 | Sellf on your own server | $72 | $468 | **$540** |
 
 Paying for Business month by month, Tom would spend $1,416. The overage looks cheap next to the higher plan, but Sellfy describes it as what happens before you upgrade, so do not plan a whole year on it. Cards from other countries may cost more.
+
+<figure><img src="/assets/blog/alternatywa-dla-sellfy/en/krok-1-strona.webp" alt="The $30 sound pack in Tom’s shop on a phone" width="1056" height="1258" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/alternatywa-dla-sellfy/en/krok-2-platnosc.webp" alt="One row in Payments showing the $30 purchase" width="722" height="202" loading="lazy"></figure>
 
 ## When should you stay with Sellfy?
 

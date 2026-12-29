@@ -15,6 +15,12 @@ draft: true
 
 Sprzedaż kursu w oknie czasowym ustawisz dwiema datami: kiedy rusza i kiedy się kończy. Sklep sam ją otworzy i zamknie, a po terminie zamiast koszyka pokaże zapis na listę oczekujących. Kto kupił, dalej ma dostęp.
 
+<figure class="film">
+<player-stack src="/assets/blog/zapisy-tylko-przez-tydzien/film-pl.mp4" poster="/assets/blog/zapisy-tylko-przez-tydzien/film-pl.webp" title="Sprzedaż kursu przez tydzień"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/zapisy-tylko-przez-tydzien/film-pl.webp" src="/assets/blog/zapisy-tylko-przez-tydzien/film-pl.mp4"></video></noscript>
+<figcaption>Od wpisania dwóch dat po zapis na listę po terminie, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Sprzedaż kursu w oknie czasowym: jak to ustawić?
 
 Magda prowadzi kurs fotografii w grupie, dwie edycje w roku. Zapisy chce otworzyć na tydzień, a potem spokojnie uczyć.
@@ -27,6 +33,8 @@ Magda prowadzi kurs fotografii w grupie, dwie edycje w roku. Zapisy chce otworzy
 
 W dniu startu i w dniu zamknięcia Magda nie klika niczego.
 
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/pl/krok-1-daty.webp" alt="Pola Dostępny od i Dostępny do z datami oraz włączony zapis na listę oczekujących" width="931" height="871" loading="lazy" class="phone"></figure>
+
 ## Co widzi osoba, która otworzy stronę?
 
 | Kiedy wchodzi | Co widzi |
@@ -36,6 +44,10 @@ W dniu startu i w dniu zamknięcia Magda nie klika niczego.
 | Po zamknięciu | Nazwę i opis, napis „Ten produkt nie jest już dostępny” i zapis na listę |
 
 Na liście wpisuje e-mail, akceptuje regulamin i klika **Powiadom mnie**. Adres trafia od razu do programu do maili, a w **Webhookach** widać, że wysyłka się udała. Sellf sam nie trzyma tej listy, więc to z programu do maili Magda napisze przed kolejną edycją.
+
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/pl/krok-2-lista.webp" alt="Strona kursu po terminie z formularzem zapisu na listę i potwierdzeniem" width="936" height="1510" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/zapisy-tylko-przez-tydzien/pl/krok-3-logi.webp" alt="Logi webhooka z udaną wysyłką zapisu na listę" width="914" height="624" loading="lazy"></figure>
 
 Poza terminem kurs znika ze sklepu i z jego wyszukiwarki. Do strony z zapisem prowadzi więc link, który sama rozsyłasz.
 
