@@ -48,7 +48,7 @@ On version 2026.10.6 or older there is an extra step first, described in the [up
 
 2. Try a free sign-up, or a full test purchase as in [test a purchase before launch](/en/blog/test-zakupu-przed-startem/).
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/probny-zapis.webp" alt="A test sign-up for a free lesson with a note that the magic link was sent" width="893" height="797" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/probny-zapis.webp" alt="A test sign-up for a free lesson with a note that the magic link was sent" width="936" height="994" loading="lazy" class="phone"></figure>
 
 3. Add your own `public/` files again. The previous folder stays in `.backup/public` until the next update.
 4. If you use hosted Supabase, upload the new email templates when the release guide asks you to.

@@ -88,7 +88,9 @@ export default {
         const send = r.page.getByRole('button', { name: m('productView.sendMagicLink'), exact: true });
         const sent = r.page.getByText(m('productView.checkEmailForMagicLink')).first();
         await r.click(send, { act: async () => { await send.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: m('productView.getInstantAccess') }), sent, send], 32, 440);
+        // The whole card, with the sentence under the button.
+        const card = r.page.getByRole('heading', { name: m('productView.getInstantAccess') }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+        await r.shot(this.shot.name, [card], 16, 440);
       },
     },
   ],

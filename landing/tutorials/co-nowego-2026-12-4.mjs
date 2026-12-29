@@ -67,7 +67,7 @@ export default {
         const step = r.page.getByText(data.text.split('\n')[2].replace('1. ', ''));
         await r.go(`/${locale}/p/${data.slug}`, step);
         await r.look(step);
-        await r.shot(this.shot.name, [r.page.getByText(data.title).first(), step.locator('xpath=ancestor::ol[1]')], 24, 440);
+        await r.shot(this.shot.name, [step.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]')], 16, 440);
       },
     },
     {

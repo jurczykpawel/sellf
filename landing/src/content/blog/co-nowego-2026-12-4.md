@@ -34,7 +34,7 @@ Beata sprzedaje kurs chleba na zakwasie i chce dać kupującym krótką instrukc
 
 Po zapisaniu produktu instrukcja czeka na każdego, kto ma do niego dostęp.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/instrukcja-u-klienta.webp" alt="Strona produktu kupującej z instrukcją karmienia zakwasu" width="994" height="528" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/instrukcja-u-klienta.webp" alt="Strona produktu kupującej z instrukcją karmienia zakwasu" width="1056" height="610" loading="lazy" class="phone"></figure>
 
 ### Zestaw nadany ręcznie działa jak kupiony
 

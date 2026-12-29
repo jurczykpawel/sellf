@@ -49,7 +49,7 @@ Gdy masz wersję 2026.10.6 lub starszą, najpierw jest krok pośredni, opisany w
 
 2. Zrób próbny zapis za 0 zł albo pełną próbę zakupu, tak jak w [teście zakupu przed startem](/blog/test-zakupu-przed-startem/).
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/probny-zapis.webp" alt="Próbny zapis na darmową lekcję z komunikatem o wysłanym magicznym linku" width="893" height="864" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/probny-zapis.webp" alt="Próbny zapis na darmową lekcję z komunikatem o wysłanym magicznym linku" width="936" height="1061" loading="lazy" class="phone"></figure>
 
 3. Dodaj ponownie własne pliki z `public/`. Poprzedni folder leży w `.backup/public` do następnej aktualizacji.
 4. Jeśli korzystasz z hostowanego Supabase, wgraj nowe szablony maili, gdy instrukcja wydania o to prosi.

@@ -33,7 +33,7 @@ Grace sells a sourdough course and wants to give buyers a short feeding guide. S
 
 Once the product is saved, the guide is there for everyone with access to it.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/en/instrukcja-u-klienta.webp" alt="The buyer’s product page with the sourdough feeding guide" width="994" height="528" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/en/instrukcja-u-klienta.webp" alt="The buyer’s product page with the sourdough feeding guide" width="1056" height="610" loading="lazy" class="phone"></figure>
 
 ### A bundle granted by hand works like a bought one
 
