@@ -43,10 +43,10 @@ export default {
     },
     {
       say: {
-        pl: 'Przy jednym klika Zwrot. Wybiera powód Duplikat płatności, a pole kwoty zostawia puste, więc wraca całe sto czterdzieści dziewięć złotych. Klika Pełny zwrot.',
-        en: 'Next to one of them she clicks Refund. She picks Duplicate Payment and leaves the amount empty, so the full thirty nine dollars goes back. Then she clicks Full Refund.',
+        pl: 'Przy nowszym klika Zwrot. Wybiera powód Duplikat płatności, a pole kwoty zostawia puste, więc wraca całe sto czterdzieści dziewięć złotych. Klika Pełny zwrot.',
+        en: 'Next to the newer one she clicks Refund. She picks Duplicate Payment and leaves the amount empty, so the full thirty nine dollars goes back. Then she clicks Full refund.',
       },
-      shot: { name: 'krok-2-zwrot', alt: { pl: 'Okno zwrotu z powodem Duplikat płatności i przyciskiem Pełny zwrot', en: 'Refund window with the Duplicate Payment reason and the Full Refund button' } },
+      shot: { name: 'krok-2-zwrot', alt: { pl: 'Okno zwrotu z powodem Duplikat płatności i przyciskiem Pełny zwrot', en: 'Refund window with the Duplicate Payment reason and the Full refund button' } },
       async run(r, { data, m }) {
         const row = r.page.locator('tbody tr').filter({ hasText: data.buyer[0] }).first();
         await r.click(row.getByRole('button', { name: m('admin.payments.transactions.refund'), exact: true }), { wide: true });

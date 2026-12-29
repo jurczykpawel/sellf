@@ -23,7 +23,7 @@ Here is what’s new in Sellf 2026.12.2 and nearby releases: buyers with work em
 
 The full list is in the release notes on GitHub: [2026.12.1](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.1), [2026.12.2](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.2) and [2026.12.3](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.3). Below is what you will notice day to day.
 
-### Start a sale again with one click
+### Start a sale again with one button
 
 Example: Martha sold 50 crochet courses for $39 and wants to run the sale again. In the product she sees **Sold at Sale Price** and clicks **Reset counter**.
 

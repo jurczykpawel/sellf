@@ -6,7 +6,7 @@ topic: payments
 cover:
   product: "Photography course"
   price: "$39"
-  button: "Full Refund"
+  button: "Full refund"
   result: "The course stays"
 draft: true
 ---
@@ -24,15 +24,15 @@ Customer paid twice for the same course? Refund one of the two orders in full. A
 Example: Martha sells a photography course for $39. Anna forgot she already had it and bought it again without signing in. A signed-in person with valid access cannot buy a regular course again, but someone who is not signed in can.
 
 1. Open **Payments** and type Anna’s email in the search box.
-2. You will see two orders for the same course. Next to one, click **Refund**.
+2. You will see two orders for the same course. Next to the newer one, click **Refund**.
 3. Under **Refund Reason** pick **Duplicate Payment** and leave the amount empty.
-4. Click **Full Refund**.
+4. Click **Full refund**.
 
 <figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-1-dwa-zamowienia.webp" alt="Two of Anna’s orders for the photography course in Payments" width="800" height="300" loading="lazy"></figure>
 
 The refund window shows the full amount going back to the buyer.
 
-<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-2-zwrot.webp" alt="Refund window with the Duplicate Payment reason and the Full Refund button" width="800" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klient-zaplacil-dwa-razy/en/krok-2-zwrot.webp" alt="Refund window with the Duplicate Payment reason and the Full refund button" width="800" height="900" loading="lazy" class="phone"></figure>
 
 After the refund, one order shows **Refunded** and the other **Completed**.
 
@@ -46,7 +46,7 @@ Anna signs in and still opens the course. You give back $39, and the first purch
 
 Open both orders under **Payments**. Compare the email, the product, the amount and the date. Two purchases a few days apart, with the same address and for the same course, are usually a mistake. If the addresses or products differ, ask the buyer what they meant to buy.
 
-If the buyer says the money left their account twice but you see one order, ask for a bank statement.
+If the buyer says the money left their account twice but you see one order, check their payments in Stripe. If there is only one, ask for a bank statement.
 
 ## What does the buyer see after the refund?
 

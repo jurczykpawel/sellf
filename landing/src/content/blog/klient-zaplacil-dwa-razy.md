@@ -25,7 +25,7 @@ Klient zapłacił dwa razy za ten sam kurs? Zwróć całą kwotę jednego z dwó
 Przykład: Marta sprzedaje kurs fotografii za 149 zł. Anna zapomniała, że już go ma, i kupiła drugi raz bez logowania. Zalogowana osoba z ważnym dostępem nie kupi zwykłego kursu ponownie, ale osoba bez logowania może.
 
 1. Otwórz **Płatności** i wpisz e-mail Anny w wyszukiwarce.
-2. Zobaczysz dwa zamówienia na ten sam kurs. Przy jednym kliknij **Zwrot**.
+2. Zobaczysz dwa zamówienia na ten sam kurs. Przy nowszym kliknij **Zwrot**.
 3. Jako **Powód zwrotu** wybierz **Duplikat płatności**, a pole kwoty zostaw puste.
 4. Kliknij **Pełny zwrot**.
 
@@ -47,18 +47,18 @@ Anna loguje się i nadal otwiera kurs. Oddajesz 149 zł, a pierwszy zakup zostaj
 
 Zajrzyj w oba zamówienia w **Płatnościach**. Porównaj e-mail, produkt, kwotę i datę. Dwa zakupy w odstępie kilku dni, z tym samym adresem i na ten sam kurs, to zwykle pomyłka. Jeśli adresy albo produkty się różnią, najpierw zapytaj klientkę, co chciała kupić.
 
-Gdy klientka pisze, że pieniądze zeszły z konta dwa razy, a w Płatnościach widzisz jedno zamówienie, poproś o potwierdzenie z banku.
+Gdy klientka pisze, że pieniądze zeszły z konta dwa razy, a w Płatnościach widzisz jedno zamówienie, sprawdź jej płatności w Stripe. Jeśli jest tam jedna, poproś o potwierdzenie z banku.
 
 ## Co widzi klientka po zwrocie
 
-Pieniądze docierają na kartę [zwykle w 5 do 10 dni roboczych](https://docs.stripe.com/refunds). W **Moje zakupy** zwrócony zakup ma status **Zwrócono**, a kurs zostaje w **Moje produkty**. Sellf nie wysyła maila o Twojej decyzji, więc napisz jej kilka zdań sama.
+Pieniądze docierają na kartę [zwykle w 5 do 10 dni roboczych](https://docs.stripe.com/refunds). W **Moje zakupy** zwrócony zakup ma status **Zwrócono**, a kurs zostaje w **Moje produkty**. Sellf nie wysyła maila o Twojej decyzji, więc wyślij jej krótką wiadomość.
 
 ## Co się stało i co robisz?
 
 | Sytuacja | Co robisz |
 |---|---|
 | Dwa zamówienia tej samej osoby | zwracasz całą kwotę jednego |
-| Dwa razy opłacony online ten sam przelew | nic, Sellf sam zwraca drugą płatność |
+| Zamówienie na przelew opłacone online dwa razy | nic, Sellf sam zwraca drugą płatność |
 | Nadpłata zwykłym przelewem | odsyłasz nadwyżkę z banku, zobacz [zapłatę online zamiast przelewu](/blog/przelew-zaplac-online/) |
 | Świadomy drugi zakup, np. kolejny miesiąc albo prezent | najpierw pytasz klientkę |
 

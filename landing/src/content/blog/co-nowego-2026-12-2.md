@@ -24,7 +24,7 @@ Nowości w Sellfie 2026.12.2 i sąsiednich wydaniach: klient z firmową pocztą 
 
 Pełna lista zmian jest w notatkach wydań na GitHubie: [2026.12.1](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.1), [2026.12.2](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.2) i [2026.12.3](https://github.com/jurczykpawel/sellf/releases/tag/v2026.12.3). Niżej to, co odczujesz na co dzień.
 
-### Promocja od nowa jednym kliknięciem
+### Promocja od nowa jednym przyciskiem
 
 Przykład: Marta sprzedała 50 kursów szydełkowania po 149 zł i chce powtórzyć promocję. W produkcie widzi pole **Sprzedane po cenie promocyjnej** i klika **Wyzeruj licznik**.
 
@@ -83,4 +83,4 @@ Po aktualizacji do 2026.12.2 sklep z kluczem Stripe z ograniczeniami pokaże ban
 
 ## Jak zaktualizować?
 
-Zaktualizuj sklep od razu do najnowszej wersji według [instrukcji aktualizacji](https://docs.sellf.app/pl/ui-upgrades/). Przy okazji przeczytaj, co zrobić po aktualizacji do [nowszego Sellfa](/blog/co-nowego-2026-12-7/). Ile kosztuje Sellf i co ma w środku, zobaczysz w [funkcjach Sellfa](/#features).
+Zaktualizuj sklep od razu do najnowszej wersji według [instrukcji aktualizacji](https://docs.sellf.app/pl/ui-upgrades/). Przy okazji przeczytaj, co zrobić po aktualizacji do [nowszego Sellfa](/blog/co-nowego-2026-12-7/). Co jeszcze potrafi Sellf, zobaczysz w [funkcjach Sellfa](/#features).
