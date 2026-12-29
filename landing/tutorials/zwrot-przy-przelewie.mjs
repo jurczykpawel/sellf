@@ -28,7 +28,7 @@ export default {
     const id = order.data.transaction_id;
     const tx = await db.from('payment_transactions').select('amount').eq('id', id).single();
     const admin = await db.from('admin_users').select('user_id').limit(1).single();
-    const paid = await db.rpc('admin_bank_transfer_order', { p_id: id, p_action: 'mark-paid', p_amount: tx.data.amount, p_paid_at: new Date().toISOString(), p_actor: admin.data.user_id });
+    const paid = await db.rpc('admin_bank_transfer_order', { p_id: id, p_action: 'mark-paid', p_amount: tx.data.amount, p_paid_at: new Date(Date.now() - 60_000).toISOString(), p_actor: admin.data.user_id });
     if (paid.error || !paid.data.success) throw paid.error ?? new Error(JSON.stringify(paid.data));
     // Bought a week ago, so the list does not say "just now".
     await db.from('payment_transactions').update({ created_at: new Date(Date.now() - 7 * 864e5).toISOString() }).eq('id', id);
@@ -76,7 +76,8 @@ export default {
       async run(r, { data, m }) {
         const row = r.page.getByRole('row').filter({ hasText: data.email });
         await row.getByText(m('admin.payments.transactions.statuses.partialRefunded'), { exact: true }).waitFor({ timeout: 60_000 });
-        await r.look(row);
+        // The click on Refund left the table scrolled to its action column.
+        await r.page.evaluate(() => document.querySelectorAll('*').forEach((el) => { if (el.scrollLeft) el.scrollLeft = 0; }));
         // Buyer, amount and status only, so the table stays readable on a phone.
         const table = r.page.locator('table').filter({ hasText: data.email }).first();
         await table.evaluate((el) => {
@@ -84,6 +85,7 @@ export default {
           el.style.cssText = 'width:100%;min-width:0';
           for (const cell of el.querySelectorAll('th,td')) { cell.style.padding = '12px 8px'; cell.style.whiteSpace = 'normal'; }
         });
+        await r.look(row);
         await r.shot(this.shot.name, [table], 0, 480);
       },
     },

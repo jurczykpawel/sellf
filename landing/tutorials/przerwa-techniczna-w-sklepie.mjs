@@ -66,7 +66,10 @@ export default {
         const heading = r.page.getByRole('heading', { level: 1 });
         await phone(r, async () => {
           await r.page.goto(`/${locale}/p/${data.slug}`);
-          await r.arrive(heading);
+          // A static page with no React: nothing to hydrate.
+          // Smaller, so the return time stays inside the 16:9 frame.
+          await r.page.addStyleTag({ content: 'main { zoom: .8 }' });
+          await r.look(heading);
           await r.shot(this.shot.name, [heading, r.page.locator('.when')], 24, 390);
         });
       },
