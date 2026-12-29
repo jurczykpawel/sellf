@@ -49,10 +49,10 @@ export default {
         pl: 'Magda przypomina sobie, że umowę dostaną trzy osoby. Zmienia jedną sztukę na trzy. Suma rośnie do trzystu sześćdziesięciu złotych, a to, co wpisała, zostaje w polach.',
         en: 'Megan remembers that three people need the template. She changes one item to three. The total goes up to ninety dollars, and what she typed is still in the fields.',
       },
-      async run(r, { data }) {
-        const quantity = r.page.locator('#checkoutQuantity');
-        await r.type(quantity, '3');
-        await quantity.blur();
+      async run(r, { data, m }) {
+        const plus = r.page.getByRole('button', { name: m('checkoutProfile.quantityIncrease'), exact: true });
+        await r.click(plus, { wide: true });
+        await r.click(plus, { wide: true });
         await framed(r, data, 3 * data.price);
       },
     },
@@ -93,6 +93,9 @@ export default {
           const renamed = await r.db.from('payment_transactions').update({ session_id: session_id.replace('cs_test_', 'cs_live_') }).eq('id', id);
           if (renamed.error) throw renamed.error;
         }
+        // Opening the checkout leaves an unpaid attempt; the list shows the paid order only.
+        const cleanup = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
+        if (cleanup.error) throw cleanup.error;
         await page.unrouteAll();
         await page.context().clearCookies({ name: /^sb-/ });
         await signIn();

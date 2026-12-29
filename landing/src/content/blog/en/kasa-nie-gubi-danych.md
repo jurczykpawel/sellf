@@ -39,7 +39,7 @@ Peter gets an order with the amount the buyer saw at checkout.
 | Situation | What stays |
 |---|---|
 | Changing quantity, add-on or email | Details and card |
-| A quantity above the limit | Details stay and **Pay** waits. After fixing the number, the card number has to be typed again |
+| A quantity outside the allowed range | Details stay and **Pay** waits. After fixing the number, the card number has to be typed again |
 | Refreshing the page in the same tab | The email. Invoice details and card are empty, and the quantity is back to 1 |
 | Coming back the next day in a new window | A buyer who is not signed in starts with an empty checkout |
 
