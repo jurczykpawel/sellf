@@ -50,7 +50,7 @@ export default {
         en: 'Megan remembers that three people need the template. She changes one item to three. The total goes up to ninety dollars, and what she typed is still in the fields.',
       },
       async run(r, { data, m }) {
-        const plus = r.page.getByRole('button', { name: m('checkoutProfile.quantityIncrease'), exact: true });
+        const plus = r.page.getByRole('button', { name: m('checkout.profile.quantityIncrease'), exact: true });
         await r.click(plus, { wide: true });
         await r.click(plus, { wide: true });
         await framed(r, data, 3 * data.price);
