@@ -5,6 +5,21 @@ description: What a buyer of a course sees, lesson addresses, languages and imag
 
 A product with content delivery **Content** whose materials are arranged into sections and lessons opens as a course. A product without sections keeps the plain list of materials.
 
+## Arranging the course
+
+Open the product, then **Materials**. This works on a phone too.
+
+1. Add your materials to the list as usual, then click **Arrange into sections**. Choose the lesson language. You get one section and one lesson for each material; nothing changes until you confirm.
+2. Name the section. Add more with **Add section**.
+3. Open a lesson to change its title, its place (**Move up**, **Move down**, or pick a place under **Move to…** and click **Move**) and its materials. Pick a kind under **Add material** and click **Add**: video, text, link or file, plus **Prompt** and **Image**, which start a text with a ready Markdown fragment.
+4. Turn off **Visible to the buyer** to keep a material out of the course without deleting it.
+5. For a second language, switch **Lesson language**, add a section and a lesson, and pick the original under **Link to a translation**. The buyer's PL/EN switch then stays in the same lesson.
+6. Click **Update product**. If a field is wrong, its lesson opens with a note next to the field.
+
+![Course editor in the product form](../../../assets/course-editor-en.png)
+
+**Back to the list** removes the split into lessons and languages and keeps the materials in course order. Changing the delivery type to a redirect removes the course and its materials; you are asked first. If someone else (for example your AI agent) saved the product while you were editing, the save is refused and your typed text stays in the form. Copy what you need, then reopen the product.
+
 ## What the buyer sees
 
 **Start** shows the product name and description, the access status and date, the license key, a button to the first lesson and every section with its lessons. Lessons are numbered through all sections of a language. Next to a lesson is its reading time (200 words a minute), or the duration you typed for a film when the lesson has no text.

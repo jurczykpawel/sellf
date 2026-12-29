@@ -34,3 +34,19 @@ Model and validation: `src/lib/course/{schema,apply}.ts`.
 
 `tests/unit/course/view.test.ts`, `tests/course-view.spec.ts` (fixture `tests/helpers/course-fixture.ts`;
 `SHOTS_DIR` and `FILM_FILE` save review screenshots).
+
+## Seller editor
+
+`components/ProductFormModal/sections/CourseEditor.tsx` (course) and `ContentDeliverySection.tsx` (plain list,
+"Arrange into sections", redirect question). Material fields of both: `MaterialFields.tsx`.
+
+- Every layout change is `applyCourseOps(config, ops, { draft: true })`: the operations of the API, without
+  validating an unfinished course. The result sits in `formData.content_config`.
+- Save: `useProductForm` runs `validateCourse` first, then the usual product save with `expected_updated_at`.
+- A stored course saved without sections (back to the list, redirect) is sent with `sections: []`; the server
+  removes it and stores no key. A plain list never gets the key.
+- Errors (local or from a 400) are keyed by identifiers (`lib/course/editor.ts` → `fieldErrors`), switch to the
+  language of the first one, open the lessons and focus the field. Typed values stay after 400 and 409.
+- Lesson id is shared by translations: "Link to a translation" creates the lesson with the other language's id.
+
+Tests: `tests/unit/course/editor.test.ts`, `tests/course-editor.spec.ts`.

@@ -234,6 +234,34 @@ describe('product save with a version', () => {
     expect((await read(id)).data.data.sections).toEqual([]);
   });
 
+  it('removes the layout on a save that sends an empty list with the current version', async () => {
+    const id = await product(course());
+    const version = (await row(id)).updated_at;
+    expect((await patch<Body>(`/api/v1/products/${id}`, { expected_updated_at: version, content_config: { ...flat(), sections: [] } })).status).toBe(200);
+    const saved = (await row(id)).content_config;
+    expect(saved).not.toHaveProperty('sections');
+    expect(saved).toEqual(flat());
+    const stale = await patch<Body>(`/api/v1/products/${id}`, { expected_updated_at: version, content_config: { ...flat(), sections: [] } });
+    expect(stale.status).toBe(409);
+  });
+
+  it('turns a course into a redirect on one save with an empty list', async () => {
+    const id = await product(course());
+    const saved = await patch<Body>(`/api/v1/products/${id}`, {
+      expected_updated_at: (await row(id)).updated_at, content_delivery_type: 'redirect', content_config: { redirect_url: 'https://example.com/w527', sections: [] },
+    });
+    expect(saved.status).toBe(200);
+    expect((await row(id)).content_config).toEqual({ redirect_url: 'https://example.com/w527' });
+  });
+
+  it('keeps the course when an empty list comes with an old version', async () => {
+    const id = await product(course());
+    const before = await row(id);
+    const stale = await patch<Body>(`/api/v1/products/${id}`, { expected_updated_at: '2020-01-01T00:00:00+00:00', content_config: { ...flat(), sections: [] } });
+    expect(stale.status).toBe(409);
+    expect((await row(id)).content_config).toEqual(before.content_config);
+  });
+
   it('refuses another delivery type alone when the stored product has sections', async () => {
     const id = await product(course());
     const refused = await patch<Body>(`/api/v1/products/${id}`, { content_delivery_type: 'redirect' });

@@ -114,6 +114,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     fieldErrors,
     setFieldErrors,
     rejectedSaves,
+    courseErrors,
+    setCourseErrors,
     validateStep1Fields,
     waitlistWarning,
     proceedWithSubmit,
@@ -307,6 +309,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   hasLicenseIssuance={hasLicenseIssuance}
                   fieldErrors={fieldErrors}
                   setFieldErrors={setFieldErrors}
+                  courseErrors={courseErrors}
+                  setCourseErrors={setCourseErrors}
                 />
               )}
               {currentSection === 'cart' && <CartPanel productId={product?.id} formData={formData} setFormData={setFormData} t={t} />}

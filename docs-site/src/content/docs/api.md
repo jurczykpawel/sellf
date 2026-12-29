@@ -496,7 +496,7 @@ In the panel, a save of a product that changed while it was being edited is refu
 
 **After 409 or a lost answer:** read the course again. If your change is already there, stop. Otherwise compare what you wanted to change with your earlier read, and send again with the new `updated_at` only what does not overwrite the newer work. Never resend blindly.
 
-`PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, other fields of a course product save as before, but a change of its `content_config` returns **400** (`error.details.expected_updated_at`). The layout is removed only by `flatten`, and a course product stays on content delivery until then.
+`PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, other fields of a course product save as before, but a change of its `content_config` returns **400** (`error.details.expected_updated_at`). A `content_config` without the `sections` key never removes the layout (**400**, `error.details["content_config.sections"]`). To remove it, run `flatten`, or send the whole `content_config` with `"sections": []` and the current `expected_updated_at`; the stored product then has no `sections` key. A course product stays on content delivery until the layout is removed.
 
 ### Deleting products and the archive
 

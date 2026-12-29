@@ -186,22 +186,29 @@ function flattenItems(draft: Draft): ContentItem[] {
   return [...ordered, ...rest.values()].map((item, index) => ({ ...item, order: index + 1 }));
 }
 
-/** Flattens a validated course saved whole; a config without sections stays as it is. */
+/** Flattens a validated course saved whole; a plain list is stored without the `sections` key. */
 export function flattenCourse(config: unknown): unknown {
-  if (!hasCourseLayout(config)) return config;
+  if (!hasCourseLayout(config)) {
+    const { sections, ...plain } = config as Draft;
+    return Array.isArray(sections) ? plain : config;
+  }
   const draft = config as Draft;
   return { ...draft, content_items: flattenItems(draft) };
 }
 
 export type CourseResult = { success: true; config: ProductContentConfig } | { success: false; errors: CourseErrors };
 
-export function applyCourseOps(contentConfig: unknown, ops: unknown): CourseResult {
+/**
+ * `draft` is the editor's mode: the same operations on a course still being filled in, so neither the
+ * operations nor the result are validated (`validateCourse` runs on save).
+ */
+export function applyCourseOps(contentConfig: unknown, ops: unknown, { draft: unfinished = false } = {}): CourseResult {
   const errors: CourseErrors = {};
   const refused = (path: PropertyKey[], code: string): CourseResult => {
     addError(errors, path, code);
     return { success: false, errors };
   };
-  const parsed = courseOperationsSchema.safeParse(ops);
+  const parsed = unfinished ? { success: true as const, data: ops as CourseOperation[] } : courseOperationsSchema.safeParse(ops);
   if (!parsed.success) {
     addIssues(errors, parsed.error.issues, ['ops']);
     return { success: false, errors };
@@ -212,7 +219,7 @@ export function applyCourseOps(contentConfig: unknown, ops: unknown): CourseResu
   const draft = structuredClone(contentConfig ?? {}) as Draft;
   draft.content_items ??= [];
   if (!hasCourseLayout(draft)) delete draft.sections;
-  else if (flattening < 0) {
+  else if (flattening < 0 && !unfinished) {
     // Operations need a readable layout; `flatten` is the way out of a broken one.
     const layout = sectionsSchema.safeParse(draft.sections);
     if (!layout.success) {
@@ -224,7 +231,7 @@ export function applyCourseOps(contentConfig: unknown, ops: unknown): CourseResu
   for (const [index, op] of parsed.data.entries()) {
     if (op.op === 'flatten') {
       if (!draft.sections) return refused(['ops', index, 'op'], 'not_a_course');
-      if (sectionsSchema.safeParse(draft.sections).success) draft.content_items = flattenItems(draft);
+      if (unfinished || sectionsSchema.safeParse(draft.sections).success) draft.content_items = flattenItems(draft);
       delete draft.sections;
       return { success: true, config: draft };
     }
@@ -236,7 +243,7 @@ export function applyCourseOps(contentConfig: unknown, ops: unknown): CourseResu
     }
   }
 
-  const invalid = validateCourse(draft);
+  const invalid = unfinished ? {} : validateCourse(draft);
   if (Object.keys(invalid).length) return { success: false, errors: invalid };
   draft.content_items = flattenItems(draft);
   return { success: true, config: draft };

@@ -9,6 +9,8 @@ import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
 import { parseMoneyInput } from '@/lib/currency/parse-money-input';
 import { ProductContentConfig } from '@/types';
+import { fieldErrors as courseFieldErrors, serverCourseErrors, type CourseFieldError } from '@/lib/course/editor';
+import { hasCourseLayout, validateCourse, type CourseErrors } from '@/lib/course/schema';
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { getIconEmoji } from '@/utils/themeUtils';
 import { getCategories, Category } from '@/lib/actions/categories';
@@ -83,6 +85,12 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     setFieldErrors(errors);
     setRejectedSaves(count => count + 1);
   }, []);
+
+  const [courseErrors, setCourseErrors] = useState<CourseFieldError[]>([]);
+  const rejectCourse = useCallback((config: ProductFormData['content_config'], errors: CourseErrors) => {
+    setCourseErrors(courseFieldErrors(config, errors));
+    rejectSave({ content_url: 'invalid' });
+  }, [rejectSave]);
 
   // Products list for OTO selection
   const [products, setProducts] = useState<Product[]>([]);
@@ -694,10 +702,12 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     } catch (err) {
       const errors = serverFieldErrors(err instanceof ApiError ? err.details : undefined);
       if (Object.keys(errors).length) rejectSave(errors);
+      const course = serverCourseErrors(err instanceof ApiError ? err.details : undefined);
+      if (Object.keys(course).length) rejectCourse(data.content_config, course);
     } finally {
       saveInFlight.current = false;
     }
-  }, [onSubmit, rejectSave]);
+  }, [onSubmit, rejectSave, rejectCourse]);
 
   // Proceed with submit after user confirms waitlist warning
   const proceedWithSubmit = useCallback(() => {
@@ -766,9 +776,21 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       return;
     }
     setFieldErrors({});
+    setCourseErrors([]);
+
+    // A course is checked whole, with the validator of the API.
+    const isCourse = hasCourseLayout(formData.content_config);
+    if (formData.content_delivery_type === 'content' && isCourse) {
+      const config = withoutForeignConfigKeys(formData.content_config);
+      const errors = validateCourse(config);
+      if (Object.keys(errors).length) {
+        rejectCourse(config, errors);
+        return;
+      }
+    }
 
     // Validate all content items with URLs before submission
-    if (formData.content_delivery_type === 'content') {
+    if (formData.content_delivery_type === 'content' && !isCourse) {
       const contentItems = (formData.content_config as ProductContentConfig)?.content_items || [];
       const invalidItems: number[] = [];
 
@@ -801,7 +823,10 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     const submitData: ProductFormData = {
       ...formData,
       ...resolveSubmitVatFields(formData),
-      content_config: withoutForeignConfigKeys(formData.content_config),
+      // An empty list says the course layout was removed on purpose; without the key the API keeps it.
+      content_config: hasCourseLayout(product?.content_config) && !isCourse
+        ? { ...withoutForeignConfigKeys(formData.content_config), sections: [] }
+        : withoutForeignConfigKeys(formData.content_config),
       oto_enabled: oto.enabled,
       oto_product_id: oto.enabled && oto.productId ? oto.productId : null,
       oto_discount_type: oto.discountType,
@@ -838,7 +863,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     }
 
     await submitAndShowFieldErrors(submitData);
-  }, [formData, oto, submitAndShowFieldErrors, validateContentItemUrl, checkWaitlistConfig, shopConfigLoaded, storedDataState, collectSaveErrors, rejectSave]);
+  }, [formData, oto, submitAndShowFieldErrors, validateContentItemUrl, checkWaitlistConfig, shopConfigLoaded, storedDataState, collectSaveErrors, rejectSave, rejectCourse, product]);
 
   return {
     // Form data
@@ -887,6 +912,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     fieldErrors,
     setFieldErrors,
     rejectedSaves,
+    courseErrors,
+    setCourseErrors,
     urlValidation,
     setUrlValidation,
 

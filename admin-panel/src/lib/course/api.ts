@@ -43,8 +43,8 @@ export function courseCounts(config: ProductContentConfig) {
 
 /**
  * Rules of a partial save, checked on the merge of the request with the stored product: a course is
- * delivered only as content and its layout is removed by `flatten` alone. A save without the current
- * version is left to the database.
+ * delivered only as content, and a new config without the `sections` key does not remove its layout; an
+ * explicit `sections: []` does. A save without the current version is left to the database.
  */
 export function courseSaveErrors(
   input: Record<string, unknown>,
@@ -55,6 +55,7 @@ export function courseSaveErrors(
   if (type !== 'content' && hasCourseLayout(input.content_config ?? stored.content_config)) {
     return { content_delivery_type: ['course_requires_content'] };
   }
-  const removesLayout = input.content_config !== undefined && !hasCourseLayout(input.content_config) && hasCourseLayout(stored.content_config);
+  const config = input.content_config as { sections?: unknown } | undefined;
+  const removesLayout = config !== undefined && !Array.isArray(config?.sections) && !hasCourseLayout(config) && hasCourseLayout(stored.content_config);
   return removesLayout && input.expected_updated_at === stored.updated_at ? { 'content_config.sections': ['required'] } : null;
 }

@@ -148,7 +148,7 @@ Operacje: `organize` (zamienia płaską listę w kurs: `sections` i `item_titles
 
 **Po 409 albo utracie odpowiedzi:** odczytaj kurs ponownie. Jeśli Twoja zmiana już tam jest, zakończ. W przeciwnym razie porównaj to, co chcesz zmienić, z poprzednim odczytem i wyślij z nowym `updated_at` tylko to, co nie nadpisuje nowszej pracy. Nie ponawiaj w ciemno.
 
-`PATCH /products/{id}` przyjmuje to samo `expected_updated_at` i odpowiada tym samym 409. Bez niego pozostałe pola produktu z kursem zapisują się jak dotąd, a zmiana `content_config` zwraca **400** (`error.details.expected_updated_at`). Układ usuwa tylko `flatten`; do tego czasu produkt z kursem zostaje przy dostarczaniu treści.
+`PATCH /products/{id}` przyjmuje to samo `expected_updated_at` i odpowiada tym samym 409. Bez niego pozostałe pola produktu z kursem zapisują się jak dotąd, a zmiana `content_config` zwraca **400** (`error.details.expected_updated_at`). `content_config` bez klucza `sections` nigdy nie usuwa układu (**400**, `error.details["content_config.sections"]`). Aby go usunąć, wywołaj `flatten` albo wyślij cały `content_config` z `"sections": []` i aktualnym `expected_updated_at`; zapisany produkt nie ma wtedy klucza `sections`. Do usunięcia układu produkt z kursem zostaje przy dostarczaniu treści.
 
 W panelu, gdy ktoś zmienił produkt w czasie edycji, zapis się nie wykona, komunikat to wyjaśni, a wpisane zmiany zostaną w formularzu.
 

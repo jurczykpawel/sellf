@@ -53,7 +53,7 @@ lock. The version is the `updated_at` text as read: never convert it to a JS `Da
   `version_required` (course content changed without a version) → 400.
 - Operations refused on a product newer than `expected_updated_at` answer 409, not their field error.
 - `PATCH /products/{id}` takes the same field (a write condition, not a column), checks the merged product
-  (`courseSaveErrors`: layout removed only by `flatten`, content delivery only) and flattens `content_items`
+  (`courseSaveErrors`: layout removed by `flatten` or an explicit `sections: []` with the current version, never by a config without the key, content delivery only) and flattens `content_items`
   like the operations; `POST /products` flattens too. The panel editor sends the version it loaded.
 - Tests: `tests/api/product-course.test.ts`, the refused panel save in `tests/admin-editor-feedback.spec.ts`.
 
