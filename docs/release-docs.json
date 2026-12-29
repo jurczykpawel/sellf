@@ -2777,5 +2777,6 @@
   "39e5a7d925dc6c3be2c75d142a3c110435d0d7db": ["none — label of the fixed exchange rate in one settings table only; steps and settings are unchanged"],
   "8aeed112fd5b444d2784efdce6b7125fe1cb49c1": ["configuration.md", "email-setup.md"],
   "2e12f43137ba279e0c87d5e14775fd2bcec2a42a": ["configuration.md"],
-  "b1c5b195b488a748020f500940545bbc546c0839": ["none — mails with names over 500 characters in the subject are now sent instead of refused; no step or setting changes"]
+  "b1c5b195b488a748020f500940545bbc546c0839": ["none — mails with names over 500 characters in the subject are now sent instead of refused; no step or setting changes"],
+  "64e107b3eef06e87ac9f2d80b76023cbde988c35": ["email-setup.md", "configuration.md"]
 }
