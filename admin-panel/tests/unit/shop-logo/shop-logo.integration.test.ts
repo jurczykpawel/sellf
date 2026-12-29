@@ -18,6 +18,17 @@ const hash = createHash('sha256').update(picture).digest('hex');
 let adminId = '';
 let restore: () => Promise<void>;
 
+/** A customer of the shop with a session of their own. */
+async function signedIn() {
+  const email = `logo-customer-${randomUUID()}@example.com`;
+  const password = randomUUID();
+  const created = await logoDb.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.error) throw created.error;
+  const client = createClient(process.env.SUPABASE_URL ?? '', process.env.SUPABASE_ANON_KEY ?? '', { auth: { persistSession: false } });
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return { client, email, id: created.data.user.id };
+}
 const save = (bytes: Buffer | null, by = adminId) =>
   logoDb.rpc('set_shop_logo', { p_png_base64: bytes?.toString('base64') ?? null, p_performed_by: by });
 const shop = async () => (await logoDb.from('shop_config').select('id, shop_name, logo_url').single()).data!;
@@ -60,8 +71,12 @@ describe('saving the logo', () => {
     expect((await logoDb.from('shop_logo').select('hash')).data).toEqual([]);
   });
   it('is closed to everyone but the service role', async () => {
-    expect((await anon.rpc('set_shop_logo', { p_png_base64: picture.toString('base64'), p_performed_by: adminId })).error?.code).toBe('42501');
-    expect((await anon.from('shop_logo').select('hash')).error?.code).toBe('42501');
+    const customer = await signedIn();
+    for (const client of [anon, customer.client]) {
+      expect((await client.rpc('set_shop_logo', { p_png_base64: picture.toString('base64'), p_performed_by: adminId })).error?.code).toBe('42501');
+      expect((await client.from('shop_logo').select('hash')).error?.code).toBe('42501');
+    }
+    await logoDb.auth.admin.deleteUser(customer.id);
   });
 });
 
@@ -135,5 +150,18 @@ describe('shop name in the mail', () => {
     expect(html).toMatch(/<h1[^>]*>http:\/\/localhost:3000<\/h1>/);
     expect(html).not.toContain('Someone else');
     await logoDb.auth.admin.deleteUser(created.data.user!.id);
+  });
+  it('shows the shop address, not the account\'s own text, when a customer changes the address', async () => {
+    const customer = await signedIn();
+    const next = `logo-changed-${randomUUID()}@example.com`;
+    const text = `Your account is blocked ${randomUUID()} https://elsewhere.example`;
+    expect((await customer.client.auth.updateUser({ email: next, data: { shop_name: text } })).error).toBeNull();
+    for (const address of [customer.email, next]) {
+      const { subject, html } = await read(address);
+      expect(subject).toBe('Potwierdź zmianę email');
+      expect(html).not.toContain('Your account is blocked');
+      expect(html).toMatch(/<h1[^>]*>http:\/\/localhost:3000<\/h1>/);
+    }
+    await logoDb.auth.admin.deleteUser(customer.id);
   });
 });

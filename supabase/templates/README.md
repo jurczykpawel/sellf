@@ -140,7 +140,7 @@ Szablony używają kolorystyki Sellf:
 - Ostrzeżenie: `#f59e0b` (żółty)
 - Błąd: `#dc2626` (czerwony)
 
-Logo to PNG spod `/auth-email-logo.png` (trasa `admin-panel/src/app/auth-email-logo.png/`), bo programy pocztowe usuwają SVG wklejony w treść. Sprzedawca wgrywa własne w **Ustawienia → Sklep**; bez niego trasa rysuje pierwszą literę nazwy. Nazwę sklepu szablony biorą z `{{ or .Data.shop_name .SiteURL }}` (`shop_name` dodaje Sellf do każdego maila, który przygotowuje; mail wysłany przez samo Supabase pokazuje adres). Inny obrazek możesz wstawić, zmieniając URL w szablonach:
+Logo to PNG spod `/auth-email-logo.png` (trasa `admin-panel/src/app/auth-email-logo.png/`), bo programy pocztowe usuwają SVG wklejony w treść. Sprzedawca wgrywa własne w **Ustawienia → Sklep**; bez niego trasa rysuje pierwszą literę nazwy. Nazwę sklepu `confirmation.html` i `magic-link.html` biorą z `{{ or .Data.shop_name .SiteURL }}` (`shop_name` dodaje Sellf do każdego maila, który przygotowuje). `recovery.html`, `invite.html` i `email-change.html` wysyła samo Supabase, więc pokazują `{{ .SiteURL }}` i nie czytają `.Data`: w tych mailach dane konta może ustawić tylko jego właściciel. Inny obrazek możesz wstawić, zmieniając URL w szablonach:
 ```html
 <img src="{{ .SiteURL }}/auth-email-logo.png" ...>
 ```

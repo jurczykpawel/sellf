@@ -220,7 +220,7 @@ key that belongs to another type; keys that no type uses are stored as sent.
 
 Set them in **Settings → Shop**. The logo sits under the shop name: PNG, JPG or WebP up to 1 MB. Sellf fits it into a 256 × 256 square keeping its proportions; a transparent logo that is mostly white gets a dark background and one with dark parts a white one, so it reads in mails and in the panel; other logos stay transparent. Choosing a file or removing it is saved at once and recorded in the audit log. Without a logo the first letter of the shop name is shown.
 
-The logo appears in the customer and seller panel and in every mail Supabase Auth sends for the shop (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. [Mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
+The logo appears in the customer and seller panel and in every mail Supabase Auth sends for the shop (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. The sign-in and confirmation [mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
 
 ## Price display
 

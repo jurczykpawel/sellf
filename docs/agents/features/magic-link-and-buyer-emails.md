@@ -70,7 +70,7 @@ When a resend is queued until the inbox limit resets after a successful send, th
 
 ### Shop logo and name in mails
 
-Every mail `deliverMagicLink` prepares carries `shop_name` (also with buyer mails off), read with the buyer-mail policy in one `shop_config` read (`readShopMailSettings`); `private.event_mail_keys()` lists it, `prepare_event_mail` limits it to 200 characters. Templates use `{{ or .Data.shop_name .SiteURL }}`, so Auth's own mails (recovery, invite, e-mail change) show the shop address.
+Every mail `deliverMagicLink` prepares carries `shop_name` (also with buyer mails off), read with the buyer-mail policy in one `shop_config` read (`readShopMailSettings`); `private.event_mail_keys()` lists it, `prepare_event_mail` limits it to 200 characters. `confirmation.html` and `magic-link.html` use `{{ or .Data.shop_name .SiteURL }}`. Auth's own mails (recovery, invite, e-mail change) use `{{ .SiteURL }}` and read no `.Data`: the account holder can set it (`auth.updateUser({ email, data })`), and the mail is rendered before the database cleans it.
 
 The logo address `/auth-email-logo.png` is what pasted templates use: `src/app/auth-email-logo.png/route.tsx` serves the upload from `public.shop_logo` (service role only) or draws the initial (`lib/shop-logo/shared.ts`); 5 minute public cache with `ETag`, 503 `no-store` on a database error. The browser prepares a 256 × 256 PNG (`lib/shop-logo/prepare.ts`), `saveShopLogo` checks it and `set_shop_logo` saves the file, `shop_config.logo_url` and the audit entry in one transaction. Panel pages without the shop row take name and logo from `ShopBrandingContext` (`[locale]/layout.tsx`). Tests: `tests/unit/shop-logo/`, `tests/shop-logo.spec.ts`.
 
