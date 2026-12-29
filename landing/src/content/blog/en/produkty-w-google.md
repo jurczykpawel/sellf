@@ -31,15 +31,15 @@ A hidden product can still be bought from its link, but we do not send it to Goo
 
 1. Open the product in the panel. Improve **Product Name** in **Basics** and **Description** in **Offer**. In **Sales and settlement**, check that **Listed on store page** is on, then click **Update Product**.
 
-<figure><img src="/assets/blog/produkty-w-google/en/nazwa-i-opis.webp" alt="The e-book’s description in the product editor" width="1000" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/produkty-w-google/en/nazwa-i-opis.webp" alt="The e-book’s description in the product editor" width="941" height="386" loading="lazy" class="phone"></figure>
 
 The picture shows the **Description**. The name and description become the title and text of the page, so use in the name the words your buyer types. Google may show a different part of the page in its results.
 
-<figure><img src="/assets/blog/produkty-w-google/en/widoczny.webp" alt="Listed on store page box ticked" width="1000" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/produkty-w-google/en/widoczny.webp" alt="Listed on store page box ticked" width="941" height="259" loading="lazy" class="phone"></figure>
 
 2. Open `your-shop.com/sitemap.xml` in a browser, then the address you see there. Your product page is on that list.
 
-<figure><img src="/assets/blog/produkty-w-google/en/adres-na-liscie.webp" alt="The e-book’s address on the shop’s list of pages" width="1000" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/produkty-w-google/en/adres-na-liscie.webp" alt="The e-book’s address on the shop’s list of pages" width="998" height="170" loading="lazy" class="phone"></figure>
 
 3. In [Google Search Console](https://support.google.com/webmasters/answer/9008080) add a **Domain** property and prove it is yours. Google gives you a short text that you paste into your domain settings as a TXT record, so you never touch the code of the site. Then in the **Sitemaps** report, type the full address, for example `https://your-shop.com/sitemap.xml`, into **Add a new sitemap** and click **Submit** ([Google help](https://support.google.com/webmasters/answer/7451001)). The record can be visible at once, or only after two or three days. This method needs your own domain, so if the shop still runs on a free address (such as `…vercel.app`), connect a domain first.
 
