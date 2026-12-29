@@ -98,7 +98,7 @@ export default {
         en: 'Mark looks at Payments. Olivia’s order is Completed, for thirty dollars. He does not have to do anything.',
       },
       shot: { name: 'zamowienie-120', alt: { pl: 'Zakończone zamówienie klientki na 120 zł w Płatnościach', en: 'Completed client order for $30 in Payments' } },
-      async run(r, { locale, data, m }) {
+      async run(r, { locale, data }) {
         const o = await sellerView(r, locale);
         const { data: orders, error } = await r.db.from('payment_transactions').select('id, session_id, amount, status').eq('customer_email', data.email);
         if (error || orders.length !== 1 || orders[0].status !== 'completed' || orders[0].amount !== data.price * 100) throw new Error(`Unexpected order: ${JSON.stringify(orders ?? error)}`);
