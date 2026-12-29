@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Product } from '@/types';
+import type { ExpiredEntry } from '@/lib/access/expired';
 import type { ProductAccessOutcome } from '@/lib/payment/product-access-decision';
 import { useReloadAfterSignOut } from '@/hooks/useReloadAfterSignOut';
 import ProductAccessView, { type SecureProductResponse } from './ProductAccessView';
@@ -23,12 +24,13 @@ interface ProductViewProps {
   /** Existing issued license, also shown when content access itself expired. */
   existingLicense?: SecureProductResponse['license'];
   /** The ended access is paused by an open payment dispute (resolved server-side). */
+  expired?: ExpiredEntry;
   accessPausedByDispute?: boolean;
   /** The server read no content this time: ProductAccessView fetches it, redirect address included. */
   contentDeferred?: boolean;
 }
 
-export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, accessPausedByDispute = false, contentDeferred = false }: ProductViewProps) {
+export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, expired, accessPausedByDispute = false, contentDeferred = false }: ProductViewProps) {
   const t = useTranslations('productView');
   // Content and an ended access are rendered by the server only for a signed-in buyer.
   useReloadAfterSignOut(undefined, !previewMode && (outcome.kind === 'render-content' || outcome.kind === 'render-expired'));
@@ -85,7 +87,7 @@ export default function ProductView({ product, licenseValid, previewMode = false
   }
 
   if (outcome.kind === 'render-expired') {
-    return <ProductExpiredState product={product} existingLicense={existingLicense} pausedByDispute={accessPausedByDispute} />;
+    return <ProductExpiredState expired={expired} product={product} existingLicense={existingLicense} pausedByDispute={accessPausedByDispute} />;
   }
 
   if (outcome.kind === 'render-content') {

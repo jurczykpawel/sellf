@@ -22,7 +22,16 @@ export async function getAccessRenewalOffer(productId: string): Promise<AccessRe
     const client = await createClient();
     const { data: { user }, error } = await client.auth.getUser();
     if (error || !user?.email_confirmed_at) return { reason: 'unauthenticated' };
-    const result = await createAdminClient().rpc('access_renewal_offer', { p_product_id: productId, p_user_id: user.id });
+    return readRenewalOffer(user.id, productId);
+  } catch {
+    return { reason: 'read_error' };
+  }
+}
+
+/** Server-only batch reads reuse the account verified at the start of the request. */
+export async function readRenewalOffer(userId: string, productId: string, db?: ReturnType<typeof createAdminClient>): Promise<AccessRenewalDecision> {
+  try {
+    const result = await (db ?? createAdminClient()).rpc('access_renewal_offer', { p_product_id: productId, p_user_id: userId });
     const parsed = decision.safeParse(result.data);
     return !result.error && parsed.success ? parsed.data : { reason: 'read_error' };
   } catch {

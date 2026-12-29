@@ -435,7 +435,8 @@ async function getProcessedPaymentFromDatabase(
 
   // Generate OTO info if applicable
   let otoInfo: OtoInfo = { has_oto: false };
-  if (transaction.status === 'completed') try {
+  const renewed = !!(transaction.metadata as { sellf_renewal?: unknown } | null)?.sellf_renewal;
+  if (!renewed && transaction.status === 'completed') try {
     const { data: otoResultRaw } = await serviceClient
       .rpc('generate_oto_coupon', {
         source_product_id_param: transaction.product_id,
@@ -463,6 +464,7 @@ async function getProcessedPaymentFromDatabase(
       ...(transaction.user_id ? { user_id: transaction.user_id } : {}),
       // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
       ...(locale ? { locale } : {}),
+      ...(renewed && { sellf_renewal: 'true' }),
       ...orderDeviceEntry(transaction.metadata),
     },
     created: Math.floor(new Date(transaction.created_at).getTime() / 1000),
@@ -740,7 +742,7 @@ export async function verifyPaymentSession(
 
           // Generate OTO coupon if configured for this product
           let otoInfo: OtoInfo = { has_oto: false };
-          if (paymentResult.access_granted || paymentResult.is_guest_purchase) {
+          if (session.metadata?.sellf_renewal !== 'true' && (paymentResult.access_granted || paymentResult.is_guest_purchase)) {
             try {
               // Get transaction ID from payment_transactions table
               const { data: transaction } = await serviceClient

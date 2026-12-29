@@ -7,6 +7,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 const user = { id: 'buyer' };
+vi.mock('@/lib/actions/expired-access', () => ({ getExpiredAccess: async () => [] }));
+vi.mock('@/lib/actions/product-localization', () => ({ getProductLocalizations: async () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user, loading: false }) }));
 vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: (table: string) => {

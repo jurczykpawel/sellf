@@ -19,35 +19,40 @@ export function needsPaymentCheck(code?: string): boolean {
   return code === CHECKOUT_PAYMENT_ACTION || code === CHECKOUT_PAYMENT_PENDING || code === CHECKOUT_PAYMENT_PAID;
 }
 
-export function closeAttempt(productId: string, session: CheckoutSessionIdentity,
+export function closeAttempt(productId: string, session: CheckoutSessionIdentity | null,
   { cancelAction, keepalive = false }: { cancelAction: boolean; keepalive?: boolean }): Promise<Response> {
   return fetch('/api/create-payment-intent', {
     signal: AbortSignal.timeout(15_000), method: 'POST', keepalive,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ productId, ...session, expireOnly: true, cancelAction: cancelAction || undefined }),
+    body: JSON.stringify({ productId, ...(session ?? { renewal: true }), expireOnly: true, cancelAction: cancelAction || undefined }),
   });
 }
 
 interface Props {
   productId: string;
   slug: string;
-  attempt: PaymentAttempt;
+  /** No pair on this device. The buyer explicitly chose to close their pending renewal. */
+  attempt: PaymentAttempt | null;
   onClosed: () => void;
 }
 
 /** An unpaid session can still settle. Poll its bound expiration request until the bank decides. */
 export default function PaymentCheck({ productId, slug, attempt, onClosed }: Props) {
   const t = useTranslations('checkout');
+  const renewal = useTranslations('accessRenewal');
+  const [paidElsewhere, setPaidElsewhere] = useState(false);
   const locale = useLocale();
-  const successUrl = useSearchParams().get('success_url') || undefined;
+  const params = useSearchParams();
+  const successUrl = attempt?.bindingToken?.startsWith('r.') ? undefined : params.get('success_url') || undefined;
   const notice = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<'waiting' | 'action' | 'restart'>(
-    !attempt.code || attempt.code === CHECKOUT_PAYMENT_ACTION ? 'action' : 'waiting',
+    attempt && (!attempt.code || attempt.code === CHECKOUT_PAYMENT_ACTION) ? 'action' : 'waiting',
   );
   useEffect(() => {
     notice.current?.focus();
-    const { clientSecret, bindingToken, code } = attempt;
+    const { clientSecret, bindingToken, code } = attempt ?? {};
     const paid = () => {
+      if (!clientSecret) return setPaidElsewhere(true);
       const url = buildCheckoutReturnUrl({ origin: window.location.origin, productId, productSlug: slug, locale, successUrl });
       const sessionId = clientSecret.split('_secret_')[0];
       forgetFinishedSession(slug, sessionId);
@@ -62,9 +67,9 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
       const request = ++generation;
       const afterDeadline = Date.now() >= deadline;
       try {
-        const response = await closeAttempt(productId, { clientSecret, bindingToken }, { cancelAction: phase === 'restart' });
+        const response = await closeAttempt(productId, attempt ? { clientSecret, bindingToken } : null, { cancelAction: phase === 'restart' });
         if (request !== generation) return;
-        if (response.status === 403) return onClosed();
+        if (response.status === 403 || (!attempt && response.status === 401)) return onClosed();
         const data = await response.json();
         if (request !== generation) return;
         if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PAID) return paid();
@@ -88,7 +93,7 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
       stop();
       if (!document.hidden) void check();
     }
-    if (phase === 'restart') void check();
+    if (phase === 'restart' || !attempt) void check();
     else {
       document.addEventListener('visibilitychange', onVisibilityChange);
       if (!document.hidden) timer = setTimeout(check, delay);
@@ -99,6 +104,10 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
     };
   }, [phase, productId, slug, attempt, onClosed, locale, successUrl]);
 
+  if (paidElsewhere) return <div role="status" className="space-y-4 text-sf-heading">
+    <p>{renewal('paid')}</p>
+    <a className="text-sf-accent underline" href={`/${locale}/my-products`}>{renewal('back')}</a>
+  </div>;
   return (
     <div ref={notice} role="status" tabIndex={-1} className="rounded-2xl border border-sf-border bg-sf-raised p-5 sm:p-6 outline-none">
       <div className="flex items-center gap-3">

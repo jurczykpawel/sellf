@@ -32,7 +32,10 @@ import { paymentElementWallets } from '@/lib/checkout/payment-element-wallets';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { PricingResult } from '@/hooks/usePricing';
 import type { TaxMode } from '@/lib/actions/shop-config';
+import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+
+import { needsPaymentCheck } from './PaymentCheck';
 
 type ServerUpdateRunner = (update: () => Promise<unknown>) => Promise<void>;
 type StripeState = ReturnType<typeof useCheckoutElements>;
@@ -87,7 +90,7 @@ interface CustomPaymentFormProps {
   clientSecret?: string;
   bindingToken?: string;
   sessionDeadline?: number;
-  onConfirmationUnknown?: (message?: string) => void;
+  onConfirmationUnknown?: (message?: string, code?: string) => void;
   onConfirmationChange?: (pending: boolean) => void;
   onProcessingChange?: (processing: boolean) => void;
   pricing: PricingResult;
@@ -108,6 +111,7 @@ interface CustomPaymentFormProps {
   onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
+  onRenewalRefused?: (refusal: RenewalRefusal) => void;
   /** The sale price has only `left` units free for this buyer. */
   onSaleUnits?: (left: number) => void;
   onSessionExpired?: () => void;
@@ -144,7 +148,7 @@ export default function CustomPaymentForm({
   onCustomFieldValuesChange,
   customFieldErrors,
   onCustomFieldErrorsChange,
-  onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
+  onRenewalRefused, onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
   trialDays: buyerTrialDays, onTrialUsed,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
@@ -327,6 +331,14 @@ export default function CustomPaymentForm({
         if (!updateResponse.ok) {
           // Any failure stops the payment: the details must be stored before confirming.
           const errorBody = await updateResponse.json().catch(() => ({}));
+          if (onRenewalRefused && onConfirmationUnknown && needsPaymentCheck(errorBody.code)) {
+            setIsProcessing(false);
+            return onConfirmationUnknown(undefined, errorBody.code);
+          }
+          if (onRenewalRefused && errorBody.code?.startsWith('renewal_')) {
+            setIsProcessing(false);
+            return onRenewalRefused(errorBody);
+          }
           if (updateResponse.status === 422 && Array.isArray(errorBody.errors)) {
             if (profile) setModuleErrors(errorBody.errors);
             else invoiceSection.applyServerErrors(errorBody.errors);

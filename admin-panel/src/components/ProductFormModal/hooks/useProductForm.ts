@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useLocale } from 'next-intl';
 import { Product } from '@/types';
+import { mergedRenewal } from '@/lib/api/dto/product';
 import { salePriceTooHigh, validateWholeAmounts } from '@/lib/validations/product';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
@@ -318,6 +319,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           available_from: product.available_from || '',
           available_until: product.available_until || '',
           auto_grant_duration_days: product.auto_grant_duration_days || null,
+          renewalPriceCurrency: product.currency,
           renewal_enabled: product.renewal_enabled ?? false,
           renewal_price: product.renewal_price ?? null,
           renewal_duration_days: product.renewal_duration_days ?? null,
@@ -731,6 +733,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   // Every reason a save is refused, keyed by the field (or field group) that shows it.
   const collectSaveErrors = useCallback((): Record<string, string> => {
     const errors = collectRequiredFieldErrors(formData, priceDisplayValue, taxMode);
+    if (!mergedRenewal.safeParse(formData).success ||
+      (formData.renewal_price != null && formData.renewalPriceCurrency !== formData.currency)) errors.renewal_price = 'invalid';
     if (!marketingFieldsSchema.safeParse(formData.marketing_fields).success) errors.marketing_fields = 'invalid';
     if (parseMoneyInput(salePriceDisplayValue, formData.currency, locale).error || salePriceTooHigh(formData)) errors.sale_price = 'invalid';
     if (validateWholeAmounts({ sessions: formData.sessions }, formData.currency).length
@@ -843,6 +847,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       oto_downsell_discount_value: oto.downsellDiscountValue,
       oto_downsell_duration_minutes: oto.downsellDurationMinutes,
     };
+    delete submitData.renewalPriceCurrency;
     // While the choice is hidden the save says nothing about the mode; the code goes only with Managed Payments.
     if (!MANAGED_PAYMENTS_UI_ENABLED) delete submitData.sales_mode;
     if (!MANAGED_PAYMENTS_UI_ENABLED || submitData.sales_mode !== 'managed') delete submitData.stripe_tax_code;

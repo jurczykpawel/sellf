@@ -7,9 +7,11 @@ import MyProductsPage from '@/app/[locale]/my-products/page';
 import pl from '@/messages/pl.json';
 import en from '@/messages/en.json';
 
-const mocks = vi.hoisted(() => ({ localizations: vi.fn(), discover: null as unknown[] | null }));
+const mocks = vi.hoisted(() => ({ expired: vi.fn(async (): Promise<unknown[] | null> => []), localizations: vi.fn(), discover: null as unknown[] | null }));
+vi.mock('@/lib/actions/expired-access', () => ({ getExpiredAccess: mocks.expired }));
 vi.mock('@/lib/actions/product-localization', () => ({ getProductLocalizations: mocks.localizations }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', email: 'a@b.pl' }, loading: false }) }));
+const user = { id: 'u1', email: 'a@b.pl' };
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user, loading: false }) }));
 // The shared layout owns the page's single <main> landmark.
 vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: unknown }) => createElement('main', null, children as never) }));
 vi.mock('next/image', () => ({ default: ({ alt }: { alt: string }) => createElement('img', { alt }) }));
@@ -81,4 +83,25 @@ it('leaves the single <main> landmark to the shared layout', async () => {
   mocks.localizations.mockResolvedValue({});
   render(view('pl')); await screen.findByText('Owned canonical');
   expect(document.querySelectorAll('main')).toHaveLength(1);
+});
+
+it.each(['unavailable', 'disconnected'])('keeps active purchases available when the expired list is %s', async failure => {
+  if (failure === 'disconnected') mocks.expired.mockRejectedValue(new Error('Connection interrupted'));
+  else mocks.expired.mockResolvedValue(null);
+  mocks.localizations.mockResolvedValue({});
+  render(view('pl'));
+  await screen.findByText('Owned canonical');
+  expect(screen.getByText(pl.accessRenewal.read_error)).toBeTruthy();
+});
+
+it('links the translated expired card once, outside discovery, with the local end time', async () => {
+  const expires = '2026-03-08T01:23:00Z';
+  mocks.expired.mockResolvedValue([{ id: other.id, slug: other.slug, name: 'Kurs po polsku', expires, reason: null,
+    offer: { shown_unit_price: 49, shown_days: 1, currency: 'PLN', access_version: 2 } }]);
+  mocks.localizations.mockResolvedValue({});
+  render(view('pl'));
+  await screen.findByText('Kurs po polsku');
+  expect(screen.queryByText(other.name)).toBeNull();
+  expect(screen.getByRole('link', { name: /Przedłuż na 1 dzień za 49/ }).getAttribute('href')).toBe('/pl/checkout/other/renew');
+  expect(document.querySelector('time')?.textContent).toContain(new Date(expires).toLocaleString('pl', { dateStyle: 'long', timeStyle: 'short' }));
 });

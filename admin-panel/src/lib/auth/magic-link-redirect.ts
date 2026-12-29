@@ -97,6 +97,7 @@ export function getLoginReturnPath(value: string | null | undefined): string | u
   if (!value || value.length > 4096 || /[\u0000-\u0020\u007f\\#]/.test(value)) return undefined;
   const [path, query, ...rest] = value.split('?');
   if (rest.length) return undefined;
+  if (/^\/(en|pl)\/checkout\/[a-zA-Z0-9_-]{1,100}\/renew$/.test(path) && query === undefined) return path;
   if (/^\/(?:en\/|pl\/)?affiliates\/apply$/.test(path)) return query === undefined ? value : undefined;
   if (/^\/(?:en\/|pl\/)?auth\/lead$/.test(path)) return /^token=[a-f0-9]{64}$/.test(query ?? '') ? value : undefined;
   const isLoginwall = /^\/(?:en\/|pl\/)?loginwall\/protect$/.test(path);
