@@ -10,6 +10,7 @@ import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
+import { checkoutUser } from '@/lib/checkout/checkout-user';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
@@ -79,7 +80,8 @@ export async function POST(request: NextRequest) {
   }
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await checkoutUser(supabase);
+    if (user === undefined) return NextResponse.json({ error: 'Account unavailable' }, { status: 503 });
 
     const body = await readJsonBody<any>(request);
     const action = body?.expireOnly === true ? 'check_checkout_payment' : 'create_payment_intent';
@@ -202,9 +204,11 @@ export async function POST(request: NextRequest) {
 
     // A returning tab names a session it asked to close. Exclude its holds as usual,
     // but verify the outcome before replacing it or granting free access.
+    const namedRenewal = expireOnly === true && typeof previousBindingToken === 'string' && previousBindingToken.startsWith('r.')
+      ? previousBindingToken.split('.')[1] : undefined;
     const ownSessionId = ownCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
       previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId,
-        renewal: renewal && renewalRef(renewal) });
+        renewal: namedRenewal ?? (renewal && renewalRef(renewal)) });
     let previous = !clientSecret && ownSessionId ? ownSession : { clientSecret, bindingToken: previousBindingToken };
     let accountSessionId: string | undefined;
     if (expireOnly === true && body.renewal === true && clientSecret == null) {
@@ -227,7 +231,9 @@ export async function POST(request: NextRequest) {
     const releasePreviousSession = async (): Promise<NextResponse | null> => {
       if (expireOnly !== true && (!previous.clientSecret ||
         Boolean(renewal) !== (typeof previous.bindingToken === 'string' && previous.bindingToken.startsWith('r.')))) return null;
-      const problem = await releaseCheckoutSession(dataClient, previous, body.cancelAction === true, accountSessionId ?? ownSessionId);
+      const cancelAction = body.cancelAction === true && !!(accountSessionId ?? ownSessionId);
+      // A missing renewal is released only by the account lookup above.
+      const problem = await releaseCheckoutSession(dataClient, previous, cancelAction, accountSessionId ?? (namedRenewal ? null : ownSessionId));
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });

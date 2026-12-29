@@ -50,7 +50,7 @@ it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   expect(mocks.track).toHaveBeenCalledWith('view_item', expect.anything());
@@ -70,7 +70,7 @@ it.each([false, true])('closes an unpaid session on departure (cached: %s)', asy
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }) });
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   await waitFor(() => expect(screen.getByTestId('payment-fields')).toBeTruthy());
@@ -94,7 +94,7 @@ it('preserves confirmation redirects and restores departure cleanup after a fail
   mocks.confirm.mockImplementation(() => new Promise(resolve => { finishConfirmation = resolve; }));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   await waitFor(() => expect(screen.getByTestId('payment-fields')).toBeTruthy());
@@ -115,7 +115,7 @@ it('automatically reloads payment after returning to a cached page from confirma
   mocks.confirm.mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   await waitFor(() => expect(screen.getByTestId('payment-fields')).toBeTruthy());
@@ -138,7 +138,7 @@ it('keeps the order breakdown and decline action available before, during and af
   vi.stubGlobal('fetch', mocks.fetch);
   mocks.search = 'oto=1&downsell_slug=cheaper&downsell_coupon=LESS';
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 100, currency: 'USD', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   function expectDecisionControls() {
@@ -163,7 +163,7 @@ it.each([['month', 'month'], ['year', 'year']] as const)('retains the %s subscri
   mocks.fetch.mockImplementation(() => new Promise(resolve => { finishRequest = resolve; }));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Subscription', slug: 'subscription', price: 0, product_type: 'subscription', recurring_price: 99, billing_interval: interval, billing_interval_count: 1, currency: 'USD', vat_rate: 0 } as Product,
+    product: { id: 'test-product', name: 'Subscription', slug: crypto.randomUUID(), price: 0, product_type: 'subscription', recurring_price: 99, billing_interval: interval, billing_interval_count: 1, currency: 'USD', vat_rate: 0 } as Product,
     collectTermsOfService: false,
   })));
   function expectInterval() {
@@ -183,7 +183,7 @@ it('keeps checkout quantity editable before and during payment initialization', 
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0,
       checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 10, mode: 'checkout' }] } } as Product,
     collectTermsOfService: false,
   })));
@@ -204,7 +204,7 @@ it.each([true, false])('resolves transfer availability before deciding how to in
   mocks.transfer.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   mocks.fetch.mockImplementation(() => new Promise(() => {})); vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] } } as Product,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] } } as Product,
     collectTermsOfService: false,
   })));
   expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.stripe).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ it.each([true, false])('resolves transfer availability before deciding how to in
 it('waits for a linked coupon before creating the first online session', async () => {
   mocks.verifying = true; mocks.fetch.mockImplementation(() => new Promise(() => {})); vi.stubGlobal('fetch', mocks.fetch);
   const element = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN' } as Product, collectTermsOfService: false,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN' } as Product, collectTermsOfService: false,
   }));
   const view = render(element()); expect(mocks.fetch).not.toHaveBeenCalled();
   mocks.verifying = false; view.rerender(element());
@@ -237,7 +237,7 @@ it('locks shared profile fields while confirming payment and unlocks after a dec
   mocks.confirm.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', vat_rate: 0,
+    product: { id: 'test-product', name: 'Course', slug: crypto.randomUUID(), price: 49, currency: 'PLN', vat_rate: 0,
       checkout_profile: { v: 1, modules: [{ id: 'phone', required: false }] } } as Product,
     collectTermsOfService: false,
   })));
@@ -257,7 +257,7 @@ it('collects event email before creating a hold and starts automatically after a
     : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' } }));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Workshop', slug: 'workshop', price: 49, currency: 'PLN', event_mode: true } as Product,
+    product: { id: 'test-product', name: 'Workshop', slug: crypto.randomUUID(), price: 49, currency: 'PLN', event_mode: true } as Product,
     collectTermsOfService: false,
   })));
   await screen.findByRole('radio');
@@ -277,7 +277,7 @@ it.each(['product_page', 'checkout'] as const)('keeps %s quantity editable when 
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Workshop', slug: 'workshop', price: 100, currency: 'PLN', vat_rate: 0,
+    product: { id: 'test-product', name: 'Workshop', slug: crypto.randomUUID(), price: 100, currency: 'PLN', vat_rate: 0,
       checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode }] } } as Product,
     collectTermsOfService: false,
   })));
@@ -307,7 +307,7 @@ it.each([[409, 'soldOut'], [429, 'holdLimit']] as const)('recovers from event re
   });
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Workshop', slug: 'workshop', price: 49, currency: 'PLN', event_mode: true,
+    product: { id: 'test-product', name: 'Workshop', slug: crypto.randomUUID(), price: 49, currency: 'PLN', event_mode: true,
       checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 100, mode: 'checkout' }] } } as Product, collectTermsOfService: false,
   })));
   await screen.findByRole('radio');
@@ -331,7 +331,7 @@ it('shows the remaining session seats and blocks excessive quantity before reque
     : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first' } }));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Workshop', slug: 'workshop', price: 49, currency: 'PLN', event_mode: true,
+    product: { id: 'test-product', name: 'Workshop', slug: crypto.randomUUID(), price: 49, currency: 'PLN', event_mode: true,
       checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 100, mode: 'checkout' }] } } as Product, collectTermsOfService: false,
   })));
   await screen.findByRole('radio');
@@ -616,7 +616,7 @@ it('retries the same event session after returning from the bank and a 503 witho
 });
 
 function renderApproval(locale: 'en' | 'pl') {
-  const attempt = { clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', code: 'CHECKOUT_PAYMENT_ACTION' };
+  const attempt = { userId: null, clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', code: 'CHECKOUT_PAYMENT_ACTION' };
   const onClosed = vi.fn();
   vi.useFakeTimers();
   vi.stubGlobal('fetch', mocks.fetch);

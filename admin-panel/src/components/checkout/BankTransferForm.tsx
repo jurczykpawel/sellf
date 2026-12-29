@@ -52,15 +52,16 @@ export default function BankTransferForm({ cardSession, onCardAnswer, shownUnitP
     setBusy(true); setError('');
     let card: CardSession | undefined;
     try {
-      card = await cardSession?.();
       const attribution = await readBrowserAttribution();
+      card = await cardSession?.();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         shownUnitPrice, saleSoldOut: saleSoldOut || undefined, cardSession: card,
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, shownBumpOffers, couponCode,
         customFieldValues: values, termsAccepted: accepted, deliveryConsent: consent?.accepted, captchaToken: captcha.token, locale, attribution,
       }) });
       const result = await response.json();
-      if (card && onCardAnswer?.(card, response.status, result.code)) return;
+      const checked = response.status === 409 && result.cardSession ? result.cardSession : card;
+      if (checked && onCardAnswer?.(checked, response.status, result.code)) return;
       // Server module errors (422) land in the fields, the same way as in the online payment.
       if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }

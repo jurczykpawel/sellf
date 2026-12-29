@@ -34,7 +34,8 @@ beforeEach(() => {
   mocks.event.mockResolvedValue(undefined); mocks.invoice.mockResolvedValue(null); mocks.token.mockReturnValue('signed'); mocks.signer.mockReturnValue(mocks.token);
   mocks.from.mockImplementation((table: string) => {
     const data = table === 'products' ? product : { bank_transfer_enabled: true, bank_account_holder: 'Example', bank_account_number: 'PL61109010140000071219812874' };
-    const query = { select: () => query, eq: () => query, update: () => { mocks.writes(table); return query; }, delete: () => query, single: async () => ({ data, error: null }) }; return query;
+    const query = { select: () => query, eq: () => query, like: () => query, is: () => query, order: () => query,
+      data: [], count: 0, error: null, update: () => { mocks.writes(table); return query; }, delete: () => query, single: async () => ({ data, error: null }) }; return query;
   });
   mocks.rpc.mockImplementation(async (name: string) => name === 'get_product_order_bumps' ? { data: [], error: null }
     : { data: { transaction_id: productId, order_number: 1, amount: 24600, currency: 'PLN', dueAt: '2026-12-01', transfer: {} }, error: null });

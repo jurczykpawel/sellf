@@ -19,12 +19,12 @@ export function needsPaymentCheck(code?: string): boolean {
   return code === CHECKOUT_PAYMENT_ACTION || code === CHECKOUT_PAYMENT_PENDING || code === CHECKOUT_PAYMENT_PAID;
 }
 
-export function closeAttempt(productId: string, session: CheckoutSessionIdentity | null,
+export function closeAttempt(productId: string, session: Omit<CheckoutSessionIdentity, 'userId'> | null,
   { cancelAction, keepalive = false }: { cancelAction: boolean; keepalive?: boolean }): Promise<Response> {
   return fetch('/api/create-payment-intent', {
     signal: AbortSignal.timeout(15_000), method: 'POST', keepalive,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ productId, ...(session ?? { renewal: true }), expireOnly: true, cancelAction: cancelAction || undefined }),
+    body: JSON.stringify({ productId, ...(session ? { clientSecret: session.clientSecret, bindingToken: session.bindingToken, checkoutSessionId: session.checkoutSessionId } : { renewal: true }), expireOnly: true, cancelAction: cancelAction || undefined }),
   });
 }
 

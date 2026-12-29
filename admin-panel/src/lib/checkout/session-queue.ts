@@ -5,6 +5,7 @@
 type CloseReason = 'leave' | 'cart';
 
 export interface CheckoutSessionIdentity {
+  userId: string | null;
   clientSecret?: string;
   bindingToken?: string | null;
   checkoutSessionId?: string;
@@ -63,7 +64,7 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
           onPendingChange(true);
           const received = await task.run(identity, !!identity && sessionKey !== null && sessionKey !== task.key);
           result = received;
-          identity = received.clientSecret ? { clientSecret: received.clientSecret, bindingToken: received.bindingToken, checkoutSessionId: received.checkoutSessionId } : null;
+          identity = received.clientSecret ? { userId: received.userId, clientSecret: received.clientSecret, bindingToken: received.bindingToken, checkoutSessionId: received.checkoutSessionId } : null;
           sessionKey = task.key;
           const latest = desired as CheckoutSessionTask<T> | null;
           if (latest?.key === task.key) { applyOnReturn = false; latest.apply(received); }

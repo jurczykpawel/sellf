@@ -5,11 +5,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
+import { AuthProvider } from '@/contexts/AuthContext';
 import en from '@/messages/en.json';
 
-const state = vi.hoisted(() => ({ user: null as null | { id: string; email: string }, loading: false, email: '' }));
+const state = vi.hoisted(() => ({ user: null as null | { id: string; email: string }, provider: false, loading: false, email: '' }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(`email=${state.email}`), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user, isAdmin: false, loading: state.loading }) }));
+vi.mock('@/contexts/AuthContext', async original => {
+  const actual = await original<typeof import('@/contexts/AuthContext')>();
+  return { ...actual, useAuth: () => {
+    const auth = actual.useAuth();
+    return state.provider ? auth : { user: state.user, isAdmin: false, loading: state.loading };
+  } };
+});
+vi.mock('@/lib/supabase/client', () => ({ createClient: async () => ({
+  auth: {
+    getSession: async () => ({ data: { session: { user: state.user } } }),
+    getUser: async () => ({ data: { user: state.user } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+  },
+  rpc: async () => ({ data: false }),
+}) }));
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ stripePublishableKey: 'pk_test_fixture' }) }));
 vi.mock('@/components/providers/theme-provider', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/lib/stripe/client', () => ({ getStripeClient: () => 'stripe' }));
@@ -37,7 +52,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
 
 afterEach(() => {
   cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.sessionStorage.clear();
-  state.user = null; state.loading = false;
+  state.provider = false; state.user = null; state.loading = false;
 });
 
 type Body = Record<string, unknown>;
@@ -52,6 +67,7 @@ function checkout() {
     checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }] } };
   const card: Body[] = [];
   const transfer: Body[] = [];
+  const checks: Body[] = [];
   const answers = { card: [] as Answer[], transfer: [] as Answer[] };
   let session = 0;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -62,13 +78,13 @@ function checkout() {
     }
     if (url !== '/api/create-payment-intent') return Response.json({ success: true });
     const body = JSON.parse(String(init?.body));
-    if (body.expireOnly) return Response.json({ success: true });
+    if (body.expireOnly) { checks.push(body); return Response.json({ success: true }); }
     card.push(body);
     return answers.card.shift()?.() ?? sessionAnswer(`cs_test_${++session}${id.replaceAll('-', '')}`);
   });
   const tree = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
     React.createElement(PaidProductForm, { product, collectTermsOfService: false } as unknown as React.ComponentProps<typeof PaidProductForm>));
-  const view = render(tree());
+  const view = render(state.provider ? React.createElement(AuthProvider, { children: tree() }) : tree());
   const choose = async (method: 'online' | 'transfer') => {
     const radio = await waitFor(() => {
       const input = view.container.querySelector<HTMLInputElement>(`input[name=payment-method][value=${method}]`);
@@ -87,7 +103,7 @@ function checkout() {
     await screen.findByTestId('card');
     return pair(`cs_test_1${id.replaceAll('-', '')}`);
   };
-  return { product, card, transfer, answers, choose, order, button, opened, rerender: () => view.rerender(tree()) };
+  return { product, card, transfer, checks, answers, choose, order, button, opened, rerender: () => view.rerender(tree()) };
 }
 
 function disableStorage() {
@@ -216,5 +232,130 @@ describe('the started card payment of this checkout', () => {
     expect(view.card[1]).toMatchObject({ ownSession: pair('cs_test_guest') });
     expect(view.card[1].clientSecret).toBeUndefined();
     expect(view.card[1].cancelAction).toBeUndefined();
+  });
+});
+
+const account = () => ({ id: crypto.randomUUID(), email: `buyer-${crypto.randomUUID()}@example.com` });
+const approval = () => Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+
+describe('the buyer of each checkout session', () => {
+  it.each(['cleared', 'blocked'])('keeps the guest pair when storage is %s after the card opens', async mode => {
+    const view = checkout();
+    const started = await view.opened();
+    if (mode === 'blocked') disableStorage();
+    else window.sessionStorage.clear();
+    await view.choose('transfer');
+    await view.order();
+    expect(view.transfer[0].cardSession).toEqual(started);
+  });
+
+  it('uses the original account session after a second buyer opens a card', async () => {
+    const buyer = state.user = account();
+    const view = checkout();
+    const started = await view.opened();
+    state.user = account();
+    view.rerender();
+    await waitFor(() => expect(view.card).toHaveLength(2));
+    await view.choose('transfer');
+    state.user = buyer;
+    view.rerender();
+    await view.order();
+    expect(view.transfer[0].cardSession).toEqual(started);
+  });
+
+  it('opens the current account card after a transfer retry without continuing the previous buyer’s payment', async () => {
+    state.user = account();
+    const view = checkout();
+    await view.opened();
+    await view.choose('transfer');
+    state.user = account();
+    view.rerender();
+    await view.order();
+    expect(view.transfer[0].cardSession).toBeUndefined();
+    await view.choose('online');
+    await waitFor(() => expect(view.card).toHaveLength(2));
+    expect(view.card[1].clientSecret).toBeUndefined();
+    expect(view.card[1].ownSession).toBeUndefined();
+    expect(view.card[1].cancelAction).toBeUndefined();
+  });
+
+  it.each([true, false])('stops a transfer on an account change while waiting for the card (original buyer returns %s)', async back => {
+    const first = state.user = account();
+    const view = checkout();
+    const answer = Promise.withResolvers<Response>();
+    view.answers.card.push(() => answer.promise);
+    await view.choose('online');
+    await waitFor(() => expect(view.card).toHaveLength(1));
+    await view.choose('transfer');
+    await view.order();
+    state.user = account();
+    view.rerender();
+    if (back) {
+      state.user = first;
+      view.rerender();
+    }
+    await act(async () => { answer.resolve(sessionAnswer('cs_test_wait')); });
+    expect(view.transfer).toHaveLength(0);
+    expect(screen.getByText(en.bankTransfer.orderError)).toBeTruthy();
+    expect(view.button().disabled).toBe(false);
+  });
+
+  it.each([true, false])('shows a pending bank approval only to its buyer after sign-in (guest start %s)', async guest => {
+    if (!guest) state.user = account();
+    const view = checkout();
+    const started = await view.opened();
+    await view.choose('transfer');
+    view.answers.transfer.push(approval);
+    await view.order();
+    await screen.findByText('Checking your payment');
+    state.user = account();
+    view.rerender();
+    if (guest) {
+      fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+      await waitFor(() => expect(view.checks[0]).toMatchObject({ ...started, cancelAction: true }));
+    } else {
+      expect(screen.queryByText('Checking your payment')).toBeNull();
+      await view.order();
+      expect(view.transfer[1].cardSession).toBeUndefined();
+      expect(view.checks).toHaveLength(0);
+    }
+  });
+
+  it('leaves the transfer form ready when a previous buyer’s approval arrives late', async () => {
+    state.user = account();
+    const view = checkout();
+    const started = await view.opened();
+    await view.choose('transfer');
+    const answer = Promise.withResolvers<Response>();
+    view.answers.transfer.push(() => answer.promise);
+    await view.order();
+    expect(view.transfer[0].cardSession).toEqual(started);
+    state.user = account();
+    view.rerender();
+    await act(async () => { answer.resolve(approval()); });
+    expect(screen.queryByText('Checking your payment')).toBeNull();
+    expect(view.button().disabled).toBe(false);
+  });
+
+  it('checks the payment returned by the transfer route without a local pair', async () => {
+    state.user = account();
+    const view = checkout();
+    const cardSession = { clientSecret: 'cs_test_pending', bindingToken: 'signed' };
+    view.answers.transfer.push(() => Response.json({ code: 'CHECKOUT_PAYMENT_ACTION', cardSession }, { status: 409 }));
+    await view.choose('transfer');
+    await view.order();
+    expect(view.transfer[0].cardSession).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    await waitFor(() => expect(view.checks[0]).toMatchObject({ ...cardSession, expireOnly: true, cancelAction: true }));
+  });
+
+  it('resolves the buyer and enables transfers with local storage disabled', async () => {
+    state.provider = true;
+    state.user = account();
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('Storage disabled'); });
+    const view = checkout();
+    await view.choose('transfer');
+    await view.order();
+    expect(view.transfer[0].email).toBe(state.user.email);
   });
 });

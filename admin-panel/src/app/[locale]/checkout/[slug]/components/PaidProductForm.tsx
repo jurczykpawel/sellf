@@ -6,7 +6,7 @@ import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { useSearchParams } from 'next/navigation';
 import OtoDeclineButton from '@/components/checkout-templates/OtoDeclineButton';
 import { useOfferPrefill } from '@/components/checkout-templates/OfferPrefill';
-import { useCallback, useMemo, useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { CheckoutElementsProvider } from '@stripe/react-stripe-js/checkout';
 import EventSessions from '@/components/checkout/EventSessions';
@@ -32,7 +32,7 @@ import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
 import type { RenewalQuote } from '@/lib/access/expired';
 import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
-import { renewalSessionKey, closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession, rememberedSessionOwner } from '@/lib/checkout/remembered-session';
+import { renewalSessionKey, closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -149,6 +149,11 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   // copy needs to switch to "Monthly amount" via the section's own i18n.
   const isPwywSubscription = isSubscription && product.allow_custom_price === true;
   const { user, isAdmin, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
+  // A transfer belongs to one uninterrupted visit by this buyer, even if they later switch back.
+  const buyerVisit = useMemo(() => ({ userId }), [userId]);
+  const currentBuyer = useRef(buyerVisit);
+  useLayoutEffect(() => { currentBuyer.current = buyerVisit; }, [buyerVisit]);
   const params = useSearchParams();
   const searchParams = useMemo(() => renewal ? new URLSearchParams() : params, [params, renewal]);
   const eventText = useTranslations('events');
@@ -231,8 +236,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   const [paymentCheck, setPaymentCheck] = useState<PaymentAttempt | null>(null);
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async (identity, cartChanged) => {
-    if (!identity.clientSecret?.startsWith('cs_')) return;
-    if (!managed) closeRememberedCheckoutSession(sessionKey);
+    if (!identity.clientSecret?.startsWith('cs_') || (identity.userId && identity.userId !== currentBuyer.current.userId)) return;
+    if (!managed) closeRememberedCheckoutSession(sessionKey, identity.clientSecret);
     try {
       const response = await closeAttempt(product.id, identity, { cancelAction: cartChanged, keepalive: true });
       if (response.status === 403) {
@@ -241,8 +246,9 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
       }
       if (response.status === 409) {
         const { code } = await response.json();
+        if (identity.userId && identity.userId !== currentBuyer.current.userId) return;
         if (needsPaymentCheck(code)) {
-          setPaymentCheck({ clientSecret: identity.clientSecret, bindingToken: identity.bindingToken, code });
+          setPaymentCheck({ ...identity, clientSecret: identity.clientSecret, code });
           return 'pending';
         }
       }
@@ -446,7 +452,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     email: user?.email || email,
     signedIn: Boolean(user),
     isOtoMode: searchParams.get('oto') === '1',
-    ownSession: () => ownCheckoutSession(sessionKey),
+    ownSession: () => ownCheckoutSession(sessionKey, userId),
   });
   // A coupon that arrives during a payment waits for its result: the cart being paid must not change.
   const [heldCoupon, setHeldCoupon] = useState(latestCoupon.appliedCoupon);
@@ -542,6 +548,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   const saleTooMany = saleLeft !== null && saleLeft > 0 && quantity > saleLeft;
   // Another account in a mounted checkout: the previous buyer's card fields come off the page.
   const [account, setAccount] = useState(user?.id);
+  if (paymentCheck?.userId && paymentCheck.userId !== userId) setPaymentCheck(null);
   if (!paymentProcessing && account !== user?.id) {
     setAccount(user?.id);
     clearPaymentSession();
@@ -688,17 +695,18 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
 
   const transferCardSession = async () => {
     await sessionQueue.settled();
-    const saved = readRememberedCheckoutSession(sessionKey, user?.id ?? null);
-    return saved && { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken };
+    if (currentBuyer.current !== buyerVisit) throw new Error('Checkout buyer changed');
+    return ownCheckoutSession(sessionKey, userId);
   };
   const handleTransferCardAnswer = (card: { clientSecret: string; bindingToken: string }, status: number, code?: string) => {
     if (status === 409 && needsPaymentCheck(code)) {
-      setPaymentCheck({ ...card, code });
+      if (userId && currentBuyer.current.userId !== userId) return false;
+      setPaymentCheck({ ...card, userId, code });
       return true;
     }
     // A placed order leaves no session behind. Otherwise it may be closed already: the next card payment only names it.
     if (status === 200 || code === 'CHECKOUT_BINDING') forgetFinishedSession(product.slug, card.clientSecret.split('_secret_')[0]);
-    else closeRememberedCheckoutSession(sessionKey);
+    else closeRememberedCheckoutSession(sessionKey, card.clientSecret);
     sessionQueue.reset();
     clearPaymentSession();
     return false;
@@ -707,8 +715,12 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
     if (departed.current) return;
-    if (paymentCheck) confirmationPending.current = true;
-    if (paymentCheck || paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon) {
+    if (paymentCheck) {
+      confirmationPending.current = true;
+      sessionQueue.pause();
+      return () => { confirmationPending.current = false; };
+    }
+    if (paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon) {
       sessionQueue.pause();
       return;
     }
@@ -716,8 +728,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     if (isFreeAccess || error || hasAccess || isFunnelTest) {
       clearPaymentSession();
       const saved = isFreeAccess && !authLoading && !isFunnelTest
-        ? (managed ? readManagedSession : readRememberedCheckoutSession)(sessionKey, user?.id ?? null) : null;
-      sessionQueue.update(null, isFreeAccess ? 'cart' : undefined, saved ? { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
+        ? (managed ? readManagedSession : readRememberedCheckoutSession)(sessionKey, userId) : null;
+      sessionQueue.update(null, isFreeAccess ? 'cart' : undefined, saved ? { userId, clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
       return;
     }
     if (clientSecret && serverUpdateSession !== clientSecret) {
@@ -740,9 +752,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
           // A page that comes back has no session in memory: the one this tab remembered continues,
           // unless the page closed it on the way out; then it is only named as the buyer's own.
           // The page continues only the current buyer's session, also while it still holds another one.
-          const owner = rememberedSessionOwner(sessionKey);
-          const held = owner === undefined || owner === (user?.id ?? null) ? previous : null;
-          const remembered = held ? undefined : readRememberedCheckoutSession(sessionKey, user?.id ?? null);
+          const held = previous?.userId === userId ? previous : null;
+          const remembered = held ? undefined : readRememberedCheckoutSession(sessionKey, userId);
           const own = remembered?.closed ? { clientSecret: remembered.clientSecret, bindingToken: remembered.bindingToken } : undefined;
           let prior = held ?? (own ? null : remembered) ?? null;
           const send = () => fetch('/api/create-payment-intent', {
@@ -780,16 +791,16 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
           }
           // A remembered session the server no longer takes is dropped and the checkout opens once without it.
           if (!held && prior && response.status === 403) {
-            forgetCheckoutSession(sessionKey);
+            forgetCheckoutSession(sessionKey, userId);
             prior = null;
             response = await send();
           }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             const attempt = prior ?? own;
-            if (attempt?.clientSecret && response.status === 409 && needsPaymentCheck(data.code)) {
+            if (attempt?.clientSecret && response.status === 409 && needsPaymentCheck(data.code) && (!userId || currentBuyer.current.userId === userId)) {
               sessionQueue.pause();
-              setPaymentCheck({ clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });
+              setPaymentCheck({ userId, clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });
               throw new Error(data.code);
             }
             if (onRenewalRefused && data.code?.startsWith('renewal_')) {
@@ -804,9 +815,9 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
             throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details, code: data.code });
           }
           const data = await response.json() as CheckoutSessionResponse;
-          if (data.freeAccess) forgetCheckoutSession(sessionKey);
-          else rememberCheckoutSession(sessionKey, user?.id ?? null, data);
-          return { ...data, receivedAt: performance.now() };
+          if (data.freeAccess) forgetCheckoutSession(sessionKey, userId);
+          else rememberCheckoutSession(sessionKey, userId, data);
+          return { ...data, userId, receivedAt: performance.now() };
         };
         const runner = previous?.clientSecret === clientSecret ? serverUpdate.current : null;
         if (!runner) return update();
@@ -882,7 +893,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
     saleSoldOut, saleTooMany, buyerCurrency, buyer.currency, quote, setOrder, refuse, refresh,
     checkoutSessionSignature, explicitRepurchase, sessionQueue, clearPaymentSession, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
-    user?.id, endOffers,
+    userId, endOffers,
   ]);
 
   const handleSignOutAndCheckout = async () => {
@@ -1193,7 +1204,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
-                onConfirmationUnknown={(message, code) => setPaymentCheck({ clientSecret, bindingToken, message, code })}
+                onConfirmationUnknown={(message, code) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, message, code })}
                 pricing={pricing}
                 paymentMethodOrder={paymentMethodOrder}
                 expressCheckoutConfig={expressCheckoutConfig}

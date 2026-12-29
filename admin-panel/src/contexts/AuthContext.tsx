@@ -95,10 +95,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isMountedRef.current) return
 
           setRole(resolvedRole)
-          if (typeof window !== 'undefined') localStorage.setItem('sf_role', resolvedRole)
+          try { localStorage.setItem('sf_role', resolvedRole) } catch { /* Optional role cache. */ }
         } else {
           setRole('user')
-          if (typeof window !== 'undefined') localStorage.removeItem('sf_role')
+          try { localStorage.removeItem('sf_role') } catch { /* Optional role cache. */ }
         }
       } catch {
         if (isMountedRef.current) {
@@ -195,8 +195,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Hydrate role from localStorage after mount so the cached value is used
         // immediately while the RPC reconciles in the background. Reading here
         // (not in useState init) keeps server and client first render aligned.
-        const cachedRole = localStorage.getItem('sf_role') as UserRole | null
-        if (cachedRole && cachedRole !== 'user') setRole(cachedRole)
+        try {
+          const cachedRole = localStorage.getItem('sf_role') as UserRole | null
+          if (cachedRole && cachedRole !== 'user') setRole(cachedRole)
+        } catch { /* The account can be resolved without a cached role. */ }
 
         await initializeAuth()
 
@@ -212,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         subscription = authSubscription
       } catch (error) {
+        if (mounted) setLoading(false)
         if (mounted && !isLeavingPage()) console.error('Failed to setup auth:', error)
       }
     }

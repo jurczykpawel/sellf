@@ -13,12 +13,12 @@ let bankConfig: unknown;
 const sessions = new Set<string>();
 const users: Array<() => Promise<void>> = [];
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   bankConfig = (await db.from('bank_transfer_config').select('*').single().throwOnError()).data;
   await db.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: 'Test shop',
     bank_account_number: 'PL61109010140000071219812874' }).eq('id', (bankConfig as { id: number }).id).throwOnError();
 });
-test.afterAll(async () => {
+test.afterEach(async () => {
   if (bankConfig) await db.from('bank_transfer_config').upsert(bankConfig as never).throwOnError();
 });
 test.beforeEach(async () => {
@@ -127,6 +127,24 @@ test('signing in replaces the unpaid guest session with one for the account', as
   const stripe = testStripe();
   expect((await stripe.checkout.sessions.retrieve(id)).status).toBe('expired');
   expect((await stripe.checkout.sessions.retrieve(next)).metadata?.user_id).toBe(buyer.userId);
+});
+
+test('a signed-in buyer can check the pending payment after clearing tab storage', async ({ page }) => {
+  test.setTimeout(180000);
+  const buyer = await createTestUser('switch-buyer');
+  users.push(buyer.cleanup);
+  await page.goto('/en/login');
+  await setAuthSession(page, buyer.email, buyer.password);
+  const id = await openCardPayment(page, buyer.email);
+  await startBankApproval(page, id);
+  await page.addInitScript(() => sessionStorage.clear());
+  await page.reload();
+  const sent = page.waitForRequest(request => request.url().endsWith('/api/orders/bank-transfer'));
+  const answered = await orderByTransfer(page);
+  expect((await sent).postDataJSON().cardSession).toBeUndefined();
+  expect(answered).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_ACTION', cardSession: { clientSecret: id } } });
+  await expect(page.getByRole('heading', { name: 'Checking your payment' })).toBeVisible();
+  expect(await orders()).toEqual([{ session_id: id, status: 'pending' }]);
 });
 
 test('a signed-in buyer ordering a transfer right after a reload sends the started card payment', async ({ page }) => {
