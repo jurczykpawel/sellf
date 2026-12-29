@@ -4,8 +4,8 @@ import { maskStripeAccount } from './blik-i-przelewy24-w-sklepie.mjs';
 
 export default {
   data: {
-    pl: { slug: 'kurs-akwareli', price: 500, currency: 'PLN', vat: 23, name: 'Kurs akwareli', shop: 'Pracownia Agnieszki', note: 'Pracownia Agnieszki. Kurs wideo o malowaniu akwarelą.', buyer: ['lena@example.com', 'Lena Nowak'] },
-    en: { slug: 'watercolour-course', price: 120, currency: 'USD', name: 'Watercolour course', shop: 'Emma’s Studio', note: 'Emma’s Studio. A video course on watercolour painting.', buyer: ['lucy@example.com', 'Lucy Brown'] },
+    pl: { slug: 'kurs-akwareli', price: 500, currency: 'PLN', vat: 23, name: 'Kurs akwareli', shop: 'Pracownia Agnieszki', note: 'Pracownia Agnieszki. Kurs wideo o malowaniu akwarelą.' },
+    en: { slug: 'watercolour-course', price: 120, currency: 'USD', name: 'Watercolour course', shop: 'Emma’s Studio', note: 'Emma’s Studio. A video course on watercolour painting.' },
   },
 
   async seed(db, { slug, price, currency, vat, name, shop, note }) {
@@ -34,6 +34,8 @@ export default {
         await r.click(enable, { act: () => enable.check(), wide: true });
         const save = section.getByRole('button', { name: m('paymentMode.save'), exact: true });
         await r.click(save, { act: async () => { await save.click(); await section.getByRole('status').filter({ hasText: m('paymentMode.saved') }).waitFor({ timeout: 60_000 }); }, wide: true });
+        // Scrolled to the section, the panel's sticky header would cover its title in the picture.
+        await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [section], 8, 900);
       },
     },
@@ -60,8 +62,8 @@ export default {
     },
     {
       say: {
-        pl: 'Lena wpisuje e-mail i przechodzi do płatności. Kasa mówi, że płatność i dokument obsługuje Link. Lena zapłaci tu kartą, a dostęp do kursu przyjdzie od sklepu Agnieszki.',
-        en: 'Lucy types her email and goes on to pay. The checkout says Link handles the payment and the document. She can pay by card here, and the access to the course will come from Emma’s shop.',
+        pl: 'Lena otwiera kurs i przechodzi do płatności. Strona mówi, że płatność i dokument obsługuje Link. Lena zapłaci tu kartą, a dostęp do kursu przyjdzie od sklepu Agnieszki.',
+        en: 'Lucy opens the course and goes on to pay. The page says Link handles the payment and the document. She can pay by card here, and the access to the course will come from Emma’s shop.',
       },
       shot: { name: 'krok-3-kasa', alt: { pl: 'Kasa kursu z informacją, że płatność i dokument obsługuje Link', en: 'Course checkout saying Link handles the payment and sales document' } },
       async run(r, { locale, data, m }) {
@@ -70,18 +72,17 @@ export default {
         await hideEmptyFrame(page);
         // The product page is cached for a minute after the change.
         await page.waitForTimeout(61_000);
-        const field = page.getByPlaceholder('you@example.com').first();
+        // Managed Payments asks for no address here: Stripe collects it in its own checkout.
+        const pay = page.getByRole('button', { name: m('checkout.managed.proceed'), exact: true });
         await page.goto(`/${locale}/p/${data.slug}`, { timeout: 180_000 });
-        await waitForHydration(field);
+        await waitForHydration(pay);
         await r.arrive(page.getByRole('heading', { name: data.name }));
-        await r.type(field, data.buyer[0]);
-        const name = page.getByPlaceholder(/Kowalski|Doe|Smith/);
-        if (await name.count()) await name.first().fill(data.buyer[1]);
-        const pay = page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) }).first();
-        await r.click(pay, { act: async () => { await pay.click(); await page.locator('iframe[src*="embedded-checkout"], iframe[name="embedded-checkout"]').first().waitFor({ timeout: 120_000 }); }, wide: true });
         const note = page.getByText(m('checkout.managed.note')).first();
         await r.look(note);
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), note], 16, 440);
+        await r.shot(this.shot.name, [page.getByRole('heading', { name: data.name }).first().locator('..'), note], 16, 440);
+        const card = page.frameLocator('iframe[name="embedded-checkout"]').locator('#cardNumber');
+        await r.click(pay, { act: async () => { await pay.click(); await card.waitFor({ timeout: 120_000 }); }, wide: true });
+        await r.look(page.getByTestId('managed-payment'));
       },
     },
   ],

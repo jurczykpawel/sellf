@@ -25,7 +25,7 @@ Example: Chris runs a small yoga studio and sells a course for $45. He wants cus
 
 For free you set the shop name, your own domain and light or dark mode (**Settings**, **Store**, **Site Theme**). The shop name appears on the shop page and next to purchased content. The payment page does not show it, so put it in the product description. There is no logo setting for buyers today.
 
-You need Pro for two things: hiding the line and saving your own theme. This includes the ready presets in **Branding & Themes**.
+You need Pro for two things: hiding the line and using your own colours. You set the colours of the course and payment page in **Storefront templates**, section **Appearance**.
 
 ## What does a customer see for free and with Pro?
 
@@ -48,8 +48,11 @@ You can also place just the checkout on your own website. That embedded checkout
 ## How do you remove the line and set studio colours?
 
 1. Open **Settings**, **License**, paste your **License Key** and click **Save License**.
-2. Open **Settings**, **Store**, section **Branding & Themes**.
-3. Pick one of the **Theme Presets** or set your own colours, then click **Save Theme**.
+2. Open **Storefront templates**, section **Appearance**.
+3. Set the **Accent** (the button colour) and, if you like, the background, text and font.
+4. Click **Save draft**, then **History and publishing** and **Publish this version**.
+
+Already saved colours in **Branding & Themes**? In **Appearance**, click **Import previous theme**, then publish that version.
 
 <!-- zrzut: krok-2 -->
 
@@ -57,7 +60,7 @@ The line disappears within about a minute, and the colours show after a page ref
 
 <!-- zrzut: krok-3 -->
 
-You buy the licence once and tie it to one domain. You choose the amount, from $9 (as of 29 December 2026). If the licence stops working, for example after a domain change, the line returns and the shop uses the default colours again. Your saved theme stays on the server.
+You buy the licence once and tie it to one domain. You choose the amount, from $9 (as of 29 December 2026). If the licence stops working, for example after a domain change, the line returns and the shop uses the default colours again. Your saved colours stay on the server.
 
 ## Does the Sellf line hurt sales?
 

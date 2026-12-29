@@ -26,7 +26,7 @@ Przykład: Krzysiek prowadzi małe studio jogi i sprzedaje kurs za 180 zł. Chce
 
 Za darmo ustawiasz nazwę sklepu, własną domenę i tryb jasny albo ciemny (**Ustawienia**, **Sklep**, **Motyw strony**). Nazwa sklepu pojawia się na stronie sklepu i przy kupionych materiałach. Na stronie płatności jej nie ma, więc dobrze wpisać ją w opis produktu. Ustawienia logo dla klientów dziś nie ma.
 
-Pro potrzebujesz do dwóch rzeczy: ukrycia napisu i zapisania własnego motywu. Dotyczy to też gotowych motywów w **Branding i motywy**.
+Pro potrzebujesz do dwóch rzeczy: ukrycia napisu i własnych kolorów. Kolory strony kursu i płatności ustawiasz w **Szablony sklepu**, w sekcji **Wygląd**.
 
 ## Co klientka widzi w wersji darmowej i w Pro?
 
@@ -49,8 +49,11 @@ Na własnej stronie możesz też osadzić samą kasę. Taka osadzona kasa nie po
 ## Jak usunąć napis i ustawić kolory studia?
 
 1. Wejdź w **Ustawienia**, **Licencja**, wklej **Klucz licencji** i kliknij **Zapisz licencję**.
-2. Wejdź w **Ustawienia**, **Sklep**, sekcja **Branding i motywy**.
-3. Wybierz jeden z **Gotowych motywów** albo ustaw własne kolory i kliknij **Zapisz motyw**.
+2. Wejdź w **Szablony sklepu**, sekcja **Wygląd**.
+3. Ustaw **Akcent** (to kolor przycisków), a jeśli chcesz, także tło, tekst i krój pisma.
+4. Kliknij **Zapisz szkic**, potem **Historia i publikacja** i **Opublikuj tę wersję**.
+
+Masz już kolory zapisane w **Branding i motywy**? W sekcji **Wygląd** kliknij **Importuj poprzedni motyw**, a potem opublikuj tę wersję.
 
 <!-- zrzut: krok-2 -->
 
@@ -58,7 +61,7 @@ Napis znika w ciągu około minuty, a kolory zobaczysz po odświeżeniu strony.
 
 <!-- zrzut: krok-3 -->
 
-Licencję kupujesz raz i przypisujesz do jednej domeny. Kwotę wybierasz sam, od 9 $ (stan z 29.12.2026). Jeśli licencja przestanie działać, na przykład po zmianie domeny, napis wraca, a sklep znów ma domyślne kolory. Zapisany motyw zostaje na serwerze.
+Licencję kupujesz raz i przypisujesz do jednej domeny. Kwotę wybierasz sam, od 9 $ (stan z 29.12.2026). Jeśli licencja przestanie działać, na przykład po zmianie domeny, napis wraca, a sklep znów ma domyślne kolory. Zapisane kolory zostają na serwerze.
 
 ## Czy napis przeszkadza w sprzedaży?
 
