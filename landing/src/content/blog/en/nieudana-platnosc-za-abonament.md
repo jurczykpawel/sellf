@@ -27,7 +27,7 @@ Example: Megan runs a knitting club for $12 a month. One member, Beth, has an ex
 2. Next to the subscription settings she types a number in **Access after a failed payment (days)**, from 0 to 90.
 3. She clicks **Update Product**.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/dni-dostepu.webp" alt="Access after a failed payment (days) field set to 14" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/dni-dostepu.webp" alt="Access after a failed payment (days) field set to 14" width="922" height="576" loading="lazy" class="phone"></figure>
 
 The days count from the end of the last paid period. A change also applies to current members, from the next failed attempt.
 
@@ -35,11 +35,11 @@ The days count from the end of the last paid period. A change also applies to cu
 
 During those days Beth opens the patterns as usual. Under **My Purchases** the subscription says **Past due**.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/zalegla.webp" alt="Beth’s purchases: a subscription marked Past due" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/zalegla.webp" alt="Beth’s purchases: a subscription marked Past due" width="830" height="432" loading="lazy" class="phone"></figure>
 
 She cannot change the card in the shop yet. She enters a new one through the link in Stripe’s email, so switch on [failed payment emails](https://docs.stripe.com/billing/revenue-recovery/customer-emails) in Stripe, with a link to a Stripe page. Once the charge goes through, the subscription is paid again.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/oplacona.webp" alt="Beth’s purchases: the subscription is active again" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/en/oplacona.webp" alt="Beth’s purchases: the subscription is active again" width="830" height="432" loading="lazy" class="phone"></figure>
 
 If the days pass without payment, Beth sees **Access Expired**. Megan sees the end date under **Users**, and the failed charge itself in her Stripe dashboard.
 

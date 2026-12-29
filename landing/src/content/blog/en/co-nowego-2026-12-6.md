@@ -29,11 +29,11 @@ Kate sells a stitch guide on sale with a unit limit. Zoe clicks **Pay** for the 
 
 **You** do not sell more cheap units than you planned. **Your buyer** does not lose the price halfway through paying. A coupon with a use limit works the same way, and the unit waits an hour at most. See how to set the limit in [a lower price for the first 50 buyers](/en/blog/pierwsze-50-sztuk-taniej/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-6/en/zosia-bank.webp" alt="Checkout with the sale price and the bank confirmation window" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-6/en/zosia-bank.webp" alt="Checkout with the sale price and the bank confirmation window" width="1056" height="2414" loading="lazy" class="phone"></figure>
 
 Mark opens checkout a moment later and sees the regular price.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-6/en/marek-cena.webp" alt="Mark’s checkout with the sold out message and the regular price" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-6/en/marek-cena.webp" alt="Mark’s checkout with the sold out message and the regular price" width="943" height="895" loading="lazy" class="phone"></figure>
 
 ### You choose the days after a failed renewal
 

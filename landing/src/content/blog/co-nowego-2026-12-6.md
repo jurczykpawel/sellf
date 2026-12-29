@@ -30,11 +30,11 @@ Kasia sprzedaje wzornik haftu w promocji z limitem sztuk. Zosia klika **Zapłać
 
 **Ty** nie sprzedajesz więcej tanich sztuk, niż planujesz. **Klientka** nie traci swojej ceny w trakcie płacenia. Tak samo działa kod rabatowy z limitem użyć, a sztuka czeka najdłużej godzinę. Jak ustawić taki limit, pokazuje [promocja dla pierwszych 50 osób](/blog/pierwsze-50-sztuk-taniej/).
 
-<figure><img src="/assets/blog/co-nowego-2026-12-6/pl/zosia-bank.webp" alt="Kasa z ceną promocyjną i okno potwierdzenia płatności w banku" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-6/pl/zosia-bank.webp" alt="Kasa z ceną promocyjną i okno potwierdzenia płatności w banku" width="1056" height="2366" loading="lazy" class="phone"></figure>
 
 Marek otwiera kasę chwilę później i widzi zwykłą cenę.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-6/pl/marek-cena.webp" alt="Kasa Marka z komunikatem o wyczerpanych sztukach i zwykłą ceną" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-6/pl/marek-cena.webp" alt="Kasa Marka z komunikatem o wyczerpanych sztukach i zwykłą ceną" width="943" height="943" loading="lazy" class="phone"></figure>
 
 ### Ty decydujesz o dniach po nieudanym odnowieniu
 

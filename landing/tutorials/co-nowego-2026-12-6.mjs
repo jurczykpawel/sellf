@@ -41,8 +41,12 @@ export default {
         await card.locator('input[name="expiry"]').fill('12/34');
         await card.locator('input[name="cvc"]').fill('123');
         const pay = r.page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}\\s`) });
-        await r.click(pay, { act: async () => { await pay.click(); await confirmButton(r.page); }, wide: true });
-        await r.shot(this.shot.name, [r.page.locator('body')], 0, 440);
+        let confirm;
+        await r.click(pay, { act: async () => { await pay.click(); confirm = await confirmButton(r.page, data.shop); await fitBankWindow(confirm); }, wide: true });
+        // Full size again for the picture, which is taken on a tall screen: the price and the whole bank window.
+        await fitBankWindow(confirm, false);
+        await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await r.shot(this.shot.name, [left, confirm], 130, 440);
       },
     },
     {
@@ -76,8 +80,8 @@ export default {
         pl: 'Zosia potwierdza płatność w banku i kupuje w cenie promocyjnej. To jedna z nowości tego wydania. Resztę opisujemy w tym wpisie.',
         en: 'Zoe confirms the payment with her bank and buys at the sale price. It is one of the new things in this release. The rest is in this post.',
       },
-      async run(r, { m }) {
-        const button = await confirmButton(r.page);
+      async run(r, { data, m }) {
+        const button = await confirmButton(r.page, data.shop);
         await button.click();
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await sent.waitFor({ timeout: 120_000 });
@@ -87,13 +91,35 @@ export default {
   ],
 };
 
-/** The button of Stripe's test bank window, inside nested frames. */
-async function confirmButton(page) {
+/** The button of Stripe's test bank window, inside nested frames. The window names the Stripe account, so the shop's name goes there before any picture. */
+async function confirmButton(page, shop) {
   for (const deadline = Date.now() + 90_000; Date.now() < deadline; await page.waitForTimeout(1000)) {
     for (const frame of page.frames()) {
       const button = frame.locator('#test-source-authorize-3ds');
-      if (await button.isVisible().catch(() => false)) return button;
+      if (!(await button.isVisible().catch(() => false))) continue;
+      const named = await frame.evaluate((name) => {
+        const sentence = [...document.querySelectorAll('body *')].reverse().find((el) => /transaction\s+with/.test(el.textContent));
+        if (!sentence) return false;
+        sentence.innerHTML = sentence.innerHTML.replace(/(transaction\s+with\s*(?:<[^>]+>\s*)*)[^<]+/, `$1${name}`);
+        return sentence.textContent.replace(/\s+/g, ' ').includes(`transaction with ${name}`);
+      }, shop);
+      if (!named) throw new Error('the bank window still names the Stripe account');
+      return button;
     }
   }
   throw new Error('no bank confirmation window');
+}
+
+/** Stripe cuts the bank window to the screen and scrolls the rest: shrink the bank page until the confirm button shows; `fit: false` restores it. */
+async function fitBankWindow(button, fit = true) {
+  const frame = await (await button.elementHandle()).ownerFrame();
+  const zoom = (value) => frame.evaluate((z) => { document.documentElement.style.zoom = z; }, value);
+  if (!fit) return zoom('');
+  const bank = await (await frame.frameElement()).boundingBox();
+  for (let value = 1; value > 0.4; value -= 0.05) {
+    await zoom(value);
+    const box = await button.boundingBox();
+    if (box.y + box.height <= bank.y + bank.height - 8) return;
+  }
+  throw new Error('the confirm button is still below the bank window');
 }

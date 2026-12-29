@@ -28,7 +28,7 @@ Przykład: Magda prowadzi klub robótek na drutach za 39 zł miesięcznie. Jedne
 2. Przy ustawieniach abonamentu wpisuje liczbę w polu **Dostęp po nieudanej płatności (dni)**, od 0 do 90.
 3. Klika **Aktualizuj produkt**.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/dni-dostepu.webp" alt="Pole Dostęp po nieudanej płatności (dni) z liczbą 14" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/dni-dostepu.webp" alt="Pole Dostęp po nieudanej płatności (dni) z liczbą 14" width="922" height="576" loading="lazy" class="phone"></figure>
 
 Dni liczą się od końca ostatniego opłaconego okresu. Zmiana działa też na obecne członkinie, od najbliższej nieudanej próby pobrania.
 
@@ -36,11 +36,11 @@ Dni liczą się od końca ostatniego opłaconego okresu. Zmiana działa też na 
 
 Basia przez te dni normalnie otwiera wzory. W **Moich zakupach** przy abonamencie widzi **Zaległe płatności**.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/zalegla.webp" alt="Moje zakupy Basi: abonament ze stanem Zaległe płatności" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/zalegla.webp" alt="Moje zakupy Basi: abonament ze stanem Zaległe płatności" width="830" height="432" loading="lazy" class="phone"></figure>
 
 Karty w sklepie jeszcze nie zmieni. Nowy numer podaje przez link z maila od Stripe, więc włącz w Stripe [maile o nieudanej płatności](https://docs.stripe.com/billing/revenue-recovery/customer-emails) z linkiem do strony Stripe. Gdy płatność przejdzie, abonament jest znów opłacony.
 
-<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/oplacona.webp" alt="Moje zakupy Basi: abonament znów aktywny" width="880" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nieudana-platnosc-za-abonament/pl/oplacona.webp" alt="Moje zakupy Basi: abonament znów aktywny" width="830" height="432" loading="lazy" class="phone"></figure>
 
 Gdy dni miną bez wpłaty, Basia widzi **Dostęp wygasł**. Magda widzi datę końca dostępu w **Użytkownicy**, a samą nieudaną płatność w panelu Stripe.
 

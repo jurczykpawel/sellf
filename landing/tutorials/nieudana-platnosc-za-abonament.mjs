@@ -66,7 +66,7 @@ export default {
     {
       say: {
         pl: 'Przy odnowieniu karta Basi nie przechodzi, bo straciła ważność. Basia dalej otwiera wzory, a w Moich zakupach widzi przy abonamencie Zaległe płatności.',
-        en: 'At the renewal Beth’s card fails, because it has expired. Beth still opens the patterns, and under My Purchases the subscription says Past due.',
+        en: 'At the renewal Beth’s card fails, because it has expired. Beth still opens the patterns during those fourteen days, and under My Purchases the subscription says Past due.',
       },
       shot: { name: 'zalegla', alt: { pl: 'Moje zakupy Basi: abonament ze stanem Zaległe płatności', en: 'Beth’s purchases: a subscription marked Past due' } },
       async run(r, { locale, data, m }) {
