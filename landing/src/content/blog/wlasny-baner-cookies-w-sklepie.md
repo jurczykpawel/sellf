@@ -24,7 +24,7 @@ Tak, sklep może korzystać z banera z Twojej strony, w wersji Pro. Jeden baner 
 
 Przykład: Ewa jest fizjoterapeutką. Ma stronę z banerem cookies, a obok sklep z planem ćwiczeń za 79 zł. Ola akceptuje ciasteczka na stronie, klika „Zobacz plan” i w sklepie widzi drugie pytanie. Ten krok Ewa może jej oszczędzić.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/dwa-banery.webp" alt="Drugie pytanie o ciasteczka w sklepie" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/dwa-banery.webp" alt="Drugie pytanie o ciasteczka w sklepie" width="780" height="1400" loading="lazy" class="phone"></figure>
 
 W panelu:
 
@@ -33,11 +33,11 @@ W panelu:
 3. Wskaż **Twój system zgód** albo zostaw **Wykryj sam**.
 4. W **Wklej kod banera** wklej ten sam kod, który masz na stronie, i kliknij **Zapisz Konfigurację**.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/kod-banera.webp" alt="Wybrany Baner z Twojej strony i wklejony kod banera" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/kod-banera.webp" alt="Wybrany Baner z Twojej strony i wklejony kod banera" width="893" height="1162" loading="lazy" class="phone"></figure>
 
 5. Najpierw odpowiedz na pytanie w banerze na swojej stronie, w tej samej przeglądarce. Potem kliknij **Sprawdź na żywo**. Panel pokaże, jaki system wykrył i jaką decyzję widzi.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/sprawdz.webp" alt="Wynik Sprawdź na żywo z wykrytym systemem vanilla-cookieconsent" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/sprawdz.webp" alt="Wynik Sprawdź na żywo z wykrytym systemem vanilla-cookieconsent" width="893" height="466" loading="lazy" class="phone"></figure>
 
 Gdy panel pokaże zablokowany adres, kliknij **Dodaj do dozwolonych** i zapisz jeszcze raz.
 
@@ -59,7 +59,7 @@ Odpowiedź siedzi w ciasteczku, więc sklep musi być pod tą samą domeną gł�
 
 Pomiar z 29.12.2026: po zgodzie na `www.twojastrona.pl` z domeną główną sklep nie pytał drugi raz. Bez niej pytał od nowa, tak samo jak sklep pod zupełnie inną domeną. Cookiebot ma [wspólną zgodę dla kilku domen](https://support.cookiebot.com/hc/en-us/articles/360003792573) (stan z 29.12.2026). W vanilla-cookieconsent takiej opcji nie ma.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/sklep-bez-banera.webp" alt="Sklep z planem ćwiczeń, bez pytania o ciasteczka" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/sklep-bez-banera.webp" alt="Sklep z planem ćwiczeń, bez pytania o ciasteczka" width="780" height="1400" loading="lazy" class="phone"></figure>
 
 ## Jak sprawdzić to u siebie?
 

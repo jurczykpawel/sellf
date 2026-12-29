@@ -30,14 +30,14 @@ async function prepare(page, data) {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   const agent = await page.evaluate(() => navigator.userAgent);
   await page.setExtraHTTPHeaders({ 'user-agent': agent.replace('HeadlessChrome', 'Chrome') });
-  await page.addInitScript(({ host, path }) => {
+  await page.addInitScript(({ host, label, path }) => {
     if (window.top !== window) return;
-    const shop = location.pathname === path ? host : location.pathname.includes('/p/') ? `sklep.${host}` : null;
+    const shop = location.pathname === path ? host : location.pathname.includes('/p/') ? `${label}.${host}` : null;
     if (!shop) return;
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`body { padding-top: 34px !important } html::after { content: ${JSON.stringify(shop)}; position: fixed; z-index: 2147483647; top: 0; left: 0; right: 0; padding: 8px 12px; background: #fde68a; color: #1f2937; font: 600 12px/18px ui-monospace, monospace } div.aspect-video.bg-sf-accent-soft { display: none !important }`);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  }, { host: data.host, path: site });
+  }, { host: data.host, label: data.label, path: site });
   await page.route(`${cdn}*`, (route) => {
     const file = new URL(route.request().url()).pathname.split('/').pop();
     return route.fulfill({ contentType: file.endsWith('.css') ? 'text/css' : 'application/javascript', body: readFileSync(dist + file) });
@@ -55,6 +55,8 @@ async function visit(r, data, forget) {
   const accept = r.page.getByRole('button', { name: data.banner[2], exact: true });
   await r.page.goto(site);
   await accept.waitFor({ timeout: 60_000 });
+  // The whole page first: its address tells the website from the shop.
+  await r.look(r.page.locator('body'));
   await r.look(accept);
   await r.click(accept);
   const link = r.page.getByRole('link', { name: data.see });
@@ -77,12 +79,12 @@ async function phoneShot(r, name) {
 export default {
   data: {
     pl: {
-      lang: 'pl', shop: 'Gabinet Ewy', currency: 'PLN', slug: 'plan-cwiczen', name: 'Plan ćwiczeń na kręgosłup', host: 'twojastrona.pl', gabinet: 'Gabinet fizjoterapii Ewy', about: 'Terapia bólu pleców i plan ćwiczeń do domu.', see: 'Zobacz plan',
+      lang: 'pl', shop: 'Gabinet Ewy', currency: 'PLN', slug: 'plan-cwiczen', name: 'Plan ćwiczeń na kręgosłup', host: 'twojastrona.pl', label: 'sklep', gabinet: 'Gabinet fizjoterapii Ewy', about: 'Terapia bólu pleców i plan ćwiczeń do domu.', see: 'Zobacz plan',
       banner: ['Twoja prywatność', 'Czy możemy mierzyć ruch na stronie?', 'Zgadzam się', 'Odmawiam'],
       products: [{ slug: 'plan-cwiczen', name: 'Plan ćwiczeń na kręgosłup', price: 79 }],
     },
     en: {
-      lang: 'en', shop: 'Emma’s Practice', currency: 'USD', slug: 'exercise-plan', name: 'Back exercise plan', host: 'yoursite.com', gabinet: 'Emma’s physiotherapy', about: 'Back pain therapy and an exercise plan to do at home.', see: 'See the plan',
+      lang: 'en', shop: 'Emma’s Practice', currency: 'USD', slug: 'exercise-plan', name: 'Back exercise plan', host: 'yoursite.com', label: 'shop', gabinet: 'Emma’s physiotherapy', about: 'Back pain therapy and an exercise plan to do at home.', see: 'See the plan',
       banner: ['Your privacy', 'May we measure traffic on this website?', 'Accept', 'Reject'],
       products: [{ slug: 'exercise-plan', name: 'Back exercise plan', price: 25 }],
     },
@@ -132,7 +134,11 @@ export default {
           await save.click();
           await r.page.getByRole('button', { name: m('integrations.consentMode.check.button'), disabled: false }).waitFor({ timeout: 60_000 });
         } });
-        await r.shot(this.shot.name, [external.locator('xpath=ancestor::label[1]'), field], 16, 440);
+        const choice = external.locator('xpath=ancestor::label[1]');
+        // Scrolled at the picture's width, so the chosen option is in it, below the panel's top bar.
+        await r.page.setViewportSize({ width: 440, height: 1800 });
+        await choice.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await r.shot(this.shot.name, [choice, field], 8, 440);
       },
     },
     {
@@ -146,7 +152,7 @@ export default {
         const ok = r.page.getByTestId('consent-check-ok');
         await r.click(button, { act: async () => { await button.click(); await ok.waitFor({ timeout: 90_000 }); }, wide: true });
         await r.look(ok);
-        await r.shot(this.shot.name, [button, ok], 16, 440);
+        await r.shot(this.shot.name, [button, ok], 8, 440);
       },
     },
     {

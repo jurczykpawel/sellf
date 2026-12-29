@@ -23,7 +23,7 @@ Yes, your shop can use the banner from your website, with Sellf Pro. To use one 
 
 Example: Emma is a physiotherapist. She has a website with a cookie banner and, next to it, a shop with an exercise plan for $25. Olivia accepts cookies on the website, clicks “See the plan” and sees a second question in the shop. Emma can spare her that.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/dwa-banery.webp" alt="The second cookie question in the shop" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/dwa-banery.webp" alt="The second cookie question in the shop" width="780" height="1400" loading="lazy" class="phone"></figure>
 
 In the panel:
 
@@ -32,11 +32,11 @@ In the panel:
 3. Choose **Your consent system** or leave **Detect automatically**.
 4. In **Paste the banner code** paste the same code your website uses and click **Save Config**.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/kod-banera.webp" alt="Banner from your site selected and the banner code pasted" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/kod-banera.webp" alt="Banner from your site selected and the banner code pasted" width="893" height="1306" loading="lazy" class="phone"></figure>
 
 5. First answer the question in the banner on your website, in the same browser. Then click **Check live**. The panel shows which system it found and which choice it sees.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/sprawdz.webp" alt="Check live result with vanilla-cookieconsent detected" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/sprawdz.webp" alt="Check live result with vanilla-cookieconsent detected" width="893" height="466" loading="lazy" class="phone"></figure>
 
 If the panel shows a blocked address, click **Allow** and save again.
 
@@ -58,7 +58,7 @@ The answer lives in a cookie, so the shop has to share the main domain with your
 
 Measured on 29.12.2026: after consent on `www.yoursite.com` with the main domain set, the shop did not ask again. Without it the shop asked again, just like a shop on a completely different domain. Cookiebot offers [consent sharing between domains](https://support.cookiebot.com/hc/en-us/articles/360003792573) (as of 29.12.2026). vanilla-cookieconsent has no such option.
 
-<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/sklep-bez-banera.webp" alt="Shop with the exercise plan, with no cookie question" width="0" height="0" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/sklep-bez-banera.webp" alt="Shop with the exercise plan, with no cookie question" width="780" height="1400" loading="lazy" class="phone"></figure>
 
 ## How can you check it yourself?
 

@@ -55,9 +55,10 @@ export default {
         await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
         await card.locator('input[name="expiry"]').fill('12/34');
         await card.locator('input[name="cvc"]').fill('123');
-        const pay = r.page.getByRole('button', { name: /^(Zapłać|Pay)\b/ }).first();
+        const pay = r.page.getByRole('button', { name: /^(Zapłać|Pay) / }).first();
         await r.look(pay);
-        await r.shot(this.shot.name, [title, pay], 24, 440);
+        // Title, price and the client's address; the whole form is too tall for a picture.
+        await r.shot(this.shot.name, [title, email], 20, 440);
       },
     },
     {
@@ -84,10 +85,10 @@ export default {
         en: 'Olivia pays thirty dollars, the price she saw when she opened the checkout. The shop confirms her purchase.',
       },
       async run(r) {
-        const pay = r.page.getByRole('button', { name: /^(Zapłać|Pay)\b/ }).first();
+        const pay = r.page.getByRole('button', { name: /^(Zapłać|Pay) / }).first();
         await r.click(pay, { act: async () => { await pay.click(); await r.page.waitForURL(/payment-status|success/, { timeout: 120_000 }); }, wide: true });
         await r.page.waitForTimeout(5000);
-        await r.look(r.page.locator('h1').first());
+        await r.look(r.page.getByRole('heading').first());
       },
     },
     {
@@ -107,7 +108,7 @@ export default {
         await o.go(`/${locale}/dashboard/payments`, row);
         if (await o.page.getByTestId('payments-reconciliation').count()) throw new Error('The list to decide is shown');
         await o.look(row);
-        await o.shot('zamowienie-120', [row], 8, 800);
+        await o.shot('zamowienie-120', [row.locator('td').first(), row.locator('td').nth(3)], 8, 1100);
       },
     },
     {
@@ -118,7 +119,7 @@ export default {
       async run(r, { locale, m }) {
         const o = await sellerView(r, locale);
         await o.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await o.look(o.page.getByRole('heading', { name: m('admin.payments.title') }).first());
+        await o.look(o.page.getByRole('heading', { name: m('admin.payments.titleSentence'), exact: true }).first());
       },
     },
   ],
