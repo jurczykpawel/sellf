@@ -18,8 +18,8 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('manual database 
   const denied = 'Data changed since preview';
   it.each([
     ['session refresh', '', `update auth.sessions set refreshed_at=now() where id='${id}'`, 'ok|0'],
-    ['second changed row', first, second, 'ok|0'],
-    // Both tables are already in the preview. Only the counts should veto these returns.
+    ['second changed row after export', first, second, denied + '|0'],
+    // Both tables are already in the preview.
     ['new order survives', order(1), order(2), denied + '|2'],
     ['new account', account('before'), account('after'), denied + '|0'],
     ['first product change', '', first, denied + '|0'],
@@ -104,12 +104,27 @@ it.each([[pair.from, true, true], [pair.to, true, false], [pair.from, false, fal
     expect(result.trim()).toBe(String(allowed));
   });
 
+it('stops before replacing a partial installation without the completed backup', () => {
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    mkdir "$INSTALL_DIR/.backup"
+    touch "$INSTALL_DIR/.sellf-swap" "$INSTALL_DIR/.backup/version.txt"
+    write_error() { echo "$1"; }
+    ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
+  `], { encoding: 'utf8' });
+  expect(result.stdout).toContain('without a complete code backup');
+  expect(result.status).toBe(1);
+});
+
 it('prints an unknown outcome and can then finish a committed manual return without another export', () => {
   const script = `
     set -eu
     INSTALL_DIR=$(mktemp -d)
     trap 'rm -rf "$INSTALL_DIR"' EXIT
-    APPLIED_STATE=ok MANUAL_RETURN=true DB_FILE=copy DB_SQL=$INSTALL_DIR TMP_DIR=$INSTALL_DIR LOG_FILE=/dev/null
+    APPLIED_STATE=ok MANUAL_RETURN=true DB_FILE=copy TMP_DIR=$INSTALL_DIR LOG_FILE=/dev/null
+    DB_SQL=../supabase/upgrade
     PM2_NAME=fixture PM2_BIN=true MAINTENANCE_FILE=marker EXTRACT_DIR=$INSTALL_DIR
     mkdir -p "$INSTALL_DIR/.backup/.next/standalone"
     touch "$INSTALL_DIR/.backup/.next/standalone/server.js"
@@ -122,9 +137,12 @@ it('prints an unknown outcome and can then finish a committed manual return with
     maintenance_keep() { :; }
     write_failure() { :; }
     rollback_code() { echo code-only; }
-    migration_rpc() { exit 7; }
-    database_backup() { exit 8; }
+    migration_rpc() {
+      [ "$1" = apply_migration ] || exit 7
+      echo '{"code":"PT200","message":"Release matches"}'
+    }
     ${source.split('# database-backup:start')[1].split('# database-backup:end')[0]}
+    database_backup() { exit 8; }
     ( ${block} ) || :
     APPLIED='[{"version":"${pair.fromMigration}"}]'
     ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}

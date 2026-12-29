@@ -125,6 +125,12 @@ The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
+Stage 2 creates `.backup/.complete` only after tar finishes. Before replacing
+files it hard-links that marker to `.sellf-swap` in the installation directory.
+A retry during the swap reuses the backup only if both names still refer to the
+same file. The runner removes the link after the last file. On a successful
+rollback of a resumed swap it clears the earlier upgrade maintenance marker,
+leaving operator files and unknown migration markers alone.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
 snapshot and takes ACCESS SHARE locks on all source tables before copying
 the first one. Writes can continue while TRUNCATE and table rewrites wait.
@@ -151,17 +157,30 @@ plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
 The function checks service_role, serializes with migrations, locks tables and
 compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
 Only rate_limits and application_rate_limits are disposable. Supabase owns the
-separate auth.schema_migrations registry. Accounts stay in place. The return transaction
-restores the shop’s saved object, column and postgres default privileges,
+separate auth.schema_migrations registry. Accounts stay in place.
+The return does not restore `shop_name` in account metadata because 12.7 reads the name from `shop_config`.
+The return transaction restores the shop’s saved object, column and postgres
+default privileges,
 including PUBLIC and grant options, and aborts on any mismatch. A refusal
-preserves the upgraded database. An unreadable outcome keeps maintenance on.
-If a manual return lost the response and the registry now ends at 12.7,
---restore-database finishes the code rollback without a second export.
-Otherwise it shows new orders, accounts and changed tables.
+preserves the upgraded database. If the restored 12.7 app starts on 12.8,
+the shop can keep taking orders. Retry the upgrade to skip the applied migration
+and retain those orders. An unreadable outcome keeps maintenance on.
+After a lost response, a registry ending at 12.7 also requires a catalog check
+against the 12.7 manifest before the runner restores just the code. The probe
+uses the migration lock and always rolls back. Creating sellf_backup requires
+that the schema be absent, and the catalog must exclude sellf_return.
+Only a match returns PT200 through PostgREST. On a mismatch the command
+leaves the installed code in place and asks the operator to check the database.
+
+When the registry still shows 12.8, the manual command displays new orders,
+accounts and changed tables.
 After RESTORE, enable maintenance and confirm the PM2 stop before exporting.
 If verification fails, restart the installed version, check PM2 and remove
-this run's maintenance marker without calling the restore RPC. Otherwise send
-the exact preview back. `sellf_return` keeps its 120 s limit and the runner
+this run's maintenance marker without calling the restore RPC. Send the original
+counts and table list with the public/private row version digest taken after
+PM2 stopped, just before export. The return checks the digest under the same
+table locks as the automatic return. A mismatch requires a new export.
+Session refreshes in auth do not change the digest. `sellf_return` keeps its 120 s limit and the runner
 waits 121 s after a lost response before checking the registry.
 Only that manual call accepts changed shop data. It requires unchanged new
 order and account counts and no additional changed tables outside auth.

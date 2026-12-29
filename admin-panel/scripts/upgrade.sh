@@ -1111,6 +1111,23 @@ matching_backup() {
   grep -Eq "^v?${RETURN_FROM//./\\.}$" "$BACKUP_DIR/version.txt" &&
     { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
 }
+
+# Probe the previous release under the migration lock. Both outcomes roll back
+# the probe schema and registry write. PostgREST maps PT200 to HTTP 200.
+database_returned() {
+  local query="$TMP_DIR/check.sql" response
+  echo 'create schema sellf_backup;' >"$query" || return 1
+  cat "$DB_SQL/catalog.sql" >>"$query" || return 1
+  echo 'do $check$ begin if sellf_backup.catalog() = $expected$' >>"$query" || return 1
+  gzip -dc "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" | sed -n '1p' >>"$query" || return 1
+  cat >>"$query" <<'SQL' || return 1
+$expected$::jsonb then raise sqlstate 'PT200' using message='Release matches'; end if;
+raise exception 'Release mismatch'; end $check$;
+SQL
+  prepare_request "$query" 20991231000000_sellf_check "$TMP_DIR/check.json" &&
+    response=$(migration_rpc apply_migration "@$TMP_DIR/check.json") &&
+    jq -se 'length==1 and .[0].code=="PT200" and .[0].message=="Release matches"' <<<"$response" >/dev/null
+}
 # database-backup:end
 
 DB_SQL="$EXTRACT_DIR/supabase/upgrade"
@@ -1123,6 +1140,8 @@ write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
+SWAP_FILE="$INSTALL_DIR/.sellf-swap"
+RESUMING_SWAP=false
 CODE_ONLY=false
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt"; then
@@ -1130,6 +1149,10 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
     exit 1
   fi
   if jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null; then
+    if ! database_returned; then
+      echo "Could not verify database version $RETURN_FROM. Code unchanged. Check the schema and migration registry before retrying." >&2
+      exit 1
+    fi
     CODE_ONLY=true
   else
     if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
@@ -1143,13 +1166,21 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
     [ "$answer" = RESTORE ] || exit 1
   fi
 else
+if [ -e "$SWAP_FILE" ]; then
+  if [ -L "$BACKUP_DIR" ] || [ ! "$SWAP_FILE" -ef "$BACKUP_DIR/.complete" ]; then
+    write_error "Interrupted installation without a complete code backup. Check $BACKUP_DIR before retrying."
+    exit 1
+  fi
+  RESUMING_SWAP=true
+  log "Resuming interrupted installation with the completed backup at $BACKUP_DIR"
+else
 # Refresh only updater-owned entries, including the legacy dotenv snapshot.
 if [ -L "$BACKUP_DIR" ]; then
   rm -f "$BACKUP_DIR"
 fi
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-rm -f "$BACKUP_DIR/.env.local"
+rm -f "$BACKUP_DIR/.env.local" "$BACKUP_DIR/.complete"
 backup_artifacts=()
 for artifact in .next public package.json version.txt bun.lock scripts supabase; do
   rm -rf "$BACKUP_DIR/$artifact"
@@ -1161,8 +1192,9 @@ done
 # Exclude dotenv before writing anything, even for nested standalone builds.
 tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
   tar -C "$BACKUP_DIR" -xf -
-
+touch "$BACKUP_DIR/.complete"
 log "Backup created at $BACKUP_DIR"
+fi
 
 if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/$RETURN_TO_MIGRATION.sql" ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
@@ -1336,6 +1368,11 @@ log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$CODE_ONLY" != true ]; then
+    # Keep the seller's original counts and tables. Refresh only the data version.
+    if ! latest=$(migration_rpc sellf_return '{"preview":true}') ||
+      ! DB_PREVIEW=$(jq -ces '.[0] + {shop_version:(.[1].shop_version | strings)}' <<<"$DB_PREVIEW $latest"); then
+      cancel_return "Could not verify shop data before export. Run the command again."
+    fi
     if ! database_backup; then
       shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
       cancel_return "Could not verify the backup. Database return cancelled. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.} Log: $LOG_FILE."
@@ -1497,6 +1534,7 @@ log "Swapping files..."
 cd "$INSTALL_DIR"
 
 # Remove old build artifacts
+[ "$RESUMING_SWAP" = true ] || ln "$BACKUP_DIR/.complete" "$SWAP_FILE"
 rm -rf "$INSTALL_DIR/.next"
 rm -rf "$INSTALL_DIR/public"
 
@@ -1534,6 +1572,7 @@ if [ -d "$STANDALONE_DIR" ]; then
   link_into_standalone "$INSTALL_DIR/public" "$STANDALONE_DIR/public"
 fi
 
+rm -f "$SWAP_FILE"
 log "Files swapped"
 fi
 
@@ -1580,6 +1619,12 @@ rollback_code() {
     pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
   fi
   save_pm2 || true
+  if [ "${RESUMING_SWAP:-false}" = true ] && [[ "$MAINTENANCE_EARLIER" == *'"reason":"upgrade"'* ]]; then
+    MAINTENANCE_SUCCEEDED=true
+  fi
+  if [[ "${DB_MESSAGE:-}" == " Database remains upgraded."* ]] && matching_backup; then
+    DB_MESSAGE=" Database remains upgraded. The shop is accepting orders on $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
+  fi
   log "Previous code restored.${DB_MESSAGE:-}"
 }
 
@@ -1685,9 +1730,12 @@ return_database() {
         fi
         if [ "${MANUAL_RETURN:-false}" = true ] &&
           jq -e '.message=="Data changed since preview"' "$reply" >/dev/null 2>&1; then
-          DB_MESSAGE+=" The order or account count changed, or another table changed since the preview. Run the command again to review the changes."
+          DB_MESSAGE+=" Shop data changed during the return. Run the command again to review the changes and create a fresh backup."
         fi
-        case "$(pending_registry_state)" in
+        local state
+        state=$(pending_registry_state)
+        if [ "$state" = none ] && ! database_returned; then state=unverified; fi
+        case "$state" in
           none) DB_MESSAGE=" Database restored." ;;
           all) ;;
           *)

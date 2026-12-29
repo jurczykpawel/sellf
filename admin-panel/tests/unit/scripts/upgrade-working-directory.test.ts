@@ -13,7 +13,15 @@ it('keeps a valid working directory while replacing the standalone tree', () => 
   const cwd = path.join(install, '.next/standalone/admin-panel');
   mkdirSync(cwd, { recursive: true });
   try {
-    const result = spawnSync('bash', ['-c', `set -euo pipefail\nwrite_progress() { :; }\nlog() { :; }\n${block}\n/bin/pwd -P\n`], { cwd, env: { ...process.env, INSTALL_DIR: install }, encoding: 'utf8' });
+    const result = spawnSync('bash', ['-c', `set -euo pipefail
+      write_progress() { :; }
+      log() { :; }
+      BACKUP_DIR="$INSTALL_DIR/.backup" SWAP_FILE="$INSTALL_DIR/.sellf-swap" RESUMING_SWAP=false
+      mkdir "$BACKUP_DIR"
+      touch "$BACKUP_DIR/.complete"
+      ${block}
+      test "$SWAP_FILE" -ef "$BACKUP_DIR/.complete"
+      /bin/pwd -P`], { cwd, env: { ...process.env, INSTALL_DIR: install }, encoding: 'utf8' });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim()).toBe(execFileSync('/bin/pwd', ['-P'], { cwd: install, encoding: 'utf8' }).trim());
   } finally { rmSync(install, { recursive: true, force: true }); }
