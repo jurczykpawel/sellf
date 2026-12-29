@@ -364,7 +364,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 
 | Guide | Best For |
 |-------|----------|
-| **[Quick-Start](https://docs.sellf.app/quick-start/)** | First-time deploy via the Vercel button (recommended for non-technical users, $0/month to start) |
+| **[Quick-Start](https://docs.sellf.app/quick-start/)** | First-time deploy via the Vercel button (recommended for non-technical users, $0 while you test) |
 | **[VPS / mikr.us](https://docs.sellf.app/deployment-mikrus/)** | Cheapest path — your own Linux VPS (~$1-5/month, requires terminal) |
 | **[Coolify](https://docs.sellf.app/deployment-coolify/)** | Self-hosted with a nice dashboard, ~$9/month on Hetzner |
 | **[All deployment options](https://docs.sellf.app/deployment/)** | Docker, Full-Stack, PM2 Cluster, and other advanced setups |

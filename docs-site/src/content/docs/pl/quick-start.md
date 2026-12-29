@@ -9,14 +9,14 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 **Język:** 🇵🇱 Polski · [🇬🇧 English](/quick-start/)
 
 
-> **Koszt w skrócie:** możesz wystartować za **$0/miesiąc** (Vercel + darmowy Supabase Cloud) i większość małych sklepów zostaje za darmo przez lata. Jeśli wolisz app na własnym serwerze, typowo **~$5/miesiąc** za tani VPS — Supabase wciąż zostaje na darmowym cloud planie obsługując bazę. Więcej płacisz tylko przy realnej skali, opisane niżej.
+> **Koszt w skrócie:** uruchomienie i testy sklepu kosztują **$0/miesiąc** (Vercel Hobby + darmowy Supabase Cloud). Plan Hobby jest do użytku osobistego i niekomercyjnego, więc gdy zaczynasz sprzedawać, zaplanuj **Vercel Pro ($20/miesiąc)** albo własny serwer za **ok. $5/miesiąc**. Supabase może zostać na darmowym planie, dopóki nie potrzebujesz kopii zapasowych albo większej bazy.
 >
 > ## 🏆 Najłatwiejsza metoda (ten przewodnik)
 >
 > - **Co:** przycisk one-click Vercel + wbudowana baza Supabase w Vercelu (Supabase Cloud, darmowy plan)
 > - **Wymagane umiejętności:** przeglądarka i jeden krok w terminalu metodą kopiuj-wklej
 > - **Czas konfiguracji:** ~20 minut
-> - **Koszt:** **$0/miesiąc** na start i większość małych sklepów Sellf zostaje na $0/miesiąc przez lata (Vercel Hobby + Supabase Free mają hojne limity — szczegóły niżej)
+> - **Koszt:** **$0/miesiąc** na czas uruchamiania i testów, **$20/miesiąc** (Vercel Pro), gdy sklep sprzedaje. Supabase może na początku zostać na darmowym planie; szczegóły niżej
 > - **Prowizja Stripe** (na każdej ścieżce): ~2,9% + 0,30 USD od transakcji
 >
 > **Dla kogo:** dla każdego kto nigdy nie stawiał oprogramowania na serwerze. Jeśli to Ty, przestań czytać zielony blok niżej i podążaj za tym przewodnikiem.
@@ -35,7 +35,7 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 >
 > ## Kiedy faktycznie musisz aktualizować?
 >
-> Darmowy plan Supabase pokrywa typowy mały sklep Sellf przez **lata**, nie miesiące. Nie musisz aktualizować po prostu dlatego że masz klientów — darmowy plan jest hojny. Aktualizujesz gdy uderzasz w jeden z tych realnych limitów:
+> Typowy mały sklep Sellf mieści się w limitach darmowego planu Supabase przez **lata**, nie miesiące. Wyższy plan bierzesz, gdy dotyczy Cię jeden z tych limitów:
 >
 > | Limit (darmowy plan) | Mniej więcej kiedy to się staje istotne |
 > |----------------------|------------------------------------------|
@@ -43,13 +43,14 @@ Włącz **Confirm Email** w Supabase i zainstaluj oba szablony: confirmation ora
 > | **1 GB storage plików** | Tylko jeśli wrzucasz pliki produktów do Supabase. Większość operatorów hostuje pliki na tańszych usługach (Cloudflare R2, Backblaze B2) i nigdy nie dotyka tego limitu. |
 > | **50 000 miesięcznie aktywnych użytkowników** | "Aktywny" = zalogowany. Mnóstwo miejsca dla sklepu z dziesiątkami tysięcy wracających klientów. |
 > | **2 projekty na organizację** | Jeden projekt na sklep. Jeśli chcesz testowy obok produkcyjnego, to drugi slot. |
-> | **Brak automatycznych backupów** | Gdy utrata danych to "koniec biznesu", codzienne backupy z Pro są warte $25/miesiąc. |
+> | **Brak automatycznych backupów** | Gdy utrata danych to „koniec biznesu”, codzienne backupy z Pro są warte $25/miesiąc. |
+> | **Wstrzymanie po tygodniu bez ruchu** | Sklep z regularnymi wizytami działa bez przerw. Sklep bez ruchu, np. przed startem sprzedaży, może przestać działać, dopóki nie klikniesz **Restore** w Supabase. |
 >
-> Praktycznie: **zacznij za darmo**, aktualizuj w dniu w którym jeden z tych limitów faktycznie Cię uderza. Vercel i Supabase oba pokazują wykresy zużycia w dashboardach więc zobaczysz to z tygodniami zapasu.
+> Praktycznie: **zacznij od darmowego Supabase** i zmień plan w dniu, w którym jeden z tych limitów zacznie mieć dla Ciebie znaczenie. Vercel i Supabase pokazują wykresy zużycia w swoich panelach, więc zobaczysz to z wyprzedzeniem.
 >
 > ---
 >
-> **Nie jesteś pewien co wybrać?** Jeśli nigdy nie używałeś SSH do serwera, najłatwiejsza metoda (ten przewodnik) to właściwy wybór — sklep może zostać $0/miesiąc przez lata, a nawet przy skali koszty aktualizacji są skromne. Zawsze możesz później przenieść się na własny VPS żeby obciąć koszty; dane i sklep zostają te same.
+> **Nie wiesz, co wybrać?** Jeśli nigdy nie używałeś SSH do serwera, najłatwiejsza metoda (ten przewodnik) to właściwy wybór: testujesz za $0, a gdy zaczynasz sprzedawać, przechodzisz na Vercel Pro. Zawsze możesz później przenieść się na własny VPS, żeby obniżyć koszty; dane i sklep zostają te same.
 
 Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: **prawie wszystko w przeglądarce**. Jeden krok (załadowanie struktury bazy) wymaga terminala, w którym tylko wklejasz polecenia.
 
@@ -57,7 +58,7 @@ Ten przewodnik pokazuje krok po kroku tę najprostszą ścieżkę: **prawie wszy
 
 **Co będziesz miał na końcu:** działający sklep pod adresem typu `https://twoj-sklep.vercel.app`, gdzie możesz dodawać produkty i przyjmować płatności.
 
-**Ile to kosztuje:** $0 na start. Wszystko czego tu używamy ma darmowy plan, który wystarczy na pierwsze miesiące. Gdy sklep będzie miał płacących klientów, najprawdopodobniej przejdziesz na Supabase za $25/miesiąc — wyjaśnione na końcu.
+**Ile to kosztuje:** $0 na czas uruchamiania i testów. Gdy zaczniesz sprzedawać, przejdź na Vercel Pro ($20/miesiąc) albo przenieś aplikację na własny serwer (ok. $5/miesiąc). Supabase Pro ($25/miesiąc) dodaje codzienne kopie zapasowe. Szczegóły są na końcu.
 
 ---
 
@@ -342,23 +343,21 @@ Teraz przyjmujesz prawdziwe pieniądze. Prawdziwi klienci płacą prawdziwymi ka
 
 ## Co kosztuje gdy sklep rośnie
 
-Krótko: **większość małych sklepów Sellf zostaje na $0/miesiąc przez lata.** Zapłacisz coś dopiero gdy przerośniesz konkretne limity — a koszty aktualizacji są wtedy umiarkowane.
+Krótko: **testy są za darmo, a sprzedający sklep kosztuje od ok. $5/miesiąc na własnym VPS albo $20/miesiąc na Vercel Pro.** Supabase Pro to dodatkowe $25/miesiąc, gdy chcesz codziennych kopii zapasowych albo większej bazy.
 
 | Gdzie jesteś | Typowy koszt miesięczny | Co jest pokryte |
 |--------------|-------------------------|------------------|
-| Dzień 1, testujesz sklep | **$0** | Vercel Hobby + Supabase Free mają hojne limity |
-| Pierwsi płacący klienci | **$0** | Darmowy plan dalej pasuje — sklep z setkami klientów/mies jest daleko od limitów |
-| Stabilny sklep, umiarkowany ruch | **$0** | Limity Vercel Hobby i Supabase Free pokrywają większość małych sklepów cyfrowych 3-4 lata |
-| Baza zapełnia się (~500 MB) | **$25/mies** (Supabase Pro) | Więcej miejsca w bazie (8 GB) + automatyczne codzienne backupy |
-| Uderzysz w limit zasobu Vercel Hobby (rzadko; zobacz tabelę niżej) | **+$20/mies** (Vercel Pro) | Wyższe quoty, bez twardych stopów |
-| Chcesz przerzucić app na własny VPS żeby ograniczyć koszty | **~$5/mies** | Tani VPS hostujący Sellfa; Supabase zostaje na darmowym cloud planie — zobacz [DEPLOYMENT-MIKRUS.md](/deployment-mikrus/) |
+| Uruchamiasz i testujesz sklep | **$0** | Vercel Hobby + Supabase Free |
+| Sprzedajesz, aplikacja na Vercelu | **$20/mies** (Vercel Pro) | Użytek komercyjny i wyższe limity; Supabase zostaje na darmowym planie |
+| Chcesz codziennych kopii zapasowych albo baza się zapełnia (~500 MB) | **+$25/mies** (Supabase Pro) | Więcej miejsca w bazie (8 GB) + automatyczne codzienne backupy |
+| Sprzedajesz, aplikacja na własnym VPS | **~$5/mies** | Tani VPS hostujący Sellfa; Supabase zostaje na darmowym cloud planie — zobacz [DEPLOYMENT-MIKRUS.md](/deployment-mikrus/) |
 | Chcesz wszystko self-hostować (zero Supabase Cloud) | **~$9/mies** | 8 GB VPS z Sellfem + self-hosted Supabase stack — zobacz [DEPLOYMENT-COOLIFY.md](/pl/deployment-coolify/) |
 
-Po polsku: **$0 na start, $0 dla większości małych sklepów przez lata, około $5/miesiąc jeśli wolisz mieć app na własnym serwerze, a $25-45/miesiąc tylko jeśli urośniesz na tyle żeby potrzebować Supabase Pro i/lub Vercel Pro.**
+Podsumowanie: **$0 na testy, ok. $5/miesiąc za sprzedaż z własnego serwera, $20/miesiąc za sprzedaż na Vercel Pro i dodatkowe $25/miesiąc za Supabase Pro.**
 
 ### Vercel Hobby — co jest w darmowym planie i kiedy uderza w twardy stop
 
-Vercel Hobby jest hojny, ale w przeciwieństwie do "pay for what you use" ma twarde stopery — gdy uderzysz w limit sklep zwraca 503 do następnego cyklu. Dobra wiadomość: dla typowego sklepu Sellf te limity pokrywają **50 000-200 000 wizyt miesięcznie** zanim musisz myśleć o Vercel Pro.
+Na planie Vercel Hobby uruchomisz i przetestujesz sklep. Plan ma twarde limity: po ich przekroczeniu Vercel może wstrzymać stronę. Tabela pokazuje, co jest w darmowym planie; do sprzedaży potrzebujesz Vercel Pro, który ma wyższe limity.
 
 | Zasób | Limit darmowy miesięczny | Co pokrywa dla sklepu Sellf |
 |-------|--------------------------|------------------------------|
@@ -373,9 +372,9 @@ Vercel Hobby jest hojny, ale w przeciwieństwie do "pay for what you use" ma twa
 
 ### Uwaga: Vercel Hobby jest oficjalnie "do osobistego, niekomercyjnego użytku"
 
-Regulamin Vercela mówi że Hobby jest "do osobistego, niekomercyjnego użytku." Ściśle mówiąc, sklep przyjmujący płatności od klientów jest komercyjny.
+[Regulamin Vercela](https://vercel.com/legal/terms) mówi: „You shall only use the Services under a Hobby plan for your personal or non-commercial use”, czyli plan Hobby jest tylko do użytku osobistego lub niekomercyjnego. Sklep, który przyjmuje płatności od klientów, jest komercyjny.
 
-W praktyce Vercel rzadko flaguje małe sklepy komercyjne — wielu indie operatorów spokojnie chodzi na Hobby przez lata. Jeśli ruch jest mały a Twoje sumienie albo dział prawny chce Cię na Pro, upgrade kosztuje $20/miesiąc. Jeśli chcesz całkowicie uniknąć tego pytania, ścieżka własnego VPS (~$5/miesiąc) nie ma takich ograniczeń.
+Zanim przyjmiesz pierwszą prawdziwą płatność, przełącz projekt na Vercel Pro ($20/miesiąc) albo uruchom aplikację na własnym VPS (ok. $5/miesiąc), gdzie tego ograniczenia nie ma.
 
 ### Prowizja Stripe od transakcji (na każdej ścieżce)
 
@@ -383,12 +382,12 @@ Stripe pobiera ~2,9% + 0,30 USD od transakcji (stawki różnią się wg kraju �
 
 ## Wszystkie opcje wdrożenia wg kosztów
 
-Ten przewodnik używa **najłatwiejszej ścieżki** (Vercel + Supabase Cloud, obie darmowe). Porównanie alternatyw:
+Ten przewodnik używa **najłatwiejszej ścieżki** (Vercel + Supabase Cloud, na czas testów obie darmowe). Porównanie kosztów dla sklepu, który sprzedaje:
 
 | Ścieżka | Typowy koszt miesięczny | Czas konfiguracji | Wymagana wiedza | Dla kogo |
 |---------|------------------------|-------------------|------------------|----------|
-| **Vercel + Supabase Cloud (ten przewodnik)** | **$0**, zostaje za darmo dla większości małych sklepów przez lata | ~20 min | 🟢 Żadna — tylko przeglądarka | Pierwszy sklep, użytkownik nietechniczny. Rekomendowana ścieżka. |
-| [Netlify + Supabase Cloud](/pl/deployment-vercel-netlify/) | To samo co Vercel: $0 | ~20 min | 🟢 Żadna — tylko przeglądarka | To samo co Vercel, inny host |
+| **Vercel + Supabase Cloud (ten przewodnik)** | **$20/mies** (Vercel Pro); $0 na czas testów | ~20 min | 🟢 Przeglądarka i jeden krok kopiuj-wklej | Pierwszy sklep, użytkownik nietechniczny. Rekomendowana ścieżka. |
+| [Netlify + Supabase Cloud](/pl/deployment-vercel-netlify/) | Od $0 (300 kredytów miesięcznie), potem od $9/mies | ~20 min | 🟢 Przeglądarka i jeden krok kopiuj-wklej | To samo co Vercel, inny host |
 | [Tani VPS + Supabase Cloud](/deployment-mikrus/) | **~$5/mies** za VPS (Hetzner CAX11, podstawowy DO itp.); Supabase zostaje $0 na darmowym cloud planie | ~45 min | 🟡 Podstawowa — SSH, uruchomienie skryptu | Chcesz app na własnej infrastrukturze ale zachowujesz zarządzaną bazę |
 | [mikr.us + Supabase Cloud](/deployment-mikrus/) | **~4 zł/mies** (35 zł/rok mikr.us 1.0); Supabase $0 | ~45 min | 🔴 Średnia — SSH, PM2 | Absolutnie najtaniej jeśli czas masz za darmo |
 | [Coolify Cloud + Hetzner](/pl/deployment-coolify/) | **~$14/mies** ($5 Coolify Cloud + $9 Hetzner CX32). Pozwala self-hostować stos Supabase na tym samym VPS — bez Supabase Cloud | ~30 min | 🟡 Podstawowa — wklejenie klucza SSH | Pełna kontrola + zarządzany panel Coolify, bez rachunku za Supabase Cloud |
@@ -396,7 +395,7 @@ Ten przewodnik używa **najłatwiejszej ścieżki** (Vercel + Supabase Cloud, ob
 
 **Prowizja Stripe od transakcji** (~2,9% + 0,30 USD) jest taka sama na każdej ścieżce.
 
-**Rekomendacja dla użytkownika nietechnicznego:** **zostań przy tym przewodniku**. $0/miesiąc, i zostaje $0 dla większości małych sklepów przez lata. Zawsze możesz przejść na własny VPS później żeby ograniczyć koszty — to nie jednokierunkowe drzwi.
+**Rekomendacja dla użytkownika nietechnicznego:** **zostań przy tym przewodniku**. Testujesz za $0, a gdy sprzedajesz, płacisz $20/miesiąc za Vercel Pro. Zawsze możesz później przejść na własny VPS, żeby obniżyć koszty.
 
 **Rekomendacja dla osoby komfortowej z serwerami i chcącej własnej infrastruktury:** ścieżka **~$5/mies VPS + Supabase Cloud free**. Najlepszy balans kosztu vs wysiłku: zachowujesz zarządzaną bazę, a app na tanim VPS daje Ci pełną kontrolę nad runtime. Jeśli chcesz też zrezygnować z Supabase Cloud, **Coolify self-hosted na Hetzner CX32 (~$9/mies)** uruchamia cały stos na jednej maszynie.
 

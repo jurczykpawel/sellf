@@ -22,7 +22,7 @@ Ten przewodnik opisuje przyciski "Deploy" w README z Vercel/Netlify. Dla VPS/PM2
 Działający sklep Sellf pod `https://twoj-projekt.vercel.app` (albo `.netlify.app`), połączony z:
 - **Supabase Free** — baza danych, autoryzacja, storage (500 MB bazy, 50k MAU)
 - **Stripe test mode** — przetwarzanie fałszywych płatności (`4242 4242 4242 4242`)
-- **Vercel Hobby** albo **Netlify Starter** — hosting (darmowy dla użytku osobistego)
+- **Vercel Hobby** albo **Netlify Free** — hosting (Vercel Hobby wystarcza do uruchomienia i testów; sprzedający sklep potrzebuje Vercel Pro)
 
 Żeby później przejść z trybu testowego na prawdziwe płatności, zamieniasz `sk_test_…` / `pk_test_…` na `sk_live_…` / `pk_live_…` i tworzysz nowy webhook na Stripe Dashboard (tryb live).
 
@@ -30,9 +30,9 @@ Działający sklep Sellf pod `https://twoj-projekt.vercel.app` (albo `.netlify.a
 
 | Usługa | Plan | Limity | Uważaj na |
 |---------|------|--------|---------------|
-| Vercel Hobby | darmowy | 100 GB transferu, 1M wywołań funkcji, 4h aktywnego CPU, 1M edge requestów, 5k transformacji obrazów, 1 seat | **Tylko do użytku osobistego, niekomercyjnego** (w praktyce rzadko egzekwowane dla małych sklepów). Twarde limity (bez nadwyżek — sklep zwraca 503 po wyczerpaniu). Dla ścisłej zgodności z regulaminem dla sklepu komercyjnego — Vercel Pro ($20/mies) — albo obejdź problem ścieżką własnego VPS (~$5/mies). Pełna tabela + niuanse w [QUICK-START.md](/pl/quick-start/#vercel-hobby--co-jest-w-darmowym-planie-i-kiedy-uderza-w-twardy-stop). |
-| Netlify Starter | darmowy | 100 GB transferu, 300 minut buildów/miesiąc, 125k wywołań funkcji | Spokojnie wystarczy dla małego sklepu |
-| Supabase Free | darmowy | 500 MB bazy, 1 GB storage, 50k MAU | Hojny na lata dla typowego małego sklepu. Aktualizuj do Pro ($25/mies) gdy zbliżasz się do limitu bazy lub MAU, albo chcesz codzienne automatyczne backupy. |
+| Vercel Hobby | darmowy | 100 GB transferu, 1M wywołań funkcji, 4h aktywnego CPU, 1M edge requestów, 5k transformacji obrazów, 1 seat | **Tylko do użytku osobistego, niekomercyjnego.** Uruchom na nim i przetestuj sklep, a przed startem sprzedaży przejdź na Vercel Pro ($20/mies) albo własny VPS (~$5/mies). Po przekroczeniu limitów Vercel może wstrzymać stronę. Pełna tabela w [QUICK-START.md](/pl/quick-start/#vercel-hobby--co-jest-w-darmowym-planie-i-kiedy-uderza-w-twardy-stop). |
+| Netlify Free | darmowy | 300 kredytów miesięcznie | Płatne plany od $9/mies (1000 kredytów) |
+| Supabase Free | darmowy | 500 MB bazy, 1 GB storage, 50k MAU | Wstrzymywany po tygodniu bez ruchu, bez automatycznych backupów. Przejdź na Pro ($25/mies), gdy chcesz codziennych kopii zapasowych albo zbliżasz się do limitu bazy lub MAU. |
 | Stripe test mode | darmowy | nielimitowane | Żadne prawdziwe pieniądze nie ruszają się aż przełączysz na `sk_live_…` |
 
 ---
@@ -232,7 +232,7 @@ URL webhooka ustawiony w **Kroku 7** wskazuje na domyślny URL platformy (`*.ver
 
 Webhook trzeba zaktualizować **tylko** jeśli dodatkowo włączysz w Vercelu "Redirect default domain to custom domain" (domyślnie wyłączone). Redirect łamie weryfikację podpisu Stripe — wtedy w **Stripe Dashboard → Developers → Webhooks** → endpoint → **Update endpoint URL** → zmień na `https://shop.example.com/api/webhooks/stripe`. Signing secret (`STRIPE_WEBHOOK_SECRET`) zostaje ten sam — nie rotuj.
 
-> **Przypomnienie ToS Vercel Hobby:** Hobby jest do użytku osobistego / niekomercyjnego. Custom domain technicznie dozwolony, ale sklep komercyjny w skali powinien przejść na Vercel Pro ($20/mies) lub ścieżkę własnego VPS. Netlify free nie ma klauzuli non-commercial.
+> **Zanim zaczniesz sprzedawać:** Vercel Hobby jest do użytku osobistego i niekomercyjnego, także z własną domeną. Przed pierwszą prawdziwą płatnością przejdź na Vercel Pro ($20/mies) albo na własny VPS.
 
 ---
 
