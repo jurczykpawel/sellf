@@ -2768,5 +2768,6 @@
   "432ee9d5b8929bdcd027d1f74b3d44df9fcd10c0": ["configuration.md"],
   "a652ee7d7acf4821373072b995785d87f3ca49fe": ["custom-checkout.md"],
   "1232a00a2284ec5aef2dc36943272e2b867e3efe": ["custom-checkout.md"],
-  "3b8b9803911ce3faa1096edf8c6be1f847fccdb2": ["access-renewal.md", "course-content.md"]
+  "3b8b9803911ce3faa1096edf8c6be1f847fccdb2": ["access-renewal.md", "course-content.md"],
+  "042256720af81723e8d0122273c56c92dd0e95b8": ["none — layout of the dialog heading on narrow screens only; steps and settings are unchanged"]
 }
