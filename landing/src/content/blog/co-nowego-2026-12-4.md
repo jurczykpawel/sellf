@@ -71,4 +71,4 @@ Domyślnie zostaje baner Sellf, więc nic nie musisz przełączać. Zakupy z ser
 
 ## Jak zaktualizować?
 
-Zaktualizuj do najnowszej wersji według [instrukcji aktualizacji](https://docs.sellf.app/pl/ui-upgrades/). Co jeszcze przyniosły kolejne wydania, pokazuje [wpis o 2026.12.7](/blog/co-nowego-2026-12-7/), a ile kosztuje Sellf i co ma w środku, zobaczysz w [funkcjach Sellfa](/#features).
+Zaktualizuj do najnowszej wersji według [instrukcji aktualizacji](https://docs.sellf.app/pl/ui-upgrades/). Co jeszcze przyniosły kolejne wydania, pokazuje [wpis o 2026.12.7](/blog/co-nowego-2026-12-7/), a co Sellf ma w środku, zobaczysz w [funkcjach Sellfa](/#features).

@@ -28,14 +28,14 @@ Tomek sprzedaje kurs stolarstwa i nie ma administratora. Sklep jest u niego na s
 
 Po kliknięciu nowa wersja najpierw startuje na próbę, a sklep przez chwilę nie działa. Jeśli próba się nie uda, wraca poprzednia wersja i baza zostaje nietknięta. Stripe ponowi w tym czasie powiadomienia o płatnościach. Zmiany w bazie przechodzą w całości albo wcale.
 
-Przed zmianą bazy aktualizator zapisuje jej kopię na Twoim serwerze, w folderze `.database-backups` w katalogu sklepu, i trzyma dwie ostatnie. Gdy nie może jej utworzyć, mówi o tym na końcu, dlatego własna kopia i tak się przydaje. Kopia zawiera dane klientów, więc ogranicz do niej dostęp.
+Od wersji 2026.12.7 przed zmianą bazy aktualizator zapisuje jej kopię na Twoim serwerze, w folderze `.database-backups` w katalogu sklepu, i trzyma dwie ostatnie. Gdy nie może jej utworzyć, mówi o tym na końcu, dlatego własna kopia i tak się przydaje. Kopia zawiera dane klientów, więc ogranicz do niej dostęp.
 
 W rzadkim przypadku, gdy sklep nie wie, czy baza się zmieniła, zostaje na stronie przerwy technicznej. Panel odsyła wtedy do logu aktualizacji na serwerze; pokaż go osobie, która pomaga Ci z serwerem.
 
 ## Co zrobić przed kliknięciem?
 
 1. Wybierz spokojną godzinę, poza kampanią.
-2. Zrób własną kopię bazy. Zajmie chwilę, a śpisz spokojnie.
+2. Zrób własną kopię bazy. Zajmie chwilę, a śpisz spokojnie. Nie wiesz jak? Poproś osobę, która stawiała Ci serwer.
 3. Zapisz numer obecnej wersji z **Ustawienia → System**.
 4. Jeśli masz własne pliki w folderze `public/`, miej je pod ręką.
 
@@ -45,7 +45,7 @@ Gdy masz wersję 2026.10.6 lub starszą, najpierw jest krok pośredni, opisany w
 
 1. Sprawdź numer wersji w **Ustawienia → System**.
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/wersja-po.webp" alt="Ustawienia, karta System z obecną wersją i komunikatem, że jest najnowsza" width="800" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/wersja-po.webp" alt="Ustawienia, zakładka System z obecną wersją i komunikatem, że jest najnowsza" width="800" height="420" loading="lazy"></figure>
 
 2. Zrób próbny zapis za 0 zł albo pełną próbę zakupu, tak jak w [teście zakupu przed startem](/blog/test-zakupu-przed-startem/).
 

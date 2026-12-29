@@ -31,9 +31,9 @@ export default {
     {
       say: {
         pl: 'Tomek sprzedaje kurs stolarstwa i nie ma administratora. W panelu pojawia się okno z nową wersją, z ostrzeżeniem o kopii bazy i przyciskiem Aktualizuj teraz.',
-        en: 'Tom sells a woodworking course and has no admin. A window about a new version shows up in his panel, with a backup warning and the Upgrade Now button.',
+        en: 'Tom sells a woodworking course and has no admin. A window about a new version shows up in his panel, with a backup warning and the Upgrade now button.',
       },
-      shot: { name: 'nowa-wersja', alt: { pl: 'Okno o nowej wersji z ostrzeżeniem o kopii bazy i przyciskiem Aktualizuj teraz', en: 'New version window with a backup warning and the Upgrade Now button' } },
+      shot: { name: 'nowa-wersja', alt: { pl: 'Okno o nowej wersji z ostrzeżeniem o kopii bazy i przyciskiem Aktualizuj teraz', en: 'New version window with a backup warning and the Upgrade now button' } },
       async run(r, { locale, m }) {
         await r.page.route(check, answer('2026.12.6', '2026.12.7'));
         const upgrade = r.page.getByRole('button', { name: m('systemUpdate.modal.upgradeNow'), exact: true });
@@ -45,7 +45,7 @@ export default {
     {
       say: {
         pl: 'Tomek wybiera Przypomnij później. Najpierw zrobi własną kopię bazy, a zaktualizuje o spokojnej godzinie.',
-        en: 'Tom picks Remind Later. First he will make his own database copy, then update at a quiet hour.',
+        en: 'Tom picks Remind me later. First he will make his own database copy, then update at a quiet hour.',
       },
       async run(r, { m }) {
         await r.click(r.page.getByRole('button', { name: m('systemUpdate.modal.remindLater'), exact: true }), { wide: true });
@@ -53,10 +53,10 @@ export default {
     },
     {
       say: {
-        pl: 'Samej aktualizacji w filmie nie ma. Po niej Tomek otwiera Ustawienia, kartę System, i sprawdza numer wersji. Widzi też, że to najnowsza.',
+        pl: 'Samej aktualizacji w filmie nie ma. Po niej Tomek otwiera Ustawienia, zakładkę System, i sprawdza numer wersji. Widzi też, że to najnowsza.',
         en: 'The update itself is not in the film. After it, Tom opens Settings, the System tab, and checks the version number. It also says it is the latest.',
       },
-      shot: { name: 'wersja-po', alt: { pl: 'Ustawienia, karta System z obecną wersją i komunikatem, że jest najnowsza', en: 'Settings, System tab with the current version and a note that it is the latest' } },
+      shot: { name: 'wersja-po', alt: { pl: 'Ustawienia, zakładka System z obecną wersją i komunikatem, że jest najnowsza', en: 'Settings, System tab with the current version and a note that it is the latest' } },
       async run(r, { locale, m }) {
         await r.page.unroute(check);
         await r.page.route(check, answer('2026.12.7', '2026.12.7'));
