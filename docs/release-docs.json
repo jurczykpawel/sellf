@@ -2761,5 +2761,6 @@
   "5a1f6e325b9b60c8d1e102e6c78990c94e5f1cc0": ["custom-checkout.md", "payment-mode.md"],
   "2f824fba3cd680ad0df52a9d9ee80f1a265f8951": ["custom-checkout.md", "payment-mode.md"],
   "8da54ba42a18196099f0f80de1fe01af5fe4a24a": ["custom-checkout.md", "payment-mode.md"],
-  "0341265e73f6bc902da600eb7a794529544086f8": ["none — finishes the same invoice cleanup after an interrupted attempt; steps and settings are unchanged"]
+  "0341265e73f6bc902da600eb7a794529544086f8": ["none — finishes the same invoice cleanup after an interrupted attempt; steps and settings are unchanged"],
+  "c8a15b8faf02fe113a6ccea9ca49821d373efae0": ["none — n8n template message only; its row in n8n/README.md is updated, the docs site does not describe the template"]
 }

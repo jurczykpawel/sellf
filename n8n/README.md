@@ -19,7 +19,7 @@ Import whichever file matches your preference (n8n → Workflows → Import from
 | **Sales log** | `sellf-purchase-google-sheets` | Every sale becomes a Google Sheets row |
 | **Waitlist → Listmonk** | `sellf-waitlist-collection` | Pre-launch signups land on a double opt-in Listmonk list with product attributes |
 | **Lead nurture** | `sellf-lead-nurture` | Free-product leads join Listmonk, then get a follow-up email after 3 days |
-| **Daily sales report** | `sellf-daily-sales-report` | Revenue/orders/users/top products on Telegram every morning |
+| **Daily sales report** | `sellf-daily-sales-report` | Revenue per currency, orders, users and top products on Telegram every morning; revenue is summed from the 50 best-selling products of the day |
 | **Refund alerts** | `sellf-refund-alert` | Pending refund requests ping Telegram every 15 minutes |
 | **Webhook monitor** | `sellf-failed-webhooks-monitor` | Alert on deliveries that failed: each one is reported once on Telegram, you replay it in the panel |
 | **Purchase → iFirma** | `sellf-purchase-ifirma` | B2B purchases become paid iFirma VAT invoices (HMAC-SHA1 request auth) |
