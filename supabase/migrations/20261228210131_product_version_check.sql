@@ -246,8 +246,7 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('access_id',a.id, 'access_version',a.version);
 END $$;
-REVOKE ALL ON FUNCTION private.renewal_access(uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.renewal_access(uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION private.renewal_access(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -330,8 +329,7 @@ BEGIN
     ORDER BY d.stripe_dispute_id FOR UPDATE OF d;
   PERFORM 1 FROM public.user_product_access WHERE user_id=uid AND product_id=pid FOR UPDATE;
 END $$;
-REVOKE ALL ON FUNCTION private.lock_renewal_access(uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.lock_renewal_access(uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION private.lock_renewal_access(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -466,10 +464,10 @@ BEGIN
       OR main->'access_duration_override' IS DISTINCT FROM offer->'duration_days' THEN
       RETURN jsonb_build_object('success',false,'error','renewal_changed','offer',offer);
     END IF;
-    -- A promotion introduced later cannot claim this order or block its payment.
-    SELECT CASE WHEN sale_price = (offer->>'unit_price')::numeric
-      THEN CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END END INTO sale_kind
-      FROM public.products WHERE id=(p_order->>'product_id')::uuid;
+    -- Only a price inherited from a running promotion takes a unit; a later promotion cannot claim or block this order.
+    SELECT CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END INTO sale_kind
+      FROM public.products WHERE id=(p_order->>'product_id')::uuid AND renewal_price IS NULL
+        AND public.is_sale_price_active(sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold);
     IF sale_kind IS NOT NULL THEN
       p_order := jsonb_set(p_order,'{metadata,sellf_renewal_sale}',to_jsonb(sale_kind));
     END IF;

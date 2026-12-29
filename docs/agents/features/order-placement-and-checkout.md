@@ -83,7 +83,9 @@ Only the shop's `POST /api/create-payment-intent` accepts `renewal` with `shown_
 `currency`, `shown_days` and `access_version`. The confirmed account supplies the buyer. Check the
 [offer](temporal-access.md#access-renewal-after-expiry) before the regular sale window. One Stripe main line,
 quantity one, product currency, no coupon, add-on, custom price or repurchase. Keep the profile, tax,
-custom field and consent checks. Use `holdCheckout` for a matching limited sale price, including an explicit price.
+custom field and consent checks. Only a renewal that inherits its price (`renewal_price` empty) from a running
+promotion (`is_sale_price_active`) uses the promotion's units and counter; its order records
+`metadata.sellf_renewal_sale` and only `limited` holds a unit through `holdCheckout`. An own renewal price never does.
 
 `place_order` locks the product, disputes and access, checks the same offer and stores
 `metadata.sellf_renewal={access_id,access_version}` plus the main line's `access_duration_override`.
@@ -97,6 +99,13 @@ expiration check, including `cancelAction`. A missing order is success. Only con
 session and its account, even with a different billing email. If Stripe sends the PaymentIntent first, wait
 for the paid session to be visible before processing it. The saved promotion state keeps a later sale from
 counting or blocking the renewal.
+
+A delayed method sends `checkout.session.completed` with `payment_status: unpaid`: the pending renewal order then
+gets `expires_at` = now + 30 days (a failed write answers 500), so the cron job keeps the slot and a forgotten order
+is still released. Ordinary orders keep their deadline. No further Stripe event is needed: after a rejected payment
+the buyer closes it with `expireOnly`. The slot is also released when `expireOnly` by account finds a session Stripe
+no longer knows (a named pair never abandons an order this way), and by a full refund of a payment held as
+`renewal_access_changed` (a failed write redelivers the refund event; a partial refund keeps the slot).
 
 Recheck at `update-payment-metadata` for direct, just before returning the managed secret otherwise.
 Return 401 without a session, 403 `renewal_unavailable` with `reason`, or 409 `renewal_changed` with

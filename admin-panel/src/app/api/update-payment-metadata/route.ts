@@ -394,7 +394,9 @@ export async function POST(request: NextRequest) {
       let hold;
       try {
         if (lineError) throw new Error(lineError.message);
-        hold = await holdCheckout(admin, {
+        // A renewal holds a unit only when its order was placed on a limited promotion.
+        const skip = renewal && (order?.metadata as { sellf_renewal_sale?: string } | null)?.sellf_renewal_sale !== 'limited';
+        hold = skip ? { ok: true as const } : await holdCheckout(admin, {
           sessionId: isCheckoutSession ? stripeObjectId : null, productId, couponId: stripeMetadata.coupon_id || null,
           quantity: line?.quantity ?? 1, unitPrice: baseUnitPrice ?? line?.unit_price ?? 0, currency: profileProduct!.currency,
           email: buyerEmail ?? (stripeMetadata.email || null), source: await getRateLimitIdentifier(), expiresAt: sessionExpiresAt,
