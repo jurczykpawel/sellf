@@ -39,13 +39,15 @@ export default {
         await r.click(edit, { wide: true });
         const section = r.page.getByRole('navigation', { name: m('admin.products.form.sections.nav') }).getByRole('button', { name: new RegExp(`^${m('admin.products.form.sections.sales.title')}`) });
         await r.click(section, { wide: true });
-        const dates = r.page.locator('input[type="datetime-local"]:visible');
+        // The same section has the sale-price end date, so take the pair that stands next to each other.
+        const window = r.page.locator('div.grid').filter({ hasText: m('admin.products.form.availableFrom') }).filter({ hasText: m('admin.products.form.availableUntil') }).last();
+        const dates = window.locator('input[type="datetime-local"]');
         const [from, until] = nextWeek();
         await r.click(dates.first(), { act: () => dates.first().fill(from) });
         await r.click(dates.nth(1), { act: () => dates.nth(1).fill(until) });
         const waitlist = r.page.getByRole('checkbox', { name: new RegExp(m('admin.products.form.waitlist.enableWaitlist')) });
         await r.click(waitlist, { act: () => waitlist.check() });
-        await r.shot(this.shot.name, [dates.first().locator('xpath=ancestor::div[contains(@class,"grid")][1]'), waitlist.locator('xpath=..')], 14, 440);
+        await r.shot(this.shot.name, [window, waitlist.locator('xpath=..')], 14, 440);
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         await r.click(save, { act: async () => { await save.click(); await save.waitFor({ state: 'detached' }); }, wide: true });
       },
@@ -97,7 +99,7 @@ export default {
         const dialog = r.page.getByRole('dialog');
         const row = dialog.getByText('200').first();
         await r.look(row);
-        await r.shot(this.shot.name, [row, dialog.getByRole('heading').first()], 8, 440);
+        await r.shot(this.shot.name, [row, dialog.getByRole('heading').first()], 8, 600);
       },
     },
   ],
