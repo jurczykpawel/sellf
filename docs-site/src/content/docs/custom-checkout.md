@@ -192,7 +192,7 @@ If the cart changes during payment preparation, Sellf stops before confirmation 
 
 Pausing a product keeps the buyer's purchase in **My products**, but stops access to its content, login wall and element gates. An authenticated owner, including one whose saved access has expired, receives HTTP 200 with `hasAccess: false` and `reason: "inactive"` from `/api/public/products/{slug}/access`; this response describes the saved purchase and does not grant access. The content endpoint returns HTTP 403. An inactive product without ownership remains unavailable. Archiving a product keeps existing buyers' content available while their access is valid. Buyers whose archived access has expired still see the expired-access page; `/access` returns HTTP 200 with `hasAccess: false` and `reason: "expired"`, and the content endpoint returns HTTP 403. For either paused or archived products, the login wall sends buyers with expired access to `/p/{slug}` without granting content access. Gate verification with a valid token also works without Sellf cookies after archiving; it still checks the buyer’s current entitlement.
 
-Closing a sale window (`available_until`) prevents new purchases; buyers with valid access keep the product page, protected content, login wall and element gates. Anonymous visitors, buyers without access and expired grants cannot open the closed offer. Pausing and archiving retain the behavior described above.
+Closing a sale window (`available_until`) ends regular sales. Buyers with valid access keep the product page, protected content, login wall and element gates. Anonymous visitors, buyers without access and expired grants cannot open the closed offer. Pausing and archiving retain the behavior described above.
 
 In the product list, **Escape** closes the **More actions** menu and returns focus to its button, including when an action inside the menu has focus. If the product stays in the results when the list refreshes, focus stays on its button. If the product disappears from the results, the menu closes. Focus moves to the results area if it was on the menu or its button.
 
@@ -201,6 +201,22 @@ In the product list, **Escape** closes the **More actions** menu and returns foc
 The login wall snippet hides the page in the visitor's browser; for downloads and paid files, use element gating, which your server can verify.
 
 Your server sends the visitor's gate token to `POST /api/loginwall/verify` and acts only on `{"access": true}`. Send the address of the page that shows the gate in the `origin` field (for example `{"product": "slug", "origin": "https://your-site.example"}`): a token issued for another page is then refused. The browser check does this on its own. The limit is 120 checks a minute for each signed-in buyer, so one server can ask for all its buyers. Requests without a valid signed-in token share 120 a minute for each network. A `429` answer means the check was not made: answer your visitor with `503` ("try again in a moment"), not with a refusal. The examples in the gate snippet window do this; update a copy made earlier.
+
+## Renewing expired access
+
+A signed-in buyer can pay for another period after their access expires. For example, a course costs PLN 79 for 30 days and renewal costs PLN 49 for 14 days. The buyer gets all 14 days from the moment Sellf grants access, even if they waited a month. Set `renewal_after_sale` to allow renewal after the regular sale ends. A free recording can have a paid renewal price once free access is no longer available.
+
+Use the shop's Stripe checkout for one unit in the product currency. Leave out coupons, add-ons, custom amounts and `repurchase`. A renewal at the promotional price counts toward the promotion limit. The license key keeps its own term.
+
+For a custom checkout, send the offer the buyer saw along with `productId` to `POST /api/create-payment-intent`.
+
+```json
+{"renewal":{"shown_unit_price":49,"currency":"PLN","shown_days":14,"access_version":7}}
+```
+
+- On 401, ask the buyer to sign in. On 403 `renewal_unavailable`, check `reason`. For `free_available`, offer free access. For `payment_pending`, wait for the bank transfer to clear.
+- On 409 `renewal_changed`, show the new `offer` and ask the buyer to confirm it. On 409 `renewal_pending`, return to the existing payment. If you no longer have the checkout tab, send `{"productId":"…","expireOnly":true,"renewal":true}` to the same endpoint while signed in to close your unpaid renewal. Wait for 200 before starting again. A payment awaiting bank approval still occupies the slot.
+- After payment, changes to the product leave the agreed term intact. If the access was revoked, changed or placed in dispute during payment, check the payment in the reconciliation list. Sellf withholds the new period. A full refund of a granted renewal removes only that period.
 
 ## Access from several purchases
 

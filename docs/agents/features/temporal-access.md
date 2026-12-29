@@ -85,7 +85,17 @@ At `access_expires_at <= now()` access has expired in SQL, `filterActiveAccess` 
 The server calls `getAccessRenewalOffer(productId)` in `lib/access/renewal.ts`. It obtains the confirmed user from
 `auth.getUser()` and calls the service-only `access_renewal_offer(p_user_id, p_product_id)`. The result is
 `{access_id, access_version, unit_price, currency, duration_days}` or `{reason}`. A failed read yields no offer.
-The buyer interface and payment flow do not call this service yet.
+The [checkout](order-placement-and-checkout.md#access-renewal-checkout) uses the offer for explicit renewal requests.
+The shared `private.renewal_access` checks the account and period independently of the current product settings.
+For a paid pending order, `_complete_stripe_payment_with_holds` checks that right under lock against the
+saved access ID and version. A missing or changed right puts the payment on the reconciliation list
+(`renewal_access_changed`) without granting a period. Further deliveries keep that decision. Already
+completed orders follow normal deduplication.
+
+`_order_grant_and_record` passes the saved main line duration, including inherited days, to
+`grant_product_and_bundle_components`. The new period starts at grant time. Product edits and the sale
+deadline after payment leave the agreed term intact. License duration follows `license_duration_days`.
+A full refund or lost dispute removes only this source. A win restores its original term.
 
 - Require the account's own expired row and a finite end at or before now from
   `access_entitled_end(user, product, NULL)` with `live = false`. Revocation removes the row. A component needs

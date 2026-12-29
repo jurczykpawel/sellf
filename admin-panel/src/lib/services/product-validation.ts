@@ -141,7 +141,7 @@ export class ProductValidationService {
     const expiresAt = existingAccess.access_expires_at 
       ? new Date(existingAccess.access_expires_at) 
       : null;
-    const isExpired = expiresAt && expiresAt < new Date();
+    const isExpired = expiresAt && expiresAt <= new Date();
 
     return {
       hasAccess: !isExpired,

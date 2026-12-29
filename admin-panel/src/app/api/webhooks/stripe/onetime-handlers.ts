@@ -187,11 +187,11 @@ export async function handlePaymentIntentSucceeded(
   // The address the shop saved: a buyer can rewrite receipt_email with the publishable key.
   const customerEmail = paymentIntent.metadata?.email || paymentIntent.receipt_email;
 
-  if (paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
+  if (paymentIntent.metadata?.sellf_renewal === 'true' || paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
     const checkout = await resolveIntentCheckout(await getStripeServer(), supabase, paymentIntent);
     if (checkout.kind === 'pending') return { processed: false, message: 'Awaiting paid checkout session' };
     if (checkout.kind === 'foreign') return { processed: true, message: 'Skipped: foreign instance' };
-    if (checkout.kind === 'managed') return handleCheckoutSessionCompleted(checkout.session, supabase);
+    if (checkout.kind === 'managed' || checkout.kind === 'renewal') return handleCheckoutSessionCompleted(checkout.session, supabase);
     return { processed: false, message: 'Missing product_id or email in payment intent' };
   }
 

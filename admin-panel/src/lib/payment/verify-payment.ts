@@ -520,7 +520,7 @@ export async function verifyPaymentSession(
       const intent = await stripe.paymentIntents.retrieve(sessionId);
       if (intent.status === 'succeeded') {
         const checkout = await resolveIntentCheckout(stripe, serviceClient, intent);
-        if (checkout.kind === 'managed') return verifyPaymentSession(checkout.session.id, user);
+        if (checkout.kind === 'managed' || checkout.kind === 'renewal') return verifyPaymentSession(checkout.session.id, user);
         if (checkout.kind === 'pending') return {
           session_id: sessionId, status: 'processing', payment_status: null, access_granted: false, reconciliation_error: 'transient',
         };
@@ -871,13 +871,13 @@ export async function verifyPaymentIntent(
       };
     }
 
-    if (paymentIntent.status === 'succeeded' && (paymentIntent.managed_payments?.enabled || !paymentIntent.metadata?.product_id ||
+    if (paymentIntent.status === 'succeeded' && (paymentIntent.metadata?.sellf_renewal === 'true' || paymentIntent.managed_payments?.enabled || !paymentIntent.metadata?.product_id ||
         !(paymentIntent.receipt_email || paymentIntent.metadata?.email))) {
       const checkout = await resolveIntentCheckout(stripe, serviceClient, paymentIntent);
       const intent = { payment_intent_id: paymentIntent.id, status: paymentIntent.status, amount: paymentIntent.amount };
       if (checkout.kind === 'foreign') return { ...intent, access_granted: false, error: OTHER_INSTALLATION_ERROR };
       if (checkout.kind === 'pending') return { ...intent, access_granted: false, reconciliation_error: 'transient', error: 'Awaiting paid checkout session' };
-      if (checkout.kind === 'managed') {
+      if (checkout.kind === 'managed' || checkout.kind === 'renewal') {
         // Payment references distinguish receipts by the presence of session_id.
         const { session_id: sessionId, amount_total: total, ...verified } = await verifyPaymentSession(checkout.session.id, user);
         if (sessionId !== checkout.session.id) throw new Error('Checkout session mismatch');

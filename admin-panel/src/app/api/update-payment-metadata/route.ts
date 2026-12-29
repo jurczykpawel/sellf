@@ -15,6 +15,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { assertStripeObjectOwnership } from '@/lib/api/ownership';
+import { checkRenewal } from '@/lib/orders/renewal-checkout';
+import { checkoutExpirationProblem, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { prepareBuyerTaxIdentity } from '@/lib/stripe/buyer-tax-check';
@@ -162,7 +164,9 @@ export async function POST(request: NextRequest) {
     // Verify HMAC binding. The token is computed at session-creation time
     // over (stripe_object_id, user_id, product_id) with a server secret;
     // a leaked clientSecret alone is no longer enough to mutate metadata.
+    const renewal = bindingToken.startsWith('r.') ? bindingToken.split('.')[1] : undefined;
     const bindingOk = verifyCheckoutBinding(bindingToken, {
+      renewal,
       stripeObjectId,
       userId: sessionUserId,
       productId,
@@ -346,6 +350,28 @@ export async function POST(request: NextRequest) {
         },
       };
     }
+    const checkBeforePayment = async () => {
+      if (!renewal) return null;
+      const admin = createAdminClient();
+      const { data: line, error } = await admin.from('payment_line_items')
+        .select('unit_price,currency,access_duration_override,payment_transactions!inner(session_id,status,user_id)')
+        .eq('payment_transactions.session_id', stripeObjectId).eq('payment_transactions.status', 'pending')
+        .eq('payment_transactions.user_id', sessionUserId!).eq('item_type', 'main_product').single();
+      if (error || !line?.access_duration_override) return NextResponse.json({ success: false, error: 'Order unavailable' }, { status: 409 });
+      const checked = await checkRenewal(productId, {
+        shown_unit_price: line.unit_price, currency: line.currency, shown_days: line.access_duration_override,
+        access_version: Number(renewal.split(':')[1]),
+      }, renewal);
+      if (!checked.ok) {
+        const closed = await expireBoundCheckoutSession(stripe, admin, { clientSecret, bindingToken });
+        const problem = checkoutExpirationProblem(closed);
+        if (problem) return NextResponse.json({ success: false, ...problem }, { status: problem.status });
+        return NextResponse.json({ success: false, ...checked }, { status: checked.status });
+      }
+      return null;
+    };
+    const refusal = await checkBeforePayment();
+    if (refusal) return refusal;
     // "Pay" holds the limited code and sale units for this session, until the session ends.
     if (!isSubscription && (stripeMetadata.coupon_id || profileProduct!.sale_quantity_limit != null)) {
       let buyerEmail: string | null = null;
@@ -476,7 +502,7 @@ export async function POST(request: NextRequest) {
       if (!saved || !await saveDeliveryConsent()) {
         return NextResponse.json({ success: false, code: 'details_not_saved' }, { status: 503 });
       }
-      return NextResponse.json({ success: true });
+      return await checkBeforePayment() ?? NextResponse.json({ success: true });
     };
 
     if (usesProfile) {

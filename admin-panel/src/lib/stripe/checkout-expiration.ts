@@ -3,6 +3,7 @@
  * @see src/app/api/create-payment-intent/route.ts
  * @see src/app/api/webhooks/stripe/route.ts
  */
+import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
@@ -12,6 +13,13 @@ import type { createAdminClient } from '@/lib/supabase/admin';
 type ExpirationResult =
   | { success: true; outcome: 'closed' | 'action' | 'pending' | 'paid' | 'foreign'; error?: never }
   | { success: false; error: string; status: number };
+
+export function checkoutExpirationProblem(result: ExpirationResult): { status: number; error: string; code?: string } | null {
+  if (!result.success) return { status: result.status, error: result.error };
+  if (result.outcome === 'closed' || result.outcome === 'foreign') return null;
+  const code = { action: CHECKOUT_PAYMENT_ACTION, paid: CHECKOUT_PAYMENT_PAID, pending: CHECKOUT_PAYMENT_PENDING }[result.outcome];
+  return { status: 409, code, error: 'Check the previous payment' };
+}
 
 export async function abandonPendingCheckoutSession(
   supabase: ReturnType<typeof createAdminClient>,
@@ -120,6 +128,7 @@ export async function expireBoundCheckoutSession(
     if (!productId || typeof input.bindingToken !== 'string' || !verifyCheckoutBinding(input.bindingToken, {
       stripeObjectId: sessionId,
       userId: session.metadata?.user_id || null,
+      renewal: input.bindingToken.startsWith('r.') ? input.bindingToken.split('.')[1] : undefined,
       productId,
     })) {
       return { success: false, error: 'Invalid checkout binding', status: 403 };
