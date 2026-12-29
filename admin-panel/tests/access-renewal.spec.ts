@@ -70,21 +70,22 @@ async function stripe(page: Page, item: Item, mode: 'pay' | 'pending' | 'changed
       }),
     }), { version: 'dahlia' }) });
   }, { sid, amount, item });
-  if (mode === 'unavailable') return;
-  let checks = 0, changed = false;
+  if (mode === 'unavailable') return () => {};
+  // The test ends the wait: React's development double effect sends two checks at once.
+  let settled = false, changed = false;
   await page.route('**/api/create-payment-intent', async route => {
     const body = route.request().postDataJSON();
     if (body.expireOnly) {
       if (mode === 'processing') return route.fulfill({ status: 409, json: { code: 'CHECKOUT_PAYMENT_PENDING' } });
       if (mode === 'pending' && body.renewal) {
         expect(body).toEqual({ productId: item.id, expireOnly: true, renewal: true });
-        if (++checks === 1) return route.fulfill({ status: 409, json: { code: 'CHECKOUT_PAYMENT_PENDING' } });
+        if (!settled) return route.fulfill({ status: 409, json: { code: 'CHECKOUT_PAYMENT_PENDING' } });
       }
       return route.fulfill({ json: { success: true } });
     }
     expect(body.renewal).toEqual({ shown_unit_price: changed ? 59 : 49, shown_days: changed ? 14 : 30, currency: 'PLN', access_version: 1 });
     for (const key of ['couponCode','customAmount','repurchase','bumpProductIds','currency']) expect(body).not.toHaveProperty(key);
-    if (mode === 'pending' && checks < 2) return route.fulfill({ status: 409, json: { code: 'renewal_pending' } });
+    if (mode === 'pending' && !settled) return route.fulfill({ status: 409, json: { code: 'renewal_pending' } });
     if (mode === 'pay') {
       const result = await db.rpc('place_order', {
         p_order: { product_id: item.id, session_id: sid, user_id: buyer.userId, customer_email: buyer.email, currency: 'PLN',
@@ -112,6 +113,7 @@ async function stripe(page: Page, item: Item, mode: 'pay' | 'pending' | 'changed
     }
     return route.fulfill({ json: { success: true } });
   });
+  return () => { settled = true; };
 }
 
 async function pay(page: Page) {
@@ -290,11 +292,12 @@ for (const width of [390, 1440]) test.describe(width + 'px', () => {
   for (const mode of ['changed','disabled','pending','processing'] as const) test(mode, async ({ page }) => {
     const item = await product();
     await signIn(page);
-    await stripe(page, item, mode);
+    const settlePayment = await stripe(page, item, mode);
     await page.goto(item.url);
     if (mode === 'pending') {
       await page.getByRole('button', { name: 'Zamknij poprzednią kasę' }).click();
       await expect(page.getByText(pl.checkout.checkingPayment)).toBeVisible();
+      settlePayment();
       await expect(page.locator('#fullName')).toBeVisible({ timeout: 20000 });
     } else {
       await pay(page);
