@@ -14,6 +14,7 @@ const buyer = party.extend({
   first_name: z.string().optional(), last_name: z.string().optional(), email: z.string().optional(),
 }).passthrough();
 const storedDetailsSchema = z.object({
+  stripe_tax_country: z.string().regex(/^[A-Z]{2}$/).optional().catch(undefined),
   buyer: buyer.nullish().catch(null),
   recipient: party.extend({ differs: z.boolean() }).nullish().catch(null),
   phone: z.object({ v: z.literal(1), value: z.string() }).nullish().catch(null),

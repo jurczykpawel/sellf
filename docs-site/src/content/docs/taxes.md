@@ -63,12 +63,18 @@ can retry with **Pay** or by changing the billing details.
 
 ### A tax warning in order details
 
-For a one-time purchase on the product page, a warning means that Stripe
-used a different buyer country, VAT number or both from the data Sellf
-accepted for tax calculation. The order stays paid and the buyer keeps access.
-Compare the billing country and VAT number in Stripe with the buyer on the
-order. Check the tax charged, any reverse charge and the invoice. The warning
-also appears as `order.taxMismatch` in [purchase webhooks](/webhooks/).
+On the product page, Sellf checks one-time purchases and the first invoice
+of a new subscription. A warning means the country, VAT number or both in
+the paid Stripe session differ from the details Sellf accepted for tax
+calculation. If the checkout profile has no buyer section, Sellf uses the
+country saved on the buyer's account or defaults to Poland. This does not
+replace the invoice address.
+
+Check the billing details, tax charged, any reverse charge and the invoice
+in Stripe. The order stays paid and the buyer keeps access. The warning also
+appears in [webhooks](/webhooks/) as `order.taxMismatch` for a purchase or
+`invoice.taxMismatch` for the first subscription invoice. Renewals do not
+repeat the check.
 
 Enable Stripe Tax and configure the business address and tax registrations in Stripe.
 In Stripe's tax settings also choose the default product tax code that fits what you

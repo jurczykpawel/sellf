@@ -445,7 +445,8 @@ export default function CustomPaymentForm({
             termsAccepted: showTos ? termsAccepted : undefined,
             deliveryConsent: consent?.accepted,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
-            ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
+            ...(!profile && { invoice: invoiceSection.toSubmit() }),
+            ...((!profile || taxKey) && { country: invoice.country || 'PL' }),
             customFieldValues:
               customFieldDefs.length > 0 ? customFieldValues : undefined,
           }),

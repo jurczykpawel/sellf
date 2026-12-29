@@ -23,14 +23,15 @@ const result = (gross: number, trial = false) => ({
     recurring: trial ? { dueNext: summary(gross, gross - 20000) } : null },
 });
 const tree = (country: string, subscription = false, trial = false, extras = {}) =>
-  React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' },
-    React.createElement(PaymentForm, {
+  React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC',
+    children: React.createElement(PaymentForm, {
       product: { id: 'course', currency: 'PLN', product_type: subscription ? 'subscription' : 'one_time', billing_interval: 'month', billing_interval_count: 1 },
       trialDays: trial ? 7 : null, invoice: { fullName: 'Jan Kowalski', country }, taxMode: 'stripe_tax',
       email: 'buyer@example.com', clientSecret: 'cs_test_form_secret_x', bindingToken: 'binding',
       onEmailChange: vi.fn(), profileForm: { errors: [], validate: () => true },
       pricing: { totalPayable: 200, basePrice: 200 }, ...extras,
-    } as unknown as React.ComponentProps<typeof PaymentForm>));
+    } as unknown as React.ComponentProps<typeof PaymentForm>),
+  });
 const button = () => document.querySelector<HTMLButtonElement>('button[type=submit]')!;
 const ready = (gross: number, trial = false) => waitFor(() => {
   expect(button().disabled).toBe(false);
@@ -43,7 +44,7 @@ beforeEach(() => {
   checkout.updateBillingAddress.mockResolvedValue(result(24600));
   checkout.updateTaxIdInfo.mockResolvedValue(result(24600));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
 it.each([[false, false], [true, false], [true, true]])('requires a new click for a revised quote (subscription %s, trial %s)', async (sub, trial) => {
   checkout.updateBillingAddress.mockResolvedValue(result(24600, trial));
@@ -278,4 +279,59 @@ it.each(['updateEmail', 'updateBillingAddress'] as const)('stops Pay on an error
   fireEvent.click(button());
   expect((await view.findByRole('alert')).textContent).toContain('Network');
   expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it.each(['PL', 'DE'])('sends %s for a profile without a buyer or country selector', async country => {
+  const profile = { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] };
+  const view = render(tree(country, false, false, {
+    product: { id: 'course', currency: 'PLN', checkout_profile: profile },
+    invoice: { fullName: '', country }, profileHandled: true,
+    profileForm: { errors: [], validate: () => true, person: {}, buyerType: 'person', values: { quantity: 1 } },
+  }));
+  await ready(246);
+  expect(view.queryByLabelText('Kraj zamieszkania')).toBeNull();
+  expect(checkout.updateBillingAddress).toHaveBeenLastCalledWith(expect.objectContaining({ address: expect.objectContaining({ country }) }));
+  fireEvent.click(button());
+  await waitFor(() => expect(checkout.confirm).toHaveBeenCalledOnce());
+  const saved = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+  expect(saved.country).toBe(country);
+  expect(saved.moduleValues).toEqual({ quantity: 1 });
+  expect(saved.invoice).toBeUndefined();
+});
+
+it.each(['preview', 'payment'])('stops waiting for the %s request after 15 seconds', async step => {
+  vi.useFakeTimers();
+  // happy-dom schedules AbortSignal.timeout on its own clock.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+    return controller.signal;
+  });
+  const pending = vi.fn<typeof fetch>((_, init) => new Promise((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+  }));
+  vi.mocked(fetch).mockImplementation(pending);
+  const view = render(tree('IE', false, false, step === 'preview' ? irish : {}));
+  await advance(250);
+  if (step === 'payment') fireEvent.click(button());
+  await advance(14900);
+  expect(pending).toHaveBeenCalledOnce();
+  expect(button().disabled).toBe(true);
+  await advance(101);
+  expect(view.getByRole('alert').textContent).toBeTruthy();
+  expect(button().disabled).toBe(false);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('ignores a preview error for the previous cart', async () => {
+  vi.useFakeTimers();
+  const old = Promise.withResolvers<Response>();
+  vi.mocked(fetch).mockReturnValueOnce(old.promise);
+  const view = render(tree('IE', false, false, irish));
+  await advance(250);
+  expect(fetch).toHaveBeenCalledOnce();
+  view.rerender(tree('IE', false, false, { ...irish, cartSignature: 'changed' }));
+  await act(async () => old.reject(new Error('Unavailable')));
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(button().disabled).toBe(true);
 });

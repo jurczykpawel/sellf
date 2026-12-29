@@ -63,13 +63,18 @@ może ponowić próbę przyciskiem „Zapłać” lub zmienić dane rozliczeniow
 
 ### Ostrzeżenie o podatku w szczegółach zamówienia
 
-Przy jednorazowym zakupie na stronie produktu ostrzeżenie oznacza, że kraj
-nabywcy, numer VAT lub oba te pola w Stripe różnią się od danych, które Sellf
-przyjął do obliczenia podatku. Zamówienie pozostaje opłacone, a kupujący
-zachowuje dostęp. Porównaj kraj i numer VAT w Stripe z danymi nabywcy
-w zamówieniu. Sprawdź naliczony podatek, ewentualne odwrotne obciążenie
-i fakturę. Ostrzeżenie trafia również do pola `order.taxMismatch`
-w [webhooku zakupu](/pl/webhooks/).
+Przy zakupie na stronie produktu Sellf sprawdza zamówienia jednorazowe
+i pierwszą fakturę nowego abonamentu. Ostrzeżenie oznacza, że w opłaconej
+sesji Stripe kraj nabywcy, numer VAT lub oba te pola różnią się od danych
+przyjętych do obliczenia podatku. W profilu kasy bez modułu „Nabywca”
+Sellf korzysta z kraju zapisanego na koncie kupującego. Jeśli go nie ma,
+przyjmuje Polskę. Ta reguła nie zmienia adresu do faktury.
+
+Sprawdź w Stripe dane rozliczeniowe, naliczony podatek, ewentualne odwrotne
+obciążenie i fakturę. Zamówienie pozostaje opłacone, a kupujący zachowuje
+dostęp. Ostrzeżenie znajdziesz też w [webhookach](/pl/webhooks/) w polu
+`order.taxMismatch` dla zakupu lub `invoice.taxMismatch` dla pierwszej
+faktury abonamentu. Przy odnowieniu Sellf nie powtarza porównania.
 
 Włącz Stripe Tax i ustaw w Stripe adres firmy oraz rejestracje podatkowe. W ustawieniach
 podatków Stripe wybierz też domyślny kod podatkowy pasujący do tego, co sprzedajesz: poza

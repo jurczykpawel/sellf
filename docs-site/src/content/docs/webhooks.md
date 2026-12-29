@@ -137,10 +137,13 @@ An automation that adds up revenue in the product currency reads `baseAmount` (a
 
 ### `purchase.completed` — VAT tax snapshot
 
-For one-time Stripe Tax purchases on the product page, `data.order.taxMismatch`
-appears only if the paid session differs from the billing data accepted for tax
-calculation. Values are `country` (buyer country), `tax_id` (VAT number) or
-`both`. Flag the order for review and keep the paid amount and access unchanged.
+For Stripe Tax on the product page, `purchase.completed` includes
+`data.order.taxMismatch` for a one-time purchase and `invoice.paid` includes
+`data.invoice.taxMismatch` for the first invoice of a new subscription.
+The field appears only when the paid session differs from the details Sellf
+accepted for tax calculation. Values are `country` (buyer country), `tax_id`
+(VAT number) or `both`. Flag the order for review and keep the paid amount
+and access unchanged. Renewals omit this field.
 
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax
 snapshot captured from Stripe at purchase. **All amounts are in minor units**

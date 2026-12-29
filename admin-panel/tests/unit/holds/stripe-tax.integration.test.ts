@@ -30,7 +30,7 @@ it.each(['valid', 'invalid', 'unavailable'] as const)('saves the guest company a
   expect(await preview.json()).toEqual({ taxId });
   expect((await orderOf(opened.body.checkoutSessionId)).order_details?.buyer).toBeUndefined();
   expect(await pay(opened, course.id, email, { invoice })).toMatchObject({ status: 200, body: { success: true, taxId } });
-  expect((await orderOf(opened.body.checkoutSessionId)).order_details.buyer).toMatchObject({ nip: vat, tax_id_vies: status, country: 'DE' });
+  expect((await orderOf(opened.body.checkoutSessionId)).order_details.buyer).toMatchObject({ nip: vat, tax_id_vies: status, stripe_tax_id_used: !!taxId, country: 'DE' });
   expect(create.mock.calls[0][0]).toMatchObject({ tax_id_collection: { enabled: true }, automatic_tax: { enabled: true } });
 });
 
@@ -45,7 +45,10 @@ it('settles the revised cart with a quantity, discount, add-on and exclusive tax
   const { checkoutSessionId, clientSecret, bindingToken } = first.body;
   const changed = await openCheckout({ productId: course.id, clientSecret, bindingToken, bumpProductIds: [extra.id], quantity: 2, couponCode: code.code });
   expect(changed).toMatchObject({ status: 200, body: { checkoutSessionId, amount: 14000 } });
-  expect(await pay(changed, course.id, email, { moduleValues: { quantity: 2 } })).toMatchObject({ status: 200 });
+  expect(await pay(changed, course.id, email, { country: 'DE', moduleValues: { quantity: 2 } })).toMatchObject({ status: 200 });
+  const details = (await orderOf(checkoutSessionId)).order_details;
+  expect(details.stripe_tax_country).toBe('DE');
+  expect(details.buyer).toBeUndefined();
   const paid = await db.rpc('process_stripe_payment_completion_with_bump', {
     session_id_param: checkoutSessionId, product_id_param: course.id, customer_email_param: email,
     amount_total: 17220, amount_subtotal_param: 14000, bump_product_ids_param: [extra.id], currency_param: 'PLN', stripe_payment_intent_id: 'pi_' + checkoutSessionId.slice(8),
@@ -66,7 +69,7 @@ it('checks the organization buyer in the checkout profile even without an openin
   const saved = await pay(opened, course.id, email, { moduleValues: { buyer } });
   expect(saved).toMatchObject({ status: 200, body: { success: true, taxId: null } });
   expect((await orderOf(opened.body.checkoutSessionId)).order_details.buyer)
-    .toMatchObject({ country: 'DE', nip: buyer.nip, tax_id_vies: 'invalid' });
+    .toMatchObject({ country: 'DE', nip: buyer.nip, tax_id_vies: 'invalid', stripe_tax_id_used: false });
 });
 
 it('retains the invoice number but records the choice to calculate without it', async () => {

@@ -53,12 +53,14 @@ fixtures may insert readable secrets directly.
 
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
-### One-time Stripe Tax purchases
+### Stripe Tax on the product page
 
-`purchase.completed` includes `data.order.taxMismatch` only for a mismatch in
-the paid Elements session. Send the order's `metadata.tax_mismatch` value
-(`country`, `tax_id` or `both`) without copying a second VAT number. Delivery
-identity, invoice data and charged totals remain unchanged.
+Send the order's `metadata.tax_mismatch` (`country`, `tax_id` or `both`) only
+for a difference in the paid Elements session. Use `data.order.taxMismatch`
+in `purchase.completed` and `data.invoice.taxMismatch` in `invoice.paid` for
+the first invoice of a new subscription. Retries read the stored invoice order.
+Omit the field for renewals and sessions without a subscription tax decision.
+Delivery identity, invoice data and charged totals remain unchanged.
 
 ### Managed Payments
 

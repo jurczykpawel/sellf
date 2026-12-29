@@ -323,6 +323,7 @@ export async function POST(request: NextRequest) {
     // a checkout profile validates its modules; every other checkout runs the invoice section,
     // also when an older client sends the flat fields.
     const usesProfile = !isSubscription && profileProduct?.checkout_profile != null;
+    const personCountry = typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : 'PL';
     let standard: { buyer: BuyerDetails; metadata: Record<string, string>; recipientToStore: StoredRecipient | null } | null = null;
     if (!usesProfile) {
       if (typeof fullName === 'string' && fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) {
@@ -337,7 +338,6 @@ export async function POST(request: NextRequest) {
       );
       if (!section.ok) return NextResponse.json({ success: false, errors: section.errors }, { status: 422 });
       const party = section.buyer;
-      const personCountry = typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : 'PL';
       const buyer = buildBuyerDetails(party
         ? { firstName, lastName, fullName, termsAccepted, needsInvoice: true, buyerType: 'organization', nip: party.nip, companyName: party.company_name, address: party.address, city: party.city, postalCode: party.postal_code, country: party.country }
         : { firstName, lastName, fullName, termsAccepted, needsInvoice: false, buyerType: 'person', country: personCountry }, 'checkout');
@@ -530,9 +530,10 @@ export async function POST(request: NextRequest) {
       const text = (key: string) => typeof party?.[key] === 'string' ? party[key] as string : undefined;
       const tax = stripeTax
         ? await prepareBuyerTaxIdentity(stripe, {
-          country: text('country'), taxId: text('nip'),
+          country: text('country') ?? personCountry, taxId: text('nip'),
         }, party?.tax_id_vies as ViesStatus | undefined, omitTaxId === true)
         : null;
+      if (tax && !party) result.details.stripe_tax_country = personCountry;
       if (tax && party?.nip) party.stripe_tax_id_used = !!tax.taxId;
       if (tax?.vies && party) party.tax_id_vies = tax.vies;
       const rawQuantity = result.quantity;
@@ -571,12 +572,13 @@ export async function POST(request: NextRequest) {
     const { buyer, metadata, recipientToStore } = standard!;
     const customError = await persistCustomFields();
     if (customError) return customError;
-    if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata });
-    else await stripe.paymentIntents.update(stripeObjectId, { metadata });
-
     const tax = stripeTax ? await prepareBuyerTaxIdentity(stripe, {
       country: buyer.country, taxId: buyer.nip, address: buyer.address, city: buyer.city, postalCode: buyer.postal_code,
     }, undefined, omitTaxId === true) : null;
+    if (tax && isSubscription && isCheckoutSession) metadata.stripe_tax_id_used = String(!!tax.taxId);
+    if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata });
+    else await stripe.paymentIntents.update(stripeObjectId, { metadata });
+
     if (tax && stripeTaxCustomerId && isSubscription) await tax.apply(stripeTaxCustomerId);
 
     // The buyer details must be stored with the order before the payment can be confirmed;

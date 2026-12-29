@@ -101,13 +101,24 @@ uses `omitTaxId` to decline the number for that quote. The server still checks
 the invoice number and saves `buyer.stripe_tax_id_used` with it. A profile
 person sends the billing country used in Elements.
 
-For one-time Elements payments with automatic tax, both verification and Stripe
-events pass the owning session to `deliverClaimedOrder`. Compare its country
-and normalized VAT number with the saved buyer and server decision. Skip
-country comparison when either country is missing. A Stripe backfill is
-not an independent VAT decision. Save `metadata.tax_mismatch` on the order
-and emit `order.taxMismatch` in the same fulfillment attempt. Access and the
-paid total stay unchanged. See `payment/stripe-tax-buyer.integration.test.ts`.
+For automatic tax on the product page, `taxMismatch` compares the paid Elements
+session (`elements` or `custom` depending on webhook API version) with the server
+decision. Compare countries only when both are known and VAT numbers only with
+`tax_id_collection.enabled`. Keep access and the paid total unchanged.
+
+- One-time verification and Stripe events pass the session to `deliverClaimedOrder`.
+  A profile without a buyer module uses the country from
+  `useInvoiceData` (account country or PL) without a selector. Save it as
+  `order_details.stripe_tax_country` before confirmation. Use it when Stripe
+  fills missing buyer details, leaving the invoice address untouched.
+- Subscriptions save `stripe_tax_id_used` as a string alongside the country and
+  VAT number in Checkout Session metadata. On `subscription_create`,
+  `handleInvoicePaid` uses that session alone for comparison and inserts
+  `metadata.tax_mismatch` with the order. Skip the check for older sessions
+  without the decision, unavailable sessions and renewals. Session lookup
+  failure still allows invoice booking, access and mail.
+
+See `payment/stripe-tax-buyer.integration.test.ts` and `payment/buyer-save.integration.test.ts`.
 
 The button waits for the latest preview. Its amount and both summaries use the last Stripe
 response, with inclusive and exclusive tax added together for the tax row. Before `confirm()`,

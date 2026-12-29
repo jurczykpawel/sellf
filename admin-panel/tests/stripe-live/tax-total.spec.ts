@@ -8,7 +8,7 @@ import { test, clickNativeCheckoutPay, waitForNativeCheckoutReady } from '../hel
 import { acceptAllCookies } from '../helpers/consent';
 import { waitForHydration } from '../helpers/hydration';
 import { declineLinkSignup } from '../helpers/stripe-link';
-import { clearPaidCheckout, testStripe } from '../helpers/stripe-test-events';
+import { clearPaidCheckout, recordedEvent, sendStripeEvent, testStripe } from '../helpers/stripe-test-events';
 
 const buyers = [
   { id: 'pl', nip: '1234563218', netCharge: 24600, vies: undefined },
@@ -20,41 +20,54 @@ const buyers = [
 
 if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
   test.beforeAll(async () => {
-    expect((await testStripe().accounts.retrieve()).id).toBe(process.env.STRIPE_TAX_TEST_ACCOUNT);
+    expect((await testStripe().accounts.retrieve(null)).id).toBe(process.env.STRIPE_TAX_TEST_ACCOUNT);
     expect((await db.from('stripe_configurations').select('mode').eq('mode', 'test').throwOnError()).data).toEqual([]);
     expect((await db.from('shop_config').select('tax_mode').single().throwOnError()).data.tax_mode).toBe('stripe_tax');
   });
   test.use({ locale: 'pl', viewport: { width: 1280, height: 1800 } });
   const matrix = [false, true].flatMap(included => ['guest', 'known'].flatMap(entry => buyers.slice(0, 4).map(buyer => ({ included, entry, buyer }))));
   for (const entry of ['account', 'mapped', 'subscription', 'revised']) matrix.push({ included: false, entry, buyer: buyers[entry === 'revised' ? 1 : 3] });
-  matrix.push({ included: false, entry: 'subscription-vat', buyer: buyers[1] });
+  for (const entry of ['subscription-vat', 'subscription-mismatch', 'clover-vat', 'clover-mismatch']) {
+    matrix.push({ included: false, entry, buyer: buyers[1] });
+  }
+  for (const entry of ['subscription-pl', 'subscription-country', 'clover-country', 'clover-pl', 'profile-country', 'profile-pl', 'profile-de']) {
+    matrix.push({ included: false, entry, buyer: buyers[3] });
+  }
   matrix.push({ included: false, entry: 'mismatch', buyer: buyers[1] },
     { included: false, entry: 'country', buyer: buyers[3] },
     { included: false, entry: 'retry', buyer: buyers[4] }, { included: false, entry: 'preview', buyer: buyers[4] });
   for (const { included, entry, buyer } of matrix) {
-    const name = [buyer.id, included ? 'gross' : 'net', entry].join('-');
     const subscription = entry.startsWith('subscription');
     const known = entry === 'known' || subscription;
-    const expected = entry === 'mismatch' ? 'tax_id' : entry === 'country' ? 'country' : undefined;
-    test(name, async ({ page }) => {
+    const expected = entry.endsWith('mismatch') ? 'tax_id' : entry.endsWith('country') ? 'country' : undefined;
+    const profile = entry.startsWith('profile');
+    const webhookFirst = entry.startsWith('clover') || profile || subscription;
+    const eventType = subscription ? 'invoice.paid' : 'purchase.completed';
+    const country = entry.endsWith('-pl') ? 'PL' : webhookFirst && expected === 'country' ? 'US' : 'DE';
+    const name = [buyer.nip ? buyer.id : country.toLowerCase() + '-person', included ? 'gross' : 'net', entry].join('-');
+    test(name, async ({ page, request }) => {
       const slug = 'tax-' + randomUUID();
-      const user = ['account', 'mapped'].includes(entry) ? await createTestUser('tax') : null;
-      const email = user?.email ?? (slug + '@example.com');
+      const user = country === 'US' || ['account', 'mapped', 'profile-de'].includes(entry) ? await createTestUser('tax') : null;
+      const member = subscription ? user ?? await createTestUser('subscription-tax') : null;
+      const email = user?.email ?? member?.email ?? (slug + '@example.com');
       const stripe = testStripe();
       let mapped: string | undefined;
       const product = (await db.from('products').insert({ slug, name: 'Szablony umów', price: 200, currency: 'PLN',
+        ...(profile && { checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } }),
         ...(subscription && { product_type: 'subscription', recurring_price: 200, billing_interval: 'month', billing_interval_count: 1 }),
         is_active: true, price_includes_vat: included, vat_rate: 23, vat_exempt: false }).select('id').single().throwOnError()).data;
       let id: string | null = null;
       const endpoint = randomUUID();
       try {
-        if (!subscription) {
-          // Inspect the persisted event. The local test resolver handles .invalid.
-          await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://tax.invalid/' + slug,
-            secret: randomUUID(), events: ['purchase.completed'], is_active: true, product_filter_mode: 'selected' }).throwOnError();
-          await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product.id }).throwOnError();
-        }
+        // Inspect the persisted event. The local test resolver handles .invalid.
+        await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://tax.invalid/' + slug,
+          secret: randomUUID(), events: [eventType], is_active: true, product_filter_mode: 'selected' }).throwOnError();
+        await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product.id }).throwOnError();
+        if (webhookFirst) await page.route(url => url.pathname === '/payment/success', route => route.fulfill({ contentType: 'text/html', body: 'Paid' }));
         if (user) {
+          if (profile || country === 'US') await db.from('profiles').upsert({
+            id: user.userId, country, ...(country === 'US' && { zip_code: '94105', address_line1: '1 Market St', city: 'San Francisco' }),
+          }).throwOnError();
           if (entry === 'mapped') {
             const customer = await stripe.customers.create({ email, metadata: { sellf_user_id: user.userId } });
             mapped = customer.id;
@@ -66,13 +79,14 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         // A preview without a number, followed by a positive VIES answer on Pay.
         if (entry === 'revised') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.fulfill({ json: { taxId: null } }));
         if (entry === 'retry') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.abort());
-        if (expected) await page.route('**/api/update-payment-metadata', async route => {
+        if (expected && !subscription) await page.route('**/api/update-payment-metadata', async route => {
           const response = await route.fetch();
           const saved = await db.from('payment_transactions').select('order_details').eq('session_id', id!).single().throwOnError();
           const details = saved.data.order_details as { buyer: Record<string, string | boolean> };
           // Pair a real Stripe payment with a different buyer country or VAT decision in the fixture.
           const difference = expected === 'country' ? { country: 'PL' } : { tax_id_vies: 'invalid', stripe_tax_id_used: false };
-          await db.from('payment_transactions').update({ order_details: {
+          if (profile) expect(details).toMatchObject({ stripe_tax_country: country });
+          await db.from('payment_transactions').update({ order_details: profile ? { ...details, stripe_tax_country: 'PL' } : {
             ...details, buyer: { ...details.buyer, ...difference },
           } }).eq('session_id', id!).throwOnError();
           await route.fulfill({ response });
@@ -80,7 +94,12 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         await acceptAllCookies(page);
         await page.goto('/pl/p/' + slug + (known ? '?email=' + email : ''));
         const mail = page.locator('#checkoutEmail');
-        await waitForHydration(user ? page.locator('#fullName') : mail);
+        await waitForHydration(user ? page.locator('[id="buyer.email"]') : mail);
+        if (profile) await expect(page.locator('#personCountry')).toHaveCount(0);
+        if (profile || country === 'US') {
+          await expect(page.getByTestId('order-summary-total')).toContainText(
+            country === 'DE' ? '238,00' : country === 'PL' ? '246,00' : '200,00', { timeout: 30000 });
+        }
         await waitForNativeCheckoutReady(page);
         const container = page.locator('[data-checkout-session-id]');
         id = await container.getAttribute('data-checkout-session-id');
@@ -91,7 +110,7 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
           expect(opened.customer_email).toBe(known || user ? email : null);
         }
         if (!known && !user) await mail.fill(email);
-        await page.locator('#fullName').fill('Jan Kowalski');
+        if (!profile) await page.locator('#fullName').fill('Jan Kowalski');
         if (buyer.nip) {
           await page.locator('#wantInvoice').check();
           await page.locator('#nip').fill(buyer.nip);
@@ -102,10 +121,10 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
           await page.locator('#postalCode').fill(pl ? '00-001' : '10115');
           await page.locator('#city').fill(pl ? 'Warszawa' : 'Berlin');
           await page.locator('#city').blur();
-        } else {
+        } else if (!profile && country !== 'US') {
           await page.locator('#personCountry').selectOption('PL');
           await expect(page.getByTestId('order-summary-total')).toContainText(included ? '200,00' : '246,00');
-          await page.locator('#personCountry').selectOption('DE');
+          await page.locator('#personCountry').selectOption(country);
         }
         const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
         await card.locator('input[name=number]').fill('4242424242424242');
@@ -128,47 +147,65 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         const shown = Number((await button.innerText()).replace(/\D/g, ''));
         expect((await page.getByTestId('order-summary-total').innerText()).replace(/\D/g, '')).toBe(String(shown));
         if (process.env.STRIPE_TAX_SHOTS) await page.screenshot({ fullPage: true, path: process.env.STRIPE_TAX_SHOTS + '/' + name + '.png' });
+        const since = Math.floor(Date.now() / 1000) - 5;
         await clickNativeCheckoutPay(page);
-        await page.waitForURL(/payment-status/, { timeout: 90000 });
+        await page.waitForURL(url => webhookFirst ? url.pathname === '/payment/success' : url.pathname.endsWith('/payment-status'), { timeout: 90000 });
         const session = await stripe.checkout.sessions.retrieve(id!, { expand: ['payment_intent'] });
-        if (subscription) {
-          const sub = await stripe.subscriptions.retrieve(String(session.subscription));
-          const invoice = await stripe.invoices.retrieve(String(sub.latest_invoice));
-          console.log(name, 'button', shown, 'paid', invoice.amount_paid);
-          expect(invoice.amount_paid).toBe(shown);
-          expect(shown).toBe(buyer.netCharge);
-          return;
-        }
-        const pi = session.payment_intent;
-        if (!pi || typeof pi === 'string') throw new Error('Missing payment');
-        console.log(name, 'button', shown, 'paid', pi.amount_received, 'tax', session.total_details?.amount_tax, session.customer_details?.tax_exempt);
-        expect(pi.amount_received).toBe(shown);
-        expect(session.amount_total).toBe(pi.amount_received);
+        const payment = session.payment_intent;
+        const charge = subscription ? (await stripe.invoices.retrieve(String(session.invoice))).amount_paid
+          : payment && typeof payment !== 'string' ? payment.amount_received : null;
+        console.log(name, 'button', shown, 'paid', charge, 'tax', session.total_details?.amount_tax, session.customer_details?.tax_exempt);
+        expect(charge).toBe(shown);
+        expect(session.amount_total).toBe(shown);
         expect(session.total_details?.amount_tax).toBe(shownTax);
-        if (!included) expect(pi.amount_received).toBe(buyer.netCharge);
+        if (!included) expect(shown).toBe(country === 'US' ? 20000 : country === 'PL' ? 24600 : buyer.netCharge);
         if (buyer.id === 'ie') expect(session.customer_details?.tax_ids ?? []).toHaveLength(0);
         if (buyer.id === 'de-valid') expect(session.customer_details?.tax_exempt).toBe('reverse');
-        await expect.poll(async () => (await db.from('payment_transactions').select('amount,status,tax_total,order_details')
-          .eq('session_id', id!).eq('customer_email', email).single()).data, { timeout: 60000 }).toMatchObject({
-          amount: pi.amount_received, status: 'completed', tax_total: session.total_details?.amount_tax,
-          ...(buyer.vies && { order_details: { buyer: { tax_id_vies: entry === 'mismatch' ? 'invalid' : buyer.vies,
+        const orderKey = subscription ? String(session.invoice) : id!;
+        if (webhookFirst) {
+          if (subscription) {
+            expect(session.metadata?.stripe_tax_id_used).toBe(String(!!buyer.nip));
+            // Pair the paid sandbox session with a different saved decision for the first invoice.
+            if (expected) await stripe.checkout.sessions.update(session.id, { metadata: expected === 'country'
+              ? { country: 'PL' } : { stripe_tax_id_used: 'false' } });
+          } else {
+            expect((await db.from('payment_transactions').select('status').eq('session_id', id!).single().throwOnError()).data.status).toBe('pending');
+          }
+          const event = await recordedEvent(subscription ? 'invoice.paid' : 'checkout.session.completed',
+            e => 'id' in e.data.object && e.data.object.id === orderKey, since);
+          if (event.type === 'checkout.session.completed') {
+            console.log(name, event.api_version, event.data.object.ui_mode);
+            expect(event.data.object.ui_mode).toBe('custom');
+          }
+          const delivery = await sendStripeEvent(request, event);
+          expect(delivery.status(), await delivery.text()).toBe(200);
+        }
+        await expect.poll(async () => (await db.from('payment_transactions').select('amount,status,tax_total,order_details,fulfillment_pending')
+          .eq('session_id', orderKey).eq('customer_email', email).single()).data, { timeout: 60000 }).toMatchObject({
+          amount: shown, status: 'completed', tax_total: shownTax, fulfillment_pending: false,
+          ...(profile && { order_details: { buyer: { country }, stripe_tax_country: expected ? 'PL' : country } }),
+          ...(!subscription && buyer.vies && { order_details: { buyer: { tax_id_vies: expected === 'tax_id' ? 'invalid' : buyer.vies,
             ...(buyer.id === 'ie' && { stripe_tax_id_used: false }) } } }),
         });
-        const tx = await db.from('payment_transactions').select('metadata,order_number').eq('session_id', id!).single().throwOnError();
+        const tx = await db.from('payment_transactions').select('metadata,order_number').eq('session_id', orderKey).single().throwOnError();
         expect((tx.data.metadata as Record<string, unknown>).tax_mismatch).toBe(expected);
-        await expect.poll(async () => {
-          const log = await db.from('webhook_logs').select('payload').eq('endpoint_id', endpoint)
-            .eq('event_type', 'purchase.completed').maybeSingle().throwOnError();
-          if (!log.data) return null;
-          const event = await readBuyerPayload(log.data.payload) as { data: { order: Record<string, unknown> } };
-          expect(event.data.order.taxMismatch).toBe(expected);
-          return event;
-        }, { timeout: 30000 }).toMatchObject({ data: { order: {
-          amount: shown, grossTotal: shown, currency: 'PLN', netTotal: shown - shownTax, taxTotal: shownTax,
-        } } });
-        if (expected) {
-          expect((await db.from('guest_purchases').select('session_id').eq('session_id', id!)
+        const log = await db.from('webhook_logs').select('payload').eq('endpoint_id', endpoint).eq('event_type', eventType).single().throwOnError();
+        const event = await readBuyerPayload(log.data.payload) as { data: Record<string, Record<string, unknown>> };
+        const paid = subscription ? event.data.invoice : event.data.order;
+        expect(paid.taxMismatch).toBe(expected);
+        console.log(name, eventType, 'taxMismatch', paid.taxMismatch ?? 'none');
+        if (member) {
+          expect(paid).toMatchObject({ amountPaid: shown / 100, currency: 'PLN', tax: shownTax / 100 });
+          expect((await db.from('user_product_access').select('id').eq('product_id', product.id)
+            .eq('user_id', member.userId).throwOnError()).data).toHaveLength(1);
+        } else {
+          expect(paid).toMatchObject({ amount: shown, grossTotal: shown, currency: 'PLN', netTotal: shown - shownTax, taxTotal: shownTax });
+          if (user && (profile || expected)) expect((await db.from('user_product_access').select('id').eq('product_id', product.id)
+            .eq('user_id', user.userId).throwOnError()).data).toHaveLength(1);
+          if (expected && !user) expect((await db.from('guest_purchases').select('session_id').eq('session_id', id!)
             .eq('customer_email', email).throwOnError()).data).toHaveLength(1);
+        }
+        if (expected) {
           const admin = await createTestAdmin('tax-review');
           try {
             await setAuthSession(page, admin.email, admin.password);
@@ -182,10 +219,8 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
           }
         }
       } finally {
-        if (!subscription) {
-          await db.from('webhook_logs').delete().eq('endpoint_id', endpoint).throwOnError();
-          await db.from('webhook_endpoints').delete().eq('id', endpoint).throwOnError();
-        }
+        await db.from('webhook_logs').delete().eq('endpoint_id', endpoint).throwOnError();
+        await db.from('webhook_endpoints').delete().eq('id', endpoint).throwOnError();
         if (id) {
           const sessions = testStripe().checkout.sessions;
           const session = await sessions.retrieve(id);
