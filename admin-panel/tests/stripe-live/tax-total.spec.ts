@@ -176,9 +176,9 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
             const warning = page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Stripe' });
             await expect(warning).toContainText(expected === 'tax_id' ? 'numer VAT' : 'kraj nabywcy', { timeout: 30000 });
             if (process.env.STRIPE_TAX_SHOTS) await warning.screenshot({ path: process.env.STRIPE_TAX_SHOTS + '/' + name + '-alert.png' });
-            await page.waitForLoadState('networkidle', { timeout: 10000 });
           } finally {
-            try { await page.close(); } finally { await admin.cleanup(); }
+            await page.close();
+            await admin.cleanup();
           }
         }
       } finally {
