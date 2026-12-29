@@ -53,6 +53,8 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Prices in 16 currencies from the product editor (33 accepted by the API); the dashboard can convert revenue to one currency
 - Pay What You Want (PWYW) pricing
 - Coupons (percentage, fixed amount, per-user limits)
+- [Access renewal](https://docs.sellf.app/access-renewal/): sell another period to a past buyer after access expires
+- Checkout checks a payment still in progress before the buyer pays again
 - Order Bumps for upselling
 - Post-purchase funnel: One-Time Offers (OTO) with fallback Downsell branch and post-purchase coupons for return visits
 - Per-product checkout templates (Default, Tip Jar, OTO) with custom field support per product
@@ -60,7 +62,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Traditional bank transfers (Polish IBAN/NRB) with payment deadlines, order pages and recorded refunds: [Bank transfers](https://docs.sellf.app/bank-transfers/)
 - Business checkout: one NIP / EU VAT invoice section, recipient, quantity and participant details per checkout profile: [Custom checkout](https://docs.sellf.app/custom-checkout/)
 - Fakturownia invoices, issued automatically or from payment details, with retries and corrections: [Invoicing](https://docs.sellf.app/invoicing/)
-- Buyer emails: the first access email always arrives (also for a guest who closes the tab), with a retry queue for refused sends: [Buyer emails](https://docs.sellf.app/buyer-emails/)
+- Buyer emails: the first access email is scheduled even when a guest closes the tab, with up to six retries for refused sends: [Buyer emails](https://docs.sellf.app/buyer-emails/)
 
 </details>
 
@@ -277,7 +279,7 @@ cp .env.example .env.local
 bun run dev
 ```
 
-Open **http://localhost:3000**. Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
+Open **http://localhost:3000**. Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address can become the administrator within an hour of confirming.
 
 ### Build for Production
 
@@ -352,7 +354,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fjurczykpawel%2Fsellf&root-directory=admin-panel&env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,STRIPE_SECRET_KEY,STRIPE_PUBLISHABLE_KEY,SITE_URL,CHECKOUT_BINDING_SECRET,TRUSTED_PROXY,APP_ENCRYPTION_KEY,LOGINWALL_SECRET&envDescription=All%20variables%20required%20for%20a%20production%20deploy.%20The%20%2Asecret%2A%2Fkey%20fields%20need%20to%20be%20generated%20locally%20—%20see%20guide%20for%20one-liner%20commands.%20Set%20TRUSTED_PROXY%3Dtrue%20literally.&envLink=https%3A%2F%2Fdocs.sellf.app%2Fquick-start%2F&project-name=sellf&repository-name=sellf)
 [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/jurczykpawel/sellf&base=admin-panel)
 
-> **👋 First time setting up an online store?** Read the **[QUICK-START guide](https://docs.sellf.app/quick-start/)** — it's a click-by-click walkthrough that gets you online in ~20 minutes using only your web browser. No terminal, no programming.
+> **👋 First time setting up an online store?** Read the **[QUICK-START guide](https://docs.sellf.app/quick-start/)** — it's a click-by-click walkthrough that gets you online in ~20 minutes, mostly in your web browser. One step pastes ready commands into a terminal; no programming.
 
 > **Already done this before?** The Vercel/Netlify buttons above lead to the deploy form. See the [detailed deploy guide](https://docs.sellf.app/deployment-vercel-netlify/) for what to paste into each field. For just the Supabase database part, see [Supabase setup](https://docs.sellf.app/supabase-setup/).
 
@@ -377,7 +379,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 |------|-------------|
 | [📖 docs.sellf.app](https://docs.sellf.app) | Full searchable documentation (Quick Start, Deployment, API, Configuration) |
 | [FEATURES.md](./FEATURES.md) | Complete feature list with roadmap |
-| [Quick Start](https://docs.sellf.app/quick-start/) | Beginner-friendly deploy guide (browser-only, ~20 min) |
+| [Quick Start](https://docs.sellf.app/quick-start/) | Beginner-friendly deploy guide (mostly in the browser, ~20 min) |
 | [Deployment](https://docs.sellf.app/deployment/) | All deployment paths with decision tree |
 | [Stripe Testing Guide](https://docs.sellf.app/stripe-testing-guide/) | Testing payments locally |
 | [BACKLOG.md](./BACKLOG.md) | Development roadmap |
@@ -413,9 +415,9 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 ```
 ├── Vitest unit/integration tests and Playwright E2E coverage
 ├── 150+ API routes (v1 REST API + admin + public)
-├── 101 database tables, all with Row Level Security
+├── 102 database tables, all with Row Level Security
 ├── 320+ RPC functions
-├── 182 RLS policies
+├── 183 RLS policies
 ├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```

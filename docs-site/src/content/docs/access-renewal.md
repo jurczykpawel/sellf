@@ -17,12 +17,12 @@ A separate renewal price does not use up promotional units. A renewal at the inh
 
 ## Renew as a buyer
 
-Sign in with the account that held access. Open **My products** and look under **Expired access**, or open the product page. Check the end date in your time zone and select the button showing the price and duration. Review the tax and total before you pay. The new period starts when access is granted after payment. The payment status page takes you back to the product with the new end date.
+Sign in with the account that held access. Open **My Products** and look under **Expired access**, or open the product page. Check the end date in your time zone and select the button showing the price and duration. Review the tax and total before you pay. The new period starts when access is granted after payment. The payment status page takes you back to the product with the new end date.
 
-If the price or duration changes, check the revised offer and confirm again. If checkout is open elsewhere, finish there or close the previous checkout to continue here. While the bank processes the payment, wait for the result. If your original bank transfer is outstanding or access is paused by a dispute, the page explains why you cannot renew.
+If the price or duration changes, check the revised offer and confirm again. If checkout is open elsewhere, finish there or close the previous checkout to continue here. While the bank processes the payment, wait for the result. If the access came only from a bank transfer that is still unpaid, or a dispute paused it, the page explains why you cannot renew.
 
 ## Which purchases qualify
 
-Renewal is for expired access to one fixed-price, one-time product, in its original currency, through the shop's online Stripe checkout. An individual bundle component can qualify if it has its own access period. A revoked grant gives no renewal right. An expired license key with active product access has a separate purchase button.
+Renewal is for expired access to one fixed-price, one-time product, in the product's current currency, through the shop's online Stripe checkout. An individual bundle component can qualify if it has its own access period. A revoked grant gives no renewal right. An expired license key with active product access has a separate purchase button.
 
 Subscriptions, events, tips, buyer-chosen amounts, whole bundles, multiple units and participants are excluded. Renewal checkout does not accept coupons, add-ons or traditional bank transfers and cannot be embedded.

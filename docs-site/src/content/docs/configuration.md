@@ -123,6 +123,10 @@ try again" and nothing changes. Secret keys (`sk_…`) have every permission and
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
 
+**After upgrading to 2026.12.8:** change **Invoices** from Read to Write in the restricted
+key, then tick the Write permissions and click **Check permissions again**. Without it, an
+open first invoice can stop a buyer from trying a failed subscription payment again.
+
 ## Stripe key from the environment
 
 With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a saved key:
@@ -218,9 +222,9 @@ key that belongs to another type; keys that no type uses are stored as sent.
 
 ## Shop name and logo
 
-Set them in **Settings → Shop**. The logo sits under the shop name: PNG, JPG or WebP up to 1 MB. Sellf fits it into a 256 × 256 square keeping its proportions; a transparent logo that is mostly white gets a dark background and one with dark parts a white one, so it reads in mails and in the panel; other logos stay transparent. Choosing a file or removing it is saved at once and recorded in the audit log. Without a logo the first letter of the shop name is shown.
+Set them in **Settings → Store**. Save the name with **Save Settings**. The logo sits under it: PNG, JPG or WebP up to 1 MB. Sellf fits it into a 256 × 256 square keeping its proportions; a transparent logo that is mostly white gets a dark background and one with dark parts a white one, so it reads in mails and in the panel; other logos stay transparent. Choosing a file or removing it is saved at once and recorded in the audit log. Without a logo the first letter or digit of the shop name is shown, or a bag icon if there is none.
 
-The logo appears in the customer and seller panel and in every mail Supabase Auth sends for the shop (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. The sign-in and confirmation [mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
+The logo appears in the customer and seller panel and in the mails sent from the five supplied Supabase Auth templates (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. The sign-in and confirmation [mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
 
 ## Price display
 

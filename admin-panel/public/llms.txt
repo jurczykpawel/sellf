@@ -41,7 +41,7 @@ Needs an API key with `imports:write` (existing keys do not have it) and `produc
 
 Admin API of a Sellf instance. Authenticate with `Authorization: Bearer <API key>` (Settings → API Keys). Each operation lists the scope it needs in `x-required-scope`. Amounts are in major currency units unless stated otherwise.
 
-Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 125 operations; each line: method and path — operationId · required scope — summary.
+Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation your key allows (except those marked "not in MCP"), named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 125 operations; each line: method and path — operationId · required scope — summary.
 
 ### Products
 

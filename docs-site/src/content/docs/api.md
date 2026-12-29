@@ -469,7 +469,7 @@ A product with `content_delivery_type: "content"` can have a course: sections, l
 | Endpoint | Scopes | Answer |
 |---|---|---|
 | `GET /products/{id}/course` | `products:read` | `updated_at`, `sections` (`[]` without a course) and every material, also inactive, as `id`, `title`, `type`, `is_active`, `order` |
-| `PATCH /products/{id}/course` | `products:write` and `products:read` | new `updated_at` and the numbers of `sections`, `lessons`, `items` |
+| `PATCH /products/{id}/course` | `products:write` (includes read) | new `updated_at` and the numbers of `sections`, `lessons`, `items` |
 
 The `PATCH` body is `expected_updated_at` (copy the text from the last answer) and 1–100 `ops`, applied in order. One refused operation saves nothing. Add one lesson to the end of a section:
 
@@ -483,20 +483,20 @@ curl -X PATCH https://your-domain.com/api/v1/products/PRODUCT_UUID/course \
                "config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}'
 ```
 
-Operations: `organize` (turns a plain list into a course: `sections` and `item_titles`), `add_section`, `rename_section`, `add_lesson`, `rename_lesson`, `add_item`, `edit_item`, `move_section`, `move_lesson`, `move_item`, `remove_item`, `remove_lesson`, `remove_section` (empty ones only) and `flatten` (alone; removes the layout and keeps the materials). The fields of each are in `/api/v1/openapi.json`.
+Operations: `organize` (turns a plain list into a course: `sections` and `item_titles`), `add_section`, `rename_section`, `add_lesson`, `rename_lesson`, `add_item`, `edit_item`, `move_section`, `move_lesson`, `move_item`, `remove_item`, `remove_lesson`, `remove_section` (empty ones only; the last section goes with `flatten`) and `flatten` (alone; removes the layout and keeps the materials). After the last operation every lesson must have a material. The fields of each are in `/api/v1/openapi.json`.
 
 | Status | Meaning |
 |---|---|
 | 400 | `error.details` names the field, for example `ops.0.lesson.item_ids.1: ["unknown_item"]` |
 | 404 | no such product |
-| 409 | `details.reason` is `stale_product` (with the current `details.updated_at`) or `not_content_delivery` |
-| 413 | request body over 1 MB |
+| 409 | `error.details.reason[0]` is `stale_product` (`error.details.updated_at[0]` may hold the current version) or `not_content_delivery` (check the product's delivery type first) |
+| 413 | request body over 1 MiB (the course itself may take up to 768 KiB, above that 400) |
 
 In the panel, a save of a product that changed while it was being edited is refused, a message says so, and what was typed stays in the form.
 
-**After 409 or a lost answer:** read the course again. If your change is already there, stop. Otherwise compare what you wanted to change with your earlier read, and send again with the new `updated_at` only what does not overwrite the newer work. Never resend blindly.
+**After 409 `stale_product` or a lost answer:** read the course again. It lists materials without their content, so compare texts and links with `content_config` from `GET /products/{id}`. If your change is already there, stop. Otherwise compare what you wanted to change with your earlier read, and send again with the new `updated_at` only what does not overwrite the newer work. Never resend blindly.
 
-`PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, other fields of a course product save as before, but a change of its `content_config` returns **400** (`error.details.expected_updated_at`). A `content_config` without the `sections` key never removes the layout (**400**, `error.details["content_config.sections"]`). To remove it, run `flatten`, or send the whole `content_config` with `"sections": []` and the current `expected_updated_at`; the stored product then has no `sections` key. A course product stays on content delivery until the layout is removed.
+`PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, a change of a course's `content_config` or of the renewal settings returns **400** (`error.details.expected_updated_at`); other fields save as before. A `content_config` without the `sections` key never removes the layout (**400**, `error.details["content_config.sections"]`). To remove it, run `flatten`, or send the whole `content_config` with `"sections": []` and the current `expected_updated_at`; the stored product then has no `sections` key. A course product stays on content delivery until the layout is removed.
 
 ### Access renewal after expiry
 

@@ -63,7 +63,7 @@ The [embedded checkout](/custom-checkout/) works in this mode too. It collects n
 
 ## What the buyer sees
 
-When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout requests cancellation only if the bank still needs approval. **Start over** or **Change the order** asks Stripe to close the unconfirmed attempt immediately. **Change the order** works even if the browser couldn’t save the session. Checkout reopens only after Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result, shows confirmation on success and lets the buyer try again on failure.
+When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout requests cancellation only if the bank still needs approval. While the bank waits for approval, **Start over** or **Change the order** asks Stripe to cancel the attempt at once. **Change the order** works even if the browser couldn’t save the session. Checkout reopens after Stripe confirms closure. If checkout cannot verify the earlier payment, check its status before paying again. If the bank is already processing the payment, checkout waits for the result, shows confirmation on success and lets the buyer try again on failure.
 
 - Before paying, a note that Link handles the payment and the sales document.
 - The document in an e-mail from Link. Your shop sends the access to the course.

@@ -124,6 +124,10 @@ wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się ni
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
 zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
 
+**Po aktualizacji do 2026.12.8:** w ograniczonym kluczu zmień **Invoices** z Read na Write,
+potem zaznacz uprawnienia Write i kliknij **Sprawdź uprawnienia ponownie**. Bez tego otwarta
+pierwsza faktura może zablokować ponowną próbę nieudanej płatności za subskrypcję.
+
 ## Klucz Stripe ze środowiska
 
 Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co przy kluczu zapisanym:
@@ -221,9 +225,9 @@ API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez
 
 ## Nazwa i logo sklepu
 
-Ustawiasz je w **Ustawienia → Sklep**. Logo jest pod nazwą sklepu: PNG, JPG albo WebP, do 1 MB. Sellf wpisuje je w kwadrat 256 × 256 z zachowaniem proporcji; przezroczyste logo, które jest prawie całe białe, dostaje ciemne tło, a logo z ciemnymi elementami białe, dzięki czemu jest czytelne w mailach i w panelu; pozostałe zostają przezroczyste. Wybór pliku i usunięcie zapisują się od razu i trafiają do dziennika zmian. Bez logo widać pierwszą literę nazwy sklepu.
+Ustawiasz je w **Ustawienia → Sklep**. Nazwę zapisujesz przyciskiem **Zapisz ustawienia**. Logo jest pod nią: PNG, JPG albo WebP, do 1 MB. Sellf wpisuje je w kwadrat 256 × 256 z zachowaniem proporcji; przezroczyste logo, które jest prawie całe białe, dostaje ciemne tło, a logo z ciemnymi elementami białe, dzięki czemu jest czytelne w mailach i w panelu; pozostałe zostają przezroczyste. Wybór pliku i usunięcie zapisują się od razu i trafiają do dziennika zmian. Bez logo widać pierwszą literę lub cyfrę nazwy sklepu, a gdy jej nie ma, ikonę torby.
 
-Logo pojawia się w panelu klienta i sprzedawcy oraz w każdym mailu, który Supabase Auth wysyła dla sklepu (`/auth-email-logo.png`), bez licencji. Plik jest w bazie danych, więc przetrwa aktualizację i jest częścią kopii zapasowej bazy. [Szablony maili](/pl/email-setup/) logowania i potwierdzenia pokazują też nazwę sklepu.
+Logo pojawia się w panelu klienta i sprzedawcy oraz w mailach z pięciu dołączonych szablonów Supabase Auth (`/auth-email-logo.png`), bez licencji. Plik jest w bazie danych, więc przetrwa aktualizację i jest częścią kopii zapasowej bazy. [Szablony maili](/pl/email-setup/) logowania i potwierdzenia pokazują też nazwę sklepu.
 
 ## Wyświetlanie cen
 

@@ -269,7 +269,7 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
 - Standard checkout (without a profile): `invoice` appears when the buyer ticked "I want a company
   invoice". `needsInvoice` is then `true` even without a tax id — an organization without a NIP or a
   company outside the EU sends `nip: null` with its name and address. When the shop collects a
-  different invoice recipient (Settings → Shop → Invoice recipient, or
+  different invoice recipient (Settings → Store → Invoice recipient, or
   `PATCH /api/v1/settings/checkout`), `invoice.recipient` carries it in the stored snake_case format
   (`v`, `differs: true`, `company_name`, `nip`, `address`, `postal_code`, `city`, `country`,
   `tax_id_type`, `tax_id_country`); it is absent otherwise. Additive: existing fields are unchanged.

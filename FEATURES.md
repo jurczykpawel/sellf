@@ -810,7 +810,6 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 - Cross-selling sections
 
 ### 17. Video Course Structure
-- Chapters & Lessons
 - Progress tracking
 - Sequential unlocking
 - Certificates
@@ -822,8 +821,8 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 | Metric | Value |
 |--------|-------|
-| Database tables | 98 |
-| RLS policies | 177 |
+| Database tables | 102 |
+| RLS policies | 183 |
 | API route files | 150+ |
 | Languages | 2 (EN, PL) |
 
