@@ -53,7 +53,7 @@ export default {
         const plus = r.page.getByRole('button', { name: m('checkout.profile.quantityIncrease'), exact: true });
         await r.click(plus, { wide: true });
         await r.click(plus, { wide: true });
-        await framed(r, data, 3 * data.price);
+        await framed(r, data, m, 3 * data.price);
       },
     },
     {
@@ -65,7 +65,7 @@ export default {
       async run(r, { data, m }) {
         const add = r.page.getByRole('button', { name: new RegExp(data.bump) }).first();
         await r.click(add, { wide: true });
-        const [total, email] = await framed(r, data, 3 * data.price + data.extra);
+        const [total, email] = await framed(r, data, m, 3 * data.price + data.extra);
         await r.shot(this.shot.name, [total, email], 24, 440);
       },
     },
@@ -109,9 +109,11 @@ export default {
 };
 
 /** The total and the typed email in one frame. */
-async function framed(r, data, sum) {
+async function framed(r, data, m, sum) {
   const total = r.page.getByTestId('order-summary-total').last().locator('xpath=..');
   await total.getByText(new RegExp(`${sum}[.,]00`)).first().waitFor({ timeout: 60_000 });
+  // The card fields are covered for a moment while the shop recalculates the payment.
+  await r.page.getByText(m('checkout.loadingPaymentMethods')).first().waitFor({ state: 'hidden', timeout: 60_000 });
   const email = r.page.getByLabel('Email', { exact: true });
   if ((await email.inputValue()) !== data.email) throw new Error('the typed email did not stay');
   await r.look(email);
