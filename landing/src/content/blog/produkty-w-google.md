@@ -22,7 +22,7 @@ Jak dodać sklep do Google? Sklep w Sellfie sam przygotowuje strony produktów d
 
 ## Co sklep robi za Ciebie?
 
-Weźmy przykład. Zosia sprzedaje e-book z obiadami na cały tydzień za 39 zł i chce wpisać jego tytuł w Google. Sklep prowadzi listę swoich stron pod adresem `/sitemap.xml`. Nowy produkt trafia na nią w ciągu minuty, jeśli jest aktywny, włączone ma **Widoczny na stronie sklepu** i trwa jego sprzedaż.
+Weźmy przykład. Zosia sprzedaje e-book z obiadami na cały tydzień za 39 zł. Wpisuje jego tytuł w Google i go tam nie widzi. Sklep prowadzi listę swoich stron pod adresem `/sitemap.xml`. Nowy produkt trafia na nią w ciągu minuty, jeśli jest aktywny, włączone ma **Widoczny na stronie sklepu** i trwa jego sprzedaż.
 
 Do tego strona produktu podaje Google nazwę, opis, zdjęcie, cenę, którą widzi klient (także promocyjną), i walutę. Gdy klient sam wybiera kwotę, ceny nie podajemy. Produkt po polsku i po angielsku ma osobne adresy. Strona płatności do Google nie trafia.
 
@@ -32,9 +32,9 @@ Produkt ukryty nadal da się kupić z linku, ale nie zgłaszamy go do Google.
 
 1. W panelu otwórz produkt. W sekcji **Podstawy** popraw **Nazwę produktu**, a w sekcji **Oferta** pole **Opis**. W sekcji **Sprzedaż i rozliczenia** sprawdź, czy włączone jest **Widoczny na stronie sklepu**, i kliknij **Aktualizuj produkt**.
 
-<figure><img src="/assets/blog/produkty-w-google/pl/nazwa-i-opis.webp" alt="Nazwa i opis e-booka w edycji produktu" width="1000" height="1000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/produkty-w-google/pl/nazwa-i-opis.webp" alt="Opis e-booka w edycji produktu" width="1000" height="1000" loading="lazy" class="phone"></figure>
 
-Nazwa i Opis to tytuł i tekst strony, więc użyj w nazwie słów, które wpisuje klient. Google może pokazać w wynikach inny fragment strony.
+Na zrzucie widać **Opis**. Nazwa i Opis to tytuł i tekst strony, więc użyj w nazwie słów, które wpisuje klient. Google może pokazać w wynikach inny fragment strony.
 
 <figure><img src="/assets/blog/produkty-w-google/pl/widoczny.webp" alt="Zaznaczone pole Widoczny na stronie sklepu" width="1000" height="1000" loading="lazy" class="phone"></figure>
 
@@ -42,7 +42,7 @@ Nazwa i Opis to tytuł i tekst strony, więc użyj w nazwie słów, które wpisu
 
 <figure><img src="/assets/blog/produkty-w-google/pl/adres-na-liscie.webp" alt="Adres e-booka na liście stron sklepu" width="1000" height="1000" loading="lazy" class="phone"></figure>
 
-3. W [Google Search Console](https://support.google.com/webmasters/answer/9008080) dodaj usługę typu **Domena** i potwierdź, że jest Twoja. Google da Ci krótki tekst, który wklejasz w ustawieniach domeny jako wpis TXT, więc nie ruszasz kodu strony. Potem w raporcie **Mapy witryn** w polu **Dodaj nową mapę witryny** wpisz adres `twoj-sklep.pl/sitemap.xml` i kliknij **Prześlij** ([pomoc Google](https://support.google.com/webmasters/answer/7451001)). Wpis w domenie bywa widoczny od razu, czasem dopiero po dwóch–trzech dniach.
+3. W [Google Search Console](https://support.google.com/webmasters/answer/9008080) dodaj usługę typu **Domena** i potwierdź, że jest Twoja. Google da Ci krótki tekst, który wklejasz w ustawieniach domeny jako wpis TXT, więc nie ruszasz kodu strony. Potem w raporcie **Mapy witryn** w polu **Dodaj nową mapę witryny** wpisz pełny adres, na przykład `https://twoj-sklep.pl/sitemap.xml`, i kliknij **Prześlij** ([pomoc Google](https://support.google.com/webmasters/answer/7451001)). Wpis w domenie bywa widoczny od razu, czasem dopiero po dwóch–trzech dniach. Ten sposób wymaga własnej domeny, więc gdy sklep stoi jeszcze na darmowym adresie (np. `…vercel.app`), najpierw podłącz domenę.
 
 ## Nie widzę produktu w Google. Dlaczego?
 
@@ -55,6 +55,6 @@ Nazwa i Opis to tytuł i tekst strony, więc użyj w nazwie słów, które wpisu
 
 Zgłoszenie listy nie daje gwarancji: Google sam decyduje, co trafi do wyników.
 
-A asystenci AI? Wyszukiwarki asystentów, które podają link do źródła, mogą czytać Twój sklep, a roboty zbierające treści do uczenia modeli dostają odmowę.
+A asystenci AI? Wyszukiwarki asystentów, które podają link do źródła, mogą czytać Twój sklep, a roboty zbierające treści do uczenia modeli sklep prosi, żeby go omijały.
 
 Zosia mogłaby też zadbać o samą stronę sprzedażową: zobacz [jak ją zrobić bez kodowania](/blog/strona-sprzedazowa-bez-kodowania/). A gdy ktoś już trafi do sklepu, [linki UTM pokażą, skąd przyszedł](/blog/skad-przychodza-kupujacy/). Jeśli to Twój pierwszy produkt, pomogą [podpowiedzi w panelu](/blog/pierwszy-produkt-z-podpowiedziami/). Sklep na własnej domenie i bez prowizji od sprzedaży opisują [funkcje Sellfa](/#features).

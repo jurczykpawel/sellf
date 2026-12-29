@@ -4,7 +4,7 @@ import { seedShop, prepareGuest } from './alternatywa-dla-payhip.mjs';
 export default {
   data: {
     pl: { shop: 'Sklep Piotra', slug: 'wzor-umowy', bumpSlug: 'checklista-umowy', name: 'Wzór umowy o dzieło', bump: 'Checklista', note: 'Sklep Piotra. Wzór umowy o dzieło dla zespołu.', currency: 'PLN', price: 120, extra: 40, file: true, email: 'magda@example.com', first: 'Magda', last: 'Kowal', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'] },
-    en: { shop: 'Peter’s Shop', slug: 'contract-template', bumpSlug: 'contract-checklist', name: 'Contract template', bump: 'Checklist', note: 'Peter’s Shop. A contract template for your team.', currency: 'USD', price: 30, extra: 10, file: true, email: 'megan@example.com', first: 'Megan', last: 'Cole', company: ['Sample Company', 'Rynek 1', '00-001', 'Sampleton'] },
+    en: { shop: 'Peter’s Shop', slug: 'contract-template', bumpSlug: 'contract-checklist', name: 'Contract template', bump: 'Checklist', note: 'Peter’s Shop. A contract template for your team.', currency: 'USD', price: 30, extra: 10, file: true, email: 'megan@example.com', first: 'Megan', last: 'Cole', company: ['Sample Company', '1 Market Street', '00-001', 'Sampleton'] },
   },
 
   async seed(db, data) {
@@ -46,7 +46,7 @@ export default {
     },
     {
       say: {
-        pl: 'Magda przypomina sobie, że umowę dostaną trzy osoby. Zmienia jedną sztukę na trzy. Suma rośnie do trzystu sześćdziesięciu złotych, a to, co wpisała, stoi w polach.',
+        pl: 'Magda przypomina sobie, że umowę dostaną trzy osoby. Zmienia jedną sztukę na trzy. Suma rośnie do trzystu sześćdziesięciu złotych, a to, co wpisała, zostaje w polach.',
         en: 'Megan remembers that three people need the template. She changes one item to three. The total goes up to ninety dollars, and what she typed is still in the fields.',
       },
       async run(r, { data }) {

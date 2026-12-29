@@ -17,7 +17,7 @@ export default {
         pl: 'Zosia sprzedaje e-book z obiadami na cały tydzień i chce, żeby znalazł go Google. W edycji produktu pisze nazwę słowami, których szuka klient, a w polu Opis dopisuje, co jest w środku.',
         en: 'Sophie sells a recipe e-book with a week of dinners and wants Google to find it. In the product editor she writes the name in the words buyers search for, and in Description what is inside.',
       },
-      shot: { name: 'nazwa-i-opis', alt: { pl: 'Nazwa i opis e-booka w edycji produktu', en: 'Name and description of the e-book in the product editor' } },
+      shot: { name: 'nazwa-i-opis', alt: { pl: 'Opis e-booka w edycji produktu', en: 'The e-book’s description in the product editor' } },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.oldName), exact: true }).first();
         await r.go(`/${locale}/dashboard/products`, edit);

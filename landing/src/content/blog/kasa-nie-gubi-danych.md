@@ -9,7 +9,7 @@ cover:
   price: "400 zł"
   field: "magda@example.com"
   button: "Zapłać"
-  result: "Dane stoją"
+  result: "Dane zostają"
 draft: true
 ---
 
@@ -41,7 +41,7 @@ Dla Ciebie to mniej pytań typu „ile mam teraz zapłacić?”, bo suma na przy
 |---|---|
 | Zmiana liczby sztuk, dodatku albo e-maila | Dane i karta |
 | Liczba większa niż dozwolona | Dane zostają, **Zapłać** czeka. Po poprawieniu liczby numer karty trzeba wpisać jeszcze raz |
-| Odświeżenie strony w tej samej karcie | E-mail. Dane do faktury, liczba sztuk i karta są puste |
+| Odświeżenie strony w tej samej karcie | E-mail. Dane do faktury i karta są puste, a liczba sztuk wraca do 1 |
 | Powrót następnego dnia w nowym oknie | Klient bez logowania zaczyna od pustego koszyka |
 
 Dlatego wygodniej dokończyć zakup za jednym razem. A gdy ktoś wyjdzie bez płacenia, zobacz, [co zrobić z porzuconą płatnością](/blog/porzucone-platnosci/).
