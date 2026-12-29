@@ -73,6 +73,7 @@ export default defineConfig({
 						{ slug: 'bank-transfers' },
 						{ slug: 'events' },
 						{ slug: 'course-content' },
+						{ slug: 'access-renewal' },
 						{ slug: 'purchase-attribution' },
 						{ slug: 'guided-tutorials' },
 						{ slug: 'maintenance' },

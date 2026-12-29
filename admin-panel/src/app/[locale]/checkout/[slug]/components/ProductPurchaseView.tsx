@@ -11,10 +11,13 @@ import type { Product } from '@/types';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import type { BundleContents } from './BundleContentsPreview';
+import type { RenewalQuote } from '@/lib/access/expired';
+import RenewalCheckout from './RenewalCheckout';
 import FreeProductForm from './FreeProductForm';
 import PaidProductForm from './PaidProductForm';
 
-interface ProductPurchaseViewProps {
+export interface ProductPurchaseViewProps {
+  renewal?: RenewalQuote;
   product: Product;
   paymentMethodOrder?: string[];
   expressCheckoutConfig?: ExpressCheckoutConfig;
@@ -55,7 +58,8 @@ function getProductUnavailableReason(product: Product): UnavailableReason {
   return null; // Product is available
 }
 
-export default function ProductPurchaseView({ product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleContents, layoutMode = 'standalone', buyerCurrency }: ProductPurchaseViewProps) {
+export default function ProductPurchaseView(props: ProductPurchaseViewProps) {
+  const { renewal, product, paymentMethodOrder, expressCheckoutConfig, licenseValid, taxMode, collectTermsOfService, collectInvoiceRecipient = false, bundleContents, layoutMode = 'standalone', buyerCurrency } = props;
   const unavailableReason = getProductUnavailableReason(product);
 
   // Show waitlist form if product is unavailable AND waitlist is enabled
@@ -69,7 +73,7 @@ export default function ProductPurchaseView({ product, paymentMethodOrder, expre
       <DemoResetCountdown />
 
       <main id="main-content" tabIndex={-1}>
-      {showWaitlist ? (
+      {renewal ? <RenewalCheckout {...props} renewal={renewal} /> : showWaitlist ? (
         <>
           <WaitlistForm product={product} unavailableReason={unavailableReason} />
           <OtoDeclineButton />

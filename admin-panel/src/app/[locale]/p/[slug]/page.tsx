@@ -1,3 +1,5 @@
+import { expiredEntry, expiredProduct } from '@/lib/access/expired';
+import { readRenewalOffer } from '@/lib/access/renewal';
 import { localizeProduct } from '@/lib/products/localized-read';
 import { findWaitlistProduct } from '@/lib/products/waitlist-product';
 import { notFound, redirect } from 'next/navigation';
@@ -132,10 +134,6 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     fetchError = error;
   }
 
-  if (fetchError || !product) {
-    return notFound();
-  }
-
   // Resolve license + auth in parallel — independent server-side checks.
   // Auth is treated as guest on any failure so a transient Supabase blip
   // doesn't take the public product page down with it.
@@ -151,6 +149,15 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       }
     })(),
   ]);
+
+  let outsideSale;
+  if (fetchError || !product) {
+    if (previewMode || !authResult?.user?.email_confirmed_at) return notFound();
+    const expired = await expiredProduct(slug, authResult.user.id);
+    if (!expired || !(expired.entry.offer || expired.entry.reason === 'disputed' || expired.entry.reason === 'payment_pending')) return notFound();
+    product = expired.product;
+    outsideSale = expired.entry;
+  }
 
   let resolvedUser: { id: string } | null = null;
   let resolvedAccess: ResolvedUserAccess | null = null;
@@ -220,6 +227,11 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   // Access a payment dispute paused looks ended; the buyer is told it is paused, not offered a new purchase.
   const accessPausedByDispute = outcome.kind === 'render-expired' && resolvedAccessId !== null
     && await isAccessPausedByDispute(createAdminClient(), { id: resolvedAccessId, access_expires_at: outcome.userAccess.access_expires_at ?? null });
+
+  const ended = outcome.kind === 'render-expired' && resolvedUser
+    ? outsideSale ?? expiredEntry(product, outcome.userAccess.access_expires_at!, await readRenewalOffer(resolvedUser.id, product.id))
+    : undefined;
+  if (ended) product = await localizeProduct(product, locale);
 
   const existingLicense =
     !previewMode &&
@@ -312,7 +324,8 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       outcome={outcome}
       initialSecureData={initialSecureData}
       existingLicense={existingLicense}
-      accessPausedByDispute={accessPausedByDispute}
+      expired={ended}
+      accessPausedByDispute={accessPausedByDispute || ended?.reason === 'disputed'}
       contentDeferred={contentDeferred}
     />
   );

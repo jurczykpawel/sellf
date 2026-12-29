@@ -17,6 +17,7 @@ export interface ProductFormModalProps {
 
 export interface ProductFormData extends Pick<Product,
   'renewal_enabled' | 'renewal_price' | 'renewal_duration_days' | 'renewal_after_sale'> {
+  renewalPriceCurrency?: string;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];

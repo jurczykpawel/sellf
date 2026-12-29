@@ -16,7 +16,7 @@ Otwórz produkt i sekcję **Materiały**. Działa to także na telefonie.
 5. Dla drugiego języka przełącz **Język lekcji**, dodaj sekcję i lekcję i wskaż oryginał w polu **Połącz z tłumaczeniem**. Przełącznik PL/EN klienta zostanie wtedy w tej samej lekcji.
 6. Kliknij **Aktualizuj produkt**. Gdy któreś pole jest błędne, otworzy się jego lekcja z opisem przy polu.
 
-![Edytor kursu w formularzu produktu](../../../../assets/course-editor-pl.png)
+![Edytor kursu w formularzu produktu](../../../assets/course-editor-pl.png)
 
 **Wróć do listy** usuwa podział na lekcje i języki, a materiały zostają w kolejności kursu. Zmiana typu dostarczania na przekierowanie usuwa kurs i materiały; panel najpierw o to pyta. Gdy ktoś inny (np. Twój agent AI) zapisał produkt w trakcie edycji, zapis zostanie odrzucony, a wpisany tekst zostaje w formularzu. Skopiuj, co potrzebujesz, i otwórz produkt ponownie.
 

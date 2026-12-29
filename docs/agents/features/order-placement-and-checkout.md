@@ -110,7 +110,10 @@ no longer knows (a named pair never abandons an order this way), and by a full r
 Recheck at `update-payment-metadata` for direct, just before returning the managed secret otherwise.
 Return 401 without a session, 403 `renewal_unavailable` with `reason`, or 409 `renewal_changed` with
 `offer` for a fresh confirmation. Never substitute the regular price.
-Tests in `tests/unit/orders/renewal-checkout.integration.test.ts`.
+The [renewal screens](temporal-access.md#renewal-screens) use `PaidProductForm` in both modes. A different
+quote starts a new checkout awaiting buyer confirmation. `PaymentCheck` with no local pair starts only on
+explicit closure from another device. A renewal receipt skips the follow-up offer and product success redirect.
+Tests in `tests/unit/orders/renewal-checkout.integration.test.ts` and `tests/access-renewal.spec.ts`.
 
 ### Buyer currency
 

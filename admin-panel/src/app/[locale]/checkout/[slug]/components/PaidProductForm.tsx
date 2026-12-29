@@ -30,7 +30,9 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing-display';
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
-import { closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
+import type { RenewalQuote } from '@/lib/access/expired';
+import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
+import { renewalSessionKey, closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -89,6 +91,8 @@ interface CheckoutSessionResponse extends CheckoutSessionIdentity, Partial<Check
 }
 
 interface PaidProductFormProps {
+  renewal?: RenewalQuote;
+  onRenewalRefused?: (refusal: RenewalRefusal) => void;
   product: Product;
   paymentMethodOrder?: string[];
   expressCheckoutConfig?: ExpressCheckoutConfig;
@@ -112,7 +116,9 @@ const noopSubscribe = () => () => {};
 /** How long the browser waits for a checkout session to be created, updated or expired. */
 const SESSION_REQUEST_TIMEOUT_MS = 15_000;
 
-export default function PaidProductForm({ product: baseProduct, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleContents, layoutMode = 'standalone', buyerCurrency = false }: PaidProductFormProps) {
+export default function PaidProductForm({ renewal, onRenewalRefused, product: baseProduct, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleContents, layoutMode = 'standalone', buyerCurrency = false }: PaidProductFormProps) {
+  const renewalText = useTranslations('accessRenewal');
+  const sessionKey = renewal ? renewalSessionKey(baseProduct.slug) : baseProduct.slug;
   const buyer = useBuyerCurrency(baseProduct, buyerCurrency);
   const { base: quoteBase, currency: quoteCurrency, rate: quoteRate, rounding: quoteRounding } = buyer.quote ?? {};
   const quote = useMemo(() => quoteBase && quoteCurrency && quoteRate
@@ -143,7 +149,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   // copy needs to switch to "Monthly amount" via the section's own i18n.
   const isPwywSubscription = isSubscription && product.allow_custom_price === true;
   const { user, isAdmin, loading: authLoading } = useAuth();
-  const searchParams = useSearchParams();
+  const params = useSearchParams();
+  const searchParams = useMemo(() => renewal ? new URLSearchParams() : params, [params, renewal]);
   const eventText = useTranslations('events');
   const [eventSessions, setEventSessions] = useState<EventSession[]>([]);
   const [eventSessionId, setEventSessionId] = useState<string | null>(null);
@@ -225,7 +232,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async (identity, cartChanged) => {
     if (!identity.clientSecret?.startsWith('cs_')) return;
-    if (!managed) closeRememberedCheckoutSession(product.slug);
+    if (!managed) closeRememberedCheckoutSession(sessionKey);
     try {
       const response = await closeAttempt(product.id, identity, { cancelAction: cartChanged, keepalive: true });
       if (response.status === 403) {
@@ -311,7 +318,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
   const bt = useTranslations('bankTransfer');
   const [transfer, setTransfer] = useState<Awaited<ReturnType<typeof getTransferAvailability>> | null>(null);
   const [method, setMethod] = useState<'online' | 'transfer' | null>(null);
-  const profileHasTransfer = !!profile?.modules.some(m => m.id === 'buyer' && !!m.bank_transfer_for?.length)
+  const profileHasTransfer = !renewal && !!profile?.modules.some(m => m.id === 'buyer' && !!m.bank_transfer_for?.length)
     && productAllowsTransfer(product);
   useEffect(() => {
     if (!profileHasTransfer) return;
@@ -397,7 +404,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   // Order bumps
   // A hidden add-on is not shown, so its countdown does not start.
-  const { orderBumps, endOffers } = useOrderBumps(product.id, !isSubscription && searchParams.get('hide_bump') !== 'true');
+  const { orderBumps, endOffers } = useOrderBumps(product.id, !renewal && !isSubscription && searchParams.get('hide_bump') !== 'true');
   const [selectedBumpIds, setSelectedBumpIds] = useState<Set<string>>(new Set());
 
   // Custom checkout fields — admin defines, buyer fills. Values flow into the
@@ -433,13 +440,13 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
   // Coupon logic — URL coupon handling is absorbed inside the hook
   const latestCoupon = useCoupon({
-    enabled: !isSubscription,
+    enabled: !renewal && !isSubscription,
     productId: product.id,
     authLoading,
     email: user?.email || email,
     signedIn: Boolean(user),
     isOtoMode: searchParams.get('oto') === '1',
-    ownSession: () => ownCheckoutSession(product.slug),
+    ownSession: () => ownCheckoutSession(sessionKey),
   });
   // A coupon that arrives during a payment waits for its result: the cart being paid must not change.
   const [heldCoupon, setHeldCoupon] = useState(latestCoupon.appliedCoupon);
@@ -549,7 +556,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     successUrl: searchParams.get('success_url') || null,
     customAmount: product.allow_custom_price ? customAmount : null,
     sessionId: product.event_mode ? eventSessionId : undefined,
-    repurchase: explicitRepurchase,
+    renewal, repurchase: renewal ? undefined : explicitRepurchase,
     currency: buyerCurrency ? buyer.currency : undefined,
   });
   const cartReady = !sessionQueuePending && !quantityInvalid && !coupon.isVerifyingCoupon && lastCheckoutSessionSignature === checkoutSessionSignature;
@@ -685,7 +692,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     if (isFreeAccess || error || hasAccess || isFunnelTest) {
       clearPaymentSession();
       const saved = isFreeAccess && !authLoading && !isFunnelTest
-        ? (managed ? readManagedSession : readRememberedCheckoutSession)(product.slug, user?.id ?? null) : null;
+        ? (managed ? readManagedSession : readRememberedCheckoutSession)(sessionKey, user?.id ?? null) : null;
       sessionQueue.update(null, isFreeAccess ? 'cart' : undefined, saved ? { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken } : undefined);
       return;
     }
@@ -708,7 +715,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
           // A page that comes back has no session in memory: the one this tab remembered continues,
           // unless the page closed it on the way out; then it is only named as the buyer's own.
-          const remembered = previous ? undefined : readRememberedCheckoutSession(product.slug, user?.id ?? null);
+          const remembered = previous ? undefined : readRememberedCheckoutSession(sessionKey, user?.id ?? null);
           const own = remembered?.closed ? { clientSecret: remembered.clientSecret, bindingToken: remembered.bindingToken } : undefined;
           let prior = previous ?? (own ? null : remembered) ?? null;
           const send = () => fetch('/api/create-payment-intent', {
@@ -731,7 +738,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               customAmount: product.allow_custom_price ? customAmount : undefined,
               customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
               saleSoldOut: saleSoldOut || undefined,
-              repurchase: explicitRepurchase,
+              renewal, repurchase: renewal ? undefined : explicitRepurchase,
               currency: buyerCurrency ? buyer.currency : undefined,
               attribution,
             }),
@@ -746,7 +753,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           }
           // A remembered session the server no longer takes is dropped and the checkout opens once without it.
           if (!previous && prior && response.status === 403) {
-            forgetCheckoutSession(product.slug);
+            forgetCheckoutSession(sessionKey);
             prior = null;
             response = await send();
           }
@@ -758,6 +765,11 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
               setPaymentCheck({ clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });
               throw new Error(data.code);
             }
+            if (onRenewalRefused && data.code?.startsWith('renewal_')) {
+              sessionQueue.pause();
+              onRenewalRefused(data);
+              throw new Error(data.code);
+            }
             if (data.code === SALE_UNITS_CODE) throw Object.assign(new Error(data.error), { saleLeft: data.left as number });
             if (product.event_mode && (response.status === 409 || response.status === 429)) {
               throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
@@ -765,8 +777,8 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details, code: data.code });
           }
           const data = await response.json() as CheckoutSessionResponse;
-          if (data.freeAccess) forgetCheckoutSession(product.slug);
-          else rememberCheckoutSession(product.slug, user?.id ?? null, data);
+          if (data.freeAccess) forgetCheckoutSession(sessionKey);
+          else rememberCheckoutSession(sessionKey, user?.id ?? null, data);
           return { ...data, receivedAt: performance.now() };
         };
         const runner = previous?.clientSecret === clientSecret ? serverUpdate.current : null;
@@ -837,7 +849,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       },
     });
   }, [
-    managed, paymentCheck, paymentProcessing, activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
+    renewal, sessionKey, onRenewalRefused, managed, paymentCheck, paymentProcessing, activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
     eventReady, eventEmailReady, eventSessionId, refreshEvents, eventText, purchaseStarted, hasAccess, error, authLoading,
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
@@ -931,7 +943,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       {!isFreeEvent && freeAccessSection}
 
       {/* Order Bumps */}
-      {buyer.ready && !isSubscription && !hasAccess && !error && (!isFreeAccess || isFreeEvent) && searchParams.get('hide_bump') !== 'true' && (
+      {buyer.ready && !isSubscription && !hasAccess && !error && (!isFreeAccess || isFreeEvent) && !renewal && searchParams.get('hide_bump') !== 'true' && (
         <OrderBumpList
           bumps={shownBumps}
           selectedBumpIds={selectedBumpIds}
@@ -940,7 +952,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       )}
 
       {/* Quantity comes first: it sets the amount the coupon and payment below apply to. */}
-      {quantityConfig && !isPwywFree && (quantityConfig.mode === 'product_page' || (quantityConfig.mode === 'checkout' && !hasAccess && !isFunnelTest)) && (
+      {!renewal && quantityConfig && !isPwywFree && (quantityConfig.mode === 'product_page' || (quantityConfig.mode === 'checkout' && !hasAccess && !isFunnelTest)) && (
         <>
           <CheckoutQuantityField config={effectiveQuantityConfig!} value={quantityInput} onChange={changeQuantity} invalid={quantityInvalid} />
           {seatsLeft !== null && <p role="status" className="mb-4 text-sm">{eventText('seatsLeft', { count: seatsLeft })}</p>}
@@ -949,7 +961,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
 
       {/* Coupon Field — still shown for full-discount coupons so the user can
           review/remove the applied code before confirming free access. */}
-      {buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree && eventReady && (
+      {buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree && eventReady && !renewal && (
         <CouponField
           priceIncludesVat={product.price_includes_vat ?? true}
           vatDisplay={managed ? undefined : getVatDisplay({ taxMode: checkoutTaxMode, vatRate: product.vat_rate, vatExempt: product.vat_exempt, priceIncludesVat: product.price_includes_vat })}
@@ -976,7 +988,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             <div className="absolute top-0 left-0 h-0.5 bg-sf-accent-bg animate-pulse w-full" />
           )}
 
-          <h2 className="text-xl font-semibold text-sf-heading mb-4">{t('purchaseTitle')}</h2>
+          <h2 className="text-xl font-semibold text-sf-heading mb-4">{renewal ? renewalText('summary', { days: renewal.shown_days }) : t('purchaseTitle')}</h2>
           {linkNotice && !hasAccess && <p role="alert" className="mb-4 text-sm text-sf-danger">
             {eventText(linkNotice === 'sold_out' ? 'freeSoldOut' : linkNotice === 'event_price_changed' ? 'freePriceChanged' : 'freeLinkUnavailable')}
           </p>}
@@ -1105,6 +1117,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && (
             <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}>
               <CustomPaymentForm
+                onRenewalRefused={onRenewalRefused}
                 consent={deliveryConsent}
                 renderInSession={stripeFields => (
                   <CheckoutElementsProvider
@@ -1153,7 +1166,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
-                onConfirmationUnknown={message => setPaymentCheck({ clientSecret, bindingToken, message })}
+                onConfirmationUnknown={(message, code) => setPaymentCheck({ clientSecret, bindingToken, message, code })}
                 pricing={pricing}
                 paymentMethodOrder={paymentMethodOrder}
                 expressCheckoutConfig={expressCheckoutConfig}
@@ -1189,7 +1202,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
           )}
           {managed && buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && (
             <ManagedCheckout
-              productId={product.id} slug={product.slug} userId={user?.id ?? null} stripe={stripePromise}
+              productId={product.id} slug={sessionKey} userId={user?.id ?? null} stripe={stripePromise}
               disabled={authLoading || coupon.isVerifyingCoupon || quantityInvalid || saleTooMany}
               askEmail={!user && !!coupon.appliedCoupon}
               email={formEmail ?? email ?? ''}
@@ -1209,13 +1222,14 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
                 bumpProductIds: selectedBumpIds.size > 0 ? Array.from(selectedBumpIds) : undefined,
                 couponCode: coupon.appliedCoupon?.code,
                 successUrl: searchParams.get('success_url') || undefined,
-                customFieldValues, termsAccepted, repurchase: explicitRepurchase,
+                customFieldValues, termsAccepted, renewal, repurchase: renewal ? undefined : explicitRepurchase,
                 moduleValues: profile ? profileForm.values : undefined,
                 saleSoldOut: saleSoldOut || undefined,
                 attribution: await readBrowserAttribution(),
               })}
               onPaymentCheck={setPaymentCheck}
               onRefused={(refusal: ManagedRefusal) => {
+                if (onRenewalRefused && refusal.code?.startsWith('renewal_')) return onRenewalRefused(refusal as RenewalRefusal);
                 if (refusal.details) setCustomFieldErrors(refusal.details);
                 if (refusal.errors) profileForm.setErrors(refusal.errors as never);
                 if (refusal.code === SALE_UNITS_CODE) setSaleLeft(refusal.left ?? 0);
@@ -1232,7 +1246,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
         </div>
       )}
       {/* Outside the card: an offer stays refusable also when the code makes it free. */}
-      {!isFunnelTest && !hasAccess && <OtoDeclineButton />}
+      {!renewal && !isFunnelTest && !hasAccess && <OtoDeclineButton />}
     </div>
   );
 

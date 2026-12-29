@@ -122,6 +122,18 @@ A full refund or lost dispute removes only this source. A win restores its origi
 - A refund that keeps the row sends `access.updated` (`statusAfter: "expired"`), no `access.revoked` or `access.expired`.
 - Tests in `tests/unit/access/renewal*.test.ts` and `tests/api/product-renewal.test.ts`.
 
+### Renewal screens
+
+- In the product editor, **What the buyer gets** → **Access renewal** uses the merged product validator.
+  The editor remembers the currency of an explicit amount until it is retyped or cleared.
+- `getExpiredAccess()` reads the signed-in buyer's expired rows separately, newest first. It projects translated
+  names and decisions for `ExpiredAccess`, shared with `ProductExpiredState`. The active count stays independent.
+  An offer, open dispute or unpaid transfer can resolve an expired product before the sale-window 404.
+  The separate `repurchase=1` path remains for an expired key with active access.
+- `/{locale}/checkout/{slug}/renew` is dynamic and noindex. Only a fresh offer opens the shop form.
+  The receipt returns to the product and the granted date, skipping the ordinary post-sale redirect.
+  See [Access renewal](../../../docs-site/src/content/docs/access-renewal.md) and `tests/access-renewal.spec.ts`.
+
 ## Access from a subscription
 
 `subscription_can_open_access(id)` is the only rule for opening access: status `active` or `trialing` and not

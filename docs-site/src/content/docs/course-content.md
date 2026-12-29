@@ -16,7 +16,7 @@ Open the product, then **Materials**. This works on a phone too.
 5. For a second language, switch **Lesson language**, add a section and a lesson, and pick the original under **Link to a translation**. The buyer's PL/EN switch then stays in the same lesson.
 6. Click **Update product**. If a field is wrong, its lesson opens with a note next to the field.
 
-![Course editor in the product form](../../../assets/course-editor-en.png)
+![Course editor in the product form](../../assets/course-editor-en.png)
 
 **Back to the list** removes the split into lessons and languages and keeps the materials in course order. Changing the delivery type to a redirect removes the course and its materials; you are asked first. If someone else (for example your AI agent) saved the product while you were editing, the save is refused and your typed text stays in the form. Copy what you need, then reopen the product.
 
