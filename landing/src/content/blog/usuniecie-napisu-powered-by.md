@@ -61,7 +61,7 @@ Napis znika w ciągu około minuty, a kolory zobaczysz po odświeżeniu strony.
 
 <figure><img src="/assets/blog/usuniecie-napisu-powered-by/pl/krok-3-bez-napisu.webp" alt="Ta sama strona kursu w kolorach motywu i bez napisu Sellf" width="893" height="545" loading="lazy" class="phone"></figure>
 
-Licencję kupujesz raz i przypisujesz do jednej domeny. Kwotę wybierasz sam, od 9 $ (stan z 29.12.2026). Jeśli licencja przestanie działać, na przykład po zmianie domeny, napis wraca, a sklep znów ma domyślne kolory. Zapisane kolory zostają na serwerze.
+Licencję kupujesz raz i przypisujesz do jednej domeny. Wybierasz kwotę od 9 $ (stan z 29.12.2026). Jeśli licencja przestanie działać, na przykład po zmianie domeny, napis wraca, a sklep znów ma domyślne kolory. Zapisane kolory zostają na serwerze.
 
 ## Czy napis przeszkadza w sprzedaży?
 
