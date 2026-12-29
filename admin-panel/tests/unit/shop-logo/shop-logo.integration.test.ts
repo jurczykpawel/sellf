@@ -146,7 +146,7 @@ describe('shop name in the mail', () => {
     const created = await logoDb.auth.admin.createUser({ email, email_confirm: true, user_metadata: { shop_name: 'Someone else' } });
     expect((await anon.auth.resetPasswordForEmail(email)).error).toBeNull();
     const { subject, html } = await read(email);
-    expect(subject).toBe('Zresetuj hasło');
+    expect(subject).toBe('Zresetuj hasło / Reset your password');
     expect(html).toMatch(/<h1[^>]*>http:\/\/localhost:3000<\/h1>/);
     expect(html).not.toContain('Someone else');
     await logoDb.auth.admin.deleteUser(created.data.user!.id);

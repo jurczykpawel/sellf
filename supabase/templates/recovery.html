@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="{{ if eq .Data.locale "en" }}en{{ else }}pl{{ end }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Zresetuj hasło - {{ .SiteURL }}</title>
+  <title>{{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset your password{{ end }} - {{ .SiteURL }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0B1120;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -22,16 +22,16 @@
           <tr>
             <td style="padding: 40px; background-color: #111B2E;">
               <h2 style="margin: 0 0 16px 0; color: #ffffff; font-size: 20px; font-weight: 600;">
-                Reset hasła
+                {{ if ne .Data.locale "en" }}Reset hasła{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Password reset{{ end }}
               </h2>
               <p style="margin: 0 0 24px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Otrzymaliśmy prośbę o zresetowanie hasła dla konta powiązanego z adresem:
+                {{ if ne .Data.locale "en" }}Otrzymaliśmy prośbę o zresetowanie hasła dla konta powiązanego z adresem:{{ if ne .Data.locale "pl" }}<br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}We received a request to reset the password of the account associated with:{{ end }}
               </p>
               <p style="margin: 0 0 32px 0; color: #ffffff; font-size: 16px; font-weight: 500;">
                 {{ .Email }}
               </p>
               <p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Kliknij poniższy przycisk, aby ustawić nowe hasło. Link jest ważny przez 30 minut.
+                {{ if ne .Data.locale "en" }}Kliknij poniższy przycisk, aby ustawić nowe hasło. Link jest ważny przez 30 minut.{{ if ne .Data.locale "pl" }}<br><br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Click the button below to set a new password. The link is valid for 30 minutes.{{ end }}
               </p>
 
               <!-- Button -->
@@ -40,7 +40,7 @@
                   <td align="center">
                     <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery"
                        style="display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #dc2626 0%, #f87171 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 12px; box-shadow: 0 4px 14px 0 rgba(220, 38, 38, 0.4);">
-                      Zresetuj hasło
+                      {{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset password{{ end }}
                     </a>
                   </td>
                 </tr>
@@ -49,22 +49,22 @@
               <!-- Security warning -->
               <div style="margin-top: 32px; padding: 16px; background-color: rgba(251, 191, 36, 0.08); border-radius: 8px; border-left: 4px solid #f59e0b;">
                 <p style="margin: 0; color: #fbbf24; font-size: 14px; line-height: 1.5;">
-                  <strong>Uwaga bezpieczeństwa</strong>
+                  <strong>{{ if ne .Data.locale "en" }}Uwaga bezpieczeństwa{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Security note{{ end }}</strong>
                 </p>
                 <p style="margin: 8px 0 0 0; color: #94a3b8; font-size: 14px; line-height: 1.5;">
-                  Jeśli nie prosiłeś o reset hasła, zignoruj tę wiadomość. Twoje obecne hasło pozostanie niezmienione.
+                  {{ if ne .Data.locale "en" }}Jeśli nie prosiłeś o reset hasła, zignoruj tę wiadomość. Twoje obecne hasło pozostanie niezmienione.{{ if ne .Data.locale "pl" }}<br><br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}If you did not ask for a password reset, ignore this message. Your current password stays the same.{{ end }}
                 </p>
               </div>
 
               <!-- Tips -->
               <div style="margin-top: 24px; padding: 16px; background-color: rgba(0,120,187,0.08); border-radius: 8px;">
                 <p style="margin: 0 0 8px 0; color: #ffffff; font-size: 14px; font-weight: 500;">
-                  Wskazówki dotyczące bezpiecznego hasła:
+                  {{ if ne .Data.locale "en" }}Wskazówki dotyczące bezpiecznego hasła:{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Tips for a strong password:{{ end }}
                 </p>
                 <ul style="margin: 0; padding: 0 0 0 20px; color: #94a3b8; font-size: 13px; line-height: 1.8;">
-                  <li>Użyj co najmniej 8 znaków</li>
-                  <li>Połącz wielkie i małe litery, cyfry i symbole</li>
-                  <li>Nie używaj tego samego hasła w innych serwisach</li>
+                  <li>{{ if ne .Data.locale "en" }}Użyj co najmniej 8 znaków{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Use at least 8 characters{{ end }}</li>
+                  <li>{{ if ne .Data.locale "en" }}Połącz wielkie i małe litery, cyfry i symbole{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Mix upper and lower case letters, digits and symbols{{ end }}</li>
+                  <li>{{ if ne .Data.locale "en" }}Nie używaj tego samego hasła w innych serwisach{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Do not reuse this password on other sites{{ end }}</li>
                 </ul>
               </div>
             </td>
@@ -74,10 +74,10 @@
           <tr>
             <td style="padding: 24px 40px; background-color: #06080D; border-radius: 0 0 16px 16px; border-top: 1px solid #1a2740;">
               <p style="margin: 0 0 8px 0; color: #64748b; font-size: 12px; text-align: center;">
-                Ten email został wysłany automatycznie przez sklep {{ .SiteURL }}.
+                {{ if ne .Data.locale "en" }}Ten email został wysłany automatycznie przez sklep {{ .SiteURL }}.{{ if ne .Data.locale "pl" }}<br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}This email was sent automatically by {{ .SiteURL }}.{{ end }}
               </p>
               <p style="margin: 0; color: #64748b; font-size: 12px; text-align: center;">
-                &copy; {{ .SiteURL }} | Wszystkie prawa zastrzeżone
+                &copy; {{ .SiteURL }} | {{ if ne .Data.locale "en" }}Wszystkie prawa zastrzeżone{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}All rights reserved{{ end }}
               </p>
             </td>
           </tr>

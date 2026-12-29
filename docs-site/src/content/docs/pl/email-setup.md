@@ -102,7 +102,7 @@ Poczekaj na propagację DNS, a potem użyj przycisku weryfikacji domeny u dostaw
 
 ## 5. Wgraj szablony Sellfa
 
-Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. `magic-link.html` i `confirmation.html` mają tekst po polsku i po angielsku, pozostałe trzy tylko po polsku; możesz dostosować go do sklepu.
+Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. Wszystkie pięć ma tekst po polsku i po angielsku i używa języka zapisanego przy koncie. Maile o resecie hasła, zaproszeniu i zmianie adresu pokazują oba języki, gdy konto nie ma jeszcze zapisanego języka, na przykład zaraz po zaproszeniu. Możesz dostosować tekst do sklepu.
 
 ### Dashboard
 

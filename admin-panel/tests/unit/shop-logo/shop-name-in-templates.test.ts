@@ -20,7 +20,7 @@ it.each(files.filter(f => prepared.includes(f)))('%s uses the shop name, else th
 
 it.each(files.filter(f => !prepared.includes(f)))('%s shows the shop address and nothing from the account', file => {
   expect(template(file)).not.toContain('Sellf');
-  expect(template(file)).not.toContain('.Data.');
+  expect(template(file).replace(/\{\{ if (?:eq|ne) \.Data\.locale "(?:en|pl)" \}\}/g, '')).not.toContain('.Data.');
   for (const line of namingLines(template(file))) expect(line).toContain('{{ .SiteURL }}');
 });
 

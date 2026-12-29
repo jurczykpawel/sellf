@@ -32,6 +32,6 @@ it('labels the current and the new address correctly', async () => {
   expect((await buyer.auth.updateUser({ email: next })).error).toBeNull();
   for (const to of [current, next]) {
     const html = await message(to);
-    expect({ to, current: labelled(html, 'Obecny adres email'), new: labelled(html, 'Nowy adres email') }).toEqual({ to, current, new: next });
+    expect({ to, current: labelled(html, 'Obecny adres email / Current email address'), new: labelled(html, 'Nowy adres email / New email address') }).toEqual({ to, current, new: next });
   }
 });
