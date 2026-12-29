@@ -12,20 +12,24 @@ export function isShopLogoPng(bytes: Uint8Array): boolean {
 }
 
 /**
- * The background a logo with transparency gets, so it reads on the dark mail header and in both panel
- * themes: dark behind a light logo, white behind the rest. Null for an opaque picture.
+ * The background a logo with transparency gets when it would vanish on one of the two it is shown on (the
+ * dark mail header, the light panel): dark behind a mostly white logo, white behind one with dark parts.
+ * Null for an opaque picture and for a logo in colours that read on both.
  * `rgba` is the picture itself, without the padding around it.
  */
 export function logoBackground(rgba: Uint8ClampedArray): '#111B2E' | '#ffffff' | null {
-  let transparent = false, light = 0, weight = 0;
+  let transparent = false, light = 0, dark = 0, weight = 0;
   for (let i = 0; i < rgba.length; i += 4) {
     const alpha = rgba[i + 3];
     if (alpha < 250) transparent = true;
-    light += alpha * (0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]);
+    const luma = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+    if (luma > 235) light += alpha;
+    if (luma < 90) dark += alpha;
     weight += alpha;
   }
   if (!transparent) return null;
-  return weight > 0 && light / weight > 160 ? '#111B2E' : '#ffffff';
+  if (weight > 0 && light >= weight / 2) return '#111B2E';
+  return dark >= weight * 0.15 ? '#ffffff' : null;
 }
 
 /** First Latin letter or digit of the name, within the glyphs of the font shipped with the app. */

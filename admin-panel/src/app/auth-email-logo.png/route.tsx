@@ -13,10 +13,11 @@ export const dynamic = 'force-dynamic';
 
 const size = { width: SHOP_LOGO_SIZE, height: SHOP_LOGO_SIZE };
 
+// The font shipped with the app has one weight; the stroke makes the letter bold.
 function draw(letter: string | null) {
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0078BB', borderRadius: 32, color: '#fff', fontSize: 136, fontWeight: 700 }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0078BB', borderRadius: 32, color: '#fff', fontSize: 136, WebkitTextStroke: '9px #fff' }}>
         {letter ?? (
           <svg width="176" height="176" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
             <path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />

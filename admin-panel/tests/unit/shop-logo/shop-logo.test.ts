@@ -19,6 +19,8 @@ describe('background behind a transparent logo', () => {
   it('keeps an opaque picture as it is', () => expect(logoBackground(pixels([0, 0, 0, 255], [255, 255, 255, 255]))).toBeNull());
   it('puts a black logo on white', () => expect(logoBackground(pixels([0, 0, 0, 255], [0, 0, 0, 0]))).toBe('#ffffff'));
   it('puts a white logo on the dark panel colour', () => expect(logoBackground(pixels([255, 255, 255, 255], [0, 0, 0, 0]))).toBe('#111B2E'));
+  it('leaves a colourful logo without a square, it reads on light and dark', () => expect(logoBackground(pixels([255, 217, 201, 255], [255, 217, 201, 255], [226, 86, 59, 255], [0, 0, 0, 0]))).toBeNull());
+  it('puts dark lettering next to a colourful sign on white', () => expect(logoBackground(pixels([20, 20, 30, 255], [226, 86, 59, 255], [226, 86, 59, 255], [0, 0, 0, 0]))).toBe('#ffffff'));
   it('weighs pixels by how visible they are', () => expect(logoBackground(pixels([255, 255, 255, 255], [0, 0, 0, 10]))).toBe('#111B2E'));
 });
 

@@ -23,7 +23,7 @@ export default function ShopSettings() {
 
  const [logo, setLogo] = useState<{ url: string | null; name: string }>({ url: null, name: '' });
 
-  const [formData, setFormData] = useState({
+ const [formData, setFormData] = useState({
  default_currency: 'USD',
  shop_name: '',
  contact_email: '',
@@ -37,7 +37,7 @@ export default function ShopSettings() {
  const data = await getMyShopConfig();
  if (cancelled) return;
  if (data) {
-          setLogo({ url: data.logo_url ?? null, name: data.shop_name });
+ setLogo({ url: data.logo_url ?? null, name: data.shop_name });
  setFormData({
  default_currency: data.default_currency,
  shop_name: data.shop_name,
@@ -120,7 +120,7 @@ export default function ShopSettings() {
 
  <ShopLogoField initialUrl={logo.url} shopName={formData.shop_name || logo.name} />
 
-        {/* Default Currency */}
+ {/* Default Currency */}
  <div>
  <label htmlFor="shop-currency" className="block text-sm font-medium text-sf-body mb-2">
  {t('defaultCurrency')}
