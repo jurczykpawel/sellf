@@ -13,6 +13,12 @@ cover:
 
 Suppi vs buycoffee.to? For one-off tips alone you keep more with Suppi, because it takes nothing from you. It asks the supporter for a small optional tip for itself. buycoffee.to takes 10%, but it also offers monthly support.
 
+<figure class="film">
+<player-stack src="/assets/blog/suppi-czy-buycoffee/film-en.mp4" poster="/assets/blog/suppi-czy-buycoffee/film-en.webp" title="A coffee for Chloe on her own page"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/suppi-czy-buycoffee/film-en.webp" src="/assets/blog/suppi-czy-buycoffee/film-en.mp4"></video></noscript>
+<figcaption>The third way from the end of this post: a coffee on your own page, as the supporter sees it on a phone, with made-up data.</figcaption>
+</figure>
+
 ## Suppi vs buycoffee: what stays from 30 tips?
 
 Both are Polish services, so the amounts are in złoty (zł). An example. Chloe posts about baking on Instagram. In one month 30 people buy her a coffee for 15 zł, 450 zł together.
@@ -59,7 +65,11 @@ Your own page makes sense when you sell something next to the coffees, such as a
 
 <!-- krok-1 -->
 
+The supporter taps an amount or types one of their own.
+
 <!-- krok-2 -->
+
+You then see the supporter’s message in **Payments**.
 
 <!-- krok-3 -->
 

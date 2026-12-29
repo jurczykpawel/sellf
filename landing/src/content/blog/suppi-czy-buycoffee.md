@@ -14,6 +14,12 @@ cover:
 
 Suppi czy buycoffee? Przy samych jednorazowych wpłatach więcej zostaje w Suppi, bo nic Ci nie zabiera. Prosi wpłacającego o mały dobrowolny napiwek dla siebie. buycoffee.to bierze 10%, ale daje też wpłaty co miesiąc.
 
+<figure class="film">
+<player-stack src="/assets/blog/suppi-czy-buycoffee/film-pl.mp4" poster="/assets/blog/suppi-czy-buycoffee/film-pl.webp" title="Kawa dla Kasi na własnej stronie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/suppi-czy-buycoffee/film-pl.webp" src="/assets/blog/suppi-czy-buycoffee/film-pl.mp4"></video></noscript>
+<figcaption>Trzecia droga z końca wpisu: kawa na własnej stronie oczami wpłacającego na telefonie, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Suppi czy buycoffee: ile zostaje z 30 kaw?
 
 Przykład. Kasia prowadzi profil o wypiekach na Instagramie. W miesiącu 30 osób stawia jej kawę za 15 zł, razem 450 zł.
@@ -60,7 +66,11 @@ Własna strona ma sens, gdy obok kaw coś sprzedajesz, np. e-book z przepisami, 
 
 <!-- krok-1 -->
 
+Kwotę wybiera się jednym dotknięciem albo wpisuje własną.
+
 <!-- krok-2 -->
+
+Wiadomość od wpłacającego widzisz potem w **Płatnościach**.
 
 <!-- krok-3 -->
 

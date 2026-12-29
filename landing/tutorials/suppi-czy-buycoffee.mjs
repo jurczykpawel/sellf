@@ -9,12 +9,12 @@ const says = [
     en: 'How do you take a coffee on your own page? Jake taps a link on Instagram and opens Chloe’s page on his phone. A few words about Chloe come first, then who has chipped in lately.',
   },
   {
-    pl: 'Tomek wybiera piętnaście złotych. W polu Powiedz coś miłego Tomek dziękuje Kasi za przepis na sernik.',
-    en: 'Jake picks fifteen złoty. Under Say something nice Jake thanks Chloe for the cheesecake recipe.',
+    pl: 'Wybiera piętnaście złotych. W polu Powiedz coś miłego dziękuje Kasi za przepis na sernik.',
+    en: 'Jake picks fifteen złoty. Under Say something nice he thanks Chloe for the cheesecake recipe.',
   },
   {
-    pl: 'Tomek podaje e-mail i imię, a potem płaci kartą, bez zakładania konta. Po chwili Tomek widzi potwierdzenie.',
-    en: 'Jake types his email and name, then pays by card without creating an account. A moment later Jake sees the confirmation.',
+    pl: 'Podaje e-mail i imię, a potem płaci kartą, bez zakładania konta. Po chwili widzi potwierdzenie.',
+    en: 'He types his email and name, then pays by card without creating an account. A moment later he sees the confirmation.',
   },
   {
     pl: 'Kasia otwiera Płatności, klika Szczegóły i czyta wiadomość od Tomka. Opłatę za kartę bierze Stripe, a Sellf nie pobiera prowizji.',

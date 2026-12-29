@@ -11,7 +11,13 @@ cover:
   result: "You keep $95.83"
 ---
 
-What is your net profit from an online course sale at $99? For a US seller and a US card it is $95.83 after the Stripe fee, before income tax. The one line that comes off each payment is the card fee.
+What is your net profit from an online course sale at $99? For a US seller and a US card it is $95.83 after the Stripe fee, before income tax. The card fee is the only thing taken from each payment.
+
+<figure class="film">
+<player-stack src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-en.mp4" poster="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-en.webp" title="A $99 course from price to order"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-en.webp" src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-en.mp4"></video></noscript>
+<figcaption>The price, a purchase on a phone and the order on the seller’s side, with made-up data.</figcaption>
+</figure>
 
 ## What is the net profit from an online course sale?
 
@@ -28,7 +34,7 @@ The server is about [$6 a month](https://www.digitalocean.com/pricing/droplets).
 
 ## Price from the amount you want to keep
 
-Start at the end. Do you want $100 in your pocket from each sale, before income tax? Set the price to $104. The fee is $3.32 and you keep $100.68.
+Start at the end. Do you want to keep $100 from each sale, before income tax? Set the price to $104. The fee is $3.32 and you keep $100.68.
 
 The sum: ($100 + $0.30) divided by (1 minus 0.029) gives $103.30. Round it up.
 

@@ -22,8 +22,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Ile zostaje z kursu za dwieście dziewięćdziesiąt dziewięć złotych? Ewa dodaje swój kurs o zdjęciach telefonem. Ewa wpisuje cenę, zostawia zaznaczone Cena zawiera VAT i wpisuje dwadzieścia trzy procent.',
-        en: 'How much do you keep from a ninety nine dollar course? Laura adds her phone photography course and types in the price. Laura adds no VAT, so the rate stays at zero.',
+        pl: 'Ile zostaje z kursu za dwieście dziewięćdziesiąt dziewięć złotych? Ewa dodaje swój kurs o zdjęciach telefonem. Wpisuje cenę, zostawia zaznaczone Cena zawiera VAT i wpisuje dwadzieścia trzy procent.',
+        en: 'How much do you keep from a ninety nine dollar course? Laura adds her phone photography course and types in the price. She adds no VAT, so the rate stays at zero.',
       },
       shot: { name: 'krok-1-cena', alt: { pl: 'Cena 299 zł z zaznaczonym „Cena zawiera VAT” i stawką 23%', en: 'A price of $99 with the VAT rate left at 0' } },
       async run(r, { locale, data, m }) {
@@ -52,8 +52,8 @@ export default {
     },
     {
       say: {
-        pl: 'Magda otwiera kurs na telefonie. Pod sumą Magda widzi Cena netto i VAT. Magda płaci kartą, bez zakładania konta.',
-        en: 'Megan opens the course on her phone. Megan sees one clear price, ninety nine dollars. Megan pays by card, without creating an account.',
+        pl: 'Magda otwiera kurs na telefonie. Pod sumą widzi Cena netto i VAT. Płaci kartą, bez zakładania konta.',
+        en: 'Megan opens the course on her phone. She sees one clear price, ninety nine dollars. She pays by card, without creating an account.',
       },
       shot: { name: 'krok-2-kasa', alt: { pl: 'Kwota 299 zł w kasie z ceną netto i VAT 23%', en: 'A total of $99 at checkout' } },
       async run(r, { locale, data, m }) {
@@ -80,8 +80,8 @@ export default {
     },
     {
       say: {
-        pl: 'Ewa otwiera Płatności i klika Szczegóły. Przy zamówieniu Magdy Ewa widzi dwieście dziewięćdziesiąt dziewięć złotych. Po odjęciu VAT i opłaty Stripe Ewie zostaje dwieście trzydzieści siedem złotych i sześćdziesiąt groszy, przed podatkiem dochodowym.',
-        en: 'Laura opens Payments and clicks Details. Megan’s order shows ninety nine dollars. The card fee shows in Stripe. On a US card it is three dollars and seventeen cents, so Laura keeps ninety five dollars and eighty three cents before income tax.',
+        pl: 'Ewa otwiera Płatności i klika Szczegóły. Przy zamówieniu Magdy widzi dwieście dziewięćdziesiąt dziewięć złotych. Po odjęciu VAT i opłaty Stripe zostaje jej dwieście trzydzieści siedem złotych i sześćdziesiąt groszy, przed podatkiem dochodowym.',
+        en: 'Laura opens Payments and clicks Details. Megan’s order shows ninety nine dollars. The card fee shows in Stripe. On a US card it is three dollars and seventeen cents, so she keeps ninety five dollars and eighty three cents before income tax.',
       },
       shot: { name: 'krok-3-zamowienie', alt: { pl: 'Szczegóły zamówienia Magdy z kwotą 299 zł', en: 'Details of Megan’s order with the amount of $99' } },
       async run(r, { locale, data, m, signIn }) {

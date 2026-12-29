@@ -14,6 +14,12 @@ cover:
 
 Ile zostaje z kursu po podatkach i opłatach, gdy kosztuje 299 zł? Płatnikowi VAT ok. 238 zł, a zwolnionemu z VAT ok. 294 zł, w obu przypadkach przed podatkiem dochodowym. Resztę biorą urząd i Stripe.
 
+<figure class="film">
+<player-stack src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-pl.mp4" poster="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-pl.webp" title="Kurs za 299 zł od ceny do zamówienia"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-pl.webp" src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/film-pl.mp4"></video></noscript>
+<figcaption>Cena z VAT, zakup na telefonie i zamówienie u sprzedawczyni, na wymyślonych danych.</figcaption>
+</figure>
+
 ## Ile zostaje z kursu po podatkach i opłatach?
 
 Przykład. Ewa ustala cenę pierwszego kursu: 299 zł. Klientka płaci standardową kartą z Europejskiego Obszaru Gospodarczego, a Stripe bierze wtedy 1,5% i 1 zł ([cennik Stripe](https://stripe.com/en-pl/pricing), sprawdzony 29.12.2026).
@@ -39,7 +45,7 @@ Serwer to ok. [6 $ miesięcznie](https://www.digitalocean.com/pricing/droplets),
 
 ## Ustal cenę od kwoty, która ma zostać u Ciebie
 
-Zacznij od końca. Chcesz mieć 250 zł na rękę przed podatkiem dochodowym? Jako płatnik VAT wpisz w cenę 315 zł. Zostanie Ci 250,37 zł. Przy zwolnieniu z VAT wystarczy 255 zł, a zostanie 250,17 zł.
+Zacznij od końca. Chcesz, żeby po każdej sprzedaży zostało Ci 250 zł przed podatkiem dochodowym? Jako płatnik VAT wpisz w cenę 315 zł. Zostanie Ci 250,37 zł. Przy zwolnieniu z VAT wystarczy 255 zł, a zostanie 250,17 zł.
 
 Rachunek dla płatnika VAT: (250 zł + 1 zł) podzielone przez (1/1,23 minus 0,015) daje 314,53 zł. Zaokrąglasz w górę.
 
