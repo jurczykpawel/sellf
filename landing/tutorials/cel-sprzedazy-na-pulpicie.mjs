@@ -89,8 +89,8 @@ export default {
     },
     {
       say: {
-        pl: 'Ewa wraca na pulpit. Pasek Ewy pokazuje sto dziewięćdziesiąt dziewięć złotych, czyli trzy procent celu.',
-        en: 'Emma goes back to the dashboard. Emma’s bar shows forty nine dollars, three percent of the goal.',
+        pl: 'Ewa wraca na pulpit. Pasek pokazuje sto dziewięćdziesiąt dziewięć złotych, czyli trzy procent celu.',
+        en: 'Emma goes back to the dashboard. The bar shows forty nine dollars, three percent of the goal.',
       },
       async run(r, { data, m, signIn }) {
         // A test card gives a test session, which the goal skips; the film shows an ordinary order.
@@ -105,8 +105,8 @@ export default {
     },
     {
       say: {
-        pl: 'Po trzech dniach Ewa ma dwanaście sprzedaży, czyli czterdzieści procent. Czas wysłać przypomnienie do listy.',
-        en: 'Three days later Emma has twelve sales, thirty nine percent. Time to send a reminder to her list.',
+        pl: 'Trzeciego dnia Ewa ma dwanaście sprzedaży, czyli czterdzieści procent. Czas wysłać przypomnienie do listy.',
+        en: 'On day three Emma has twelve sales, thirty nine percent. Time to send a reminder to her list.',
       },
       shot: { name: 'pasek', alt: { pl: 'Pasek celu po dwunastu sprzedażach: 2388 zł z 6000 zł, 40%', en: 'Goal bar after twelve sales: $588 of $1,500, 39%' } },
       async run(r, { data, m }) {

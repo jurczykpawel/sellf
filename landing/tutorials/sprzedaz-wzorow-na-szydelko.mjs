@@ -28,8 +28,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Jak dać wzór testerkom przed sprzedażą? Iga sprzeda liska za dwadzieścia dziewięć złotych. Iga otwiera Kupony i klika Utwórz kupon.',
-        en: 'How do testers get your pattern first? Ivy will sell her fox for eight dollars. Ivy opens Coupons and clicks Create Coupon.',
+        pl: 'Jak dać wzór testerkom przed sprzedażą? Iga chce sprzedawać wzór liska za dwadzieścia dziewięć złotych. Iga otwiera Kupony i klika Utwórz kupon.',
+        en: 'How do testers get your pattern first? Ivy will sell her fox pattern for eight dollars. Ivy opens Coupons and clicks Create Coupon.',
       },
       async run(r, { locale, m }) {
         const create = r.page.getByRole('button', { name: m('admin.coupons.create') }).first();
@@ -39,8 +39,8 @@ export default {
     },
     {
       say: {
-        pl: 'Iga wpisuje kod na sto procent, Globalny limit użycia pięć i datę Ważny do. Zaznacza liska i klika Zapisz kupon.',
-        en: 'Ivy makes a hundred percent code, Global Usage Limit five, with a Valid Until date. She ticks the fox and clicks Save Coupon.',
+        pl: 'Iga wpisuje kod na sto procent, Globalny limit użycia pięć i datę Ważny do. Zaznacza wzór liska i klika Zapisz kupon.',
+        en: 'Ivy makes a hundred percent code, Global Usage Limit five, with a Valid Until date. She ticks the fox pattern and clicks Save Coupon.',
       },
       shot: { name: 'kupon', alt: { pl: 'Kupon z limitem 5 użyć, datą końca i zaznaczonym wzorem liska', en: 'Coupon with a limit of 5 uses, an end date and the fox pattern ticked' } },
       async run(r, { data, m }) {
