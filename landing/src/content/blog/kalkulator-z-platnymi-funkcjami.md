@@ -48,7 +48,7 @@ Gość liczy wycenę bez logowania. W przykładzie materiał kosztuje 800 zł, a
 
 Ewa, też stolarka, płaci kartą i potwierdza adres linkiem z maila. Po powrocie na stronę przycisk działa.
 
-<figure><img src="/assets/blog/kalkulator-z-platnymi-funkcjami/pl/krok-3-oferta.webp" alt="Oferta dla klienta na 1880 zł po kliknięciu Pobierz ofertę" width="926" height="439" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kalkulator-z-platnymi-funkcjami/pl/krok-3-oferta.webp" alt="Oferta dla klienta na 1880 zł po kliknięciu Pobierz ofertę" width="888" height="401" loading="lazy" class="phone"></figure>
 
 ## Co dzieje się na stronie przed zakupem i po nim?
 

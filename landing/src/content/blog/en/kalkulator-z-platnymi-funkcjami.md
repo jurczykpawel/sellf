@@ -47,7 +47,7 @@ A guest works out a price without signing in. In the example materials cost $400
 
 Emma, also a carpenter, pays by card and confirms her address with the link in the email. Back on the page, the button works.
 
-<figure><img src="/assets/blog/kalkulator-z-platnymi-funkcjami/en/krok-3-oferta.webp" alt="The quote for a client for $940 after clicking Download quote" width="926" height="439" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kalkulator-z-platnymi-funkcjami/en/krok-3-oferta.webp" alt="The quote for a client for $940 after clicking Download quote" width="888" height="401" loading="lazy" class="phone"></figure>
 
 ## What happens on the page before and after the purchase?
 

@@ -50,7 +50,7 @@ The same file helps with bookkeeping, as in [exporting sales for your accountant
 
 The **Products** file has the name, address, description, price and status. It has no currency and no materials. It covers only the visible page of the list, up to ten products, so in a bigger shop download every page.
 
-<figure><img src="/assets/blog/moje-dane-gdy-odejde/en/krok-3-produkty.webp" alt="The confirmation to export the current list of 10 products" width="1056" height="470" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/moje-dane-gdy-odejde/en/krok-3-produkty.webp" alt="The confirmation to export the current list of 10 products" width="1027" height="422" loading="lazy" class="phone"></figure>
 
 The panel has no separate button for downloading a list of users. You can read customers with their access, orders, products and coupons through the API. An API key also comes with the Registered license.
 

@@ -51,7 +51,7 @@ Ten sam plik przydaje się przy rozliczeniach. Opisuje to [zestawienie sprzedaż
 
 Plik z **Produktów** ma nazwę, adres, opis, cenę i stan. Waluty ani materiałów w nim nie ma. Obejmuje tylko widoczną stronę listy, czyli do dziesięciu produktów, więc przy większym sklepie pobierz każdą stronę.
 
-<figure><img src="/assets/blog/moje-dane-gdy-odejde/pl/krok-3-produkty.webp" alt="Potwierdzenie eksportu bieżącej listy 10 produktów" width="1056" height="470" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/moje-dane-gdy-odejde/pl/krok-3-produkty.webp" alt="Potwierdzenie eksportu bieżącej listy 10 produktów" width="1027" height="422" loading="lazy" class="phone"></figure>
 
 Osobnego przycisku do pobrania listy użytkowników w panelu nie ma. Klientów z dostępami, zamówienia, produkty i kupony odczytasz przez API. Klucz do API też włącza licencja Registered.
 
