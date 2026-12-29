@@ -92,7 +92,7 @@ export default {
           await r.click(open, { wide: true });
           const question = r.page.getByText(m('admin.products.exportConfirmMessage').replace('{count}', page === 1 ? '10' : '1'));
           await question.waitFor();
-          if (page === 1) await r.shot(this.shot.name, [question.locator('..')], 4, 440);
+          if (page === 1) await r.shot(this.shot.name, [question.locator('..')], -6, 440);
           const confirm = question.locator('..').getByRole('button', { name: m('admin.products.export'), exact: true });
           let download;
           await r.click(confirm, { act: async () => {
