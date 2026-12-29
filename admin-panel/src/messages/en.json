@@ -4933,7 +4933,7 @@
         "checkout_sessions": "Checkout, cart changes and closing abandoned payments",
         "payment_intents": "Payment status and buyer details saved on the payment",
         "subscriptions": "Subscriptions: start, cancel, resume, and cancel after a refund",
-        "invoices": "Subscription renewals and payments waiting for confirmation",
+        "invoices": "Subscription renewals, payments waiting for confirmation and closing an unpaid first invoice",
         "disputes": "Payment disputes (chargebacks)",
         "products": "Stripe products for subscriptions",
         "prices": "Subscription prices and price changes",

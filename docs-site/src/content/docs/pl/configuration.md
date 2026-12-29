@@ -89,7 +89,7 @@ kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
 | Checkout Sessions | Write (zapis) | `checkout_session_write` | Wymagane | Płatność, zmiana koszyka i zamykanie porzuconych płatności |
 | Payment Intents | Write (zapis) | `payment_intent_write` | Wymagane | Stan płatności i dane kupującego zapisane przy płatności |
 | Subscriptions | Write (zapis) | `subscription_write` | Wymagane | Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie |
-| Invoices | Read (odczyt) | `invoice_read` | Wymagane | Odnowienia subskrypcji i płatności czekające na potwierdzenie |
+| Invoices | Write (zapis) | `invoice_write` | Wymagane | Odnowienia subskrypcji, płatności czekające na potwierdzenie i zamykanie nieopłaconej pierwszej faktury |
 | Payment Disputes | Read (odczyt) | `dispute_read` | Wymagane | Spory o płatność (chargebacki) |
 | Products | Write (zapis) | `product_write` | Wymagane | Produkty Stripe dla subskrypcji |
 | Prices | Write (zapis) | `price_write` | Wymagane | Ceny subskrypcji i ich zmiany |

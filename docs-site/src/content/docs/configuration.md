@@ -89,7 +89,7 @@ category header sets every permission in that category, so set the individual ro
 | Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
 | Payment Intents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
 | Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
-| Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
+| Invoices | Write | `invoice_write` | Required | Subscription renewals, payments waiting for confirmation and closing an unpaid first invoice |
 | Payment Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
 | Products | Write | `product_write` | Required | Stripe products for subscriptions |
 | Prices | Write | `price_write` | Required | Subscription prices and price changes |

@@ -4933,7 +4933,7 @@
         "checkout_sessions": "Płatność, zmiana koszyka i zamykanie porzuconych płatności",
         "payment_intents": "Stan płatności i dane kupującego zapisane przy płatności",
         "subscriptions": "Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie",
-        "invoices": "Odnowienia subskrypcji i płatności czekające na potwierdzenie",
+        "invoices": "Odnowienia subskrypcji, płatności czekające na potwierdzenie i zamykanie nieopłaconej pierwszej faktury",
         "disputes": "Spory o płatność (chargebacki)",
         "products": "Produkty Stripe dla subskrypcji",
         "prices": "Ceny subskrypcji i ich zmiany",
