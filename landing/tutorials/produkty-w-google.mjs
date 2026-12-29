@@ -75,14 +75,14 @@ export default {
         await r.page.route('**/sitemaps/*.xml', async (route) => {
           const response = await route.fetch();
           const body = (await response.text()).replaceAll('><', '>\n<').replaceAll(new URL(response.url()).origin, data.origin);
-          const lines = body.split('\n').map((line) => `<div${line === `<loc>${data.origin}${path}</loc>` ? ' id="product"' : ''}>${line.replaceAll('<', '&lt;')}</div>`);
+          const lines = body.split('\n').map((line) => `<div${line === `<loc>${data.origin}${path}</loc>` ? ' id="product" style="width:max-content;max-width:100%;background:#fff3b0"' : ''}>${line.replaceAll('<', '&lt;')}</div>`);
           await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<body style="margin:24px;font:14px/1.7 ui-monospace,monospace;background:#fff;color:#111;word-break:break-all">${lines.join('')}</body>` });
         });
         await r.page.goto('/sitemaps/00000000-0000-0000-0000-000000000000.xml');
         const line = r.page.locator('#product');
         await line.waitFor({ timeout: 60_000 });
         await r.look(line);
-        await r.shot(this.shot.name, [line], 40, 440);
+        await r.shot(this.shot.name, [line], 12, 440);
         await r.look(line);
       },
     },
