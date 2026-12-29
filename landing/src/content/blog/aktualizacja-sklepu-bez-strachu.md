@@ -24,7 +24,7 @@ Aktualizacja sklepu na własnym serwerze w Sellfie to zwykle jeden przycisk **Ak
 
 Tomek sprzedaje kurs stolarstwa i nie ma administratora. Sklep jest u niego na serwerze, więc to on klika. Przykład: w panelu pojawia się okno z nową wersją, a w nim **Aktualizuj teraz** i **Przypomnij później**. Tę samą informację widzi w **Ustawienia → System**.
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/nowa-wersja.webp" alt="Okno o nowej wersji z ostrzeżeniem o kopii bazy i przyciskiem Aktualizuj teraz" width="960" height="560" loading="lazy"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/nowa-wersja.webp" alt="Okno o nowej wersji z ostrzeżeniem o kopii bazy i przyciskiem Aktualizuj teraz" width="1229" height="528" loading="lazy"></figure>
 
 Po kliknięciu nowa wersja najpierw startuje na próbę, a sklep przez chwilę nie działa. Jeśli próba się nie uda, wraca poprzednia wersja i baza zostaje nietknięta. Stripe ponowi w tym czasie powiadomienia o płatnościach. Zmiany w bazie przechodzą w całości albo wcale.
 
@@ -45,11 +45,11 @@ Gdy masz wersję 2026.10.6 lub starszą, najpierw jest krok pośredni, opisany w
 
 1. Sprawdź numer wersji w **Ustawienia → System**.
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/wersja-po.webp" alt="Ustawienia, zakładka System z obecną wersją i komunikatem, że jest najnowsza" width="800" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/wersja-po.webp" alt="Ustawienia, zakładka System z obecną wersją i komunikatem, że jest najnowsza" width="1440" height="435" loading="lazy"></figure>
 
 2. Zrób próbny zapis za 0 zł albo pełną próbę zakupu, tak jak w [teście zakupu przed startem](/blog/test-zakupu-przed-startem/).
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/probny-zapis.webp" alt="Próbny zapis na darmową lekcję z komunikatem o wysłanym magicznym linku" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/pl/probny-zapis.webp" alt="Próbny zapis na darmową lekcję z komunikatem o wysłanym magicznym linku" width="893" height="864" loading="lazy" class="phone"></figure>
 
 3. Dodaj ponownie własne pliki z `public/`. Poprzedni folder leży w `.backup/public` do następnej aktualizacji.
 4. Jeśli korzystasz z hostowanego Supabase, wgraj nowe szablony maili, gdy instrukcja wydania o to prosi.

@@ -37,7 +37,8 @@ export default {
       async run(r, { locale, m }) {
         await r.page.route(check, answer('2026.12.6', '2026.12.7'));
         const upgrade = r.page.getByRole('button', { name: m('systemUpdate.modal.upgradeNow'), exact: true });
-        await r.go(`/${locale}/dashboard`, upgrade);
+        // The dashboard carries its own notices; the product list keeps the window on a quiet page.
+        await r.go(`/${locale}/dashboard/products`, upgrade);
         await r.look(upgrade);
         await r.shot(this.shot.name, [upgrade.locator('xpath=ancestor::div[contains(@class,"max-w-lg")][1]')], 0, 800);
       },
@@ -60,6 +61,8 @@ export default {
       async run(r, { locale, m }) {
         await r.page.unroute(check);
         await r.page.route(check, answer('2026.12.7', '2026.12.7'));
+        // The security audit below judges the throwaway stack of the film, not a shop.
+        await hide(r.page, 'div.border-2:has(> div > div > svg.lucide-shield)');
         const latest = r.page.getByText(m('systemUpdate.settings.upToDate'));
         await r.go(`/${locale}/dashboard/settings?tab=system`, latest);
         const version = r.page.getByTestId('current-version');
@@ -71,20 +74,30 @@ export default {
     {
       say: {
         pl: 'Na koniec próba za zero złotych. Przy darmowej lekcji wpisuje adres i klika Wyślij magiczny link. Link poszedł, więc zapis działa.',
-        en: 'Last, a test that costs nothing. On the free lesson he types an email and clicks Send magic link. The link goes out, so sign-up works.',
+        en: 'Last, a test that costs nothing. On the free lesson he types an email and clicks Send Magic Link. The link goes out, so sign-up works.',
       },
       shot: { name: 'probny-zapis', alt: { pl: 'Próbny zapis na darmową lekcję z komunikatem o wysłanym magicznym linku', en: 'A test sign-up for a free lesson with a note that the magic link was sent' } },
       async run(r, { locale, data, m }) {
         await r.page.unroute(check);
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // A product without a picture would fill half of the screen with its empty frame.
+        await hide(r.page, 'div.aspect-video.bg-sf-accent-soft');
         const field = r.page.locator('input[type="email"]').first();
         await r.go(`/${locale}/p/${data.slug}`, field);
         await r.type(field, data.email);
-        const send = r.page.getByRole('button', { name: m('checkout.sendMagicLink'), exact: true });
-        const sent = r.page.getByText(m('paymentStatus.magicLinkSent')).first();
+        const send = r.page.getByRole('button', { name: m('productView.sendMagicLink'), exact: true });
+        const sent = r.page.getByText(m('productView.checkEmailForMagicLink')).first();
         await r.click(send, { act: async () => { await send.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
-        await r.shot(this.shot.name, [sent.locator('xpath=ancestor::div[contains(@class,"rounded")][1]')], 24, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: m('productView.getInstantAccess') }), sent, send], 32, 440);
       },
     },
   ],
 };
+
+async function hide(page, selector) {
+  await page.addInitScript((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, `${selector} { display: none !important }`);
+}

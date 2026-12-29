@@ -23,7 +23,7 @@ To update a self-hosted store in Sellf, you usually click one button, **Upgrade 
 
 Tom sells a woodworking course and has no admin. The shop runs on his server, so he does the clicking. Example: a window about the new version shows up in the panel, with **Upgrade now** and **Remind me later**. He sees the same under **Settings → System**.
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/nowa-wersja.webp" alt="New version window with a backup warning and the Upgrade now button" width="960" height="560" loading="lazy"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/nowa-wersja.webp" alt="New version window with a backup warning and the Upgrade now button" width="1229" height="528" loading="lazy"></figure>
 
 After the click, the new version first starts on trial, and the shop is down for a moment. If the trial fails, the old version returns and the database is untouched. Stripe will resend payment notices. Database changes go in completely or not at all.
 
@@ -44,11 +44,11 @@ On version 2026.10.6 or older there is an extra step first, described in the [up
 
 1. Check the version under **Settings → System**.
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/wersja-po.webp" alt="Settings, System tab with the current version and a note that it is the latest" width="800" height="420" loading="lazy"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/wersja-po.webp" alt="Settings, System tab with the current version and a note that it is the latest" width="1440" height="435" loading="lazy"></figure>
 
 2. Try a free sign-up, or a full test purchase as in [test a purchase before launch](/en/blog/test-zakupu-przed-startem/).
 
-<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/probny-zapis.webp" alt="A test sign-up for a free lesson with a note that the magic link was sent" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/aktualizacja-sklepu-bez-strachu/en/probny-zapis.webp" alt="A test sign-up for a free lesson with a note that the magic link was sent" width="893" height="797" loading="lazy" class="phone"></figure>
 
 3. Add your own `public/` files again. The previous folder stays in `.backup/public` until the next update.
 4. If you use hosted Supabase, upload the new email templates when the release guide asks you to.

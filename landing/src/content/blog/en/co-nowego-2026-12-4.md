@@ -29,11 +29,11 @@ Grace sells a sourdough course and wants to give buyers a short feeding guide. S
 
 **You** do not prepare a separate file. **The buyer** reads the text on the product page without downloading anything. You can also add an **External link**, for example to an online meeting or a community group.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/en/tekst-w-panelu.webp" alt="A content item of type Text (Markdown) with a title, text and preview" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/en/tekst-w-panelu.webp" alt="A content item of type Text (Markdown) with a title, text and preview" width="936" height="749" loading="lazy" class="phone"></figure>
 
 Once the product is saved, the guide is there for everyone with access to it.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/en/instrukcja-u-klienta.webp" alt="The buyer’s product page with the sourdough feeding guide" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/en/instrukcja-u-klienta.webp" alt="The buyer’s product page with the sourdough feeding guide" width="994" height="528" loading="lazy" class="phone"></figure>
 
 ### A bundle granted by hand works like a bought one
 

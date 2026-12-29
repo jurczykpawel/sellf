@@ -30,11 +30,11 @@ Beata sprzedaje kurs chleba na zakwasie i chce dać kupującym krótką instrukc
 
 **Ty** nie robisz osobnego pliku. **Klient** czyta tekst na stronie produktu, bez pobierania. Obok możesz dodać **Link zewnętrzny**, na przykład do spotkania online lub grupy społeczności.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/tekst-w-panelu.webp" alt="Element treści z rodzajem Tekst (Markdown), tytułem, treścią i podglądem" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/tekst-w-panelu.webp" alt="Element treści z rodzajem Tekst (Markdown), tytułem, treścią i podglądem" width="936" height="749" loading="lazy" class="phone"></figure>
 
 Po zapisaniu produktu instrukcja czeka na każdego, kto ma do niego dostęp.
 
-<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/instrukcja-u-klienta.webp" alt="Strona produktu kupującej z instrukcją karmienia zakwasu" width="440" height="440" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-12-4/pl/instrukcja-u-klienta.webp" alt="Strona produktu kupującej z instrukcją karmienia zakwasu" width="994" height="528" loading="lazy" class="phone"></figure>
 
 ### Zestaw nadany ręcznie działa jak kupiony
 
