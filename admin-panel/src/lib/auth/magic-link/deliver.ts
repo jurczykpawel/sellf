@@ -22,6 +22,12 @@ export function toMailSubjectText(value: string): string {
   });
 }
 
+/** Cuts a text to the characters the database accepts, counted as Postgres counts them. */
+function clip(text: string, max: number, end = ''): string {
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, max - end.length).join('') + end : text;
+}
+
 export interface DeliverMagicLinkInput {
   transactionalOnly?: boolean;
   email: string;
@@ -48,11 +54,15 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
       // So does the confirmation of the consent to immediate delivery, with the products it names.
       ...(input.data?.delivery_consent ? { delivery_consent: input.data.delivery_consent, purchase_product: input.data.purchase_product } : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
     // Every mail names the shop; the database refuses a name over 200 characters.
-    if (shopName) data.shop_name = Array.from(shopName).slice(0, 200).join('');
+    const mailShop = shopName && clip(shopName, 200);
+    if (mailShop) data.shop_name = mailShop;
     if (typeof data.purchase_product === 'string') {
       // A purchase or claim names the shop, so a new buyer recognises the mail. Order, license and transfer mails name it already or keep their subject.
-      const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : shopName;
-      data.purchase_product_subject = toMailSubjectText(shop ? `${data.purchase_product} (${shop})` : data.purchase_product);
+      const shop = data.mail_kind || data.license_key || data.payment_received ? undefined : mailShop;
+      const product = data.purchase_product = clip(data.purchase_product, 500, '…');
+      const named = toMailSubjectText(shop ? `${product} (${shop})` : product);
+      // A mail without the shop in its subject beats one the database refuses.
+      data.purchase_product_subject = Array.from(named).length > 500 ? clip(toMailSubjectText(product), 500, '…') : named;
     }
     const prepared = await client.rpc('prepare_event_mail', { p_email: input.email, p_data: data });
     if (prepared.error) return { ok: false, code: 'send_failed' };
