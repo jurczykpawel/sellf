@@ -44,11 +44,11 @@ W panelu nie ma przycisku do wgrania pliku: robi to agent. Potrzebuje klucza, kt
 
 Przechodzą zamówienia z dawnymi datami, klienci i ich dostępy. Sprzedaż z marca liczy się w marcu. Otwórz **Płatności**, potem **Zamówienia**: w kolumnie **Typ** zobaczysz „Import”, nazwę starego sklepu i dawny numer.
 
-<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/pl/zamowienia.webp" alt="Zamówienia z WooCommerce w Sellfie z dawnymi numerami i datami" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/pl/zamowienia.webp" alt="Zamówienia z WooCommerce w Sellfie z dawnymi numerami i datami" width="1440" height="372" loading="lazy"></figure>
 
 Klientka Monika wchodzi na stronę logowania, wpisuje swój adres i klika **Wyślij magiczny link**. Potem klika przycisk w mailu i widzi kurs w **Moje produkty**. Starego hasła nie potrzebuje.
 
-<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/pl/moje-produkty.webp" alt="Kurs akwareli klientki na stronie Moje produkty" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/pl/moje-produkty.webp" alt="Kurs akwareli klientki na stronie Moje produkty" width="960" height="984" class="phone" loading="lazy"></figure>
 
 Czego import nie robi:
 

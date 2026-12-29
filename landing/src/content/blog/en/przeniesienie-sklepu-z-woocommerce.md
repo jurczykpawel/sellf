@@ -43,11 +43,11 @@ The dashboard has no upload button for the file: the agent does that job. It nee
 
 Orders keep their original dates, and customers and their access come along. March sales count in March. Open **Payments**, then **Orders**: the **Type** column shows “Import”, the name of the old shop and the old order number.
 
-<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/en/zamowienia.webp" alt="WooCommerce orders in Sellf with their old numbers and dates" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/en/zamowienia.webp" alt="WooCommerce orders in Sellf with their old numbers and dates" width="1440" height="372" loading="lazy"></figure>
 
 Your customer Grace opens the sign-in page, types her email and clicks **Send Magic Link**. She clicks the button in the email and finds her course under **My Products**. She doesn’t need her old password.
 
-<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/en/moje-produkty.webp" alt="The customer’s watercolor course on the My Products page" width="1440" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/przeniesienie-sklepu-z-woocommerce/en/moje-produkty.webp" alt="The customer’s watercolor course on the My Products page" width="960" height="984" class="phone" loading="lazy"></figure>
 
 What the import doesn’t do:
 

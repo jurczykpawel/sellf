@@ -13,7 +13,7 @@ export default {
     },
     en: {
       shop: 'Helen’s Studio', slug: 'watercolor-basics', name: 'Watercolor Basics', price: 39, currency: 'USD', gateway: 'paypal',
-      lesson: 'Lesson 1: wet on wet', text: 'Wet the paper with clean water and touch it with a loaded brush. Watch the colour spread on its own.',
+      lesson: 'Lesson 1: wet on wet', text: 'Wet the paper with clean water and touch it with a loaded brush. Watch the color spread on its own.',
       buyers: [['grace@example.com', 'Grace Miller'], ['chloe@example.com', 'Chloe Brown'], ['emily@example.com', 'Emily Davis']],
     },
   },
@@ -112,7 +112,8 @@ export default {
         const to = locale === 'pl' ? 'Do' : 'To';
         const subject = locale === 'pl' ? 'Temat' : 'Subject';
         await r.page.setContent(`<meta charset="utf-8"><div style="font:16px system-ui;padding:12px 16px;background:#fff;color:#111">${data.shop}<br>${to}: ${email}<br><b>${subject}: ${mail.Subject}</b></div>${mail.HTML}`);
-        // The footer of a local stack carries its own address.
+        // The logo does not load from a local stack, and its footer carries the local address.
+        await r.page.evaluate(() => document.querySelectorAll('img').forEach((img) => img.remove()));
         await r.page.evaluate(() => [...document.querySelectorAll('p')].find((p) => p.textContent.includes('©'))?.closest('tr').remove());
         const button = r.page.locator('a[href*="token"]').first();
         await r.look(r.page.locator('body > div').first());
