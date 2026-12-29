@@ -12,7 +12,7 @@ cover:
   result: "6149 zł razem"
 ---
 
-Przychód w wielu walutach zobaczysz w Sellfie jako jedną kwotę: na pulpicie wybierasz **Przelicz na** i złotówki. Widzisz jedną sumę z kursu w złotówkach i z kursu w euro, a jednym kliknięciem wracasz do podziału. Ta suma pomaga Ci w decyzjach i jest liczona po bieżącym kursie.
+Przychód w wielu walutach Sellf domyślnie pokazuje na pulpicie jako jedną kwotę w walucie sklepu. Gdy widzisz złotówki i euro osobno, wybierz **Przelicz na** i złotówki. Ta suma pomaga Ci w decyzjach i jest liczona po bieżącym kursie.
 
 <figure class="film">
 <player-stack src="/assets/blog/przychod-w-jednej-walucie/film-pl.mp4" poster="/assets/blog/przychod-w-jednej-walucie/film-pl.webp" title="Przychód w złotówkach i euro na pulpicie"></player-stack>
@@ -22,12 +22,12 @@ Przychód w wielu walutach zobaczysz w Sellfie jako jedną kwotę: na pulpicie w
 
 ## Jak zobaczyć przychód w wielu walutach w złotówkach?
 
-Marek uczy gry na gitarze. Jeden kurs sprzedaje po 199 zł, drugi, dla uczniów z zagranicy, po 49 €. Na pulpicie widzi dwie kwoty i chce wiedzieć, ile to razem.
+Marek uczy gry na gitarze. Jeden kurs sprzedaje po 199 zł, drugi, dla uczniów z zagranicy, po 49 €. Ma włączony podział na waluty, więc na pulpicie widzi dwie kwoty. Chce wiedzieć, ile to razem.
 
 1. Otwórz **Pulpit**. Przełącznik waluty pojawia się, gdy masz płatności w co najmniej dwóch walutach.
-2. Pokazuje **Pogrupowane według waluty**. Kliknij go.
-3. Pod **Przelicz na** wybierz **PLN**. Sumy, wykres i cel sprzedaży przeliczają się na złotówki.
-4. Żeby wrócić, wybierz **Pogrupowane według waluty**.
+2. Na start pokazuje **Przelicz na** i walutę sklepu. Kliknij go.
+3. Wybierz **Pogrupowane według waluty**, gdy chcesz zobaczyć każdą walutę osobno.
+4. Żeby wrócić do jednej sumy, pod **Przelicz na** wybierz **PLN**. Sumy, wykres i cel sprzedaży przeliczają się na złotówki.
 
 Sklep pamięta wybór na Twoim koncie, więc po odświeżeniu strony widok zostaje. Ten sam przełącznik jest w **Płatnościach**.
 

@@ -11,7 +11,7 @@ cover:
   result: "$1,396 in total"
 ---
 
-A multi currency revenue dashboard in Sellf shows one total: choose **Convert to** and dollars on the dashboard. You see one sum from the course sold in dollars and the course sold in euros, and one click brings the split back. The total is for your own decisions, at today’s rate.
+A multi currency revenue dashboard in Sellf shows one total in your shop’s currency by default. If you see dollars and euros separately, choose **Convert to** and dollars. The total is for your own decisions, at today’s rate.
 
 <figure class="film">
 <player-stack src="/assets/blog/przychod-w-jednej-walucie/film-en.mp4" poster="/assets/blog/przychod-w-jednej-walucie/film-en.webp" title="Revenue in dollars and euros on the dashboard"></player-stack>
@@ -21,12 +21,12 @@ A multi currency revenue dashboard in Sellf shows one total: choose **Convert to
 
 ## How do you read a multi currency revenue dashboard in one currency?
 
-Mark teaches guitar. One course sells for $49, the other, for students in Europe, for €39. The dashboard shows two amounts and he wants to know what that makes together.
+Mark teaches guitar. One course sells for $49, the other, for students in Europe, for €39. He has the split by currency switched on, so the dashboard shows two amounts. He wants to know what that makes together.
 
 1. Open **Dashboard**. The currency switch appears once you have payments in at least two currencies.
-2. It shows **Grouped by Currency**. Click it.
-3. Under **Convert to** pick **USD**. The totals, the chart and the revenue goal are converted into dollars.
-4. To go back, pick **Grouped by Currency**.
+2. At first it shows **Convert to** and your shop’s currency. Click it.
+3. Pick **Grouped by Currency** when you want to see each currency on its own.
+4. To get one total back, pick **USD** under **Convert to**. The totals, the chart and the revenue goal are converted into dollars.
 
 The shop remembers the choice on your account, so it stays after you reload the page. The same switch is in **Payments**.
 

@@ -35,6 +35,9 @@ export default {
     const templates = readFileSync(new URL('../../admin-panel/src/lib/auth/auth-email-templates.ts', import.meta.url), 'utf8');
     const confirmed = await db.rpc('confirm_auth_email_templates', { p_version: templates.match(/AUTH_EMAIL_TEMPLATES_VERSION = '([^']+)'/)[1], p_performed_by: owner });
     if (confirmed.error) throw confirmed.error;
+    // A new account sees one converted total; the film's teacher has switched to the split by currency.
+    const split = await db.auth.admin.updateUserById(owner, { user_metadata: { preferences: { currencyViewMode: 'grouped' } } });
+    if (split.error) throw split.error;
     for (const { slug, name, price, currency: paidIn, count } of courses) {
       const { data: product, error } = await db.from('products').insert({ name, slug, price, currency: paidIn, description: name, is_active: true }).select('id').single();
       if (error) throw error;
