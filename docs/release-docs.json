@@ -2771,5 +2771,6 @@
   "3b8b9803911ce3faa1096edf8c6be1f847fccdb2": ["access-renewal.md", "course-content.md"],
   "042256720af81723e8d0122273c56c92dd0e95b8": ["none — layout of the dialog heading on narrow screens only; steps and settings are unchanged"],
   "646b0e44ac1d1c59d8ecfeeabfbd3f87efbe2bbf": ["none — wording and amounts of two n8n template messages only; the docs site does not describe them"],
-  "1dea8b72528cf88da3d4282373287a4e9b8c00e2": ["bank-transfers.md", "custom-checkout.md"]
+  "1dea8b72528cf88da3d4282373287a4e9b8c00e2": ["bank-transfers.md", "custom-checkout.md"],
+  "f946d59869b6dd5b39494a37ae0425b008b94da6": ["bank-transfers.md", "custom-checkout.md"]
 }
