@@ -39,8 +39,8 @@ export default {
     },
     {
       say: {
-        pl: 'Gdy pieniądze są na koncie, klika Oznacz jako opłacone.',
-        en: 'When the money arrives, he clicks Mark as paid.',
+        pl: 'Gdy pieniądze są na koncie, klika Oznacz jako opłacone. Zamówienie jest teraz zakończone.',
+        en: 'When the money arrives, he clicks Mark as paid. The order is now completed.',
       },
       async run(r, { m }) {
         const form = r.page.locator('[data-tour="unpaid-mark-paid"]');
@@ -83,7 +83,7 @@ export default {
     },
     {
       say: {
-        pl: 'Teraz widzi Korekta odnotowana. Za miesiąc wie, że ta jest już zrobiona.',
+        pl: 'Teraz widzi Korekta odnotowana. Za miesiąc nie musi się zastanawiać: ta korekta jest już zrobiona.',
         en: 'Now it says Correction recorded. Next month he knows this one is done.',
       },
       shot: { name: 'krok-3-odnotowana', alt: { pl: 'Sekcja faktur z napisem „Korekta odnotowana”', en: 'The invoicing section showing “Correction recorded”' } },

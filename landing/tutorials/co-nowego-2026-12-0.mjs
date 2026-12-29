@@ -15,8 +15,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Iga chce przyjmować zapisy na warsztaty z ceramiki. Klika Dodaj produkt, a na pytanie Co sprzedajesz? wybiera Wydarzenie.',
-        en: 'Isla wants sign-ups for a pottery workshop. She clicks Add Product, and to the question What are you selling? she answers Event.',
+        pl: 'Iga chce przyjmować zapisy na warsztaty z ceramiki. Klika Dodaj produkt, a na pytanie Co sprzedajesz? wybiera Wydarzenie. Formularz od razu przygotowuje pola na termin i miejsca.',
+        en: 'Isla wants sign-ups for a pottery workshop. She clicks Add Product, and to the question What are you selling? she answers Event. The form gets the date and seat fields ready.',
       },
       shot: { name: 'krok-1-wybor', alt: { pl: 'Pytanie „Co sprzedajesz?” i sześć wyborów w formularzu nowego produktu', en: 'The question “What are you selling?” with six choices in the new product form' } },
       async run(r, { locale, m }) {
@@ -40,8 +40,8 @@ export default {
     },
     {
       say: {
-        pl: 'Wpisuje nazwę i cenę, sto osiemdziesiąt złotych. W sekcji Terminy i miejsca dodaje termin i dwanaście miejsc.',
-        en: 'She types the name and the price, forty five dollars. Under Dates and seats she adds a date and twelve seats.',
+        pl: 'Wpisuje nazwę i cenę, sto osiemdziesiąt złotych. W sekcji Terminy i miejsca dodaje termin, godziny, adres pracowni i dwanaście miejsc.',
+        en: 'She types the name and the price, forty five dollars. Under Dates and seats she adds a date, the hours, the studio and twelve seats.',
       },
       shot: { name: 'krok-2-termin', alt: { pl: 'Termin warsztatów: początek, koniec, strefa czasowa, tytuł, miejsce i 12 miejsc', en: 'Workshop date: start, end, time zone, title, venue and 12 seats' } },
       async run(r, { data, m }) {
@@ -69,8 +69,8 @@ export default {
     },
     {
       say: {
-        pl: 'Klika Publikuj i otwiera stronę, którą zobaczy klient. Jest termin warsztatów i można się zapisać.',
-        en: 'She clicks Publish and opens the page her buyers will see. The workshop date is there, ready for sign-ups.',
+        pl: 'Klika Publikuj i otwiera stronę, którą zobaczy klient. Jest termin warsztatów, cena i można się od razu zapisać.',
+        en: 'She clicks Publish and opens the page her buyers will see. The workshop date and the price are there, ready for sign-ups.',
       },
       shot: { name: 'krok-3-strona', alt: { pl: 'Strona warsztatów ceramicznych z terminem do wyboru', en: 'The pottery workshop page with a date to choose' } },
       async run(r, { locale, data }) {
@@ -90,8 +90,8 @@ export default {
     },
     {
       say: {
-        pl: 'To jedna z nowości Sellfa dwa tysiące dwadzieścia sześć, dwanaście: zaczynasz od pytania, co sprzedajesz.',
-        en: 'That is one of the changes in Sellf 2026.12: you start by saying what you sell.',
+        pl: 'To jedna z nowości Sellfa dwa tysiące dwadzieścia sześć, dwanaście: dodając produkt, zaczynasz od pytania, co sprzedajesz.',
+        en: 'That is one of the changes in Sellf 2026.12: you start a new product by saying what you sell.',
       },
       async run(r) {
         await r.page.waitForTimeout(500);
