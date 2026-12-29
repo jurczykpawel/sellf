@@ -43,7 +43,7 @@ A German VAT number starts with DE, a French one with FR, a Greek one with EL. W
 
 1. In Stripe, enter your business address.
 2. Add the countries where you are registered for tax.
-3. Choose what you sell, that is, the product type.
+3. In [tax settings](https://dashboard.stripe.com/settings/tax) set the **Preset product tax code**, which says what you usually sell. Do it before you turn on Stripe Tax in your store, because without it the checkout cannot take payments.
 4. In your store open **Settings → Payments**, and under **Tax & Checkout** choose **Stripe Tax**.
 
 <figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/en/krok-1-tryb.webp" alt="Store settings with Stripe Tax mode selected" width="800" height="800" loading="lazy" class="phone"></figure>

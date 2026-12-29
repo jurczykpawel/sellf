@@ -44,7 +44,7 @@ Numer VAT w Niemczech zaczyna się od DE, we Francji od FR, w Grecji od EL. Gdy 
 
 1. W Stripe wpisz adres swojej firmy.
 2. Dodaj kraje, w których masz rejestrację podatkową.
-3. Wybierz, co sprzedajesz, czyli rodzaj produktu.
+3. W [ustawieniach podatków](https://dashboard.stripe.com/settings/tax) ustaw domyślny kod podatkowy (**Preset product tax code**), czyli to, co zwykle sprzedajesz. Zrób to przed włączeniem Stripe Tax w sklepie, bo bez kodu kasa nie przyjmie płatności.
 4. W sklepie otwórz **Ustawienia → Płatności**, a w części **Podatki i Checkout** wybierz **Stripe Tax**.
 
 <figure><img src="/assets/blog/sklep-z-ofertami-dla-zagranicy/pl/krok-1-tryb.webp" alt="Ustawienia sklepu z wybranym trybem Stripe Tax" width="800" height="800" loading="lazy" class="phone"></figure>
