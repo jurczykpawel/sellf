@@ -519,7 +519,9 @@ For example, a free recording has 30 days of access and its sale has ended. To a
 Both switches default to `false`. Both overrides default to `null`. Send `null` to restore the current product price
 (including an active sale) or the default period (`auto_grant_duration_days`). The price uses major currency units,
 must meet the currency minimum and precision, and cannot exceed 99,999,999. A free product needs a paid
-`renewal_price`. Both the default and any override must be 1–3650 days.
+`renewal_price`. Both the default and any override must be 1–3650 days. Without an override, a saved `sale_price` must
+also meet these limits, even when the sale has ended or sold out. While a free product is still on sale, buyers claim
+it for free and no renewal is offered. A period from an unpaid bank transfer alone does not qualify.
 
 Use a one-time product with a fixed price. Events, subscriptions, tips, buyer-set prices, whole bundles and checkout
 profiles with multiple units or participants are excluded. A bundle component can qualify through its own expired access.

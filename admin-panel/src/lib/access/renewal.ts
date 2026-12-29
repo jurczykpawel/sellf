@@ -11,7 +11,8 @@ const decision = z.union([
     duration_days: z.number().int().min(1).max(3650),
   }),
   z.object({ reason: z.enum(['unauthenticated', 'no_access', 'active', 'disputed', 'no_source',
-    'unavailable', 'disabled', 'sale_ended', 'read_error']) }),
+    'unavailable', 'disabled', 'sale_ended',
+    'free_available', 'payment_pending', 'read_error']) }),
 ]);
 
 export type AccessRenewalDecision = z.infer<typeof decision>;

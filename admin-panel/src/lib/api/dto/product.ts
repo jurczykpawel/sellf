@@ -4,7 +4,6 @@ import { productVersion } from '@/lib/course/api';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { deliveryConsentFieldsSchema } from '@/lib/orders/delivery-consent';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
-import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { checkoutProfileSchema, storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
@@ -172,9 +171,8 @@ function refineRenewal(row: Record<string, unknown>, ctx: z.RefinementCtx): void
     if (!accessDays.safeParse(days).success) issue(field, 'Use 1–3650 days');
   }
   const currency = String(row.currency ?? 'USD');
-  const price = Number(row.price);
-  const prices = row.renewal_price == null
-    ? [price, getEffectiveUnitPrice({ ...row, price })] : [Number(row.renewal_price)];
+  const prices = row.renewal_price != null ? [Number(row.renewal_price)]
+    : [Number(row.price), ...(Number(row.sale_price) > 0 ? [Number(row.sale_price)] : [])];
   if (prices.some(value => value < minimumChargeAmount(currency) || value > 99999999
     || decimalMinor(String(value), currencyExponent(currency)) === null)) {
     issue('renewal_price', 'Set a chargeable renewal price in the product currency');

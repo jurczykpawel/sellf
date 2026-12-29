@@ -98,8 +98,16 @@ The buyer interface and payment flow do not call this service yet.
   `renewal_after_sale` allows renewal. The ordinary purchase window and `allow_repeat_purchase` stay independent.
 - `validate_product_renewal` and the product DTO check the merged settings. When enabled, require a fixed-price
   one-time product with 1–3650 days, a single unit and no participants, event, tip jar or whole bundle.
-  Null price follows the current price including active sales (`is_sale_price_active`, as in `getEffectiveUnitPrice`).
+  Null price follows the current price including active sales (`is_sale_price_active`, as in `getEffectiveUnitPrice`),
+  so a set `sale_price` must be chargeable too, also after the sale ended or sold out. The trigger fires only for the
+  columns it checks: refunds and sale counter changes never fail on it.
   Null duration uses `auto_grant_duration_days`. A free product requires an explicit paid renewal price.
+- Refusals besides the ones above: `free_available` (the product is on ordinary sale at 0, so the free claim comes
+  first; after `available_until` the offer works as usual) and `payment_pending` (the only source of the expired access
+  is a transfer still awaiting payment; another paid order or a grant by hand keeps the offer).
+- A deadline the seller moved into the past still allows renewal; removing the access blocks it. A refund made before
+  renewal was enabled deleted the row with its earlier period, so that buyer gets no offer.
+- A refund that keeps the row sends `access.updated` (`statusAfter: "expired"`), no `access.revoked` or `access.expired`.
 - Tests in `tests/unit/access/renewal*.test.ts` and `tests/api/product-renewal.test.ts`.
 
 ## Access from a subscription

@@ -32,3 +32,8 @@ it('distinguishes refusals from failed reads', async () => {
   expect(await getAccessRenewalOffer(product)).toEqual({ reason: 'active' });
   for (let i = 0; i < 3; i++) expect(await getAccessRenewalOffer(product)).toEqual({ reason: 'read_error' });
 });
+
+it.each(['free_available', 'payment_pending'])('passes the %s refusal through', async reason => {
+  rpc.mockResolvedValue({ data: { reason } });
+  expect(await getAccessRenewalOffer(product)).toEqual({ reason });
+});

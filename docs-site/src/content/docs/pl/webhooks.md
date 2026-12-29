@@ -718,6 +718,11 @@ Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 
+Gdy produkt ma włączone płatne przedłużanie, pełny zwrot za trwający okres może zostawić wcześniejszy, wygasły okres.
+Sellf zachowuje wtedy wpis dostępu: dostajesz `access.updated` z `reason: "payment_refunded"` i
+`access.statusAfter: "expired"`, bez `access.revoked` i bez `access.expired`. Integracja, która wypisuje klientów,
+powinna patrzeć na `statusAfter`, nie tylko na `access.revoked`.
+
 Zmiany są zapisywane transakcyjnie i trafiają do podpisanej kolejki ze stabilnym kluczem.
 Ponowienie zachowuje ID dostawy — odbiorca deduplikuje po tym ID. Długotrwały proces produkcyjny
 obsługuje zmiany i wygaśnięcia co 30 sekund; build i testy nie uruchamiają tego harmonogramu.

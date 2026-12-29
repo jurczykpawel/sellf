@@ -133,3 +133,74 @@ it.each([
   const fields = Object.entries(edit).map(([k, v]) => `${k}=${v === null ? 'null' : "'" + (typeof v === 'object' ? JSON.stringify(v) : v) + "'"}`);
   expect(() => sql(update(fields.join(',')))).toThrow(/renewal_/);
 });
+
+// A price below the minimum that the validator no longer lets in, as an older write could leave it.
+const soldOutBelowMinimum = `alter table public.products disable trigger validate_product_renewal;
+  ${update('sale_price=1.5,sale_quantity_limit=1,sale_quantity_sold=1')}
+  alter table public.products enable trigger validate_product_renewal;`;
+
+it('records a refund and returns the unit while the inherited sale price is not chargeable', () => {
+  expect(decisions(grant('purchase') + purchase(order) + soldOutBelowMinimum
+    + `insert into public.sale_unit_counts(transaction_id,product_id,units) values ('${order}','${product}',1);`
+    + refund(order) + `select json_build_array(t.status, p.sale_quantity_sold)
+      from public.payment_transactions t, public.products p where t.id='${order}' and p.id='${product}';`))
+    .toEqual([['refunded', 0]]);
+});
+
+it('resets the sale counter with renewal enabled', () => {
+  expect(decisions(soldOutBelowMinimum + `insert into public.admin_users(user_id) values ('${other}');
+    set local role service_role; select public.reset_sale_quantity_sold('${product}','${other}'); reset role;`))
+    .toEqual([1]);
+});
+
+it.each(['sale_quantity_limit=1,sale_quantity_sold=1', "sale_price_until=now()-interval '1 day'"])(
+  'refuses an unchargeable inherited sale price after the sale is over (%s)', over => {
+    expect(() => sql(update(over) + update('sale_price=1.5'))).toThrow(/renewal_price/);
+  });
+
+it('sends a free product still on sale to the free claim first', () => {
+  expect(decisions(grant() + update("price=0,renewal_price=49,renewal_after_sale=true") + quote()
+    + update("available_until=now()+interval '1 day'") + quote() + update("available_until=now()-interval '1 day'") + quote()))
+    .toEqual([{ reason: 'free_available' }, { reason: 'free_available' }, { ...offer, unit_price: 49 }]);
+});
+
+// A real transfer order with access on placement; `lapse` then moves its period into the past.
+const transferId = `(select id from public.payment_transactions where user_id='${buyer}' and payment_provider='bank_transfer')`;
+const transfer = `update public.bank_transfer_config set bank_transfer_enabled=true, bank_account_holder='Example',
+    bank_account_number='PL61109010140000071219812874', bank_transfer_grant_access_on_placement=true;
+  insert into public.admin_users(user_id) values ('${other}');
+  ${update(`checkout_profile='{"v":1,"modules":[{"id":"buyer","types":["person"],"bank_transfer_for":["person"]}]}'`)}
+  do $$ begin perform public.bank_transfer_order(
+    '{"product_id":"${product}","user_id":"${buyer}","customer_email":"${buyer}@example.com","amount":7900,"currency":"PLN","terms_required":false,"order_details":{"buyer":{"type":"person"}}}',
+    '[{"product_id":"${product}","item_type":"main_product","quantity":1,"unit_price":79,"total_price":79,"discounted_total":79,"product_name":"Recording","currency":"PLN"}]'); end $$;`;
+const lapse = `set local sellf.access_recompute='on';
+  update public.user_product_access set access_granted_at=now()-interval '31 days', access_expires_at=now()-interval '1 day'
+    where user_id='${buyer}' and product_id='${product}';
+  set local sellf.access_recompute='';
+  update public.payment_transactions set access_terms=jsonb_set(jsonb_set(access_terms,
+    '{${buyer}:${product},grantedAt}',to_jsonb(now()-interval '31 days')),
+    '{${buyer}:${product},expiresAt}',to_jsonb(now()-interval '1 day'))
+    where id=${transferId};`;
+const markPaid = `do $$ begin perform public.admin_bank_transfer_order(${transferId},'mark-paid',7900,now(),null,'${other}'); end $$;`;
+
+it('waits for the money before a transfer period allows renewal', () => {
+  expect(decisions(transfer + lapse + quote() + markPaid + quote()))
+    .toMatchObject([{ reason: 'payment_pending' }, { unit_price: 79 }]);
+});
+
+it.each([
+  ['paid', grant('purchase', "now()-interval '40 days'", 70) + purchase(order, product, 70, 40)],
+  ['manual', grant('manual', "now()-interval '40 days'", 70)],
+])('keeps the offer from an earlier %s period next to an unpaid transfer', (_, earlier) => {
+  expect(decisions(earlier + transfer + lapse + quote())).toMatchObject([{ unit_price: 79 }]);
+});
+
+it('reports a refunded current period with an earlier expired one as access.updated only', () => {
+  const events = `select coalesce(json_agg(json_build_array(event_type, payload->'access'->>'statusAfter') order by event_type),'[]')
+    from public.business_events where product_id='${product}' and event_type like 'access.%'`;
+  const mark = `create temp table seen on commit drop as select id from public.business_events;`;
+  expect(decisions(grant('purchase', "now()+interval '14 days'", 16) + purchase(order) + purchase(renewal, product, 16, -14)
+    + mark + refund(renewal) + `do $$ begin perform public.capture_expired_access(); end $$;`
+    + events + ' and id not in (select id from seen);'))
+    .toEqual([[['access.updated', 'expired']]]);
+});
