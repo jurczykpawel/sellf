@@ -4,10 +4,17 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const requests = [];
 const results = [];
 try {
-  for (const host of ['sellf.app', 'preview.pages.dev', 'localhost']) {
+  // Visit statistics (Umami) set no cookies: they run without a banner. Only the GTM container asks first.
+  await Promise.all([
+    ['sellf.app', 'analytics-dist'],
+    ['preview.pages.dev', 'analytics-dist'],
+    ['localhost', 'analytics-dist'],
+    ['sellf.app', 'umami-dist'],
+  ].map(async ([host, build]) => {
+    const requests = [];
+    const counted = host === 'sellf.app' ? ['umami'] : [];
     const ctx = await browser.newContext();
     await ctx.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -32,7 +39,7 @@ try {
         ? `${url.pathname}index.html`
         : url.pathname;
       const file = new URL(
-        `../artifacts/analytics-dist${path}`,
+        `../artifacts/${build}${path}`,
         import.meta.url,
       );
       const contentType = path.endsWith('.html')
@@ -51,6 +58,15 @@ try {
     const page = await ctx.newPage();
     await page.goto(`https://${host}/`);
     await page.waitForLoadState('networkidle');
+    if (build === 'umami-dist') {
+      await expect(page.locator('#consent-dialog, [data-open-consent]')).toHaveCount(0);
+      await expect.poll(() => requests).toEqual(['umami']);
+      await expect.poll(() => page.evaluate(() => window.testEvents?.some((e) => e.event === 'section_view'))).toBe(true);
+      assert.equal(await page.evaluate(() => document.cookie + localStorage.length), '0');
+      results.push({ host, build, banner: false, requests: [...requests] });
+      await ctx.close();
+      return;
+    }
     await expect(page.locator('#consent-dialog')).toBeVisible();
     const axe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -59,9 +75,10 @@ try {
       axe.violations.map((item) => item.id),
       [],
     );
-    assert.equal(requests.length, 0);
+    assert.deepEqual(requests, counted);
     await page.locator('[data-consent="reject"]').click();
-    assert.equal(requests.length, 0);
+    assert.deepEqual(requests, counted);
+    requests.length = 0;
     await page.reload();
     await page.waitForLoadState('networkidle');
     await expect(page.locator('#consent-dialog')).not.toBeVisible();
@@ -69,12 +86,8 @@ try {
     await page.keyboard.press('Escape');
     await expect(page.locator('#consent-dialog')).not.toBeVisible();
     await expect(page.locator('[data-open-consent]')).toBeFocused();
-    await page.locator('[data-open-consent]').click();
-    await page.locator('#consent-analytics').check();
-    await page.locator('[data-consent="save"]').click();
     if (host === 'sellf.app') {
-      await expect.poll(() => requests.length).toBe(1);
-      assert.deepEqual(requests, ['umami']);
+      assert.deepEqual(requests, counted);
       await page.locator('[data-open-consent]').click();
       await page.locator('[data-consent="accept"]').click();
       await expect.poll(() => requests.length).toBe(2);
@@ -105,11 +118,10 @@ try {
         page.locator('[data-consent="reject"]').click(),
       ]);
       await page.waitForLoadState('networkidle');
-      assert.equal(requests.length, 2, 'revocation must stop loading trackers');
+      assert.deepEqual(requests, ['umami', 'gtm', 'umami'], 'revocation must stop GTM');
       results.push({
         host,
-        preConsent: 0,
-        analyticsOnly: ['umami'],
+        preConsent: ['umami'],
         acceptAll: ['umami', 'gtm'],
         sharedEventId: true,
         revoked: true,
@@ -121,9 +133,8 @@ try {
       assert.equal(requests.length, 0);
       results.push({ host, trackingRequests: 0, consentUI: true });
     }
-    requests.length = 0;
     await ctx.close();
-  }
+  }));
 } finally {
   await browser.close();
 }

@@ -16,6 +16,7 @@ const { locale, privacy = false } = Astro.props;
 const t = copy[locale];
 const pl = locale === 'pl';
 const home = pl ? '/' : '/en/';
+const asksConsent = import.meta.env.PUBLIC_ANALYTICS_ENABLED === 'true' && !!import.meta.env.PUBLIC_GTM_ID;
 const canonical = privacy ? `${pageUrl(locale)}privacy/` : pageUrl(locale);
 const title = privacy
   ? pl
@@ -24,8 +25,8 @@ const title = privacy
   : `Sellf · ${t.hero.headlineTop} ${t.hero.headlineBottom}`;
 const description = privacy
   ? pl
-    ? 'Informacje o prywatności i opcjonalnej analityce na stronie Sellf.'
-    : 'Privacy information and optional analytics on the Sellf website.'
+    ? 'Jakie dane zbiera strona Sellf, po co je mamy i jakie masz prawa.'
+    : 'What data the Sellf website collects, why we need it and what rights you have.'
   : t.hero.metaDescription;
 const jsonLd = [
   {
@@ -103,27 +104,45 @@ const jsonLd = [
                 : 'This website presents Sellf. It does not manage buyer accounts or payments. Demo, documentation and product links lead to separate services with their own privacy policies.'}
             </p>
             <>
-              <h2>{pl ? 'Opcjonalny pomiar' : 'Optional measurement'}</h2>
+              <h2>{pl ? 'Kto odpowiada za dane' : 'Who is responsible for your data'}</h2>
               <p>
                 {pl
-                  ? 'Jeśli administrator włączy Umami lub Google Tag Manager, poprosimy o zgodę przed uruchomieniem tych narzędzi. Pomiar obejmuje odsłony, kliknięcia CTA i obejrzane sekcje. Zdarzenia zawierają identyfikator zdarzenia i język strony. Nie przekazujemy treści formularzy, adresów e-mail ani pełnego adresu docelowego kliknięcia.'
-                  : 'If the administrator enables Umami or Google Tag Manager, we ask for consent before starting those tools. Measurement covers page views, CTA clicks and viewed sections. Events contain an event identifier and page language. We do not pass form contents, email addresses or full destination URLs as event properties.'}
+                  ? 'Administratorem danych jest Paweł Jurczyk. W sprawach prywatności napisz na hello@sellf.app.'
+                  : 'The data controller is Paweł Jurczyk. For anything about privacy, write to hello@sellf.app.'}
               </p>
             </>
             <>
-              <h2>{pl ? 'Twój wybór' : 'Your choice'}</h2>
+              <h2>{pl ? 'Statystyki odwiedzin' : 'Visit statistics'}</h2>
               <p>
                 {pl
-                  ? 'Wybór zgody zapisujemy lokalnie w przeglądarce. Ustawienia cookies otworzysz przyciskiem na dole strony, gdy pomiar jest skonfigurowany. Odrzucenie nie blokuje treści ani nawigacji. Po wycofaniu zgody strona przeładuje się, aby zatrzymać załadowane narzędzia.'
-                  : 'Your consent choice is stored locally in your browser. When measurement is configured, use Cookie settings at the bottom of the page to change it. Rejection does not block content or navigation. Withdrawing consent reloads the page to stop previously loaded tools.'}
+                  ? 'Liczymy odwiedziny, żeby wiedzieć, które strony są przydatne. Widzimy otwarte strony, kliknięte przyciski, stronę, z której ktoś przyszedł, kraj oraz rodzaj urządzenia i przeglądarki. Nie używamy do tego plików cookies i nie zapisujemy adresu IP. Statystyki prowadzimy sami i kasujemy je po 24 miesiącach. Podstawą jest nasz uzasadniony interes: rozwijanie strony.'
+                  : 'We count visits to learn which pages are useful. We see the pages opened, the buttons clicked, the site a visitor came from, the country, and the type of device and browser. This uses no cookies and we do not store IP addresses. We run the statistics ourselves and delete them after 24 months. The legal basis is our legitimate interest in improving the website.'}
+              </p>
+            </>
+            {asksConsent && (
+              <>
+                <h2>{pl ? 'Twój wybór' : 'Your choice'}</h2>
+                <p>
+                  {pl
+                    ? 'Narzędzia marketingowe uruchamiamy dopiero po Twojej zgodzie. Wybór zapisujemy w przeglądarce, a zmienisz go przyciskiem „Ustawienia cookies” na dole strony. Odmowa nie blokuje treści.'
+                    : 'Marketing tools only run after your consent. Your choice is stored in your browser and you can change it with “Cookie settings” at the bottom of the page. Refusing does not block any content.'}
+                </p>
+              </>
+            )}
+            <>
+              <h2>{pl ? 'Kto pomaga nam prowadzić stronę' : 'Who helps us run the website'}</h2>
+              <p>
+                {pl
+                  ? 'Dane połączenia, w tym adres IP, przetwarza dostawca hostingu, bo bez tego strona się nie otworzy. Listy do nas trafiają do dostawcy skrzynki pocztowej. Firmy te mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym, w tym w USA, na podstawie decyzji Komisji Europejskiej albo standardowych klauzul umownych. Napisz do nas, jeśli chcesz poznać listę tych firm albo dostać kopię zabezpieczeń.'
+                  : 'Connection data, including your IP address, is processed by our hosting provider, because the page cannot open without it. Emails you send us reach our mailbox provider. These companies may process data outside the European Economic Area, including in the US, based on a European Commission adequacy decision or standard contractual clauses. Write to us if you want the list of these companies or a copy of the safeguards.'}
               </p>
             </>
             <>
-              <h2>{pl ? 'Hosting i kontakt' : 'Hosting and contact'}</h2>
+              <h2>{pl ? 'Twoje prawa' : 'Your rights'}</h2>
               <p>
                 {pl
-                  ? 'Dostawca hostingu może przetwarzać techniczne dane połączenia, w tym adres IP, potrzebne do dostarczenia strony. Pytania o tę stronę: hello@sellf.app. Przed uruchomieniem pomiaru operator uzupełni informacje o dostawcach i okresach przechowywania.'
-                  : 'The hosting provider may process connection data, including IP addresses, to deliver the website. Questions about this website: hello@sellf.app. Before enabling measurement, the operator will complete provider and retention information.'}
+                  ? 'Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie albo ograniczenie przetwarzania. Możesz też sprzeciwić się statystykom i złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych.'
+                  : 'You can ask for access to your data, its correction or deletion, or a limit on how it is processed. You can also object to the statistics and lodge a complaint with your data protection authority; in Poland this is the President of the Personal Data Protection Office.'}
               </p>
             </>
             <>

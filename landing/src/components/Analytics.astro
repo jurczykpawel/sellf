@@ -21,7 +21,7 @@ const configured = enabled && ((umamiId && umamiSrc) || gtmId);
       data-umami-src={umamiSrc}
       data-gtm-id={gtmId}
     >
-      <button class="consent-reopen" type="button" data-open-consent>
+      {gtmId && <><button class="consent-reopen" type="button" data-open-consent>
         {pl ? 'Ustawienia cookies' : 'Cookie settings'}
       </button>
       <dialog id="consent-dialog" aria-labelledby="consent-title">
@@ -34,20 +34,12 @@ const configured = enabled && ((umamiId && umamiSrc) || gtmId);
               ? 'Opcjonalne narzędzia uruchomimy dopiero po Twojej zgodzie. Wybór możesz zmienić w każdej chwili.'
               : 'Optional tools only run after your consent. You can change your choice at any time.'}
           </p>
-          {umamiId && umamiSrc && (
-            <label class="consent-option">
-              <input id="consent-analytics" type="checkbox" />
-              {pl ? 'Analityka (Umami)' : 'Analytics (Umami)'}
-            </label>
-          )}
-          {gtmId && (
-            <label class="consent-option">
-              <input id="consent-marketing" type="checkbox" />
-              {pl
-                ? 'Marketing i pomiar konwersji (Google Tag Manager)'
-                : 'Marketing and conversion measurement (Google Tag Manager)'}
-            </label>
-          )}
+          <label class="consent-option">
+            <input id="consent-marketing" type="checkbox" />
+            {pl
+              ? 'Marketing i pomiar konwersji (Google Tag Manager)'
+              : 'Marketing and conversion measurement (Google Tag Manager)'}
+          </label>
           <p>
             <a href={pl ? '/privacy/' : '/en/privacy/'}>
               {pl ? 'Polityka prywatności' : 'Privacy policy'}
@@ -67,7 +59,7 @@ const configured = enabled && ((umamiId && umamiSrc) || gtmId);
             </>
           </div>
         </form>
-      </dialog>
+      </dialog></>}
     </div>
   )
 }

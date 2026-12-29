@@ -1,4 +1,4 @@
-/** Consent-gated optional measurement, loaded only by configured builds. */
+/** Cookieless visit statistics (Umami) and the consent-gated GTM container, loaded only by configured builds. */
 (() => {
   const win = window;
   const config = document.querySelector('[data-analytics-config]');
@@ -6,25 +6,22 @@
   if (config) {
     const production = location.hostname === 'sellf.app';
     const dialog = document.querySelector('#consent-dialog');
-    const analytics = document.querySelector('#consent-analytics');
     const marketing = document.querySelector('#consent-marketing');
     const key = 'sellf-landing-consent-v1';
-    let consent = { analytics: false, marketing: false };
+    let consent = { marketing: false };
     let remembered = false;
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       if (
         saved &&
         typeof saved === 'object' &&
-        'analytics' in saved &&
         'marketing' in saved &&
-        typeof saved.analytics === 'boolean' &&
         typeof saved.marketing === 'boolean' &&
         'updatedAt' in saved &&
         typeof saved.updatedAt === 'number' &&
         Date.now() - saved.updatedAt < 180 * 24 * 60 * 60 * 1000
       ) {
-        consent = { analytics: saved.analytics, marketing: saved.marketing };
+        consent = { marketing: saved.marketing };
         remembered = true;
       }
     } catch {
@@ -41,10 +38,26 @@
       ad_personalization: 'denied',
     });
     const pending = [];
-    let umamiLoaded = false;
     let gtmLoaded = false;
+    function count() {
+      if (!production || !config.dataset.umamiId || !config.dataset.umamiSrc) return;
+      const script = document.createElement('script');
+      script.src = config.dataset.umamiSrc;
+      script.defer = true;
+      script.dataset.websiteId = config.dataset.umamiId;
+      script.dataset.domains = 'sellf.app';
+      script.dataset.excludeSearch = 'true';
+      script.dataset.excludeHash = 'true';
+      script.addEventListener('load', () => {
+        for (const item of pending) win.umami?.track(item.event, item.data);
+        pending.length = 0;
+      });
+      script.addEventListener('error', () => {
+        pending.length = 0;
+      });
+      document.head.append(script);
+    }
     function apply() {
-      if (analytics) analytics.checked = consent.analytics;
       if (marketing) marketing.checked = consent.marketing;
       gtag('consent', 'update', {
         analytics_storage: consent.marketing ? 'granted' : 'denied',
@@ -52,31 +65,6 @@
         ad_user_data: consent.marketing ? 'granted' : 'denied',
         ad_personalization: consent.marketing ? 'granted' : 'denied',
       });
-      if (
-        production &&
-        consent.analytics &&
-        !umamiLoaded &&
-        config?.dataset.umamiId &&
-        config.dataset.umamiSrc
-      ) {
-        const script = document.createElement('script');
-        script.src = config.dataset.umamiSrc;
-        script.defer = true;
-        script.dataset.websiteId = config.dataset.umamiId;
-        script.dataset.domains = 'sellf.app';
-        script.dataset.excludeSearch = 'true';
-        script.dataset.excludeHash = 'true';
-        script.addEventListener('load', () => {
-          if (!consent.analytics) return;
-          for (const item of pending) win.umami?.track(item.event, item.data);
-          pending.length = 0;
-        });
-        script.addEventListener('error', () => {
-          pending.length = 0;
-        });
-        document.head.append(script);
-        umamiLoaded = true;
-      }
       if (
         production &&
         consent.marketing &&
@@ -99,10 +87,8 @@
         event_id: eventId,
         locale: document.documentElement.lang,
       };
-      if (consent.analytics) {
-        if (win.umami) win.umami.track(event, data);
-        else if (pending.length < 100) pending.push({ event, data });
-      }
+      if (win.umami) win.umami.track(event, data);
+      else if (pending.length < 100) pending.push({ event, data });
       if (consent.marketing) win.dataLayer?.push({ event, ...data });
     }
     document.addEventListener('click', (event) => {
@@ -132,16 +118,11 @@
       button.addEventListener('click', () => {
         const action = button.dataset.consent;
         const next = {
-          analytics:
-            action === 'accept' || (action === 'save' && !!analytics?.checked),
           marketing:
             action === 'accept' || (action === 'save' && !!marketing?.checked),
         };
-        const revoked =
-          (consent.analytics && !next.analytics) ||
-          (consent.marketing && !next.marketing);
+        const revoked = consent.marketing && !next.marketing;
         consent = next;
-        if (!consent.analytics) pending.length = 0;
         try {
           localStorage.setItem(
             key,
@@ -169,6 +150,7 @@
       }),
     );
     window.addEventListener('load', () => {
+      count();
       apply();
       observe();
       if (!remembered) dialog?.showModal();
