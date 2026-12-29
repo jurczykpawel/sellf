@@ -172,7 +172,7 @@ it('refuses a shared domain ending as the license domain before placing the orde
 });
 
 it('refuses a managed product before placing a transfer', async () => {
-  const query = { select: () => query, eq: () => query, update: () => { mocks.writes(table); return query; }, delete: () => query, single: async () => ({ data: { ...product, sales_mode: 'managed' } }) };
+  const query = { select: () => query, eq: () => query, single: async () => ({ data: { ...product, sales_mode: 'managed' } }) };
   mocks.from.mockReturnValueOnce(query);
   const response = await POST(request(body));
   expect(response.status).toBe(422);

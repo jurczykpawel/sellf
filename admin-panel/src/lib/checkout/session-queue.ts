@@ -20,7 +20,7 @@ export interface CheckoutSessionTask<T extends CheckoutSessionIdentity> {
 export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
   expire: (identity: CheckoutSessionIdentity, cartChanged: boolean) => Promise<void | 'pending'>,
   onPendingChange: (pending: boolean) => void = () => {},
-): { update: (task: CheckoutSessionTask<T> | null, reason?: CloseReason, remembered?: CheckoutSessionIdentity) => Promise<void>; pause: () => void; reset: () => void } {
+): { update: (task: CheckoutSessionTask<T> | null, reason?: CloseReason, remembered?: CheckoutSessionIdentity) => Promise<void>; pause: () => void; reset: () => void; settled: () => Promise<void> } {
   let desired: CheckoutSessionTask<T> | null = null;
   let identity: CheckoutSessionIdentity | null = null;
   let closedSecret: string | undefined;
@@ -89,6 +89,8 @@ export function createCheckoutSessionQueue<T extends CheckoutSessionIdentity>(
   }
 
   return {
+    /** Resolves when the request in flight, if any, has answered. */
+    settled: () => draining,
     update(task, reason, remembered) {
       if (!task && !identity && remembered?.clientSecret && remembered.clientSecret !== closedSecret) identity = remembered;
       paused = false;

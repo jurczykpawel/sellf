@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     const releasePreviousSession = async (): Promise<NextResponse | null> => {
       if (expireOnly !== true && (!previous.clientSecret ||
         Boolean(renewal) !== (typeof previous.bindingToken === 'string' && previous.bindingToken.startsWith('r.')))) return null;
-      const problem = await releaseCheckoutSession(dataClient, previous, body.cancelAction === true, accountSessionId);
+      const problem = await releaseCheckoutSession(dataClient, previous, body.cancelAction === true, accountSessionId ?? ownSessionId);
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });

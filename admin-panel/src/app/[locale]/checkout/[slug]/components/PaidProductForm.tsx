@@ -32,7 +32,7 @@ import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
 import type { RenewalQuote } from '@/lib/access/expired';
 import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
-import { renewalSessionKey, closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
+import { renewalSessionKey, closeRememberedCheckoutSession, forgetCheckoutSession, forgetFinishedSession, ownCheckoutSession, readManagedSession, readRememberedCheckoutSession, rememberCheckoutSession, rememberedSessionOwner } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -540,10 +540,16 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   // A transfer refused with the regular price has no sale left to describe either.
   const transferSaleEnded = activeMethod === 'transfer' && transferPrice != null && transferPrice >= product.price;
   const saleTooMany = saleLeft !== null && saleLeft > 0 && quantity > saleLeft;
+  // Another account in a mounted checkout: the previous buyer's card fields come off the page.
+  const [account, setAccount] = useState(user?.id);
+  if (!paymentProcessing && account !== user?.id) {
+    setAccount(user?.id);
+    clearPaymentSession();
+  }
   // Counts refusals of a used trial: the next session is a new one also for an unchanged address.
   const [trialRefusals, setTrialRefusals] = useState(0);
   const checkoutSessionSignature = JSON.stringify({
-    trialRefusals,
+    trialRefusals, account,
     saleSoldOut, saleTooMany,
     locale,
     quantity,
@@ -680,9 +686,9 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     setPaymentCheck(null);
   }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange]);
 
-  const transferCardSession = () => {
-    const saved = readRememberedCheckoutSession(sessionKey, user?.id ?? null)
-      ?? (clientSecret && bindingToken ? { clientSecret, bindingToken } : undefined);
+  const transferCardSession = async () => {
+    await sessionQueue.settled();
+    const saved = readRememberedCheckoutSession(sessionKey, user?.id ?? null);
     return saved && { clientSecret: saved.clientSecret, bindingToken: saved.bindingToken };
   };
   const handleTransferCardAnswer = (card: { clientSecret: string; bindingToken: string }, status: number, code?: string) => {
@@ -690,8 +696,9 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
       setPaymentCheck({ ...card, code });
       return true;
     }
-    // A placed order leaves no session behind. Otherwise it may be closed already: the next card payment asks again.
+    // A placed order leaves no session behind. Otherwise it may be closed already: the next card payment only names it.
     if (status === 200 || code === 'CHECKOUT_BINDING') forgetFinishedSession(product.slug, card.clientSecret.split('_secret_')[0]);
+    else closeRememberedCheckoutSession(sessionKey);
     sessionQueue.reset();
     clearPaymentSession();
     return false;
@@ -732,9 +739,12 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
           const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
           // A page that comes back has no session in memory: the one this tab remembered continues,
           // unless the page closed it on the way out; then it is only named as the buyer's own.
-          const remembered = previous ? undefined : readRememberedCheckoutSession(sessionKey, user?.id ?? null);
+          // The page continues only the current buyer's session, also while it still holds another one.
+          const owner = rememberedSessionOwner(sessionKey);
+          const held = owner === undefined || owner === (user?.id ?? null) ? previous : null;
+          const remembered = held ? undefined : readRememberedCheckoutSession(sessionKey, user?.id ?? null);
           const own = remembered?.closed ? { clientSecret: remembered.clientSecret, bindingToken: remembered.bindingToken } : undefined;
-          let prior = previous ?? (own ? null : remembered) ?? null;
+          let prior = held ?? (own ? null : remembered) ?? null;
           const send = () => fetch('/api/create-payment-intent', {
             signal,
             method: 'POST',
@@ -745,7 +755,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
               quantity,
               sessionId: product.event_mode ? eventSessionId : undefined,
               clientSecret: prior?.clientSecret,
-              cancelAction: cartChanged || undefined,
+              cancelAction: (held && cartChanged) || undefined,
               bindingToken: prior?.bindingToken ?? undefined,
               ownSession: own,
               email: email?.trim() || undefined,
@@ -769,7 +779,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
             response = await send();
           }
           // A remembered session the server no longer takes is dropped and the checkout opens once without it.
-          if (!previous && prior && response.status === 403) {
+          if (!held && prior && response.status === 403) {
             forgetCheckoutSession(sessionKey);
             prior = null;
             response = await send();
@@ -1042,7 +1052,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
               {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
             {activeMethod === 'transfer' && eventReady && <BankTransferForm cardSession={transferCardSession} onCardAnswer={handleTransferCardAnswer} shownUnitPrice={effectiveUnitPrice} onPriceChange={setTransferPrice}
-              consent={deliveryConsent} onSaleUnits={left => { setTransferPrice(null); setSaleLeft(left); }} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+              consent={deliveryConsent} onSaleUnits={left => { setTransferPrice(null); setSaleLeft(left); }} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid || authLoading} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} shownBumpOffers={baseBumps.filter(bump => bump.offerEndsAt !== undefined && selectedBumpIds.has(bump.bump_product_id)).map(bump => bump.bump_product_id)} onBumpOffersEnded={endOffers} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}

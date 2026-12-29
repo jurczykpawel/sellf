@@ -66,10 +66,12 @@ describe('remembered checkout session', () => {
     expect(readRememberedCheckoutSession('course', null)).toBeUndefined();
   });
 
-  it('stays quiet when the browser refuses storage', () => {
+  it('keeps the pair for the page when the browser refuses storage', () => {
     vi.stubGlobal('window', { get sessionStorage(): Storage { throw new Error('blocked'); } });
-    expect(() => rememberCheckoutSession('course', null, pair)).not.toThrow();
-    expect(readRememberedCheckoutSession('course', null)).toBeUndefined();
-    expect(() => forgetCheckoutSession('course')).not.toThrow();
+    expect(() => rememberCheckoutSession('unstored', null, pair)).not.toThrow();
+    closeRememberedCheckoutSession('unstored');
+    expect(readRememberedCheckoutSession('unstored', null)).toEqual({ ...pair, closed: true });
+    expect(() => forgetCheckoutSession('unstored')).not.toThrow();
+    expect(readRememberedCheckoutSession('unstored', null)).toBeUndefined();
   });
 });

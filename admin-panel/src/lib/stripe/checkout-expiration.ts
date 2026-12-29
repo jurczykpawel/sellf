@@ -112,11 +112,15 @@ export async function expireBoundCheckoutSession(
   supabase: ReturnType<typeof createAdminClient>,
   input: { clientSecret: unknown; bindingToken: unknown },
   cancelAction = false,
+  /** The buyer's verified session: Stripe may no longer know it, while its pending order still holds the slot. */
+  ownSessionId?: string | null,
 ): Promise<ExpirationResult> {
   const sessionId = typeof input.clientSecret === 'string' ? input.clientSecret.split('_secret_')[0] : '';
   if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId)) {
     return { success: false, error: 'Invalid checkout session format', status: 400 };
   }
+  const missing = async (): Promise<ExpirationResult> => ownSessionId === sessionId
+    ? abandonPendingCheckoutSession(supabase, sessionId) : { success: true, outcome: 'closed' };
   try {
     const retrieve = () => stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
       .catch((error: Stripe.errors.StripeError) => {
@@ -124,7 +128,7 @@ export async function expireBoundCheckoutSession(
         throw error;
       });
     const session = await retrieve();
-    if (!session) return { success: true, outcome: 'closed' };
+    if (!session) return await missing();
     const productId = session.metadata?.product_id;
     if (!productId || typeof input.bindingToken !== 'string' || !verifyCheckoutBinding(input.bindingToken, {
       stripeObjectId: sessionId,
@@ -145,10 +149,10 @@ export async function expireBoundCheckoutSession(
       } catch (error) {
         // Stripe refuses expiration if confirmation finished after the first read.
         const failure = error as Stripe.errors.StripeError;
-        if (failure?.code === 'resource_missing') return { success: true, outcome: 'closed' };
+        if (failure?.code === 'resource_missing') return await missing();
         if (failure?.statusCode !== 400) throw error;
         const latest = await retrieve();
-        if (!latest) return { success: true, outcome: 'closed' };
+        if (!latest) return await missing();
         const outcome = await paymentOutcome(stripe, latest, cancelAction);
         if (outcome) return outcome;
         if (latest.status === 'open') throw error;
@@ -173,14 +177,13 @@ export async function releaseCheckoutSession(
   supabase: ReturnType<typeof createAdminClient>,
   previous: { clientSecret: unknown; bindingToken: unknown },
   cancelAction = false,
-  /** The account's own pending order: Stripe may no longer know its session, while the order still holds the slot. */
-  accountSessionId?: string,
+  /** The buyer's verified session: Stripe may no longer know it, while its pending order still holds the slot. */
+  ownSessionId?: string | null,
 ): Promise<ReturnType<typeof checkoutExpirationProblem>> {
-  const stripe = await getStripeServer();
+  const stripe = await getStripeServer().catch((error: unknown) => {
+    console.error('[releaseCheckoutSession] Stripe unavailable:', error instanceof Error ? error.message : 'Unknown error');
+    return null;
+  });
   if (!stripe) return { status: 503, error: 'Payment system not configured' };
-  let expiration = await expireBoundCheckoutSession(stripe, supabase, previous, cancelAction);
-  if (accountSessionId && expiration.success && expiration.outcome === 'closed') {
-    expiration = await abandonPendingCheckoutSession(supabase, accountSessionId);
-  }
-  return checkoutExpirationProblem(expiration);
+  return checkoutExpirationProblem(await expireBoundCheckoutSession(stripe, supabase, previous, cancelAction, ownSessionId));
 }

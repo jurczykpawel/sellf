@@ -151,7 +151,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (body.couponCode) {
       if (await couponBudgetSpent(body.couponCode)) return fail('Too many attempts', 429);
       const verified = await db.rpc('verify_coupon', { code_param: normalizeCouponCode(body.couponCode), product_id_param: product.id,
-        customer_email_param: email, currency_param: product.currency, reserve_param: false });
+        customer_email_param: email, currency_param: product.currency, reserve_param: false,
+        p_session_id: cardSessionId ?? undefined });
       const value = couponSchema.safeParse(verified.data);
       if (verified.error || !value.success) {
         if (!verified.error && !await recordRejectedCouponAttempt(body.couponCode)) return fail('Too many attempts', 429);
@@ -179,7 +180,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
     }
     // One payment per order: the card session is settled before the order exists and takes a seat.
-    const waiting = card ? await releaseCheckoutSession(db, card) : null;
+    const waiting = card ? await releaseCheckoutSession(db, card, false, cardSessionId) : null;
     if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code }, { status: waiting.status, headers: { 'Cache-Control': 'no-store' } });
     // Counted last, so a form that fails a check uses up nobody's allowance.
     const network = await getRateLimitIdentifier();

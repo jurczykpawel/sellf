@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { boundCheckoutSessionId } from '@/lib/security/checkout-binding';
+import { ownCheckoutSessionId } from '@/lib/stripe/checkout-expiration';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     // A storefront check holds no use of a limited code; "Pay" does. What the buyer's own
     // session holds is free for them.
     const { data: { user } } = await supabase.auth.getUser();
-    const ownSessionId = boundCheckoutSessionId(clientSecret, bindingToken, { userId: user?.id ?? null, productId });
+    const ownSessionId = ownCheckoutSessionId(clientSecret, bindingToken, { userId: user?.id ?? null, productId });
     const { data, error } = await createAdminClient().rpc('verify_coupon', {
       code_param: normalisedCode,
       product_id_param: productId,

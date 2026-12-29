@@ -128,3 +128,20 @@ test('signing in replaces the unpaid guest session with one for the account', as
   expect((await stripe.checkout.sessions.retrieve(id)).status).toBe('expired');
   expect((await stripe.checkout.sessions.retrieve(next)).metadata?.user_id).toBe(buyer.userId);
 });
+
+test('a signed-in buyer ordering a transfer right after a reload sends the started card payment', async ({ page }) => {
+  test.setTimeout(180000);
+  const buyer = await createTestUser('switch-buyer');
+  users.push(buyer.cleanup);
+  await page.goto('/en/login');
+  await setAuthSession(page, buyer.email, buyer.password);
+  const id = await openCardPayment(page, buyer.email);
+  await startBankApproval(page, id);
+  await page.reload();
+  const sent = page.waitForRequest(request => request.url().endsWith('/api/orders/bank-transfer'));
+  const answered = await orderByTransfer(page);
+  expect((await sent).postDataJSON().cardSession.clientSecret).toContain(`${id}_secret_`);
+  expect(answered.status).toBe(409);
+  await expect(page.getByRole('heading', { name: 'Checking your payment' })).toBeVisible();
+  expect(await orders()).toEqual([{ session_id: id, status: 'pending' }]);
+});

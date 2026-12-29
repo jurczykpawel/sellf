@@ -20,7 +20,7 @@ import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations
 type CardSession = { clientSecret: string; bindingToken: string };
 export default function BankTransferForm({ cardSession, onCardAnswer, shownUnitPrice, onPriceChange, consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
   /** The card session this tab started, sent with the order so the server settles it first. */
-  cardSession?(): CardSession | undefined;
+  cardSession?(): Promise<CardSession | undefined>;
   /** True when the page takes over: the card payment has to be checked first. */
   onCardAnswer?(card: CardSession, status: number, code?: string): boolean;
   shownUnitPrice: number; onPriceChange(price: number): void;
@@ -50,8 +50,9 @@ export default function BankTransferForm({ cardSession, onCardAnswer, shownUnitP
     setFieldErrors(answers.ok ? {} : answers.errors);
     if (emailProblem || !modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
     setBusy(true); setError('');
-    const card = cardSession?.();
+    let card: CardSession | undefined;
     try {
+      card = await cardSession?.();
       const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         shownUnitPrice, saleSoldOut: saleSoldOut || undefined, cardSession: card,
