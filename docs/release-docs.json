@@ -2755,22 +2755,17 @@
   "b4bf467f42876f6f2ecc46cfd0e5c6d50dfb3221": ["none — marketing site in landing/ only; the released application does not change"],
   "cfb72c78610b93ed7349fafe6c4565d250d64f3b": ["none — marketing site in landing/ only; the released application does not change"],
   "e324bf75980a8572cc06be0c87a32cf99545e8a6": ["none — marketing site in landing/ only; the released application does not change"],
-  "919eaae40b887143630a9d3222094355997cfead": ["none — marketing site in landing/ only; the released application does not change"],
-  "3daa42313537840cffaba3105690c964265b83f9": ["none — marketing site in landing/ only; the released application does not change"],
-  "60ae8552fa46fb7596cd6a1b061a6e99920ca268": ["none — marketing site in landing/ only; the released application does not change"],
-  "a699ab5180659ce2668c67cab728168a1b37cafe": ["none — marketing site in landing/ only; the released application does not change"],
-  "f22b9625a6163c4f707022680cf995d88399be3e": ["none — marketing site in landing/ only; the released application does not change"],
   "fec99e64281a61d854b9d11a4ef9bdd03578c192": ["none — marketing site in landing/ only; the released application does not change"],
   "abca478ef4821d35da6bcf6efc650599ab93b0e9": ["none — marketing site in landing/ only; the released application does not change"],
   "3633e73d905d5f305e53c07c9016c06cf7f7a451": ["none — marketing site in landing/ only; the released application does not change"],
-<<<<<<< HEAD
   "9ddb6f1c790192e0d48683064a5bd763d80b2a0a": ["none — marketing site in landing/ only; the released application does not change"],
   "919eaae40b887143630a9d3222094355997cfead": ["none — marketing site in landing/ only; the released application does not change"],
   "c8a15b8faf02fe113a6ccea9ca49821d373efae0": ["none — n8n template message only; its row in n8n/README.md is updated, the docs site does not describe the template"],
   "4b8b64e7a3899cce11a308943363ca74c76289e2": ["none — marketing site in landing/ only; the released application does not change"],
   "93d7592d3df6d2216235e1158b4b45f2de761af6": ["none — marketing site in landing/ only; the released application does not change"],
-  "2a3f04b7b08f27cb30b14e544d6b373ba9236201": ["none — marketing site in landing/ only; the released application does not change"]
-=======
-  "9ddb6f1c790192e0d48683064a5bd763d80b2a0a": ["none — marketing site in landing/ only; the released application does not change"]
->>>>>>> feat/landing-blog
+  "2a3f04b7b08f27cb30b14e544d6b373ba9236201": ["none — marketing site in landing/ only; the released application does not change"],
+  "3daa42313537840cffaba3105690c964265b83f9": ["none — marketing site in landing/ only; the released application does not change"],
+  "60ae8552fa46fb7596cd6a1b061a6e99920ca268": ["none — marketing site in landing/ only; the released application does not change"],
+  "a699ab5180659ce2668c67cab728168a1b37cafe": ["none — marketing site in landing/ only; the released application does not change"],
+  "f22b9625a6163c4f707022680cf995d88399be3e": ["none — marketing site in landing/ only; the released application does not change"]
 }
