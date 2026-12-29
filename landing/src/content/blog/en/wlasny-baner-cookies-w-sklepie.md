@@ -34,7 +34,7 @@ In the panel:
 
 <figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/kod-banera.webp" alt="Banner from your site selected and the banner code pasted" width="0" height="0" loading="lazy" class="phone"></figure>
 
-5. Click **Check live**. The panel shows which system it found and which choice it sees.
+5. First answer the question in the banner on your website, in the same browser. Then click **Check live**. The panel shows which system it found and which choice it sees.
 
 <figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/en/sprawdz.webp" alt="Check live result with vanilla-cookieconsent detected" width="0" height="0" loading="lazy" class="phone"></figure>
 
@@ -47,7 +47,7 @@ If the panel shows a blocked address, click **Allow** and save again.
 | Cookiebot | nothing, only the code |
 | CookieYes | nothing, only the code |
 | TrackStack | the configuration block from your website |
-| vanilla-cookieconsent | the cookie name, if it is not `cc_cookie` |
+| vanilla-cookieconsent | the cookie name, if it is not `cc_cookie`; the start script has to [wait for the library](https://docs.sellf.app/cookie-consent/) |
 | Own cookie | its name and the text that means consent |
 
 Other systems are listed in the [consent documentation](https://docs.sellf.app/cookie-consent/). With Cookiebot use manual mode, because automatic blocking may stop the payment form.

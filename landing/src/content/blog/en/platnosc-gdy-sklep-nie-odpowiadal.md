@@ -11,7 +11,7 @@ cover:
   result: "Order is there"
 ---
 
-Payment succeeded but order missing after you changed a price? You can change a price at any time: a buyer already at payment pays the price they saw, and the order is in **Payments** as usual.
+Payment succeeded but order missing? Look in **Payments**. You can change a price at any time: a buyer already at payment pays the price they saw, and the order is saved as usual.
 
 If something does not add up, the shop shows that payment at the top of this page and waits for your decision.
 
@@ -27,7 +27,7 @@ Example: Mark sells a proposal template for $30. Olivia opens the checkout and t
 
 <figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/kasa-120.webp" alt="Client checkout with the template price of $30" width="0" height="0" loading="lazy" class="phone"></figure>
 
-Olivia has a checkout with $30 in front of her. Mark saves the new price in the meantime.
+Olivia’s checkout still says $30, while Mark’s panel already has the new price.
 
 <figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/en/nowa-cena.webp" alt="The product price field changed to $25" width="0" height="0" loading="lazy" class="phone"></figure>
 
@@ -41,7 +41,7 @@ To find such an order, open **Payments** and type the buyer’s email in the **S
 
 ## When the shop was briefly down
 
-Stripe sends the payment message again, so the order arrives by itself. In live mode it keeps trying for up to three days ([Stripe documentation](https://docs.stripe.com/webhooks), as of 29.12.2026). If the order is still missing after three days, check Stripe.
+Stripe sends the payment message again, so the order arrives by itself. In live mode it keeps trying for up to three days ([Stripe documentation](https://docs.stripe.com/webhooks), as of 29.12.2026). Does the buyer write sooner? Find the payment in Stripe. If it is there, you can give access by hand right away.
 
 ## When does the list to decide appear?
 
@@ -51,7 +51,7 @@ Rarely. At the top of **Payments** you then see paid payments with a reason. An 
 |---|---|---|
 | **Product deleted** | the product was permanently deleted while the buyer paid (ordinary removal of a sold product archives it, and they still get it) | refund in Stripe; a full refund removes the entry |
 | **Coupon not counted** | a one-per-person code used a second time with the same email | with a link: keep or refund; without: refund or give access by hand |
-| **Price changed during payment** | a limited promotion: the last unit went before the payment was confirmed | refund in Stripe or give access by hand |
+| **Price changed during payment** | a limited promotion: the last unit went before the payment was confirmed, or the promotion ended while the buyer was paying | with a link: keep or refund; without: refund or give access by hand |
 | **Order details do not match** | Stripe charged a different amount than the saved order | higher: keep or refund; lower: refund or give access by hand |
 
 After you decide, click **Mark as decided**. When everything adds up there is no list.

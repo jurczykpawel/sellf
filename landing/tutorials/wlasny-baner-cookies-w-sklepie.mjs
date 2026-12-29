@@ -137,8 +137,8 @@ export default {
     },
     {
       say: {
-        pl: 'Teraz klika Sprawdź na żywo. Sklep wykrywa jej baner i widzi, co wybrała na swojej stronie.',
-        en: 'Then she clicks Check live. The shop finds her banner and sees the choice made on the website.',
+        pl: 'Teraz klika Sprawdź na żywo. Sklep wykrywa jej baner i widzi odpowiedź, którą dała na swojej stronie.',
+        en: 'Then she clicks Check live. The shop finds her banner and sees the answer given on the website.',
       },
       shot: { name: 'sprawdz', alt: { pl: 'Wynik Sprawdź na żywo z wykrytym systemem vanilla-cookieconsent', en: 'Check live result with vanilla-cookieconsent detected' } },
       async run(r, { m }) {

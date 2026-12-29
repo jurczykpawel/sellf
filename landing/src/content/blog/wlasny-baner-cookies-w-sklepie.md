@@ -35,7 +35,7 @@ W panelu:
 
 <figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/kod-banera.webp" alt="Wybrany Baner z Twojej strony i wklejony kod banera" width="0" height="0" loading="lazy" class="phone"></figure>
 
-5. Kliknij **Sprawdź na żywo**. Panel pokaże, jaki system wykrył i jaką decyzję widzi.
+5. Najpierw odpowiedz na pytanie w banerze na swojej stronie, w tej samej przeglądarce. Potem kliknij **Sprawdź na żywo**. Panel pokaże, jaki system wykrył i jaką decyzję widzi.
 
 <figure><img src="/assets/blog/wlasny-baner-cookies-w-sklepie/pl/sprawdz.webp" alt="Wynik Sprawdź na żywo z wykrytym systemem vanilla-cookieconsent" width="0" height="0" loading="lazy" class="phone"></figure>
 
@@ -48,7 +48,7 @@ Gdy panel pokaże zablokowany adres, kliknij **Dodaj do dozwolonych** i zapisz j
 | Cookiebot | nic, tylko kod |
 | CookieYes | nic, tylko kod |
 | TrackStack | blok konfiguracji ze swojej strony |
-| vanilla-cookieconsent | nazwę ciasteczka, jeśli to nie `cc_cookie` |
+| vanilla-cookieconsent | nazwę ciasteczka, jeśli to nie `cc_cookie`; skrypt startowy ma [poczekać na bibliotekę](https://docs.sellf.app/pl/cookie-consent/) |
 | Własne ciasteczko | jego nazwę i tekst, który oznacza zgodę |
 
 Są też inne systemy, ich lista jest w [dokumentacji zgód](https://docs.sellf.app/pl/cookie-consent/). Przy Cookiebocie użyj trybu ręcznego, bo automatyczne blokowanie może zatrzymać formularz płatności.

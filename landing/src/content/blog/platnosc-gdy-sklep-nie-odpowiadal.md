@@ -1,5 +1,5 @@
 ---
-title: "Płatność przeszła, a zamówienia nie ma: gdzie?"
+title: "Płatność przeszła, a zamówienia nie ma: co robić?"
 keyword: "płatność przeszła a zamówienia nie ma"
 description: "Płatność przeszła, a zamówienia nie ma? Sprawdź, co widać w Płatnościach po zmianie ceny lub przerwie w sklepie i kiedy pojawia się lista decyzji."
 date: 2026-12-29
@@ -12,7 +12,7 @@ cover:
   result: "Zamówienie jest"
 ---
 
-Płatność przeszła, a zamówienia nie ma po zmianie ceny? Możesz zmienić cenę w każdej chwili. Klientka, która jest już przy płatności, płaci cenę, którą zobaczyła, a zamówienie znajdziesz jak zwykle w **Płatnościach**.
+Płatność przeszła, a zamówienia nie ma? Zajrzyj do **Płatności**. Cenę możesz zmienić w każdej chwili: klientka, która jest już przy płatności, płaci tę, którą zobaczyła, a zamówienie zapisuje się jak zwykle.
 
 Gdy coś się jednak nie zgadza, sklep sam pokazuje taką płatność na górze tej strony i czeka na decyzję.
 
@@ -28,7 +28,7 @@ Przykład: Marek sprzedaje szablon ofert za 120 zł. Ola otwiera kasę i wpisuje
 
 <figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/kasa-120.webp" alt="Kasa klientki z ceną szablonu 120 zł" width="0" height="0" loading="lazy" class="phone"></figure>
 
-Ola ma przed sobą kasę z ceną 120 zł. Marek w tym czasie zapisuje nową.
+Kasa Oli nadal pokazuje 120 zł, a w panelu Marka jest już nowa cena.
 
 <figure><img src="/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/pl/nowa-cena.webp" alt="Pole ceny produktu po zmianie na 99 zł" width="0" height="0" loading="lazy" class="phone"></figure>
 
@@ -42,7 +42,7 @@ Chcesz oddać różnicę 21 zł? Przy zamówieniu w **Płatnościach** kliknij *
 
 ## Gdy sklep przez chwilę nie działał
 
-Stripe ponawia wiadomość o płatności, więc zamówienie dochodzi samo. W trybie na żywo próbuje do trzech dni ([dokumentacja Stripe](https://docs.stripe.com/webhooks), stan z 29.12.2026). Jeśli po trzech dniach zamówienia nadal nie ma, zajrzyj do Stripe.
+Stripe ponawia wiadomość o płatności, więc zamówienie dochodzi samo. W trybie na żywo próbuje do trzech dni ([dokumentacja Stripe](https://docs.stripe.com/webhooks), stan z 29.12.2026). Klientka pisze wcześniej? Znajdź jej płatność w Stripe. Jeśli tam jest, możesz od razu dać jej dostęp ręcznie.
 
 ## Kiedy pojawia się lista do decyzji?
 
@@ -52,7 +52,7 @@ Rzadko. Na górze **Płatności** zobaczysz wtedy opłacone płatności z powode
 |---|---|---|
 | **Produkt usunięty** | produkt usunięto na stałe, gdy klientka płaciła (zwykłe usunięcie produktu ze sprzedażą trafia do archiwum, a ona go dostaje) | zwracasz w Stripe; pełny zwrot zdejmuje wpis |
 | **Kod rabatowy nienaliczony** | kod „raz na osobę” użyty drugi raz tym samym e-mailem | z odnośnikiem: zostawiasz albo zwracasz; bez: zwracasz albo dajesz dostęp ręcznie |
-| **Cena zmieniła się w trakcie płatności** | promocja z limitem sztuk: ostatnia poszła, zanim płatność się potwierdziła | zwracasz w Stripe albo dajesz dostęp ręcznie |
+| **Cena zmieniła się w trakcie płatności** | promocja z limitem sztuk: ostatnia poszła, zanim płatność się potwierdziła, albo promocja skończyła się, gdy klientka płaciła | z odnośnikiem: zostawiasz albo zwracasz; bez: zwracasz albo dajesz dostęp ręcznie |
 | **Szczegóły zamówienia niezgodne** | Stripe pobrał inną kwotę niż w zapisanym zamówieniu | wyższa: zostawiasz albo zwracasz; niższa: zwracasz albo dajesz dostęp ręcznie |
 
 Po decyzji kliknij **Oznacz jako rozstrzygnięte**. Gdy wszystko się zgadza, listy nie ma.

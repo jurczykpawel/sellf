@@ -35,6 +35,9 @@ export default {
       },
       shot: { name: 'kasa-120', alt: { pl: 'Kasa klientki z ceną szablonu 120 zł', en: 'Client checkout with the template price of $30' } },
       async run(r, { locale, data }) {
+        // Both languages are recorded in one process: the seller's window of the previous one has a stale session.
+        await owner?.page.context().close();
+        owner = undefined;
         r.shots = `${import.meta.dirname}/../public/assets/blog/platnosc-gdy-sklep-nie-odpowiadal/${locale}`;
         await r.page.context().clearCookies({ name: /^sb-/ });
         await r.page.addInitScript(() => {
