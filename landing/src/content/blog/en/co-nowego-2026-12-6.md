@@ -31,7 +31,7 @@ Kate sells a stitch guide on sale with a unit limit. Zoe clicks **Pay** for the 
 
 <figure><img src="/assets/blog/co-nowego-2026-12-6/en/zosia-bank.webp" alt="Checkout with the sale price and the bank confirmation window" width="880" height="600" loading="lazy" class="phone"></figure>
 
-Next to it is Mark, who opened checkout a moment later.
+Mark opens checkout a moment later and sees the regular price.
 
 <figure><img src="/assets/blog/co-nowego-2026-12-6/en/marek-cena.webp" alt="Mark’s checkout with the sold out message and the regular price" width="880" height="600" loading="lazy" class="phone"></figure>
 

@@ -1,7 +1,7 @@
 ---
 title: "Nieudana płatność za abonament: co z dostępem"
 keyword: "nieudana płatność za abonament"
-description: "Nieudana płatność za abonament w Sellfie: sam wybierasz, ile dni klient ma jeszcze dostęp. Na start to 14 dni, a udana płatność go przywraca."
+description: "Nieudana płatność za abonament w Sellfie: to Ty wybierasz, ile dni klient ma jeszcze dostęp. Na start to 14 dni, a udana płatność go przywraca."
 date: 2026-12-29
 topic: access
 draft: true
@@ -12,12 +12,12 @@ cover:
   result: "14 dni na kartę"
 ---
 
-Po nieudanej płatności za abonament w Sellfie sam wybierasz, ile dni klientka ma jeszcze dostęp. Na start to 14 dni. Stripe w tym czasie próbuje pobrać pieniądze jeszcze raz, a udana płatność przywraca dostęp.
+Po nieudanej płatności za abonament w Sellfie to Ty wybierasz, ile dni klientka ma jeszcze dostęp. Na start to 14 dni. Stripe w tym czasie próbuje pobrać pieniądze jeszcze raz, a udana płatność przywraca dostęp.
 
 <figure class="film">
 <player-stack src="/assets/blog/nieudana-platnosc-za-abonament/film-pl.mp4" poster="/assets/blog/nieudana-platnosc-za-abonament/film-pl.webp" title="Karta nie przeszła przy odnowieniu abonamentu"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/nieudana-platnosc-za-abonament/film-pl.webp" src="/assets/blog/nieudana-platnosc-za-abonament/film-pl.mp4"></video></noscript>
-<figcaption>Od ustawienia liczby dni po opłacony abonament, na wymyślonych danych w trybie testowym Stripe.</figcaption>
+<figcaption>Od liczby dni w produkcie po opłacony abonament, na wymyślonych danych w trybie testowym Stripe.</figcaption>
 </figure>
 
 ## Nieudana płatność za abonament: kiedy kończy się dostęp?
@@ -58,7 +58,7 @@ Warto też raz napisać do klubowiczek, że w razie kłopotu z kartą dostaną o
 
 | Dni | Dla kogo | Co się stanie |
 |---|---|---|
-| 0 | drogie materiały, które chcesz otwierać tylko opłaconym | dostęp kończy się od razu po odrzuceniu karty |
+| 0 | drogie materiały, które mają być otwarte tylko dla opłaconych | dostęp kończy się od razu po odrzuceniu karty |
 | 7 | cotygodniowe nowości | tydzień na nową kartę |
 | 14 | na start, tak jak domyślnie | pasuje do ponownych prób Stripe |
 | 30 | długie członkostwa ze stałymi klubowiczkami | miesiąc zapasu, ustaw w Stripe miesiąc ponownych prób |

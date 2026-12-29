@@ -32,7 +32,7 @@ Kasia sprzedaje wzornik haftu w promocji z limitem sztuk. Zosia klika **Zapłać
 
 <figure><img src="/assets/blog/co-nowego-2026-12-6/pl/zosia-bank.webp" alt="Kasa z ceną promocyjną i okno potwierdzenia płatności w banku" width="880" height="600" loading="lazy" class="phone"></figure>
 
-Obok Marek, który otworzył kasę chwilę później.
+Marek otwiera kasę chwilę później i widzi zwykłą cenę.
 
 <figure><img src="/assets/blog/co-nowego-2026-12-6/pl/marek-cena.webp" alt="Kasa Marka z komunikatem o wyczerpanych sztukach i zwykłą ceną" width="880" height="600" loading="lazy" class="phone"></figure>
 

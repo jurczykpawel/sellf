@@ -50,8 +50,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Magda prowadzi klub robótek za trzydzieści dziewięć złotych miesięcznie. W produkcie, w polu Dostęp po nieudanej płatności (dni), wpisuje czternaście i zapisuje. Tyle dni daje klubowiczkom na nową kartę.',
-        en: 'Megan runs a knitting club for twelve dollars a month. On the product, in Access after a failed payment (days), she types fourteen and saves. That is how long members have to add a new card.',
+        pl: 'Magda prowadzi klub robótek za trzydzieści dziewięć złotych miesięcznie. W produkcie jest pole Dostęp po nieudanej płatności (dni). Na start ma czternaście i Magda tak zostawia.',
+        en: 'Megan runs a knitting club for twelve dollars a month. On the product there is a field, Access after a failed payment (days). It starts at fourteen, and Megan keeps it.',
       },
       shot: { name: 'dni-dostepu', alt: { pl: 'Pole Dostęp po nieudanej płatności (dni) z liczbą 14', en: 'Access after a failed payment (days) field set to 14' } },
       async run(r, { locale, data, m }) {
@@ -60,16 +60,13 @@ export default {
         await r.click(edit, { wide: true });
         const days = r.page.locator('#payment_grace_days');
         await r.look(days);
-        await r.type(days, '14');
         await r.shot(this.shot.name, [r.page.locator('label[for="payment_grace_days"]'), days.locator('xpath=..')], 12, 440);
-        const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
-        await r.click(save, { act: async () => { await save.click(); await save.waitFor({ state: 'detached' }); }, wide: true });
       },
     },
     {
       say: {
-        pl: 'Potem Basi nie przechodzi karta przy odnowieniu. Basia ma wygasłą kartę, ale dalej otwiera wzory, a w Moich zakupach widzi przy abonamencie Zaległe płatności.',
-        en: 'Then Beth’s card fails at the renewal. Her card has expired, yet Beth still opens the patterns, and under My Purchases the subscription says Past due.',
+        pl: 'Przy odnowieniu karta Basi nie przechodzi, bo straciła ważność. Basia dalej otwiera wzory, a w Moich zakupach widzi przy abonamencie Zaległe płatności.',
+        en: 'At the renewal Beth’s card fails, because it has expired. Beth still opens the patterns, and under My Purchases the subscription says Past due.',
       },
       shot: { name: 'zalegla', alt: { pl: 'Moje zakupy Basi: abonament ze stanem Zaległe płatności', en: 'Beth’s purchases: a subscription marked Past due' } },
       async run(r, { locale, data, m }) {

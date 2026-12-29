@@ -16,7 +16,7 @@ After a failed subscription payment, Sellf lets you choose how many days a membe
 <figure class="film">
 <player-stack src="/assets/blog/nieudana-platnosc-za-abonament/film-en.mp4" poster="/assets/blog/nieudana-platnosc-za-abonament/film-en.webp" title="A card fails when a subscription renews"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/nieudana-platnosc-za-abonament/film-en.webp" src="/assets/blog/nieudana-platnosc-za-abonament/film-en.mp4"></video></noscript>
-<figcaption>From setting the number of days to a paid subscription again, with made up data in Stripe test mode.</figcaption>
+<figcaption>From the number of days on the product to a paid subscription again, with made up data in Stripe test mode.</figcaption>
 </figure>
 
 ## Failed subscription payment: when does access end?
