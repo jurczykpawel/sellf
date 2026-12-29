@@ -16,7 +16,7 @@ export async function productVersionError(
 ): Promise<NextResponse | null> {
   if (details === 'stale_product') return staleProductResponse(request, client, productId);
   if (details === 'version_required') {
-    return apiError(request, 'VALIDATION_ERROR', 'The content of a course changes only with a version', { expected_updated_at: ['required'] });
+    return apiError(request, 'VALIDATION_ERROR', 'A product version is required for this change', { expected_updated_at: ['required'] });
   }
   return null;
 }

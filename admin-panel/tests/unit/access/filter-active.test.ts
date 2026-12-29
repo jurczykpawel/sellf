@@ -52,14 +52,12 @@ describe('filterActiveAccess', () => {
     expect(out.map((r) => (r as { id: string }).id)).toEqual(['b', 'c']);
   });
 
-  it('boundary: row expiring exactly at NOW is dropped (strict <)', () => {
+  it('boundary: row expiring exactly at NOW is dropped', () => {
     const out = filterActiveAccess(
       [{ access_expires_at: NOW.toISOString(), product, granted_at: PAST }],
       NOW
     );
-    // `expiresAt < now` evaluates to false at equality → row kept.
-    // This mirrors the server's `>= NOW()` semantics in check_user_product_access.
-    expect(out).toHaveLength(1);
+    expect(out).toHaveLength(0);
   });
 
   it('boundary: row expiring 1 ms before NOW is dropped', () => {

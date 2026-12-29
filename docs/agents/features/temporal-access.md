@@ -79,6 +79,29 @@ Grant wrappers preserve the requested unlimited independent grant in a scoped `s
 
 Imported access (`grant_source = 'import'`) keeps its source dates; `zz_mark_imported_expiry_notified` (BEFORE INSERT only) sets `expiry_notified_at` when the end date is already past, so the expiry job never announces a historical expiry. The import RPC only inserts grants, never updates existing ones (`access_exists` conflict). A later purchase and its refund or dispute remove only that purchase's period: an imported 30-day order stays 30 days, an imported access without an end stays without one (`import-access-terms.integration.test.ts`).
 
+## Access renewal after expiry
+
+At `access_expires_at <= now()` access has expired in SQL, `filterActiveAccess` and `decideProductAccessOutcome`.
+The server calls `getAccessRenewalOffer(productId)` in `lib/access/renewal.ts`. It obtains the confirmed user from
+`auth.getUser()` and calls the service-only `access_renewal_offer(p_user_id, p_product_id)`. The result is
+`{access_id, access_version, unit_price, currency, duration_days}` or `{reason}`. A failed read yields no offer.
+The buyer interface and payment flow do not call this service yet.
+
+- Require the account's own expired row and a finite end at or before now from
+  `access_entitled_end(user, product, NULL)` with `live = false`. Revocation removes the row. A component needs
+  its own grant. An open unresolved dispute blocks the grant by ID in the snapshot or the order term, including
+  disputes opened after expiry. A partial refund leaves the period in place.
+- For products with renewal enabled, `revoke_order_product_access` keeps the row when a full refund leaves a
+  valid expired period. Recalculation can set the row's end to the start of the refunded grant. In that case
+  the earlier period must have ended before that start. A zero-length grant alone never qualifies.
+- The active, unarchived product must have reached `available_from`. At and after `available_until` only
+  `renewal_after_sale` allows renewal. The ordinary purchase window and `allow_repeat_purchase` stay independent.
+- `validate_product_renewal` and the product DTO check the merged settings. When enabled, require a fixed-price
+  one-time product with 1–3650 days, a single unit and no participants, event, tip jar or whole bundle.
+  Null price follows the current price including active sales (`is_sale_price_active`, as in `getEffectiveUnitPrice`).
+  Null duration uses `auto_grant_duration_days`. A free product requires an explicit paid renewal price.
+- Tests in `tests/unit/access/renewal*.test.ts` and `tests/api/product-renewal.test.ts`.
+
 ## Access from a subscription
 
 `subscription_can_open_access(id)` is the only rule for opening access: status `active` or `trialing` and not

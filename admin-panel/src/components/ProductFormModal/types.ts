@@ -15,7 +15,8 @@ export interface ProductFormModalProps {
   error: string | null;
 }
 
-export interface ProductFormData {
+export interface ProductFormData extends Pick<Product,
+  'renewal_enabled' | 'renewal_price' | 'renewal_duration_days' | 'renewal_after_sale'> {
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];
@@ -270,6 +271,10 @@ export const initialFormData: ProductFormData = {
   available_from: '',
   available_until: '',
   auto_grant_duration_days: null,
+  renewal_enabled: false,
+  renewal_price: null,
+  renewal_duration_days: null,
+  renewal_after_sale: false,
   content_delivery_type: 'content',
   content_config: {
     content_items: []
