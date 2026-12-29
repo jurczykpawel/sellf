@@ -124,3 +124,14 @@ it('creates, reads and updates renewal settings through MCP', async () => {
     await client.close();
   }
 });
+
+it.each([{ sale_quantity_sold: 1 }, { sale_price_until: '2020-01-01T00:00:00Z' }])(
+  'refuses an unchargeable inherited sale price after the sale is over %j', async over => {
+    const created = await post<ResponseBody>('/api/v1/products',
+      { ...recording(), price: 79, sale_price: 55, sale_quantity_limit: 1, renewal_enabled: true });
+    const { id } = created.data.data;
+    expect((await db.from('products').update(over).eq('id', id)).error).toBeNull();
+    const result = await patch<ResponseBody>('/api/v1/products/' + id, { sale_price: 1.5 });
+    expect(result.status).toBe(400);
+    expect(result.data.error.details.renewal_price).toBeDefined();
+  });

@@ -173,7 +173,9 @@ przedłużenie za 49 zł na kolejne 30 dni, wyślij poniższy PATCH. Wstaw dokł
 Oba przełączniki mają domyślnie wartość `false`, a cena i okres przedłużenia `null`. Wyślij `null`, aby przywrócić
 bieżącą cenę produktu (z aktywną promocją) lub domyślny okres (`auto_grant_duration_days`). Podaj cenę w głównych
 jednostkach waluty, z uwzględnieniem jej minimum i liczby miejsc po przecinku, maksymalnie 99 999 999.
-Darmowy produkt wymaga płatnej ceny `renewal_price`. Zarówno domyślny okres, jak i okres przedłużenia muszą wynosić 1–3650 dni.
+Darmowy produkt wymaga płatnej ceny `renewal_price`. Zarówno domyślny okres, jak i okres przedłużenia muszą wynosić 1–3650 dni. Bez własnej ceny przedłużenia
+te same granice obowiązują zapisaną `sale_price`, także po końcu lub wyprzedaniu promocji. Dopóki darmowy produkt jest
+w sprzedaży, klient odbiera go za darmo i nie dostaje oferty przedłużenia. Sam okres z nieopłaconego przelewu nie daje do niej prawa.
 
 Wybierz produkt jednorazowy o stałej cenie. Wykluczone są wydarzenia, subskrypcje, napiwki, dowolna kwota,
 całe pakiety oraz profile kasy z wieloma sztukami lub uczestnikami. Składnik pakietu może mieć własny wygasły dostęp.

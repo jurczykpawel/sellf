@@ -186,10 +186,9 @@ BEGIN
     RAISE EXCEPTION 'renewal_duration_days' USING ERRCODE = '23514';
   END IF;
   factor := public.currency_minor_factor(NEW.currency);
-  -- The regular price must also work when a promotion ends.
+  -- An inherited sale price must work even while the sale is over: a refund or a counter reset reopens it.
   FOREACH amount IN ARRAY ARRAY[coalesce(NEW.renewal_price, NEW.price),
-    CASE WHEN NEW.renewal_price IS NULL AND public.is_sale_price_active(NEW.sale_price, NEW.sale_price_until,
-      NEW.sale_quantity_limit, NEW.sale_quantity_sold) THEN NEW.sale_price END]
+    CASE WHEN NEW.renewal_price IS NULL AND NEW.sale_price > 0 THEN NEW.sale_price END]
   LOOP
     IF amount NOT BETWEEN public.currency_minimum_charge(NEW.currency) AND 99999999
        OR trunc(amount * factor) <> amount * factor THEN
@@ -200,7 +199,10 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.validate_product_renewal() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.validate_product_renewal() TO service_role;
-CREATE TRIGGER validate_product_renewal BEFORE INSERT OR UPDATE ON public.products
+-- Settings only: sales, refunds and counter resets must never fail here.
+CREATE TRIGGER validate_product_renewal BEFORE INSERT OR UPDATE OF renewal_enabled, renewal_price,
+  renewal_duration_days, product_type, event_mode, allow_custom_price, is_bundle, checkout_template, checkout_profile,
+  auto_grant_duration_days, currency, price, sale_price ON public.products
   FOR EACH ROW EXECUTE FUNCTION public.validate_product_renewal();
 
 CREATE FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) RETURNS jsonb
@@ -234,6 +236,14 @@ BEGIN
     OR (a.access_expires_at <= a.access_granted_at AND e.ends >= a.access_granted_at) THEN
     RETURN jsonb_build_object('reason','no_source');
   END IF;
+  -- A transfer still awaiting payment is no source on its own; a paid order or a grant by hand is.
+  IF a.independent_access IS NULL
+    AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components WHERE component_access_id = a.id)
+    AND (SELECT bool_and(status = 'awaiting_payment') FROM public.payment_transactions
+      WHERE id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
+        AND access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text) THEN
+    RETURN jsonb_build_object('reason','payment_pending');
+  END IF;
   SELECT * INTO p FROM public.products WHERE id = p_product_id;
   IF NOT FOUND OR NOT p.is_active OR p.archived_at IS NOT NULL OR p.available_from > now() THEN
     RETURN jsonb_build_object('reason','unavailable');
@@ -241,6 +251,11 @@ BEGIN
   IF NOT p.renewal_enabled THEN RETURN jsonb_build_object('reason','disabled'); END IF;
   IF p.available_until <= now() AND NOT p.renewal_after_sale THEN
     RETURN jsonb_build_object('reason','sale_ended');
+  END IF;
+  -- While anyone can still claim it for free, nothing is sold.
+  IF p.price = 0 AND (p.available_until IS NULL OR p.available_until > now()) AND NOT public.is_sale_price_active(
+    p.sale_price, p.sale_price_until, p.sale_quantity_limit, p.sale_quantity_sold) THEN
+    RETURN jsonb_build_object('reason','free_available');
   END IF;
   amount := coalesce(p.renewal_price, CASE WHEN public.is_sale_price_active(p.sale_price, p.sale_price_until,
     p.sale_quantity_limit, p.sale_quantity_sold) THEN p.sale_price ELSE p.price END);

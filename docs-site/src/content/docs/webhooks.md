@@ -942,6 +942,11 @@ Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
 
+With paid renewal enabled on the product, a full refund of the current period can leave an earlier, expired period.
+Sellf then keeps the access record: you get `access.updated` with `reason: "payment_refunded"` and
+`access.statusAfter: "expired"`, and neither `access.revoked` nor `access.expired`. An integration that removes
+buyers should act on `statusAfter`, not only on `access.revoked`.
+
 Changes are captured transactionally and delivered through the signed queue with stable keys.
 A retry retains its delivery ID. Deduplicate that ID at the receiver. Long-running production
 servers process changes and expiries every 30 seconds; builds and test fixtures do not start
