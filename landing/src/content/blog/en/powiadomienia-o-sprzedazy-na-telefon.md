@@ -26,17 +26,17 @@ Sophie sells a running plan for $19 and a warm-up guide for $9. As an example, o
 > 📊 **Sellf Daily Report**<br>
 > 📅 2026-12-29
 >
-> 💰 Revenue today: **6600**<br>
+> 💰 Revenue today: **$66.00**<br>
 > 🛒 Orders today: **4**<br>
 > 👥 Users with access: **4**<br>
 > 📦 Active products: **2**<br>
 > ↩️ Pending refunds: **0**
 >
 > 🏆 **Top products (today):**<br>
-> 1\. Running plan - 5700<br>
-> 2\. Warm-up guide - 900
+> 1\. Running plan - $57.00<br>
+> 2\. Warm-up guide - $9.00
 
-Amounts come in cents: 6600 means $66. **Users with access** counts everyone who can open your products, including buyers from earlier days. **Pending refunds** are refund requests waiting for your decision.
+**Users with access** counts everyone who can open your products, including buyers from earlier days. **Pending refunds** are refund requests waiting for your decision.
 
 ## What do I need?
 
@@ -51,9 +51,9 @@ Amounts come in cents: 6600 means $66. **Users with access** counts everyone who
 3. In n8n, paste the key into one field: in the **Get Dashboard Stats** and **Get Top Products** boxes, add a **Header Auth** credential with the name `Authorization` and the value `Bearer`, a space, your key.
 4. In **Configuration (EDIT ME)**, enter your store address and chat number. The [n8n guide](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.telegram/common-issues/) shows how to find it.
 5. In **Send to Telegram**, connect your bot.
-6. The template runs at 9:00 and counts sales since the start of the day, so a morning report is nearly empty. In **Every Day at 9:00** pick the evening, for example 21:00, check the time zone and switch the automation on.
+6. The template runs at 9 a.m. and counts sales since the start of the day, so a morning report is nearly empty. In **Every Day at 9:00** pick the evening, for example 9 p.m., check the time zone and switch the automation on.
 
-The day follows UTC time. In the Americas, pick an earlier hour: in New York, before 7 p.m.
+Sales made after the report show up in your dashboard. The day follows UTC time, so for almost a whole day in the report, pick a time shortly before midnight UTC. In the Americas that comes earlier: in New York, before 7 p.m.
 
 The rest is in the [template notes on GitHub](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup). Read more about keys in the [Sellf docs](https://docs.sellf.app/api/).
 

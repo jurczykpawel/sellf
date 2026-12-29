@@ -7,12 +7,12 @@ let key;
 export default {
   data: {
     pl: {
-      shop: 'Sklep Zosi', label: 'Raport na telefon', currency: 'PLN', total: 17600,
+      shop: 'Sklep Zosi', label: 'Raport na telefon', currency: 'PLN', total: '176,00 zł', template: '-PL', clock: '21:00',
       products: [['plan-biegowy', 'Plan treningowy dla biegaczy', 49], ['rozgrzewka', 'Rozgrzewka przed biegiem', 29]],
       buyers: ['kasia', 'tomek', 'ola', 'marek'],
     },
     en: {
-      shop: 'Sophie’s Shop', label: 'Phone report', currency: 'USD', total: 6600,
+      shop: 'Sophie’s Shop', label: 'Phone report', currency: 'USD', total: '$66.00', template: '', clock: '9:00 PM',
       products: [['running-plan', 'Running plan', 19], ['warm-up-guide', 'Warm-up guide', 9]],
       buyers: ['emma', 'jack', 'lucy', 'noah'],
     },
@@ -89,26 +89,30 @@ export default {
     },
     {
       say: {
-        pl: 'Wieczorem na telefonie czeka jedna wiadomość. Kwoty są w groszach, więc siedemnaście tysięcy sześćset to sto siedemdziesiąt sześć złotych. Zosia wie, jak poszło, i nie otwiera sklepu.',
-        en: 'In the evening one message waits on her phone. Amounts come in cents, so six thousand six hundred means sixty-six dollars. Sophie knows how the day went without opening the store.',
+        pl: 'Wieczorem na telefonie czeka jedna wiadomość: sto siedemdziesiąt sześć złotych i cztery zamówienia. Zosia wie, jak poszło, i nie otwiera sklepu.',
+        en: 'In the evening one message waits on her phone: sixty-six dollars and four orders. Sophie knows how the day went without opening the store.',
       },
-      shot: { name: 'telefon', alt: { pl: 'Telefon z raportem: przychód 17600 groszy, cztery zamówienia i dwa produkty', en: 'A phone with the report: revenue of 6600 cents, four orders and two products' } },
+      shot: { name: 'telefon', alt: { pl: 'Telefon z raportem: przychód 176,00 zł, cztery zamówienia i dwa produkty', en: 'A phone with the report: $66.00 in revenue, four orders and two products' } },
       async run(r, { data }) {
         // The template's own code writes the message from what the shop answers to the new key.
-        const template = JSON.parse(readFileSync(new URL('../../n8n/sellf-daily-sales-report.json', import.meta.url), 'utf8'));
-        const code = template.nodes.find((node) => node.name === 'Format Report').parameters.jsCode;
-        const read = async (path) => {
-          const response = await r.page.request.get(`/api/v1/analytics/${path}`, { headers: { Authorization: `Bearer ${key}` } });
+        const template = JSON.parse(readFileSync(new URL(`../../n8n/sellf-daily-sales-report${data.template}.json`, import.meta.url), 'utf8'));
+        const node = (name) => template.nodes.find((item) => item.name === name).parameters;
+        const code = node('Format Report').jsCode;
+        // The address the template asks, without its shop.
+        const read = async (name) => {
+          const path = node(name).url.slice(node(name).url.indexOf('/api/v1/'));
+          const response = await r.page.request.get(path, { headers: { Authorization: `Bearer ${key}` } });
           if (!response.ok()) throw new Error(`${path}: HTTP ${response.status()}`);
           return response.json();
         };
-        const answers = { 'Get Dashboard Stats': await read('dashboard'), 'Get Top Products': await read('top-products?period=day&sort_by=revenue&limit=5') };
+        const answers = { 'Get Dashboard Stats': await read('Get Dashboard Stats'), 'Get Top Products': await read('Get Top Products') };
         const [{ json }] = new Function('$', code)((name) => ({ first: () => ({ json: answers[name] }) }));
-        if (!json.message.includes(`<b>${data.total}</b>`) || !json.message.includes('Users with access: <b>4</b>')) throw new Error(`Unexpected report:\n${json.message}`);
+        const text = json.message.replace(/<[^>]*>/g, '').replace(/\u00a0/g, ' ');
+        if (!text.includes(data.total) || !/(Osoby z dostępem|Users with access): 4\b/.test(text)) throw new Error(`Unexpected report:\n${json.message}`);
         await r.page.goto('about:blank');
         await r.page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:#e5e7eb;font-family:system-ui">
           <main style="width:330px;padding:14px 12px 18px;border:8px solid #111827;border-radius:38px;background:#f8fafc">
-            <div style="text-align:center;font:600 13px system-ui;color:#111827;margin-bottom:10px">21:00</div>
+            <div style="text-align:center;font:600 13px system-ui;color:#111827;margin-bottom:10px">${data.clock}</div>
             <div style="white-space:pre-wrap;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 4px #0002;font-size:14px;line-height:1.45;color:#111827">${json.message}</div>
           </main></body>`);
         await r.look(r.page.locator('main'));

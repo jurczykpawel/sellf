@@ -24,20 +24,20 @@ Powiadomienie o sprzedaży na telefon dostaniesz raz dziennie, o wybranej godzin
 
 Zosia sprzedaje plan treningowy dla biegaczy za 49 zł i poradnik o rozgrzewce za 29 zł. To przykład: jednego dnia sprzedaje trzy plany i jeden poradnik, razem 176 zł. Wieczorem na jej telefonie pojawia się:
 
-> 📊 **Sellf Daily Report**<br>
+> 📊 **Raport sprzedaży Sellf**<br>
 > 📅 2026-12-29
 >
-> 💰 Revenue today: **17600**<br>
-> 🛒 Orders today: **4**<br>
-> 👥 Users with access: **4**<br>
-> 📦 Active products: **2**<br>
-> ↩️ Pending refunds: **0**
+> 💰 Przychód dziś: **176,00 zł**<br>
+> 🛒 Zamówienia dziś: **4**<br>
+> 👥 Osoby z dostępem: **4**<br>
+> 📦 Aktywne produkty: **2**<br>
+> ↩️ Prośby o zwrot: **0**
 >
-> 🏆 **Top products (today):**<br>
-> 1\. Plan treningowy dla biegaczy - 14700<br>
-> 2\. Rozgrzewka przed biegiem - 2900
+> 🏆 **Najlepsze produkty (dziś):**<br>
+> 1\. Plan treningowy dla biegaczy - 147,00 zł<br>
+> 2\. Rozgrzewka przed biegiem - 29,00 zł
 
-Szablon pisze po angielsku, a kwoty podaje w groszach: 17600 to 176 zł. **Users with access** to wszyscy, którzy mają dostęp do Twoich produktów, także ci z poprzednich dni. **Pending refunds** to prośby o zwrot, które czekają na Twoją decyzję.
+**Osoby z dostępem** to wszyscy, którzy mają dostęp do Twoich produktów, także ci z poprzednich dni. **Prośby o zwrot** to te, które czekają na Twoją decyzję.
 
 ## Co jest potrzebne?
 
@@ -52,15 +52,15 @@ Szablon pisze po angielsku, a kwoty podaje w groszach: 17600 to 176 zł. **Users
 3. W n8n wklej klucz w jedno pole: w klockach **Get Dashboard Stats** i **Get Top Products** dodaj poświadczenie **Header Auth** o nazwie `Authorization` i wartości `Bearer`, spacja, Twój klucz.
 4. W klocku **Configuration (EDIT ME)** wpisz adres sklepu i numer czatu. Jak go znaleźć, mówi [instrukcja n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.telegram/common-issues/).
 5. W **Send to Telegram** podłącz swojego bota.
-6. Szablon startuje o 9:00 i liczy sprzedaż od początku dnia, więc rano pokaże prawie nic. W klocku **Every Day at 9:00** ustaw wieczór, na przykład 21:00, sprawdź strefę czasową i włącz automatyzację.
+6. Szablon startuje o 9:00 i liczy sprzedaż od początku dnia, więc rano pokaże prawie nic. W klocku **Every Day at 9:00** ustaw wieczór, na przykład 21:00, sprawdź strefę czasową i włącz automatyzację. Zakupy po 21:00 zobaczysz w panelu, a gdy wolisz mieć w raporcie prawie cały dzień, ustaw 23:30.
 
 Pozostałe szczegóły znajdziesz w [opisie szablonów na GitHubie](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup). Więcej o kluczach mówi [dokumentacja Sellfa](https://docs.sellf.app/pl/api/).
 
-Zwykły klucz daje pełny dostęp do sklepu, więc wklej go tylko tam, gdzie masz zaufanie. W Sellf Pro możesz wybrać **Tylko odczyt** i ten do raportu w zupełności wystarczy.
+Zwykły klucz daje pełny dostęp do sklepu, więc wklej go tylko w programie, któremu ufasz. W Sellf Pro możesz wybrać **Tylko odczyt** i ten do raportu w zupełności wystarczy.
 
 ## Kiedy wystarczy sam panel?
 
-Jeśli sprzedajesz kilka rzeczy w miesiącu i i tak zaglądasz do sklepu, panel w zupełności wystarczy. Szkoda czasu na automat.
+Jeśli sprzedajesz kilka rzeczy w miesiącu i często zaglądasz do sklepu, panel wystarczy. Szkoda czasu na automat.
 
 Opłaca się, gdy sprzedaż ogląda więcej osób. Wspólny czat z Twoim wspólnikiem i jeden raport wieczorem kończą pytania „ile dziś weszło?”. Drugi przypadek to premiera. Zamiast odświeżać stronę, czekasz na wiadomość.
 
