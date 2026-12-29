@@ -7713,7 +7713,7 @@
     "contents": "Lessons",
     "skip": "Skip the lesson list",
     "language": "Lesson language",
-    "begin": "Start with: <title></title>",
+    "begin": "Start with:",
     "minutes": "{count} min",
     "readingMinutes": "{count} min read",
     "position": "Lesson {number} of {total}",

@@ -7713,7 +7713,7 @@
     "contents": "Spis lekcji",
     "skip": "Pomiń spis lekcji",
     "language": "Język lekcji",
-    "begin": "Zacznij: <title></title>",
+    "begin": "Zacznij:",
     "minutes": "{count} min",
     "readingMinutes": "{count} min czytania",
     "position": "Lekcja {number} z {total}",

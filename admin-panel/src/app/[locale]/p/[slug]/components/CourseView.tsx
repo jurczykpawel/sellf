@@ -99,7 +99,7 @@ function Start({ data, view, lang, to, heading }: {
 
       {lessons[0] && (
         <a {...to(lessons[0].id)} className={primaryClass}>
-          <span className="min-w-0">{t.rich('begin', { title: () => <span lang={lang}>{lessons[0].title}</span> })}</span>
+          <span className="min-w-0">{t('begin')} <span lang={lang}>{lessons[0].title}</span></span>
           <span aria-hidden="true">›</span>
         </a>
       )}
