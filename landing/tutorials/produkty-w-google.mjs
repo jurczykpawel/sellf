@@ -75,7 +75,7 @@ export default {
         await r.page.route('**/sitemaps/*.xml', async (route) => {
           const response = await route.fetch();
           const body = (await response.text()).replaceAll('><', '>\n<').replaceAll(new URL(response.url()).origin, data.origin);
-          const lines = body.split('\n').map((line) => `<div${line.startsWith('<loc>') && line.includes(`${path}<`) ? ' id="product"' : ''}>${line.replaceAll('<', '&lt;')}</div>`);
+          const lines = body.split('\n').map((line) => `<div${line === `<loc>${data.origin}${path}</loc>` ? ' id="product"' : ''}>${line.replaceAll('<', '&lt;')}</div>`);
           await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<body style="margin:24px;font:14px/1.7 ui-monospace,monospace;background:#fff;color:#111;word-break:break-all">${lines.join('')}</body>` });
         });
         await r.page.goto('/sitemaps/00000000-0000-0000-0000-000000000000.xml');
