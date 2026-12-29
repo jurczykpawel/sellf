@@ -24,12 +24,22 @@ Spóźniony przelew po anulowaniu zamówienia możesz przyjąć po cenie z zamó
 
 Przykład: Hania prowadzi warsztaty ceramiki dla 8 osób po 180 zł. Ola zamówiła miejsce przelewem, wpłaciła za późno i zamówienie jest już anulowane. Na stronie zamówienia Ola widzi, żeby go nie opłacać, a gdy przelew jest w drodze, żeby napisać do sprzedawcy.
 
+<figure><img src="/assets/blog/przelew-po-terminie/pl/krok-1-anulowane.webp" alt="Strona anulowanego zamówienia z informacją, żeby nie wysyłać przelewu" width="917" height="722" loading="lazy" class="phone"></figure>
+
 1. Wejdź w **Płatności** i otwórz **Szczegóły** anulowanego zamówienia.
 2. Sprawdź podgląd: cenę z zamówienia i cenę dziś, wolne miejsca w terminie i stan kuponu.
 3. Wpisz pola **Zaksięgowana kwota**, **Data wpływu (UTC)** i **Powód przyjęcia**.
 4. Kliknij **Przyjmij spóźniony przelew po cenie z zamówienia** albo **Nie przyjmuj**.
 
+Tak wygląda podgląd, który Hania widzi przed decyzją: cena się nie zmieniła i są trzy wolne miejsca.
+
+<figure><img src="/assets/blog/przelew-po-terminie/pl/krok-2-podglad.webp" alt="Podgląd przed przyjęciem: cena z zamówienia 180 zł i trzy wolne miejsca" width="907" height="274" loading="lazy" class="phone"></figure>
+
 Po przyjęciu Ola ma znowu swoje miejsce. Gdy kupowała bez konta, dostaje mailem link do logowania. Po **Nie przyjmuj** zamówienie zostaje anulowane i sklep niczego nie wysyła: napisz do klientki i oddaj pieniądze ze swojego konta. Zmienisz zdanie? Jest przycisk **Jednak przyjmij**.
+
+Po zalogowaniu Ola widzi informacje dla uczestników:
+
+<figure><img src="/assets/blog/przelew-po-terminie/pl/krok-3-dostep.webp" alt="Informacje przed warsztatami na stronie uczestniczki" width="917" height="350" loading="lazy" class="phone"></figure>
 
 ## Przyjąć czy oddać pieniądze?
 

@@ -62,4 +62,12 @@ W obu platformach nie musisz sam liczyć VAT-u od członków z Unii. Skool jest 
 
 Kuba ma już Discorda z widzami i brakuje mu tylko płatności? Może sprzedawać dostęp w Sellfie: strona z ceną miesięczną i treść tylko dla płacących, na przykład link do serwera i lekcja miesiąca. Ma to sens też, gdy obok sprzedajesz kursy albo nuty w plikach. Sellf sprzedaje dostęp, a grupy nie prowadzi: rozmowy i usuwanie z serwera tych, którzy przestali płacić, ustawiasz po swojej stronie. Płacisz Stripe i serwer, a VAT rozliczasz sam.
 
+Na filmie klub Kuby kosztuje 39 zł miesięcznie, a stronę kupujący widzi tak:
+
+<figure><img src="/assets/blog/skool-czy-patreon/pl/krok-1-strona.webp" alt="Strona abonamentu klubu gitarowego z ceną 39 złotych miesięcznie" width="845" height="1380" loading="lazy" class="phone"></figure>
+
+Po płatności członek widzi stronę z zaproszeniem i lekcją:
+
+<figure><img src="/assets/blog/skool-czy-patreon/pl/krok-2-dla-czlonkow.webp" alt="Strona dla członków z zaproszeniem na Discorda" width="917" height="451" loading="lazy" class="phone"></figure>
+
 Jak sprzedawać dostęp do serwera, opisuje wpis o [płatnym serwerze Discord](/blog/platny-serwer-discord/). Zobacz też porównania [Skool czy Circle](/blog/skool-czy-circle/) i [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/) oraz [abonamenty w Sellfie](/#feature-subscriptions).

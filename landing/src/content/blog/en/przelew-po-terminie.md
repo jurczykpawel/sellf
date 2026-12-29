@@ -25,12 +25,22 @@ Bank transfers in Sellf go to a Polish bank account, so amounts here are in zło
 
 An example: Helen runs a pottery class for 8 people at 180 zł. Olivia ordered a seat by bank transfer, paid too late and the order is already cancelled. Her order page tells her not to pay it, and to contact the seller if the money is already on its way.
 
+<figure><img src="/assets/blog/przelew-po-terminie/en/krok-1-anulowane.webp" alt="The cancelled order page telling the buyer not to send a transfer" width="917" height="722" loading="lazy" class="phone"></figure>
+
 1. Open **Payments** and choose **Details** on the cancelled order.
 2. Read the preview: the order price and today’s price, seats left in the session and the coupon state.
 3. Fill in **Booked amount**, **Date received (UTC)** and **Reason for accepting**.
 4. Click **Accept late transfer at order price** or **Do not accept**.
 
+This is the preview Helen sees before deciding: the price has not changed and three seats are free.
+
+<figure><img src="/assets/blog/przelew-po-terminie/en/krok-2-podglad.webp" alt="Preview before accepting: the order price of 180 zł and three free seats" width="907" height="274" loading="lazy" class="phone"></figure>
+
 Once you accept, Olivia has her seat again. If she bought without an account, she gets a sign-in link by email. After **Do not accept** the order stays cancelled and the shop sends nothing: write to the buyer and return the money from your account. Changed your mind? Use **Accept after all**.
+
+After signing in, Olivia sees the notes for participants:
+
+<figure><img src="/assets/blog/przelew-po-terminie/en/krok-3-dostep.webp" alt="The notes for the class on the participant’s page" width="917" height="350" loading="lazy" class="phone"></figure>
 
 ## Accept it or return the money?
 

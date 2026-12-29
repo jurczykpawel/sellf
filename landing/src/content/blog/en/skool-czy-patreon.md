@@ -61,4 +61,12 @@ On both platforms you do not have to work out VAT for members in the EU yourself
 
 Does Jake already have a Discord with his viewers and only lack payments? He can sell access with Sellf: a page with a monthly price and content only paying members see, such as the server link and the lesson of the month. It also makes sense if you sell courses or tab files next to it. Sellf sells access and does not run the group: the talking, and removing people who stopped paying from the server, are on your side. You pay Stripe and a server, and you handle VAT yourself.
 
+This is how the buyer sees Jake’s club page:
+
+<figure><img src="/assets/blog/skool-czy-patreon/en/krok-1-strona.webp" alt="A guitar club membership page with a price of 10 dollars a month" width="845" height="1207" loading="lazy" class="phone"></figure>
+
+After paying, a member sees a page with the invite and the lesson:
+
+<figure><img src="/assets/blog/skool-czy-patreon/en/krok-2-dla-czlonkow.webp" alt="The members’ page with the Discord invite" width="917" height="451" loading="lazy" class="phone"></figure>
+
 Selling access to a server is covered in [how to run a paid Discord server](/en/blog/platny-serwer-discord/). See also [Skool vs Circle](/en/blog/skool-czy-circle/), [Patreon vs Ko-fi](/en/blog/patreon-czy-ko-fi/) and [how Sellf handles subscriptions](/en/#feature-subscriptions).
