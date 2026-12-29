@@ -1,11 +1,12 @@
 /** Film and pictures of the post: the seller pastes the new account's key in the wizard, creates the webhook there and makes a test purchase. */
+import { resolve } from 'node:path';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 // The second test account (Vaultwarden "Stripe sandbox — Sellf testy lokalne"); both keys come from the environment only.
 const { SELLF_FILM_NEW_SECRET_KEY: secret, SELLF_FILM_NEW_PUBLISHABLE_KEY: publishable } = process.env;
 if (!secret?.startsWith('sk_test_') || !publishable?.startsWith('pk_test_')) throw new Error('Set SELLF_FILM_NEW_SECRET_KEY and SELLF_FILM_NEW_PUBLISHABLE_KEY (test mode)');
 // The seller changes the publishable key on the server: the panel starts with the new account's one.
-process.env.STRIPE_PUBLISHABLE_KEY = publishable;
+process.env.NODE_OPTIONS = `--require ${resolve(import.meta.dirname, 'new-publishable-key.cjs')}`;
 
 export default {
   data: {
