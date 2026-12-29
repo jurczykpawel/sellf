@@ -249,6 +249,10 @@ for (const theme of ['light', 'dark'] as const) {
           .map(node => `${node.tagName} ${node.textContent?.slice(0, 40)}`);
       });
       expect(sticking).toEqual([]);
+      // The product name and address in the heading wrap instead of widening the dialog.
+      const heading = await page.getByRole('dialog').getByRole('heading').first().evaluate(node =>
+        [node, ...node.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > node.closest('[role="dialog"]')!.getBoundingClientRect().right).length);
+      expect(heading).toBe(0);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const axe = await new AxeBuilder({ page }).include('[data-testid="course-editor"]').withTags(['wcag2a', 'wcag2aa']).analyze();
       expect(axe.violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(' ')}`)).toEqual([]);
