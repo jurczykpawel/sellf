@@ -3,7 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { databaseReturnSql } from './fixtures/database-return';
+import { databaseReturnSql, pair } from './fixtures/database-return';
 
 describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('manual database return', () => {
   const id = randomUUID();
@@ -59,6 +59,7 @@ it.each([
 ] as const)('settles %s against the registry', (status, body, waits) => {
   const result = spawnSync('bash',['-c',`
     set -eu
+    ${pair.shell}
     TMP_DIR=$(mktemp -d)
     trap 'rm -rf "$TMP_DIR"' EXIT
     LOG_FILE=$TMP_DIR/log DB_FILE=copy DB_RETURN=true PM2_NAME=fixture PM2_BIN=true MANUAL_RETURN=true
@@ -79,7 +80,7 @@ it.each([
   if (status === '0 400') expect(result.stdout).toContain('Run the command again');
 });
 
-it.each([['2026.12.6', true, true], ['2026.12.7', true, false], ['2026.12.6', false, false]] as const)(
+it.each([[pair.from, true, true], [pair.to, true, false], [pair.from, false, false]] as const)(
   'requires matching backup %s and server.js=%s for automatic return', (version, server, allowed) => {
     const helpers = source.split('# database-backup:start')[1].split('# database-backup:end')[0];
     const gate = source.slice(source.indexOf('      if [ -n "$DB_FILE$DB_EXPORT_STATE"'), source.indexOf('    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :'));
@@ -91,9 +92,9 @@ it.each([['2026.12.6', true, true], ['2026.12.7', true, false], ['2026.12.6', fa
       mkdir -p "$BACKUP_DIR/.next/standalone"
       echo ${version} >"$BACKUP_DIR/version.txt"
       ${server ? 'touch "$BACKUP_DIR/.next/standalone/server.js"' : ':'}
-      touch "$DB_SQL/20261222120000.gz"
-      APPLIED='[{"version":"20261222120000"}]'
-      PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+      touch "$DB_SQL/${pair.fromVersion}.gz"
+      APPLIED='[{"version":"${pair.fromVersion}"}]'
+      PENDING_MIGRATIONS=(${pair.toMigration})
       with_return_point() { :; }
       log() { :; }
       if true; then
@@ -112,8 +113,8 @@ it('prints an unknown outcome and can then finish a committed manual return with
     PM2_NAME=fixture PM2_BIN=true MAINTENANCE_FILE=marker EXTRACT_DIR=$INSTALL_DIR
     mkdir -p "$INSTALL_DIR/.backup/.next/standalone"
     touch "$INSTALL_DIR/.backup/.next/standalone/server.js"
-    echo 2026.12.6 >"$INSTALL_DIR/.backup/version.txt"
-    echo 2026.12.7 >"$INSTALL_DIR/version.txt"
+    echo ${pair.from} >"$INSTALL_DIR/.backup/version.txt"
+    echo ${pair.to} >"$INSTALL_DIR/version.txt"
     echo '0 400' >"$INSTALL_DIR/migration-response.status"
     restore_rpc() { return 1; }
     pm2_status() { echo stopped; }
@@ -125,7 +126,7 @@ it('prints an unknown outcome and can then finish a committed manual return with
     database_backup() { exit 8; }
     ${source.split('# database-backup:start')[1].split('# database-backup:end')[0]}
     ( ${block} ) || :
-    APPLIED='[{"version":"20261222120000_release_2026_12_6"}]'
+    APPLIED='[{"version":"${pair.fromMigration}"}]'
     ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
     ${block}
   `;
@@ -175,11 +176,12 @@ it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order 
   expect(output.trim().split('\n').at(-1)).toBe('700001');
 },30000);
 
-it.each([['2026.12.7', 0], ['2026.12.7-rc.2', 0], ['v2026.12.7-rc.12', 0], ['2026.12.8', 1], ['2026.12.7-beta', 1]])(
+it.each([[pair.to, 0], [`${pair.to}-rc.2`, 0], [`v${pair.to}-rc.12`, 0], [pair.from, 1], [`${pair.to}-beta`, 1]])(
   'manual return from installed version %s exits %i', (version, status) => {
     const start = source.indexOf('  if [ "$APPLIED_STATE" != ok ] || ! matching_backup');
     const guard = source.slice(start, source.indexOf('  if jq -e', start));
     const result = spawnSync('bash', ['-c', `
+      ${pair.shell}
       INSTALL_DIR=$(mktemp -d); trap 'rm -rf "$INSTALL_DIR"' EXIT
       echo ${version} >"$INSTALL_DIR/version.txt"
       APPLIED_STATE=ok; matching_backup() { :; }

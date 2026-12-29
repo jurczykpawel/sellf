@@ -1,4 +1,4 @@
-insert into supabase_migrations.schema_migrations(version,name) values ('20261225090000','release_2026_12_7');
+insert into supabase_migrations.schema_migrations(version,name) values ('__to_version__','__to_name__');
 -- Compare with the clean target release too. A concurrent DDL change must not
 -- become trusted just because it happened while the migration was running.
 with actual as (select jsonb_array_elements_text(sellf_backup.catalog()) as name),

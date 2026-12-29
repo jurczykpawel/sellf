@@ -116,7 +116,7 @@ migration registry only if the log reports an unknown outcome.
 
 Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.
 
-### Database backup and return (2026.12.7)
+### Database backup and return (2026.12.8)
 
 The verified runner exports before maintenance using a temporary sellf_export_data
 schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
@@ -131,7 +131,7 @@ the first one. Writes can continue while TRUNCATE and table rewrites wait.
 A rewrite committed between the snapshot and the locks leaves a changed
 `relfilenode`; the copy then fails with 55P03 and is retried.
 Other isolation levels and the return point keep SHARE locks.
-While the 12.7 migration is pending, installing the export also gives
+While the return pair's target migration is pending, installing the export also gives
 `apply_migration` 50 s. The batch resets that setting
 before the schema guard reads it; an interrupted run leaves it for the next
 batch to reset. PostgreSQL
@@ -141,8 +141,10 @@ before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update
 without a file, with a persistent completion warning. Local and transport
 errors stop the update. Manual return still requires a verified export.
 
-Only the single 12.6 to 12.7 migration with a backed-up 12.6 version.txt
-and server.js can create a return point. Its transaction
+Only one release pair can create a return point, today 12.7 to 12.8: the single
+12.8 migration with a backed-up 12.7 version.txt and server.js. The `RETURN_*`
+block in `upgrade.sh` names both versions and migrations. A shop on 12.6 or older
+applies both migrations with the file backup only. Its transaction
 takes fresh copies in sellf_backup and records the post-migration catalog and
 row versions. On a SQLSTATE error and a confirmed empty pending set, retry the
 plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
@@ -153,7 +155,7 @@ separate auth.schema_migrations registry. Accounts stay in place. The return tra
 restores the shop’s saved object, column and postgres default privileges,
 including PUBLIC and grant options, and aborts on any mismatch. A refusal
 preserves the upgraded database. An unreadable outcome keeps maintenance on.
-If a manual return lost the response and the registry now ends at 12.6,
+If a manual return lost the response and the registry now ends at 12.7,
 --restore-database finishes the code rollback without a second export.
 Otherwise it shows new orders, accounts and changed tables.
 After RESTORE, enable maintenance and confirm the PM2 stop before exporting.
@@ -181,6 +183,9 @@ table bytes (copy and WAL estimate) exceeds 1.65 GB. The persistent copy is skip
 below 500 MB projected to exceed 450 MB with copied tables.
 
 The integration tests for return require a disposable sellf-kb2 stack reset to
-20261222120000 without seeds and SELLF_RETURN_TEST=sellf-kb2. They exercise
+the previous release's migration (20261225090000) without seeds and
+SELLF_RETURN_TEST=sellf-kb2. Some reset that stack again through the Supabase
+CLI, so its `config.toml` must say `project_id = "sellf-kb2"`; one builds the
+previous update from the previous release's git tag. They exercise
 the real stage 2 with a PM2 fixture, both sides of COMMIT and independent
 writes inside transactions. Never enable this option against a shared stack.

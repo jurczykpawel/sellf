@@ -960,6 +960,11 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
 fi
 
 # database-backup:start
+# The release pair of the automatic database return; a new release changes only these lines.
+RETURN_FROM=2026.12.7
+RETURN_TO=2026.12.8
+RETURN_FROM_MIGRATION=20261225090000_release_2026_12_7
+RETURN_TO_MIGRATION=20261229094819_release_2026_12_8
 export_pages() {
   local manifest name blocks count b page data sha seen
   manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
@@ -1018,7 +1023,8 @@ database_backup() {
   [ "${MANUAL_RETURN:-false}" != true ] || stage=manual
   echo "set local sellf.stage='$stage';" >"$TMP_DIR/export.sql" || return 1
   cat "$DB_SQL/copy.sql" >>"$TMP_DIR/export.sql" || return 1
-  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" | sed 's/sellf_backup/sellf_export_data/g' >>"$TMP_DIR/export.sql" || return 1
+  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" |
+    sed -e 's/sellf_backup/sellf_export_data/g' -e "s/__to_version__/${RETURN_TO_MIGRATION%%_*}/" >>"$TMP_DIR/export.sql" || return 1
   prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
@@ -1072,15 +1078,16 @@ RESET_RPC_LIMIT='alter function public.apply_migration(text,text,text) reset sta
 
 with_return_point() {
   local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
-  gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
+  gzip -dc "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" >"$schema" || return 1
   head -1 "$schema" >"$TMP_DIR/catalog" || return 1
-  gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
+  gzip -dc "$DB_SQL/${RETURN_TO_MIGRATION%%_*}.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
   sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
   cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
   { echo "$RESET_RPC_LIMIT"; cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql"; } >"$combined" || return 1
   sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
   cat "$BATCH_FILE" >>"$combined" || return 1
   sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
+    -e "s/__to_version__/${RETURN_TO_MIGRATION%%_*}/" -e "s/__to_name__/${RETURN_TO_MIGRATION#*_}/" \
     "$DB_SQL/return.sql" | sed '/^-- target here/d' >>"$combined" || return 1
   prepare_request "$combined" "$LAST_MIGRATION" "$PAYLOAD_FILE.next" && mv "$PAYLOAD_FILE.next" "$PAYLOAD_FILE"
 }
@@ -1101,7 +1108,7 @@ apply_with_backup() {
   migration_rpc apply_migration "@$PAYLOAD_FILE"
 }
 matching_backup() {
-  grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" &&
+  grep -Eq "^v?${RETURN_FROM//./\\.}$" "$BACKUP_DIR/version.txt" &&
     { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
 }
 # database-backup:end
@@ -1118,11 +1125,11 @@ log "Backing up current installation..."
 BACKUP_DIR="$INSTALL_DIR/.backup"
 CODE_ONLY=false
 if [ "${MANUAL_RETURN:-false}" = true ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7(-rc\.[0-9]+)?$' "$INSTALL_DIR/version.txt"; then
-    echo "Missing matching database or 2026.12.6 code backup." >&2
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt"; then
+    echo "Missing matching database or $RETURN_FROM code backup." >&2
     exit 1
   fi
-  if jq -e 'map(.version | split("_")[0]) | max=="20261222120000"' <<<"$APPLIED" >/dev/null; then
+  if jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null; then
     CODE_ONLY=true
   else
     if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
@@ -1157,7 +1164,7 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
 
 log "Backup created at $BACKUP_DIR"
 
-if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ]; then
+if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/$RETURN_TO_MIGRATION.sql" ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
     shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
     fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
@@ -1594,7 +1601,7 @@ build_migration_batch() {
   quote="sellf_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   last="${!#}"
   : > "$output"
-  [[ " $* " != *" 20261225090000_release_2026_12_7 "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
+  [[ " $* " != *" $RETURN_TO_MIGRATION "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
   for version in "$@"; do
     if grep -qF "\$${quote}" "$INSTALL_DIR/supabase/migrations/$version.sql"; then
       log "ERROR: Migration $version contains the batch quote; retry the update"
@@ -1698,12 +1705,12 @@ return_database() {
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "${CODE_ONLY:-false}" = true ]; then
-    echo "Database already at 2026.12.6. Restoring the matching code." || true
+    echo "Database already at $RETURN_FROM. Restoring the matching code." || true
     rollback_code
     MAINTENANCE_SUCCEEDED=true
     exit 0
   fi
-  PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
+  PENDING_MIGRATIONS=("$RETURN_TO_MIGRATION")
   MIGRATION_PENDING_COUNT=1
   DB_RETURN=true
   # From here the database may be returning, and only the registry knows.
@@ -1758,8 +1765,9 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
     else
-      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
-        [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
+      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = "$RETURN_TO_MIGRATION" ] &&
+        [ -f "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" ] &&
+        jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'any(.[]; .version | startswith($v))' <<<"$APPLIED" >/dev/null &&
         matching_backup && with_return_point; then
         DB_RETURN=true
       elif [ -n "$DB_FILE" ]; then

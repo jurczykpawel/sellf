@@ -41,9 +41,9 @@ end $page$;
 comment on function public.sellf_export(text,int) is 'Sellf export v1';
 revoke all on function public.sellf_export(text,int) from public,anon,authenticated;
 grant execute on function public.sellf_export(text,int) to service_role;
--- The 12.7 migration with its return point gets the same limit; the batch resets it.
+-- The migration with its return point gets the same limit; the batch resets it.
 do $limit$ begin
-  if not exists (select from supabase_migrations.schema_migrations where version='20261225090000') then
+  if not exists (select from supabase_migrations.schema_migrations where version='__to_version__') then
     alter function public.apply_migration(text,text,text) set statement_timeout to '50s';
   end if;
 end $limit$;
