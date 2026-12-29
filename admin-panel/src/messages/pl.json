@@ -22,6 +22,7 @@
     "currencies": "Waluty dla kupujących",
     "currency": "Waluta",
     "rate": "Kurs przed marżą",
+    "fixedRate": "Stały kurs",
     "countries": "Kupujący z",
     "more": "Pokaż wszystkie waluty ({count})",
     "less": "Pokaż mniej walut",
