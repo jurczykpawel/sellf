@@ -31,17 +31,17 @@ Mark is a running coach and calls every participant before a workshop. He asks a
 
 The field has three states. With **Phone** unticked it is hidden. With **Phone** alone the buyer may skip it. With **Phone: required** nobody can pay without a number.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-1-opcja.webp" alt="Checkout settings with the phone field set as required" width="1056" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-1-opcja.webp" alt="Checkout settings with the phone field set as required" width="912" height="434" loading="lazy" class="phone"></figure>
 
 ## What does the buyer see, and what do you see?
 
-Emma opens the workshop page on her phone. Next to the email address there is a **Phone** field. She types her number with the country code, for example +44 7700 900123. Nine digits without a code are treated as a Polish number and get +48, so buyers elsewhere should start with their code. When a number is too short, the checkout says so and it can be fixed before paying.
+Emma opens the workshop page on her phone. Above the email field there is a **Phone** field. She types her number with the country code, for example +44 7700 900123. Nine digits without a code are treated as a Polish number and get +48, so buyers elsewhere should start with their code. When a number is too short, the checkout says so and it can be fixed before paying.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-2-koszyk.webp" alt="The workshop checkout on a phone with a number typed in" width="1056" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-2-koszyk.webp" alt="The workshop checkout on a phone with a number typed in" width="931" height="600" loading="lazy" class="phone"></figure>
 
 After the purchase, open **Payments** and click **Details** on the order. The **Checkout data** section shows the number with its country code. You can call right away.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-3-zamowienie.webp" alt="The phone number in the order details" width="1056" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/en/krok-3-zamowienie.webp" alt="The phone number in the order details" width="931" height="442" loading="lazy" class="phone"></figure>
 
 The field works on paid, one-off products bought on your shop's own page; it is not there for subscriptions, free products, bundles, pay-what-you-want or a checkout embedded on another site.
 

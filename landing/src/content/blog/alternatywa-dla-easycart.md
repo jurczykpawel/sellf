@@ -35,9 +35,9 @@ To przykład, a nie wynik klientki. Basia sprzedaje kurs parzenia kawy za 199 z�
 
 Z każdych 199 zł Easytools w planie Starter bierze ok. 6 zł, a do tego płacisz abonament. Droższy plan Twórca wychodzi taniej niż Starter od 10 000 zł sprzedaży miesięcznie, czyli od 51 kursów. Profesjonalista wyprzedza Twórcę od 86 kursów. Podatków i faktur nie liczymy. W Easytools globalne fakturowanie i podatki można dokupić za 1 do 2 zł od transakcji.
 
-<figure><img src="/assets/blog/alternatywa-dla-easycart/pl/krok-1-strona.webp" alt="Strona kursu za 199 zł w sklepie Basi na telefonie" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-easycart/pl/krok-1-strona.webp" alt="Strona kursu za 199 zł w sklepie Basi na telefonie" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-easycart/pl/krok-2-platnosc.webp" alt="Wiersz w Płatnościach z kwotą 199 zł" width="720" height="202" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-easycart/pl/krok-2-platnosc.webp" alt="Wiersz w Płatnościach z kwotą 199 zł" width="691" height="202" loading="lazy"></figure>
 
 ## Kiedy zostać w Easytools?
 

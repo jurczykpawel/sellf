@@ -32,19 +32,19 @@ Marek jest trenerem biegania i przed warsztatem dzwoni do każdego uczestnika. P
 
 Pole ma trzy stany. Odznaczone **Telefon** ukrywa je całkiem. Samo **Telefon** daje pole, które można pominąć. **Telefon: wymagane** oznacza, że bez numeru nie da się zapłacić.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-1-opcja.webp" alt="Ustawienia koszyka z zaznaczonym wymaganym telefonem" width="1056" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-1-opcja.webp" alt="Ustawienia koszyka z zaznaczonym wymaganym telefonem" width="912" height="482" loading="lazy" class="phone"></figure>
 
 ## Co widzi kupujący, a co Ty?
 
-Ewa otwiera stronę warsztatu na telefonie. Obok adresu e-mail widzi pole **Telefon**. Wpisuje 500 600 700, a sklep sam dodaje +48. Numer spoza Polski trzeba zacząć od kierunkowego, na przykład +44. Gdy numer jest za krótki, kasa od razu o tym mówi i można go poprawić przed zapłatą.
+Ewa otwiera stronę warsztatu na telefonie. Nad polem na e-mail widzi pole **Telefon**. Wpisuje 500 600 700, a sklep sam dodaje +48. Numer spoza Polski trzeba zacząć od kierunkowego, na przykład +44. Gdy numer jest za krótki, kasa od razu o tym mówi i można go poprawić przed zapłatą.
 
 Do tego Ewa nie zakłada konta przed zakupem. Podaje e-mail i telefon, płaci kartą i na skrzynkę dostaje link do tego, co kupiła. Ty nie zbierasz potem numerów w osobnym formularzu ani nie dopisujesz ich do arkusza.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-2-koszyk.webp" alt="Kasa warsztatu z wpisanym numerem telefonu na telefonie" width="1056" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-2-koszyk.webp" alt="Kasa warsztatu z wpisanym numerem telefonu na telefonie" width="931" height="636" loading="lazy" class="phone"></figure>
 
 Po zakupie otwórz **Płatności** i kliknij **Szczegóły** przy zamówieniu. W sekcji **Dane z koszyka** jest numer razem z kierunkowym. Możesz od razu zadzwonić.
 
-<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-3-zamowienie.webp" alt="Numer telefonu w szczegółach zamówienia" width="1056" height="300" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/telefon-kupujacego-w-koszyku/pl/krok-3-zamowienie.webp" alt="Numer telefonu w szczegółach zamówienia" width="931" height="442" loading="lazy" class="phone"></figure>
 
 Pole działa przy płatnych, jednorazowych produktach kupowanych na stronie Twojego sklepu; nie ma go przy abonamencie, darmowym produkcie, zestawie, „zapłać, ile chcesz” ani w kasie osadzonej na innej stronie.
 

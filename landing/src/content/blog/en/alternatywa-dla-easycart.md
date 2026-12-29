@@ -36,9 +36,9 @@ This is an example, not a customer result. Beth sells a home coffee course for 1
 
 Of every 199 zł, Easytools Starter keeps about 6 zł, and you pay the subscription too. Creator costs less than Starter from 10,000 zł of sales a month, which is 51 courses. Professional overtakes Creator at 86 courses. Tax and invoices are not counted. Easytools sells global invoicing and tax handling as an extra, 1 to 2 zł per transaction.
 
-<figure><img src="/assets/blog/alternatywa-dla-easycart/en/krok-1-strona.webp" alt="The 199 zł course page in Beth’s shop on a phone" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-easycart/en/krok-1-strona.webp" alt="The 199 zł course page in Beth’s shop on a phone" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/alternatywa-dla-easycart/en/krok-2-platnosc.webp" alt="One row in Payments showing 199 zł" width="720" height="202" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-easycart/en/krok-2-platnosc.webp" alt="One row in Payments showing 199 zł" width="742" height="202" loading="lazy"></figure>
 
 ## When should you stay with Easytools?
 
