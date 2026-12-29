@@ -24,7 +24,7 @@ Korekta faktury po zwrocie powstaje tam, gdzie powstała faktura: w Fakturowni a
 
 Przykład: Tomek prowadzi szkolenia. Firma zamawia miejsce za 400 zł z przelewem, a Tomek wystawia fakturę w swoim programie. Firma płaci, po czym rezygnuje.
 
-1. Gdy zamówienie czeka na przelew, Tomek otwiera jego **Szczegóły** w **Płatnościach** i klika **Faktura wystawiona poza Sellf (trzymaj bez wygasania)**. Ten przycisk widać tylko przed oznaczeniem wpłaty.
+1. Gdy zamówienie czeka na przelew, Tomek otwiera jego **Szczegóły** w **Płatnościach** i klika **Faktura wystawiona poza Sellf (trzymaj bez wygasania)**. Dzięki temu zamówienie czeka na przelew i nie anuluje się samo. Ten przycisk widać tylko przed oznaczeniem wpłaty.
 2. Po wpłacie klika **Oznacz jako opłacone**.
 3. Przy rezygnacji odsyła 400 zł ze swojego banku, klika **Zwrot**, potwierdza przelew i klika **Zapisz zwrot**.
 4. Wystawia korektę w swoim programie do faktur.

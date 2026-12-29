@@ -1,8 +1,8 @@
 /** Film and pictures of the post: an invoice issued outside Sellf, a paid bank transfer, a full refund and the recorded correction. */
 export default {
   data: {
-    pl: { locale: 'pl', slug: 'szkolenie-z-obslugi-klienta', email: 'biuro@example.com', first: 'Anna', last: 'Zielińska', shop: 'Szkolenia Tomka', name: 'Szkolenie z obsługi klienta' },
-    en: { locale: 'en', slug: 'customer-service-training', email: 'office@example.com', first: 'Anne', last: 'Green', shop: 'Tom’s Training', name: 'Customer service training' },
+    pl: { locale: 'pl', slug: 'szkolenie-z-obslugi-klienta', email: 'biuro@example.com', first: 'Anna', last: 'Zielińska', company: 'Zakład Przykładowy sp. z o.o.', city: 'Przykładowo', shop: 'Szkolenia Tomka', name: 'Szkolenie z obsługi klienta' },
+    en: { locale: 'en', slug: 'customer-service-training', email: 'office@example.com', first: 'Anne', last: 'Green', company: 'Sampleton Works sp. z o.o.', city: 'Sampleton', shop: 'Tom’s Training', name: 'Customer service training' },
   },
 
   async seed(db, data) {
@@ -12,11 +12,11 @@ export default {
     if (bank.error) throw bank.error;
     const product = await db.from('products').insert({
       name: data.name, slug: data.slug, price: 400, currency: 'PLN', description: data.name, is_active: true, vat_rate: 23,
-      checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }] },
+      checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] },
     }).select('id').single();
     if (product.error) throw product.error;
     const order = await db.rpc('bank_transfer_order', {
-      p_order: { product_id: product.data.id, currency: 'PLN', user_id: null, customer_email: data.email, order_details: { v: 1, buyer: { type: 'person', first_name: data.first, last_name: data.last, terms_accepted: true } }, metadata: { locale: data.locale } },
+      p_order: { product_id: product.data.id, currency: 'PLN', user_id: null, customer_email: data.email, order_details: { v: 1, buyer: { type: 'organization', needs_invoice: true, company_name: data.company, nip: '1234563218', address: 'Lipowa 5', postal_code: '00-001', city: data.city, country: 'PL', first_name: data.first, last_name: data.last, terms_accepted: true } }, metadata: { locale: data.locale } },
       p_lines: [{ product_id: product.data.id, item_type: 'main_product', quantity: 1, unit_price: 400, total_price: 400, discounted_total: 400, currency: 'PLN' }],
     });
     if (order.error) throw order.error;
@@ -33,7 +33,8 @@ export default {
         await openDetails(r, locale, data.email);
         const mark = r.page.getByRole('button', { name: m('bankTransfer.markInvoiceIssued'), exact: true });
         await r.look(mark);
-        await r.shot(this.shot.name, [mark], 24, 390);
+        const transfer = r.page.locator('[data-tour="unpaid-instructions"]').locator('xpath=..');
+        await r.shot(this.shot.name, [transfer], 8, 440);
         await r.click(mark, { act: async () => { await mark.click(); await mark.waitFor({ state: 'detached' }); }, wide: true });
       },
     },

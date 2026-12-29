@@ -23,7 +23,7 @@ A credit note after refund is made where the invoice was made: in Fakturownia or
 
 Example: Tom runs training courses in Poland. A company orders a seat for 400 zł by bank transfer, and Tom issues the invoice in his own program. The company pays and then cancels.
 
-1. While the order awaits the transfer, Tom opens its **Details** in **Payments** and clicks **Invoice issued outside Sellf (hold without expiry)**. The button is there only before the payment is marked.
+1. While the order awaits the transfer, Tom opens its **Details** in **Payments** and clicks **Invoice issued outside Sellf (hold without expiry)**. The order then waits for the transfer and is not cancelled automatically. The button is there only before the payment is marked.
 2. When the money arrives, he clicks **Mark as paid**.
 3. On cancellation he sends 400 zł back from his bank, clicks **Refund**, confirms the transfer and clicks **Record the refund**.
 4. He issues the credit note in his invoicing program.
@@ -61,7 +61,7 @@ For orders where Link is the seller (Stripe handles the tax), Link issues the do
 ## What do you do at the end of the month?
 
 1. In **Payments**, set **Last 90 days** and go through the statuses **Refunded**, **Partially refunded** and the one starting with **Cancelled**.
-2. Check which orders had an invoice. A Fakturownia invoice shows in the **Invoicing** column, one you marked yourself shows in the order **Details**.
+2. Check which orders had an invoice. A Fakturownia invoice shows in the **Invoice** column, one you marked yourself shows in the order **Details**.
 3. Issue the credit notes in Fakturownia or in your program.
 4. Record them on the orders.
 

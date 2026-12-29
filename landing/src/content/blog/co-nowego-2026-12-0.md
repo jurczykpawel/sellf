@@ -50,11 +50,11 @@ Kasujesz zeszłoroczny kurs, który ktoś już kupił. Sellf pyta **Przenieść 
 
 Ola kupiła dwa razy po 30 dni dostępu. Oddajesz jej pieniądze za drugi zakup, a pierwsze 30 dni zostaje.
 
-**Ty** nie przeliczasz dat ręcznie. **Klientka** ma to, za co nadal płaci. Zobacz, [jak przyjąć zwrot](/blog/przyjmowanie-zwrotow/).
+**Ty** nie przeliczasz dat ręcznie. **Klientka** zachowuje dni, za które zapłaciła. Zobacz, [jak przyjąć zwrot](/blog/przyjmowanie-zwrotow/).
 
-### Mail z dostępem po zamkniętej karcie
+### Mail z dostępem po zamknięciu strony
 
-Kuba kupuje bez konta, płaci i od razu zamyka kartę. Pierwszy mail z dostępem i tak do niego trafia.
+Kuba kupuje bez konta, płaci i od razu zamyka stronę. Pierwszy mail z dostępem i tak do niego trafia.
 
 **Ty** dostajesz mniej pytań „zapłacone, a gdzie kurs?”. **Klient** nie musi wracać na stronę potwierdzenia.
 

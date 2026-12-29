@@ -49,7 +49,7 @@ You delete last year’s course, which someone has already bought. Sellf asks to
 
 Olivia bought 30 days of access twice. You refund the second purchase, and the first 30 days stay.
 
-**You** do not recalculate dates by hand. **She** keeps what she still pays for. See [how to take a refund request](/en/blog/przyjmowanie-zwrotow/).
+**You** do not recalculate dates by hand. **She** keeps the days she paid for. See [how to take a refund request](/en/blog/przyjmowanie-zwrotow/).
 
 ### The access email after a closed tab
 
