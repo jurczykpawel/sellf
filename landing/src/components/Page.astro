@@ -1,6 +1,7 @@
 ---
 import { copy, links, deployUrl, pageUrl } from '../content';
 import type { Locale } from '../content';
+import { filmShop } from '../blog';
 import Hero from './Hero.astro';
 import Catalogue from './Catalogue.astro';
 import Pricing from './Pricing.astro';
@@ -126,6 +127,16 @@ const jsonLd = [
                   {pl
                     ? 'Narzędzia marketingowe uruchamiamy dopiero po Twojej zgodzie. Wybór zapisujemy w przeglądarce, a zmienisz go przyciskiem „Ustawienia cookies” na dole strony. Odmowa nie blokuje treści.'
                     : 'Marketing tools only run after your consent. Your choice is stored in your browser and you can change it with “Cookie settings” at the bottom of the page. Refusing does not block any content.'}
+                </p>
+              </>
+            )}
+            {filmShop && (
+              <>
+                <h2>{pl ? 'Zapis po filmie' : 'Sign-up after a film'}</h2>
+                <p>
+                  {pl
+                    ? 'Adres e-mail z formularza po filmie trafia do naszego sklepu sellf.techskills.academy. Wysyłamy na niego link potwierdzający i dajemy Ci dostęp do darmowego PDF. Jeśli zaznaczysz zgodę, po potwierdzeniu będziemy też pisać o nowych wpisach na blogu. Zgodę wycofasz w każdej chwili linkiem w mailu albo pisząc do nas. Listę prowadzimy sami, a maile wysyłamy przez Amazon Web Services. Niepotwierdzone zgłoszenie wygasa po dobie.'
+                    : 'The email address from the form after a film goes to our shop, sellf.techskills.academy. We send it a confirmation link and give you access to the free PDF. If you tick the box, once you confirm we will also email you about new blog posts. You can withdraw your consent at any time with the link in an email or by writing to us. We run the list ourselves and send the emails through Amazon Web Services. An unconfirmed request expires after one day.'}
                 </p>
               </>
             )}
