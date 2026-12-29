@@ -391,6 +391,7 @@
     },
     "showSupporterName": "Show my first name in the supporters list",
     "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
+    "taxTotalChanged": "Your total changed after tax was calculated. Review it and confirm again.",
     "cartChanged": "Your cart has changed. Review it before paying again.",
     "invoiceSection": {
       "wantInvoice": "I want a company invoice",

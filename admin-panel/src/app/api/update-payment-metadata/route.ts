@@ -34,7 +34,7 @@ import { consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/d
 import { consentRecord, DELIVERY_CONSENT_PRODUCT_COLUMNS, localizedConsentProducts, orderConsentProducts } from '@/lib/orders/delivery-consent-server';
 import { buildBuyerDetails, BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
 import type { BuyerDetails } from '@/lib/payment/buyer-details';
-import { invoiceSectionFromFlatFields, validateInvoiceSection } from '@/lib/checkout/invoice-section';
+import { invoiceSectionFromFlatFields, invoiceSectionSchema, validateInvoiceBuyer, validateInvoiceSection } from '@/lib/checkout/invoice-section';
 import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
 import { saveOrderRecipient, toStoredRecipient } from '@/lib/payment/order-recipient';
 import type { StoredRecipient } from '@/lib/payment/order-recipient';
@@ -85,7 +85,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sourceOk = await checkRateLimit('update_payment_metadata', 5, 1);
+    const preview = new URL(request.url).searchParams.get('taxPreview') === '1';
+    const sourceOk = preview ? await checkRateLimit('checkout_tax_preview', 20, 1)
+      : await checkRateLimit('update_payment_metadata', 5, 1);
     if (!sourceOk) {
       return NextResponse.json(
         { success: false, error: 'Too many requests. Please try again later.' },
@@ -179,6 +181,14 @@ export async function POST(request: NextRequest) {
     }
 
     const checkoutConfig = await getCheckoutConfig();
+    const stripeTax = shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode);
+    if (preview) {
+      const parsed = invoiceSectionSchema.safeParse(invoice);
+      if (!stripeTax || !parsed.success || !parsed.data.want) return NextResponse.json({ taxId: null });
+      const { party } = validateInvoiceBuyer(parsed.data.buyer, parsed.data.mode);
+      const tax = await prepareBuyerTaxIdentity(await getStripeServer(), { country: party.country, taxId: party.nip });
+      return NextResponse.json({ taxId: tax.taxId });
+    }
     if (shouldShowTosCheckbox(checkoutConfig.collect_terms_of_service, !sessionUser) && termsAccepted !== true) {
       return NextResponse.json({ success: false, error: 'Terms acceptance required' }, { status: 400 });
     }
@@ -246,7 +256,7 @@ export async function POST(request: NextRequest) {
 
       stripeMetadata = session.metadata ?? {};
       sessionExpiresAt = session.expires_at;
-      // Stripe Tax sessions carry a customer instead, created for the address given at opening.
+      // A subscription can carry a Customer instead of customer_email.
       sessionEmail = session.customer_email || (session.customer && session.metadata?.email) || null;
       stripeTaxCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
     } else {
@@ -499,12 +509,12 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    const finish = async () => {
+    const finish = async (taxId?: string | null) => {
       const saved = await refreshCheckoutConsent(createAdminClient(), stripeObjectId, stripeMetadata, request.headers, consent);
       if (!saved || !await saveDeliveryConsent()) {
         return NextResponse.json({ success: false, code: 'details_not_saved' }, { status: 503 });
       }
-      return await checkBeforePayment() ?? NextResponse.json({ success: true });
+      return await checkBeforePayment() ?? NextResponse.json({ success: true, taxId });
     };
 
     if (usesProfile) {
@@ -517,9 +527,9 @@ export async function POST(request: NextRequest) {
       await annotateViesStatus(result.details);
       const party = result.details.buyer as Record<string, unknown> | undefined;
       const text = (key: string) => typeof party?.[key] === 'string' ? party[key] as string : undefined;
-      const tax = stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)
+      const tax = stripeTax
         ? await prepareBuyerTaxIdentity(stripe, {
-          country: text('country'), taxId: text('nip'), address: text('address'), city: text('city'), postalCode: text('postal_code'),
+          country: text('country'), taxId: text('nip'),
         }, party?.tax_id_vies as ViesStatus | undefined)
         : null;
       if (tax?.vies && party) party.tax_id_vies = tax.vies;
@@ -554,8 +564,7 @@ export async function POST(request: NextRequest) {
       };
       if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata: profileMetadata });
       else await stripe.paymentIntents.update(stripeObjectId, { metadata: profileMetadata });
-      if (tax) await tax.apply(stripeTaxCustomerId!);
-      return await finish();
+      return await finish(tax?.taxId);
     }
     const { buyer, metadata, recipientToStore } = standard!;
     const customError = await persistCustomFields();
@@ -563,18 +572,10 @@ export async function POST(request: NextRequest) {
     if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata });
     else await stripe.paymentIntents.update(stripeObjectId, { metadata });
 
-    // stripe_tax: set the buyer's country + EU VAT-ID on the Stripe Customer so automatic_tax
-    // computes the right jurisdiction and applies EU B2B reverse charge. This runs HERE — not at
-    // session creation — because this is where the buyer's NIP/country actually arrive (on submit).
-    // The Customer was attached at create-payment-intent (a session's customer can't be set later).
-    let viesStatus: ViesStatus | undefined;
-    if (stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)) {
-      const tax = await prepareBuyerTaxIdentity(stripe, {
-        country: buyer.country || undefined, taxId: buyer.nip || undefined, address: buyer.address || undefined, city: buyer.city || undefined, postalCode: buyer.postal_code || undefined,
-      });
-      await tax.apply(stripeTaxCustomerId);
-      viesStatus = tax.vies;
-    }
+    const tax = stripeTax ? await prepareBuyerTaxIdentity(stripe, {
+      country: buyer.country, taxId: buyer.nip, address: buyer.address, city: buyer.city, postalCode: buyer.postal_code,
+    }) : null;
+    if (tax && stripeTaxCustomerId && isSubscription) await tax.apply(stripeTaxCustomerId);
 
     // The buyer details must be stored with the order before the payment can be confirmed;
     // the checkout form stops on any failure here.
@@ -585,7 +586,7 @@ export async function POST(request: NextRequest) {
       );
     try {
       const { data: savedRows, error: saveError } = await createAdminClient().rpc('set_payment_order_buyer', {
-        p_buyer: viesStatus ? { ...buyer, tax_id_vies: viesStatus } : buyer,
+        p_buyer: tax?.vies ? { ...buyer, tax_id_vies: tax.vies } : buyer,
         ...(isCheckoutSession ? { p_session_id: stripeObjectId } : { p_payment_intent_id: stripeObjectId }),
         p_only_if_missing: false,
       });
@@ -606,7 +607,7 @@ export async function POST(request: NextRequest) {
       return detailsNotSaved(500);
     }
 
-    return await finish();
+    return await finish(tax?.taxId);
   } catch (error: any) {
     if (error instanceof ApiPayloadTooLargeError) {
       return NextResponse.json({ success: false, error: 'Request body too large' }, { status: 413 });

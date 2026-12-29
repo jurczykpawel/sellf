@@ -8,8 +8,8 @@ import type { TaxMode } from '@/lib/actions/shop-config';
  *  - to the ORDER / faktura (always, both tax modes): needs_invoice, nip, company_name,
  *    address, city, postal_code, country — stored with the order and surfaced on the
  *    purchase.completed webhook + /api/v1/payments.
- *  - to STRIPE for tax (stripe_tax mode only): the buyer's country + EU VAT-ID, applied to
- *    the Stripe Customer so automatic_tax computes jurisdiction + B2B reverse charge.
+ *  - to STRIPE for tax (stripe_tax mode only): the buyer's country + EU VAT-ID, used by
+ *    Checkout for automatic tax and B2B reverse charge.
  */
 
 /**

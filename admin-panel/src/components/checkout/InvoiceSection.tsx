@@ -117,6 +117,7 @@ function AddressBlock({ section, role, disabled }: { section: InvoiceSectionStat
           <input
             type="text"
             id="taxIdManual"
+            onBlur={() => section.setEditingTaxId(false)}
             value={party.fields.taxId}
             maxLength={TAX_ID_MAX_LENGTH}
             onChange={e => section.setField('buyer', 'taxId', e.target.value)}

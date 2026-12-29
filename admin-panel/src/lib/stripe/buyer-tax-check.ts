@@ -13,11 +13,11 @@ import type { ViesStatus } from '@/lib/validation/vies';
 export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTaxIdentity, known?: ViesStatus) {
   const country = identity.country?.trim().toUpperCase();
   const taxId = identity.taxId?.trim();
+  const value = country && taxId && EU_COUNTRY_CODES.has(country) ? toEuVatValue(country, taxId) : null;
   let vies = known;
   // Only a number of another EU country than the seller's is ever kept away from Stripe.
   let foreign = false;
-  if ((!vies || vies === 'invalid') && country && taxId && EU_COUNTRY_CODES.has(country)) {
-    const value = toEuVatValue(country, taxId);
+  if ((!vies || vies === 'invalid') && value) {
     let seller: string | undefined;
     try {
       seller = (await stripe.tax.settings.retrieve()).head_office?.address?.country ?? undefined;
@@ -29,6 +29,7 @@ export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTax
   }
   return {
     vies,
+    taxId: foreign && vies === 'invalid' ? null : value,
     apply: (customerId: string) => applyBuyerTaxIdentityToCustomer({
       stripe, customerId, identity: foreign && vies === 'invalid' ? { ...identity, taxId: null } : identity,
     }),

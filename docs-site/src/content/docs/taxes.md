@@ -28,16 +28,31 @@ a profile does not ask VIES and saves no `tax_id_vies`. A number the buyer types
 the tax ID field Stripe draws (embedded checkout and subscriptions, when tax ID
 collection is on) does not go through Sellf's VIES check.
 
-With **Stripe Tax**, Sellf sends the buyer's address and EU VAT number to the Stripe
-Customer. Stripe calculates tax and can apply reverse charge for eligible sales
-to businesses in another EU country. Domestic VAT numbers do not trigger cross-border
-reverse charge. A number from an EU country other than the business address in
-Stripe Tax is first checked in VIES, also without `SELLF_VIES_CHECK_ENABLED`: a
-number VIES does not know is not sent to Stripe and VAT is charged; when VIES does
-not answer, the number is sent as usual and the order carries
-`tax_id_vies: unavailable`. Numbers saved earlier on the Stripe Customer that the
-current order does not give are removed. The seller remains responsible for checking
-buyer information.
+## What buyers see with Stripe Tax
+
+On the product page, the checkout asks Stripe to recalculate the total when
+the buyer changes country, edits the company address or leaves the VAT number
+field. The summary shows the tax and the Pay button shows the total, including
+any tax added to a net price. The button waits for the calculation. If Stripe
+returns a different amount at payment, the buyer sees the new total and must
+confirm it again before being charged.
+
+For a subscription with a free trial, the checkout shows zero due today and
+checks the first payment after the trial when Stripe provides it. Otherwise
+it shows the plan price. Tax on the first invoice may change that amount.
+
+A company can buy as a guest, including from a link with an email address.
+For one-time purchases, Sellf sends the billing address and eligible EU VAT
+number to the checkout session. A previously saved customer address is not
+required. Subscriptions keep their Stripe Customer and can collect a new address.
+
+Stripe can apply reverse charge to eligible purchases by businesses in another
+EU country. Domestic VAT numbers do not trigger cross-border reverse charge.
+Sellf checks numbers from a different EU country than the business address in
+Stripe Tax with VIES, even without `SELLF_VIES_CHECK_ENABLED`. If VIES rejects
+the number, Stripe calculates tax without it. If VIES does not respond, Sellf
+passes the number on and records `tax_id_vies: unavailable` on the one-time
+order. The seller remains responsible for checking buyer information.
 See [Stripe's EU rules](https://docs.stripe.com/tax/supported-countries/european-union)
 and [tax ID validation](https://docs.stripe.com/billing/customer/tax-ids).
 

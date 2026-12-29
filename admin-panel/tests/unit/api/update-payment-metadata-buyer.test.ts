@@ -409,8 +409,9 @@ describe('profile tax identity routing', () => {
     } }));
     expect(res.status).toBe(200);
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789' }), recipient: expect.objectContaining({ nip: '5260250995', country: 'PL' }) }) }));
-    if (tax_mode === 'stripe_tax') expect(applyBuyerTaxIdentityToCustomer).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'cus_profile', identity: { country: 'DE', taxId: 'DE123456789', address: 'Street 1', city: 'Berlin', postalCode: '10115' } }));
-    else expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
+    const answer = await res.json();
+    expect(answer.taxId).toBe(tax_mode === 'stripe_tax' ? 'DE123456789' : undefined);
+    expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
   });
 });
 

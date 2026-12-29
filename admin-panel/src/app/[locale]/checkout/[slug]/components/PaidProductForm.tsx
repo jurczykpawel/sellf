@@ -70,6 +70,7 @@ import type { BundleContents } from './BundleContentsPreview';
 import type { PaymentAttempt } from './PaymentCheck';
 import PaymentCheck, { closeAttempt, needsPaymentCheck } from './PaymentCheck';
 import ProductShowcase from './ProductShowcase';
+import type { TaxQuote } from './CustomPaymentForm';
 import CustomPaymentForm from './CustomPaymentForm';
 import FunnelTestBanner from './FunnelTestBanner';
 import AccessGrantedCard from './AccessGrantedCard';
@@ -585,6 +586,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
     const line = order.items.find(item => item.productId === bump.bump_product_id);
     return line ? { ...bump, bump_price: fromMinorUnits(line.listAmount, order.currency) } : bump;
   }) : availableBumps;
+  const [quoteWithTax, setQuoteWithTax] = useState<TaxQuote>();
+  const taxQuote = current && !managed && checkoutTaxMode === 'stripe_tax' ? quoteWithTax : undefined;
   const pricing = order ? {
     ...(changed ? priceCart(product.currency, unit, shownBumps, appliedCoupon) : localPricing), minimumApplied: order.minimumApplied,
     basePrice: fromMinorUnits(order.items[0].listAmount, order.currency),
@@ -1127,7 +1130,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
               currency={product.currency}
               basePrice={pricing.basePrice}
               discountAmount={pricing.discountAmount}
-              totalGross={pricing.totalPayable}
+              totalGross={taxQuote?.amount ?? pricing.totalPayable}
+              stripeTax={taxQuote?.tax}
               totalNet={pricing.totalNet}
               vatRate={managed ? null : pricing.vatRate}
               vatExempt={!managed && product.vat_exempt}
@@ -1143,8 +1147,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
             />
           )}
           {quote && buyer.order && clientSecret && !isFunnelTest && !error && !hasAccess && !isFreeAccess && !customAmountError && (
-            <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
-              taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
+            <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={taxQuote?.amount ?? pricing.totalPayable} stripeTax={taxQuote?.tax}
+              taxAdded={!taxQuote && checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
               baseTotal={product.allow_custom_price ? null
               : priceCart(baseProduct.currency, getEffectiveUnitPrice(shownBase), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
@@ -1206,6 +1210,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
                 onConfirmationChange={handleConfirmationChange}
                 onConfirmationUnknown={(message, code) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, message, code })}
                 pricing={pricing}
+                onTaxQuote={setQuoteWithTax}
                 paymentMethodOrder={paymentMethodOrder}
                 expressCheckoutConfig={expressCheckoutConfig}
                 taxMode={checkoutTaxMode}

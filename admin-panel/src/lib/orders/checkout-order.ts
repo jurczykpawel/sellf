@@ -317,6 +317,7 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
       : { metadata: instanceMetadata },
   };
   if (input.uiMode === 'elements') {
+    if (config.tax_mode === 'stripe_tax') params.tax_id_collection = { enabled: true };
     applyProductPagePaymentMethods(params, input.paymentConfig, pricing.currency);
     if (input.event || input.limited) params.expires_at = now() + (input.event ? 1800 : LIMITED_SESSION_SECONDS);
   } else {

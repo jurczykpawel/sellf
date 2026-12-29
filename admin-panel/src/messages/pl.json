@@ -391,6 +391,7 @@
     },
     "showSupporterName": "Pokaż moje imię na liście wspierających",
     "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
+    "taxTotalChanged": "Po przeliczeniu podatku kwota się zmieniła. Sprawdź ją i potwierdź ponownie.",
     "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
     "invoiceSection": {
       "wantInvoice": "Chcę fakturę na firmę",

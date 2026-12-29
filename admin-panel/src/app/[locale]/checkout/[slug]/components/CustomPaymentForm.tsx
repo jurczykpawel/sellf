@@ -3,12 +3,14 @@
 import DeliveryConsentFields, { type DeliveryConsentState } from '@/components/checkout/DeliveryConsent';
 import { DELIVERY_CONSENT_CODE } from '@/lib/orders/delivery-consent';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
 import { BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import CheckoutProfileFields from '@/components/checkout/CheckoutProfileFields';
+import { validateInvoiceBuyer } from '@/lib/checkout/invoice-section';
+import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
 import { formatPrice } from '@/lib/constants';
 import { formatBillingIntervalLabel } from '@/lib/product-pricing-display';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
@@ -40,6 +42,8 @@ import { needsPaymentCheck } from './PaymentCheck';
 type ServerUpdateRunner = (update: () => Promise<unknown>) => Promise<void>;
 type StripeState = ReturnType<typeof useCheckoutElements>;
 type StripeCheckout = Extract<StripeState, { type: 'success' }>['checkout'];
+
+export interface TaxQuote { amount: number; tax: number }
 
 interface StripeFieldsProps {
   options: StripePaymentElementOptions;
@@ -97,6 +101,7 @@ interface CustomPaymentFormProps {
   paymentMethodOrder?: string[];
   expressCheckoutConfig?: ExpressCheckoutConfig;
   taxMode?: TaxMode;
+  onTaxQuote?(quote: TaxQuote | undefined): void;
   collectTermsOfService: boolean;
   details: ReturnType<typeof usePaymentDetails>;
   termsAccepted: boolean;
@@ -136,7 +141,7 @@ export default function CustomPaymentForm({
   pricing,
   paymentMethodOrder,
   expressCheckoutConfig,
-  taxMode,
+  taxMode, onTaxQuote,
   collectTermsOfService,
   details: { invoiceSection, showSupporterName, setShowSupporterName },
   termsAccepted,
@@ -206,9 +211,7 @@ export default function CustomPaymentForm({
     setErrorMessage('');
     setEmailError('');
   }
-  const currentCart = useRef({ cartSignature, quantityInvalid });
   const submitting = useRef(false);
-  useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
   useEffect(() => {
     if (sessionDeadline === undefined || isProcessing) return;
     const remaining = sessionDeadline - performance.now();
@@ -222,9 +225,99 @@ export default function CustomPaymentForm({
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
   // The "check the marked fields" summary lasts only while a field is marked (an import or edit can fix them all).
   const shownError = errorMessage === t('profile.fixFields') && moduleErrors.length === 0 ? '' : errorMessage;
-  const invoiceBuyer = invoiceSection.want ? invoiceSection.buyer.fields : null;
+  const profileCompany = profile && profileForm.buyerType === 'organization' ? profileForm.invoiceSection.buyer.fields : null;
+  const section = profile ? profileForm.invoiceSection : invoiceSection;
+  const fields = profile ? profileCompany : invoiceSection.want ? invoiceSection.buyer.fields : null;
+  const normalized = taxMode === 'stripe_tax' && fields ? validateInvoiceBuyer({
+    company_name: fields.companyName, address: fields.address, city: fields.city, postal_code: fields.postalCode,
+    country: fields.country, tax_id: section.toSubmit().buyer.tax_id ?? '',
+  }, section.mode).party : null;
+  const company = normalized ? { ...normalized, companyName: normalized.company_name, postalCode: normalized.postal_code, taxId: normalized.nip } : fields;
+  const editingTaxId = company && section.editingTaxId;
+  const taxKey = taxMode === 'stripe_tax' && stripeState === 'success' && !quantityInvalid && !sessionExpired && !editingTaxId
+    ? JSON.stringify([clientSecret, cartSignature, company, section?.mode, invoice.country, invoice.address, invoice.city, invoice.postalCode, trialDays]) : null;
+  const currentCart = useRef({ cartSignature, quantityInvalid, taxKey });
+  useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid, taxKey }; }, [cartSignature, quantityInvalid, taxKey]);
+  const [preview, setPreview] = useState<{ key: string | null; quote?: TaxQuote }>();
+  if (preview && preview.key !== taxKey) setPreview(undefined);
+  const taxPending = taxMode === 'stripe_tax' && (!!editingTaxId || (!!taxKey && preview?.key !== taxKey));
+  const { basePrice } = pricing;
+  const totalPayable = (taxKey && preview?.key === taxKey ? preview.quote?.amount : undefined) ?? pricing.totalPayable;
+  const publish = (quote?: TaxQuote) => {
+    setPreview({ key: taxKey, quote });
+    onTaxQuote?.(quote);
+  };
 
-  const { basePrice, totalPayable } = pricing;
+  async function updateBilling(checkout: StripeCheckout, taxId?: string | null): Promise<TaxQuote | undefined> {
+    const billing = await checkout.updateBillingAddress({
+      name: profile
+        ? (profileCompany ? profileCompany.companyName : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
+        : invoice.fullName,
+      address: {
+        country: company?.country || invoice.country || 'PL',
+        line1: (company ? company.address : invoice.address) || null,
+        line2: null,
+        city: (company ? company.city : invoice.city) || null,
+        state: null,
+        postal_code: (company ? company.postalCode : invoice.postalCode) || null,
+      },
+    });
+    if (billing.type === 'error') throw new Error(billing.error.message || t('paymentFailed'));
+    if (!taxKey) return;
+    let { session } = billing;
+    if (taxId || session.taxIdInfo || sentTaxId.current) {
+      const businessName = company?.companyName.trim();
+      const info = taxId && businessName ? { taxId: { type: 'eu_vat' as const, value: taxId }, businessName } : null;
+      const updated = await checkout.updateTaxIdInfo(info);
+      if (updated.type === 'error') throw new Error(updated.error.message || t('paymentFailed'));
+      sentTaxId.current = !!info;
+      session = updated.session;
+    }
+    if (session.currency?.toUpperCase() !== product.currency.toUpperCase() || (trialDays && session.total?.total?.minorUnitsAmount !== 0))
+      throw new Error(t('cartChanged'));
+    const summary = trialDays ? session.recurring?.dueNext : session.total;
+    if (trialDays && !summary) return;
+    if (!summary || !Number.isSafeInteger(summary.total?.minorUnitsAmount)) throw new Error(t('paymentFailed'));
+    return {
+      amount: fromMinorUnits(summary.total.minorUnitsAmount, product.currency),
+      tax: fromMinorUnits(summary.taxInclusive.minorUnitsAmount + summary.taxExclusive.minorUnitsAmount, product.currency),
+    };
+  }
+
+  // Serialize writes to Stripe as well as discarding obsolete answers.
+  const queue = useRef(Promise.resolve());
+  const sentTaxId = useRef(false);
+  const decision = useRef<{ key: string; taxId: string | null } | null>(null);
+  const refresh = useEffectEvent(async (current: () => boolean) => {
+    const checkout = stripeCheckout.current;
+    if (!current() || !checkout) return;
+    try {
+      const key = JSON.stringify([clientSecret, company?.taxId, company?.country, section?.mode]);
+      if (company?.taxId && decision.current?.key !== key) {
+        const response = await fetch('/api/update-payment-metadata?taxPreview=1', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientSecret, bindingToken, productId: product.id,
+            invoice: { want: true, mode: section.mode, buyer: { tax_id: company.taxId, country: company.country } } }),
+        });
+        if (!response.ok) throw new Error(t('paymentFailed'));
+        decision.current = { key, taxId: (await response.json()).taxId };
+        if (!current()) return;
+      }
+      const quote = await updateBilling(checkout, decision.current?.key === key ? decision.current.taxId : null);
+      if (current()) publish(quote);
+    } catch {
+      if (current()) publish(); // Pay retries the calculation before confirmation.
+    }
+  });
+  useEffect(() => {
+    if (!taxKey) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      queue.current = queue.current.then(() => refresh(() => active));
+    }, 200);
+    return () => { active = false; clearTimeout(timer); onTaxQuote?.(undefined); };
+  }, [taxKey, onTaxQuote]);
+
   const paymentElementOptions: StripePaymentElementOptions = {
     layout: {
       type: 'tabs',
@@ -252,7 +345,7 @@ export default function CustomPaymentForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting.current || sessionExpired || quantityInvalid || !profileForm.validate()) return;
+    if (submitting.current || taxPending || sessionExpired || quantityInvalid || !profileForm.validate()) return;
 
     const checkout = stripeCheckout.current;
     if (!checkout || !paymentElementReady) return;
@@ -298,6 +391,7 @@ export default function CustomPaymentForm({
     }
 
     let confirming = false;
+    let taxId: string | null = null;
     submitting.current = true;
     setIsProcessing(true);
     setErrorMessage('');
@@ -328,6 +422,7 @@ export default function CustomPaymentForm({
           }),
         });
 
+        if (taxKey && updateResponse.ok) taxId = (await updateResponse.json()).taxId;
         if (!updateResponse.ok) {
           // Any failure stops the payment: the details must be stored before confirming.
           const errorBody = await updateResponse.json().catch(() => ({}));
@@ -429,36 +524,21 @@ export default function CustomPaymentForm({
         userEmail: finalEmail,
       });
 
-      // All PaymentElement billing fields are 'never' (paired group), so we
-      // must push them via updateBillingAddress. Optional invoice fields fall
-      // back to null — Stripe accepts nullable address members.
-      // Both checkouts keep the company in the same invoice section state.
-      const profileCompany = profile && profileForm.buyerType === 'organization' ? profileForm.invoiceSection.buyer.fields : null;
-      const company = invoiceBuyer ?? profileCompany;
-      const billingAddressUpdate = await checkout.updateBillingAddress({
-        name: profile
-          ? (profileCompany ? profileCompany.companyName : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
-          : invoice.fullName,
-        address: {
-          country: company?.country || invoice.country || 'PL',
-          line1: (company ? company.address : invoice.address) || null,
-          line2: null,
-          city: (company ? company.city : invoice.city) || null,
-          state: null,
-          postal_code: (company ? company.postalCode : invoice.postalCode) || null,
-        },
-      });
-      if (billingAddressUpdate.type === 'error') {
-        refuse(billingAddressUpdate.error.message || t('paymentFailed'));
-        setIsProcessing(false);
-        return;
-      }
-
-      if (currentCart.current.quantityInvalid || currentCart.current.cartSignature !== cartSignature) {
+      const quote = await updateBilling(checkout, taxId);
+      if (currentCart.current.quantityInvalid || currentCart.current.cartSignature !== cartSignature || currentCart.current.taxKey !== taxKey) {
         refuse(t('cartChanged'));
         setIsProcessing(false);
         return;
       }
+      if (taxKey) {
+        publish(quote);
+        if (quote && toMinorUnits(totalPayable, product.currency) !== toMinorUnits(quote.amount, product.currency)) {
+          refuse(t('taxTotalChanged'));
+          setIsProcessing(false);
+          return;
+        }
+      }
+
       onConfirmationChange?.(true);
       confirming = true;
       const result = await checkout.confirm();
@@ -635,10 +715,10 @@ export default function CustomPaymentForm({
         {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
         <button
           type="submit"
-          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError}
+          disabled={taxPending || quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError}
           // Session readiness can precede the Element's interactive DOM. Keep
           // initialization distinct from processing and validation restrictions.
-          {...(stripeState !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}
+          {...(stripeState !== 'success' || !paymentElementReady || cartUpdating || taxPending ? { 'data-checkout-pending': true } : {})}
           className={`w-full px-6 py-4 text-white font-bold rounded-full shadow-[var(--sf-shadow-accent)] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
             customAmountError
               ? 'bg-sf-muted/30 cursor-not-allowed'
@@ -668,7 +748,7 @@ export default function CustomPaymentForm({
           )}
         </button>
 
-        {cartUpdating && <p role="status" className="text-sm text-sf-muted">{t('updatingCart')}</p>}
+        {(cartUpdating || taxPending) && <p role="status" className="text-sm text-sf-muted">{t('updatingCart')}</p>}
         {stripeState === 'loading' && !paymentInputPending && <p role="status" className="text-sm text-sf-muted">{t('loadingPaymentMethods')}</p>}
 
         <p className="text-xs text-sf-muted text-center">{t('securePayment')}</p>
