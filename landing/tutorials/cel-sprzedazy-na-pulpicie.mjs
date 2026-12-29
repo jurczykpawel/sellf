@@ -60,7 +60,7 @@ export default {
         await r.type(panel.getByRole('textbox'), data.goal);
         await r.click(save, { wide: true, act: async () => { await save.click(); await set.waitFor({ timeout: 30_000 }); } });
         await r.look(panel);
-        await r.shot(this.shot.name, [panel], 8);
+        await r.shot(this.shot.name, [panel], 8, 440);
       },
     },
     {
@@ -118,7 +118,7 @@ export default {
         const { panel } = controls(r.page, m);
         await r.go(dashboard, panel.getByText(data.later).first());
         await r.look(panel);
-        await r.shot(this.shot.name, [panel], 8);
+        await r.shot(this.shot.name, [panel], 8, 440);
       },
     },
   ],
