@@ -186,8 +186,18 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
   };
 }
 
+// Where the first run is killed: a copy of this source, or a log line starting with this text.
+const interruptAt = {
+  swap: { cp: '$EXTRACT_DIR/.next', log: '' },
+  swapped: { cp: '', log: 'Files swapped' },
+  migrated: { cp: '', log: 'Migrations applied' },
+  rollback: { cp: '$INSTALL_DIR/.backup/.next', log: '' },
+};
+type InterruptAt = keyof typeof interruptAt;
+type Retry = 'rejectedMigration' | 'failedTrial';
+
 async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, mode: 'normal' | 'manual' | 'startupFailure' | 'delayedCommit' = 'normal',
-  previous: { script: string; upgradeDir: string; from: string; to: string } | { from?: string; interrupt?: 'KILL' | 'TERM' } = {}) {
+  previous: { script: string; upgradeDir: string; from: string; to: string } | { from?: string; interrupt?: 'KILL' | 'TERM'; at?: InterruptAt; retry?: Retry } = {}) {
   const updater = 'script' in previous ? previous : { script: scriptPath, upgradeDir: '../supabase/upgrade', to: pair.to, from: previous.from ?? pair.from };
   const source = readFileSync(updater.script, 'utf8');
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-migration-tx-'));
@@ -231,27 +241,36 @@ ${mode === 'startupFailure' ? `curl() {
 INSTALL_DIR="$FIXTURE_DIR/install"
 EXTRACT_DIR="$FIXTURE_DIR/release"
 TMP_DIR="$FIXTURE_DIR/scratch"
-cp() {
-  command cp "$@" || return 1
-  if [ "$2" = "$EXTRACT_DIR/.next" ] && [ -n "\${INTERRUPT:-}" ]; then kill -"$INTERRUPT" $$; fi
-}
 PROGRESS_FILE="$FIXTURE_DIR/progress.json"
 LOG_FILE="$FIXTURE_DIR/upgrade.log"
 PM2_BIN="$FIXTURE_DIR/bin/pm2"
 PM2_NAME=sellf-fixture
 TAG_NAME=v2026.11.2
 ${between(source, '# ===== HELPERS =====', '# Stage 2 is this same script')}
+cp() {
+  command cp "$@" || return 1
+  if [ -n "\${INTERRUPT:-}" ] && [ "$2" = "${'interrupt' in previous ? interruptAt[previous.at ?? 'swap'].cp : ''}" ]; then kill -"$INTERRUPT" $$; fi
+}
+eval "original_$(declare -f log)"
+log() {
+  original_log "$@"
+  local at="${'interrupt' in previous ? interruptAt[previous.at ?? 'swap'].log : ''}"
+  if [ -n "\${INTERRUPT:-}" ] && [ -n "$at" ] && [[ "$1" == "$at"* ]]; then kill -"$INTERRUPT" $$; fi
+}
 ${between(source, '# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== FIREWALL CHECK =====')}
 `);
   try {
-    const env = { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' };
+    const env: NodeJS.ProcessEnv = { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' };
     const harness = path.join(dir, 'harness.sh');
     if ('interrupt' in previous && previous.interrupt) {
       await expect(execute('bash', [harness], { env: { ...env, INTERRUPT: previous.interrupt } }))
         .rejects.toMatchObject({ signal: 'SIG' + previous.interrupt });
-      expect(readFileSync(path.join(install, '.next/standalone/admin-panel/server.js'), 'utf8')).toBe(probeServer);
-      expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
-      rmSync(path.join(dir, 'health'));
+      if ((previous.at ?? 'swap') === 'swap') expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
+      rmSync(path.join(dir, 'health'), { force: true });
+      if (previous.retry === 'rejectedMigration') {
+        for (const name of Object.keys(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), 'select missing_column;');
+      }
+      if (previous.retry === 'failedTrial') env.PROBE_CASE = 'crash';
       mkdirSync(path.join(dir, 'scratch'), { recursive: true });
     }
     const code = await execute('bash', [harness], {
@@ -431,15 +450,52 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
     }
   }, 120_000);
 
-  it.each(['KILL', 'TERM'] as const)('uses the original server after retrying a swap interrupted by SIG%s', async interrupt => {
+  const installed = (dir: string, file: string) => readFileSync(path.join(dir, 'install', file), 'utf8').trim();
+  const left = (dir: string) => ['MAINTENANCE', '.sellf-swap'].filter(file => existsSync(path.join(dir, 'install', file)));
+  const server = '.next/standalone/admin-panel/server.js';
+
+  it.each([
+    ['KILL', 'swap', pair.fromMigration], ['TERM', 'swap', pair.fromMigration], ['KILL', 'swapped', pair.fromMigration],
+    ['KILL', 'migrated', pair.toMigration], ['KILL', 'rollback', pair.fromMigration],
+  ] as const)('SIG%s at %s, retry, new version fails: the previous server runs', async (interrupt, at, database) => {
     expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
-    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure', { interrupt });
-    expect(run.log).toContain('Database restored.');
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure', { interrupt, at });
+      expect((await registry()).at(-1), run.log).toBe(database);
+      expect(run.started.endsWith('new-codeold-code'), run.log).toBe(true);
+      expect(installed(run.dir, server)).toBe('old-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.from);
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      if ((await registry()).includes(pair.toMigration)) await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
+
+  it.each(['rejectedMigration', 'failedTrial'] as const)('keeps the previous server when the retry has a %s', async retry => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure',
+      { interrupt: 'KILL', at: 'swapped', retry });
+    expect(run.code, run.log).toBe(1);
     expect((await registry()).at(-1)).toBe(pair.fromMigration);
-    expect(run.started).toBe('new-codeold-code');
-    expect(readFileSync(path.join(run.dir, 'install/.next/standalone/admin-panel/server.js'), 'utf8')).toBe('old-code');
-    expect(existsSync(path.join(run.dir, 'install/MAINTENANCE'))).toBe(false);
+    expect(run.started, run.log).toBe('old-code');
+    expect(installed(run.dir, server)).toBe('old-code');
+    expect(installed(run.dir, 'version.txt')).toBe(pair.from);
+    expect(left(run.dir), run.log).toEqual([]);
   }, 120_000);
+
+  it('runs the new version after a retried swap and keeps the previous one in the backup', async () => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'manual', { interrupt: 'KILL', at: 'swapped' });
+      expect(run.code, run.log).toBe(0);
+      expect(run.started).toBe('new-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.to);
+      expect(installed(run.dir, `.backup/${server}`)).toBe('old-code');
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      if ((await registry()).includes(pair.toMigration)) await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
 
   it('finishes only the code on retry after a lost manual response and an unavailable registry', async () => {
     expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');

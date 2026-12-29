@@ -118,6 +118,105 @@ it('stops before replacing a partial installation without the completed backup',
   expect(result.status).toBe(1);
 });
 
+it.each([0, 1])('after a lost return answer, an empty registry counts only with catalog check exit %i', check => {
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    ${pair.shell}
+    TMP_DIR=$(mktemp -d)
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    LOG_FILE=$TMP_DIR/log DB_FILE=copy DB_RETURN=true PM2_NAME=fixture PM2_BIN=true MAINTENANCE_FILE=marker
+    pm2_status() { echo stopped; }
+    log() { echo "$*"; }
+    sleep() { :; }
+    restore_rpc() { return 1; }
+    pending_registry_state() { echo none; }
+    database_returned() { return ${check}; }
+    maintenance_keep() { echo kept; }
+    write_failure() { echo "$1"; }
+    echo '52 000' >"$TMP_DIR/migration-response.status"
+    : >"$TMP_DIR/migration-response.json"
+    ${block}
+    MIGRATION_PENDING_COUNT=1
+    return_database
+  `], { encoding: 'utf8' });
+  const restored = check === 0;
+  expect(result.stdout).toContain(restored ? 'Database restored.' : 'migration_state_unknown');
+  expect(result.status).toBe(restored ? 0 : 1);
+});
+
+const earlier = '{"reason":"upgrade","started_at":"2026-12-29T00:00:00Z","run":"' + '0'.repeat(32) + '"}';
+it.each([
+  ['an earlier interrupted update', earlier, 0, false, true],
+  ['the seller', 'closed for stocktaking', 0, true, false],
+  ['an earlier interrupted update, restored version unconfirmed', earlier, 1, false, false],
+] as const)('after the code rollback handles maintenance left by %s', (_, marker, started, stays, accepting) => {
+  const part = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    BACKUP_DIR=$INSTALL_DIR/.backup SWAP_FILE=$INSTALL_DIR/.sellf-swap MAINTENANCE_FILE=$INSTALL_DIR/MAINTENANCE
+    LOG_FILE=/dev/null PM2_BIN=true PM2_NAME=fixture APP_BIND=0.0.0.0 RETURN_FROM=${pair.from}
+    mkdir -p "$BACKUP_DIR/.next/standalone"
+    touch "$BACKUP_DIR/.next/standalone/server.js" "$BACKUP_DIR/.complete"
+    log() { echo "$*"; }
+    read_env_value() { :; }
+    load_pm2_environment() { :; }
+    start_app() { return ${started}; }
+    save_pm2() { :; }
+    matching_backup() { :; }
+    ${part('MAINTENANCE_OURS=""', 'maintenance_current() {')}
+    ${part('maintenance_current() {', '# Writes this run')}
+    ${part('maintenance_on_exit() {', '# maintenance-file:end')}
+    ${part('rollback_code() {', '\n}\n')}
+    }
+    echo '${marker}' >"$MAINTENANCE_FILE"
+    MAINTENANCE_EARLIER='${marker === earlier ? earlier : ''}' DB_MESSAGE=" Database remains upgraded. Backup: copy"
+    rollback_code
+    maintenance_on_exit
+    [ ! -e "$MAINTENANCE_FILE" ] || echo maintenance-stays
+    [ ! -e "$SWAP_FILE" ] || echo marker-stays
+  `], { encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.includes('maintenance-stays')).toBe(stays);
+  expect(result.stdout.includes('accepting orders')).toBe(accepting);
+  expect(result.stdout).not.toContain('marker-stays');
+});
+
+it('keeps the backup marked when a code rollback without a swap stops halfway', () => {
+  const rollback = source.slice(source.indexOf('rollback_code() {'), source.indexOf('\n}\n', source.indexOf('rollback_code() {')));
+  const result = spawnSync('bash', ['-c', `
+    INSTALL_DIR=$(mktemp -d)
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    BACKUP_DIR=$INSTALL_DIR/.backup SWAP_FILE=$INSTALL_DIR/.sellf-swap LOG_FILE=/dev/null PM2_BIN=true PM2_NAME=fixture
+    mkdir -p "$BACKUP_DIR/.next/standalone"
+    touch "$BACKUP_DIR/.next/standalone/server.js" "$BACKUP_DIR/.complete"
+    log() { :; }
+    cp() { return 1; }
+    ${rollback}
+    }
+    rollback_code || [ ! "$SWAP_FILE" -ef "$BACKUP_DIR/.complete" ] || echo marked
+  `], { encoding: 'utf8' });
+  expect(result.stdout.trim()).toBe('marked');
+});
+
+it('leaves the shop running and unchanged when the swap marker cannot be linked', () => {
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    INSTALL_DIR=$(mktemp -d) EXTRACT_DIR=/nonexistent DB_SQL=/nonexistent
+    trap 'rm -rf "$INSTALL_DIR"' EXIT
+    echo ${pair.from} >"$INSTALL_DIR/version.txt"
+    log() { :; }
+    ln() { return 1; }
+    fail_unchanged() { echo "refused: $2"; exit 1; }
+    ${pair.shell}
+    ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
+    echo continued
+  `], { encoding: 'utf8' });
+  expect(result.stdout).toMatch(/refused: .*same filesystem/);
+  expect(result.status).toBe(1);
+});
+
 it('prints an unknown outcome and can then finish a committed manual return without another export', () => {
   const script = `
     set -eu

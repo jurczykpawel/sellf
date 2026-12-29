@@ -123,6 +123,8 @@ pm2() { if [ "$1" = save ]; then return ${save}; fi; }
 ${source.slice(source.indexOf('# ===== HELPERS ====='), source.indexOf('# Stage 2 is this same script'))}
 ${source.slice(source.indexOf('# app-start:start'), source.indexOf('# app-start:end'))}
 ${source.match(/rollback_code\(\) \{[\s\S]*?\n\}/)?.[0]}
+SWAP_FILE="$INSTALL_DIR/.sellf-swap" MAINTENANCE_FILE="$INSTALL_DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
+maintenance_on_exit() { :; }
 load_pm2_environment() { :; }
 read_env_value() { echo 3333; }
 start_app() { :; }

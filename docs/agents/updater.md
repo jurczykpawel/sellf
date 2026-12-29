@@ -125,12 +125,17 @@ The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
-Stage 2 creates `.backup/.complete` only after tar finishes. Before replacing
-files it hard-links that marker to `.sellf-swap` in the installation directory.
-A retry during the swap reuses the backup only if both names still refer to the
-same file. The runner removes the link after the last file. On a successful
-rollback of a resumed swap it clears the earlier upgrade maintenance marker,
-leaving operator files and unknown migration markers alone.
+Stage 2 creates `.backup/.complete` only after tar finishes. Before PM2 stops it
+checks that the marker can be hard-linked to `.sellf-swap` in the installation
+directory, and refuses with the shop still running when it cannot. The link exists
+from the first replaced file until the new version confirms its start or the code
+rollback ends; `rollback_code` puts it back before it touches a file. A retry that
+finds it reuses the backup only if both names still refer to the same file, and a
+failed trial start then restores that backup instead of restarting the installed
+files. A successful code rollback also clears the maintenance marker of an earlier
+interrupted update, leaving operator files and unknown migration markers alone.
+The message that the shop accepts orders needs a confirmed start of the previous
+version and no maintenance file.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
 snapshot and takes ACCESS SHARE locks on all source tables before copying
 the first one. Writes can continue while TRUNCATE and table rewrites wait.

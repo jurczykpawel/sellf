@@ -1196,6 +1196,11 @@ touch "$BACKUP_DIR/.complete"
 log "Backup created at $BACKUP_DIR"
 fi
 
+# The swap marker is a hard link: find out now, while the shop still runs.
+if [ "$RESUMING_SWAP" != true ] && ! { ln "$BACKUP_DIR/.complete" "$SWAP_FILE" && rm "$SWAP_FILE"; }; then
+  fail_unchanged database_backup_failed "Could not link the swap marker to the code backup. Keep $BACKUP_DIR on the same filesystem as $INSTALL_DIR."
+fi
+
 if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/$RETURN_TO_MIGRATION.sql" ]; then
   if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
     shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
@@ -1305,6 +1310,60 @@ remember_public_address
 maintenance_begin
 trap 'maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
 
+# Restore only code/configuration. A failed migration batch is rolled back by the
+# database itself; migrations of a successful batch stay applied.
+rollback_code() {
+  local old_server="$BACKUP_DIR/.next/standalone/admin-panel/server.js"
+  [ -f "$old_server" ] || old_server="$BACKUP_DIR/.next/standalone/server.js"
+  if [ ! -f "$old_server" ]; then
+    log "ERROR: Previous server.js missing from backup; application remains stopped"
+    return 1
+  fi
+  "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  cd "$INSTALL_DIR" || return 1
+  # Until the previous code is back, a later run must keep the backup.
+  ln -f "$BACKUP_DIR/.complete" "$SWAP_FILE" 2>/dev/null || true
+  local artifact
+  for artifact in .next public package.json version.txt bun.lock scripts supabase; do
+    rm -rf "$INSTALL_DIR/$artifact" || return 1
+    if [ -e "$BACKUP_DIR/$artifact" ]; then
+      cp -r "$BACKUP_DIR/$artifact" "$INSTALL_DIR/" || return 1
+    fi
+  done
+  old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
+  [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
+  fi
+  load_pm2_environment || return 1
+  local old_port
+  old_port=$(read_env_value PORT || true)
+  if ! [[ "$old_port" =~ ^[0-9]+$ ]] || [ "$old_port" -lt 1024 ] || [ "$old_port" -gt 65535 ]; then
+    old_port=3333
+  fi
+  cd "$(dirname "$old_server")" || return 1
+  local started=0
+  start_app "$(basename "$old_server")" "$old_port" || started=$?
+  [ "$started" -ne 2 ] || return 1
+  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
+  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
+    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
+  fi
+  save_pm2 || true
+  rm -f "$SWAP_FILE"
+  # The shop is back, so maintenance left by an interrupted update ends too.
+  [[ "$MAINTENANCE_EARLIER" != *'"reason":"upgrade"'* ]] || MAINTENANCE_SUCCEEDED=true
+  maintenance_on_exit
+  if [ "$started" -eq 0 ] && [ ! -e "$MAINTENANCE_FILE" ] &&
+    [[ "${DB_MESSAGE:-}" == " Database remains upgraded."* ]] && matching_backup; then
+    DB_MESSAGE=" Database remains upgraded. The shop is accepting orders on $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
+  fi
+  log "Previous code restored.${DB_MESSAGE:-}"
+}
+
 # ===== STEP 6: STOP PM2 =====
 
 write_progress "stopping" 55 "Stopping application..."
@@ -1396,7 +1455,9 @@ probe_failed() {
   stop_probe
   tail -n 40 "$TMP_DIR/probe.log" >> "$LOG_FILE" 2>/dev/null || true
   local message="The new version failed its trial start. The update was cancelled."
-  "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  # After an interrupted swap the installed files are the new release.
+  if [ "$RESUMING_SWAP" != true ]; then "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  else rollback_code || true; fi
   if [ "$(pm2_status || true)" != online ]; then
     fail_unchanged startup_check_failed_offline "$message" app_stopped 1 \
       note "The shop may be offline. Check 'pm2 status $PM2_NAME' and start it with 'pm2 start $PM2_NAME' if stopped."
@@ -1572,61 +1633,10 @@ if [ -d "$STANDALONE_DIR" ]; then
   link_into_standalone "$INSTALL_DIR/public" "$STANDALONE_DIR/public"
 fi
 
-rm -f "$SWAP_FILE"
 log "Files swapped"
 fi
 
 # ===== STEP 8: RUN MIGRATIONS =====
-
-# Restore only code/configuration. A failed migration batch is rolled back by the
-# database itself; migrations of a successful batch stay applied.
-rollback_code() {
-  local old_server="$BACKUP_DIR/.next/standalone/admin-panel/server.js"
-  [ -f "$old_server" ] || old_server="$BACKUP_DIR/.next/standalone/server.js"
-  if [ ! -f "$old_server" ]; then
-    log "ERROR: Previous server.js missing from backup; application remains stopped"
-    return 1
-  fi
-  "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-  "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-  cd "$INSTALL_DIR" || return 1
-  local artifact
-  for artifact in .next public package.json version.txt bun.lock scripts supabase; do
-    rm -rf "$INSTALL_DIR/$artifact" || return 1
-    if [ -e "$BACKUP_DIR/$artifact" ]; then
-      cp -r "$BACKUP_DIR/$artifact" "$INSTALL_DIR/" || return 1
-    fi
-  done
-  old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
-  [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
-  if [ -f "$INSTALL_DIR/.env.local" ]; then
-    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
-  fi
-  load_pm2_environment || return 1
-  local old_port
-  old_port=$(read_env_value PORT || true)
-  if ! [[ "$old_port" =~ ^[0-9]+$ ]] || [ "$old_port" -lt 1024 ] || [ "$old_port" -gt 65535 ]; then
-    old_port=3333
-  fi
-  cd "$(dirname "$old_server")" || return 1
-  local started=0
-  start_app "$(basename "$old_server")" "$old_port" || started=$?
-  [ "$started" -ne 2 ] || return 1
-  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
-  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
-    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
-    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
-  fi
-  save_pm2 || true
-  if [ "${RESUMING_SWAP:-false}" = true ] && [[ "$MAINTENANCE_EARLIER" == *'"reason":"upgrade"'* ]]; then
-    MAINTENANCE_SUCCEEDED=true
-  fi
-  if [[ "${DB_MESSAGE:-}" == " Database remains upgraded."* ]] && matching_backup; then
-    DB_MESSAGE=" Database remains upgraded. The shop is accepting orders on $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
-  fi
-  log "Previous code restored.${DB_MESSAGE:-}"
-}
 
 write_progress "migrating" 75 "Running database migrations..."
 log "Running migrations..."
@@ -1977,6 +1987,7 @@ HEALTH_OK=false
 if start_app "$(basename "$SERVER_JS")" "$PORT"; then HEALTH_OK=true; fi
 
 if [ "$HEALTH_OK" = "true" ]; then
+  rm -f "$SWAP_FILE"
   MAINTENANCE_SUCCEEDED=true
   save_code=""
   save_pm2 || save_code=pm2_save_failed

@@ -104,7 +104,7 @@ Od aktualizacji do 2026.12.7 aktualizator standalone uruchamia nową wersję na
 próbę na osobnym porcie lokalnym, zanim podmieni pliki i wykona migracje.
 W tym czasie sklep jest niedostępny. Stripe ponowi wysyłkę webhooków.
 Jeśli próba się nie powiedzie lub port sklepu będzie zajęty, aktualizator
-ponownie uruchomi dotychczasową wersję. Brakujące ustawienia dopisane do `.env.local` zostaną zachowane.
+ponownie uruchomi dotychczasową wersję. Jeśli wcześniejszą aktualizację przerwano w trakcie podmiany plików, zamiast tego przywróci poprzednią wersję z kopii. Brakujące ustawienia dopisane do `.env.local` zostaną zachowane.
 Jeśli PM2 nie potwierdzi uruchomienia, sprawdź sklep i wykonaj `pm2 status` na serwerze.
 
 Od 2026.12.0 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc

@@ -69,7 +69,9 @@ async function update(
   copyFileSync(path.join(dir, '.env.local'), path.join(dir, 'backup/.env.local'));
   const step = restore
     ? `BACKUP_DIR="$DIR/backup" TMP_DIR="$DIR"
-${block('rollback_code() {', 'write_progress "migrating"')}
+SWAP_FILE="$DIR/.sellf-swap" MAINTENANCE_FILE="$DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
+maintenance_on_exit() { :; }
+${block('rollback_code() {', '# ===== STEP 6: STOP PM2')}
 export START_DELAY_MS=${restore.startsAfterMs}
 status=0; rollback_code || status=$?
 sleep ${Math.ceil(restore.startsAfterMs / 1000)}`

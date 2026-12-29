@@ -102,7 +102,7 @@ afterwards (the previous folder is in `.backup/public` until the next update).
 Starting with the update to 2026.12.7, the standalone updater briefly runs the
 new version on a separate local port before replacing files or applying migrations.
 The shop is offline during the check. Stripe retries webhook deliveries later.
-If startup fails or the shop port is busy, the updater restarts the installed version.
+If startup fails or the shop port is busy, the updater restarts the installed version. When an earlier update was interrupted while replacing files, it restores the previous version from the backup instead.
 Missing defaults added to `.env.local` stay in place. If PM2 cannot confirm the
 restart, check the shop and run `pm2 status` on the server.
 
