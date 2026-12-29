@@ -63,14 +63,14 @@ With [Sellf](/en/#pricing) Chloe has her own support page, with no platform fee.
 
 Your own page makes sense when you sell something next to the coffees, such as a recipe e-book, or want your buyers’ email addresses. For coffees alone, stay with Suppi.
 
-<!-- krok-1 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/en/krok-1-strona.webp" alt="Chloe’s support page on a phone: coffee icon, a few words and recent supporters" width="989" height="1030" loading="lazy" class="phone"></figure>
 
 The supporter taps an amount or types one of their own.
 
-<!-- krok-2 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/en/krok-2-kwota.webp" alt="Three suggested amounts and an own-amount field, a 15 zł coffee chosen, on a phone" width="898" height="636" loading="lazy" class="phone"></figure>
 
 You then see the supporter’s message in **Payments**.
 
-<!-- krok-3 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/en/krok-3-wiadomosc.webp" alt="Payment details with the message from Jake" width="893" height="374" loading="lazy" class="phone"></figure>
 
 The steps are in [how to add a tip jar to your website](/en/blog/zbieranie-wplat-od-czytelnikow/). If you are thinking about monthly support, read [Patronite vs buycoffee.to](/en/blog/patronite-czy-buycoffee/).

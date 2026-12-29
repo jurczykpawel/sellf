@@ -44,7 +44,8 @@ export default {
         const rate = page.locator('#vat_rate');
         await r.type(rate, data.rate);
         await r.look(rate);
-        await r.shot(this.shot.name, [price, page.locator('label[for="price_includes_vat"]'), rate], 24, 440);
+        const label = page.getByText(m('admin.products.form.price'), { exact: true }).first();
+        await r.shot(this.shot.name, [label, price, page.locator('label[for="price_includes_vat"]'), rate], 6, 440);
         const dialog = page.getByRole('dialog');
         const publish = dialog.getByRole('button', { name: m('admin.products.form.publish.cta') });
         await r.click(publish, { act: async () => { await publish.click(); await dialog.waitFor({ state: 'detached' }); }, wide: true });
@@ -93,7 +94,8 @@ export default {
         const amount = dialog.getByText(new RegExp(data.price)).last();
         await r.look(amount);
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
-        await r.shot(this.shot.name, [dialog.getByText(data.email).first(), amount], 24, 440);
+        // The top of the dialog: who paid, how much and for what. The whole dialog would be a strip three screens long.
+        await r.shot(this.shot.name, [dialog.getByRole('heading').first(), dialog.getByText(data.email).first(), dialog.getByText(data.name, { exact: true }).last()], 36, 440);
       },
     },
   ],

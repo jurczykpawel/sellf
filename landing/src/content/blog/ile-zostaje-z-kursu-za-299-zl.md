@@ -56,16 +56,16 @@ Rachunek dla płatnika VAT: (250 zł + 1 zł) podzielone przez (1/1,23 minus 0,0
 3. Jako płatnik VAT zaznacz **Cena zawiera VAT** i wpisz 23 w polu z procentem.
 4. Przy zwolnieniu zaznacz **Zwolniony z VAT (zw.)**.
 
-<!-- krok-1 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/pl/krok-1-cena.webp" alt="Cena 299 zł z zaznaczonym „Cena zawiera VAT” i stawką 23%" width="893" height="398" loading="lazy" class="phone"></figure>
 
 ## Co widzi klientka i co widzisz Ty?
 
 Klientka widzi w kasie 299 zł, a pod spodem: „**Cena netto**: 243,09 zł + VAT 23%”. Przy zwolnieniu z VAT zobaczy informację, że sprzedaż jest zwolniona.
 
-<!-- krok-2 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/pl/krok-2-kasa.webp" alt="Kwota 299 zł w kasie z ceną netto i VAT 23%" width="734" height="240" loading="lazy" class="phone"></figure>
 
 Po sprzedaży otwórz **Płatności** i kliknij **Szczegóły**. Zobaczysz kwotę, którą zapłaciła. Opłaty Stripe tam nie ma, znajdziesz ją w Stripe. Kwoty netto i podatku są w pliku z przycisku **Eksportuj CSV**, który działa z darmową licencją Registered. Jak go czytać, pokazuje [zestawienie dla księgowej](/blog/zestawienie-dla-ksiegowej/).
 
-<!-- krok-3 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/pl/krok-3-zamowienie.webp" alt="Szczegóły zamówienia Magdy z kwotą 299 zł" width="1032" height="1337" loading="lazy" class="phone"></figure>
 
 Jeśli korzystasz ze zwolnienia, zobacz też [jak wygląda faktura ze zwolnieniem z VAT](/blog/faktura-ze-zwolnieniem-z-vat/). Chcesz porównać narzędzia do sprzedaży? To osobne pytanie: [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/). Sprawdź też, [co Sellf daje za darmo](/#pricing).

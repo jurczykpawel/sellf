@@ -47,16 +47,16 @@ The sum leaves out what you pay outside each sale, such as a domain name or ads.
 3. If you don’t add VAT, leave the rate at 0.
 4. If you sell from Europe and charge VAT, tick **Price includes VAT** and type your rate. If you are exempt, tick **VAT-exempt (zw.)**.
 
-<!-- krok-1 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/en/krok-1-cena.webp" alt="A price of $99 with the VAT rate left at 0" width="893" height="398" loading="lazy" class="phone"></figure>
 
 ## What the buyer sees and what you see
 
 With the rate at 0, Megan sees one price at checkout: $99. A buyer in a shop that charges VAT also sees the **Net price** and the VAT rate under the total.
 
-<!-- krok-2 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/en/krok-2-kasa.webp" alt="A total of $99 at checkout" width="734" height="115" loading="lazy" class="phone"></figure>
 
 After the sale open **Payments** and click **Details**. You see what she paid. The Stripe fee is not there, you will find it in Stripe. The net and tax amounts are in the file from **Export CSV**, which works with the free Registered licence. Here is how to read [the sales report for your accountant](/en/blog/zestawienie-dla-ksiegowej/).
 
-<!-- krok-3 -->
+<figure><img src="/assets/blog/ile-zostaje-z-kursu-za-299-zl/en/krok-3-zamowienie.webp" alt="Details of Megan’s order with the amount of $99" width="1032" height="1337" loading="lazy" class="phone"></figure>
 
 If you sell under a VAT exemption, see [how an invoice with a VAT exemption looks](/en/blog/faktura-ze-zwolnieniem-z-vat/). Comparing tools is a separate question: [what it costs to sell digital products](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/). You can also check [what Sellf gives you for free](/en/#pricing).

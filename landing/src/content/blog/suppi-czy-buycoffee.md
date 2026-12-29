@@ -64,14 +64,14 @@ W [Sellfie](/#pricing) Kasia ma stronę wpłat u siebie, bez prowizji. Płaci je
 
 Własna strona ma sens, gdy obok kaw coś sprzedajesz, np. e-book z przepisami, albo chcesz mieć adresy kupujących u siebie. Przy samych kawach zostań przy Suppi.
 
-<!-- krok-1 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/pl/krok-1-strona.webp" alt="Strona wpłat Kasi na telefonie: ikona kawy, opis i lista mecenasów" width="989" height="934" loading="lazy" class="phone"></figure>
 
 Kwotę wybiera się jednym dotknięciem albo wpisuje własną.
 
-<!-- krok-2 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/pl/krok-2-kwota.webp" alt="Trzy propozycje kwot i pole na własną, z wybraną kawą za 15 zł, na telefonie" width="898" height="526" loading="lazy" class="phone"></figure>
 
 Wiadomość od wpłacającego widzisz potem w **Płatnościach**.
 
-<!-- krok-3 -->
+<figure><img src="/assets/blog/suppi-czy-buycoffee/pl/krok-3-wiadomosc.webp" alt="Szczegóły płatności z wiadomością od Tomka" width="893" height="374" loading="lazy" class="phone"></figure>
 
 Jak to ustawić, pokazuje [przycisk „postaw kawę” na własnej stronie](/blog/zbieranie-wplat-od-czytelnikow/). Jeśli myślisz o stałych wpłatach, przeczytaj [Patronite czy buycoffee.to](/blog/patronite-czy-buycoffee/).
