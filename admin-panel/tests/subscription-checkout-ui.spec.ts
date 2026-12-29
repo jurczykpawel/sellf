@@ -220,17 +220,31 @@ test.describe('guest checkout variants', () => {
     expect(checkoutRequests[0]).toMatchObject({ productId: products.pwyw.id, customAmount: 50 });
   });
 
-  test('PWYW free option shows free preset and switches to magic-link flow when selected', async ({ page }) => {
-    await captureCheckoutRequests(page);
+  test('PWYW free option closes the paid session before it switches to the magic-link flow', async ({ page }) => {
+    const requests: Array<Record<string, unknown>> = [];
+    let answerCreate = () => {};
+    const created = new Promise<void>(resolve => { answerCreate = resolve; });
+    await page.route('**/api/create-payment-intent', async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      requests.push(body);
+      if (body.expireOnly) return route.fulfill({ json: { success: true } });
+      await created;
+      return route.fulfill({ json: { clientSecret: 'cs_test_free_secret_fixture', bindingToken: 'fixture', checkoutSessionId: 'cs_test_free' } });
+    });
     await openCheckout(page, products.pwywFree);
 
     await expect(page.getByText(/Wybierz kwotę/i)).toBeVisible();
-    const freePreset = page.getByRole('button', { name: /Za darmo/i });
-    await expect(freePreset).toBeVisible();
-    await freePreset.click();
+    await expect.poll(() => requests.length).toBe(1);
+    await page.getByRole('button', { name: /Za darmo/i }).click();
+    const magicLink = page.getByRole('button', { name: /Wyślij magiczny link/i });
+    await expect(page.locator('input[inputmode="decimal"]').first()).toHaveValue('0');
+    await expect(magicLink).toHaveCount(0);
 
-    await expect(page.getByRole('button', { name: /Wyślij magiczny link/i })).toBeVisible();
+    answerCreate();
+    await expect(magicLink).toBeVisible();
     await expect(page.locator('input[type="email"]').first()).toBeVisible();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({ expireOnly: true, clientSecret: 'cs_test_free_secret_fixture', bindingToken: 'fixture' });
   });
 
   test('subscription guest starts checkout on intent without magic-link or PWYW flow', async ({ page }) => {
