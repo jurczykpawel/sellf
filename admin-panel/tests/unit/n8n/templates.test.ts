@@ -289,6 +289,14 @@ describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund req
     expect(alert(1)).toContain('jan_kowalski@example.com');
   });
 
+  it('writes in the language of the template and keeps whole amounts of currencies without minor units', () => {
+    const message = format(t, { data: [{ customer_email: 'a@b.pl', product_name: 'Course', amount: 1200, currency: 'jpy' }] })[0].json.message;
+    expect(message).toContain('(1200 JPY)');
+    expect(alert(1)).toContain('(1 PLN)');
+    expect(message).toContain(file.endsWith('-PL.json') ? 'Oczekujące prośby o zwrot: 1' : 'Pending refund requests: 1');
+    expect(message).toContain(file.endsWith('-PL.json') ? 'Obsłuż je w panelu Sellf' : 'Handle them in the Sellf admin panel');
+  });
+
   it('lists at most 20 requests and counts the rest', () => {
     const message = alert(25);
     expect(message.match(/jan_kowalski/g)).toHaveLength(20);
@@ -475,7 +483,8 @@ describe.each(FILES.filter((f) => f.startsWith('sellf-failed-webhooks-monitor'))
       ['a', 'a', 'b'].map((endpoint_id, i) => ({ json: { id: `l-${i}`, endpoint_id, event_type: 'purchase.completed' } })));
     expect(out.map((o) => o.json.failedCount)).toEqual([2, 1]);
     expect(out[0].json.alertMessage).toContain('https://shop.example/dashboard/webhooks/deliveries');
-    expect(out[0].json.alertMessage).toContain('Replay');
+    expect(out[0].json.alertMessage).toContain(file.endsWith('-PL.json') ? 'Powtórz: ' : 'Replay: ');
+    expect(out[0].json.alertMessage).toContain(file.endsWith('-PL.json') ? 'Nieudane dostawy webhooka: 2' : 'Failed webhook deliveries: 2');
   });
 });
 
