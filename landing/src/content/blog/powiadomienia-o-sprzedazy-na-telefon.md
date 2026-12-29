@@ -49,10 +49,15 @@ Zosia sprzedaje plan treningowy dla biegaczy za 49 zł i poradnik o rozgrzewce z
 
 1. Pobierz [szablon dziennego raportu](https://github.com/jurczykpawel/sellf/blob/main/n8n/sellf-daily-sales-report-PL.json) i zaimportuj go w n8n przez **Import from File**.
 2. W panelu Sellfa otwórz **Klucze API**, kliknij **Utwórz klucz API**, nazwij go i od razu skopiuj. Zobaczysz go tylko raz.
+
+   <figure><img src="/assets/blog/powiadomienia-o-sprzedazy-na-telefon/pl/klucz.webp" alt="Nowy klucz Raport na telefon z wybranym zestawem Tylko odczyt" width="931" height="480" loading="lazy" class="phone"></figure>
+
 3. W n8n wklej klucz w jedno pole: w klockach **Get Dashboard Stats** i **Get Top Products** dodaj poświadczenie **Header Auth** o nazwie `Authorization` i wartości `Bearer`, spacja, Twój klucz.
 4. W klocku **Configuration (EDIT ME)** wpisz adres sklepu i numer czatu. Jak go znaleźć, mówi [instrukcja n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.telegram/common-issues/).
 5. W **Send to Telegram** podłącz swojego bota.
 6. Szablon startuje o 9:00 i liczy sprzedaż od początku dnia, więc rano pokaże prawie nic. W klocku **Every Day at 9:00** ustaw wieczór, na przykład 21:00, sprawdź strefę czasową i włącz automatyzację. Zakupy po 21:00 zobaczysz w panelu, a gdy wolisz mieć w raporcie prawie cały dzień, ustaw 23:30.
+
+   <figure><img src="/assets/blog/powiadomienia-o-sprzedazy-na-telefon/pl/telefon.webp" alt="Telefon z raportem: przychód 176,00 zł, cztery zamówienia i dwa produkty" width="907" height="838" loading="lazy" class="phone"></figure>
 
 Pozostałe szczegóły znajdziesz w [opisie szablonów na GitHubie](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup). Więcej o kluczach mówi [dokumentacja Sellfa](https://docs.sellf.app/pl/api/).
 

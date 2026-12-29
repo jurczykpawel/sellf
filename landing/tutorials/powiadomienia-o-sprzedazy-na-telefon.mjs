@@ -70,7 +70,7 @@ export default {
         await preset.evaluate((el) => {
           for (let box = el.parentElement; box; box = box.parentElement) box.scrollTo({ top: 0, behavior: 'instant' });
         });
-        await r.shot(this.shot.name, [name, preset.locator('..')], 34, 440);
+        await r.shot(this.shot.name, [name, preset.locator('..')], 14, 440);
       },
     },
     {
