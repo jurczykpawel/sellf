@@ -152,6 +152,38 @@ Operacje: `organize` (zamienia płaską listę w kurs: `sections` i `item_titles
 
 W panelu, gdy ktoś zmienił produkt w czasie edycji, zapis się nie wykona, komunikat to wyjaśni, a wpisane zmiany zostaną w formularzu.
 
+## Przedłużenie dostępu po wygaśnięciu
+
+Ustawienia płatnego przedłużenia zapiszesz przez `POST /products` lub `PATCH /products/{id}`, a odczytasz przez
+`GET /products/{id}`. W MCP służą do tego `create_product`, `update_product` i `get_product`. Ustawienia widzi tylko sprzedawca.
+
+Przykładowo darmowe nagranie daje 30 dni dostępu, a sprzedaż już się skończyła. Aby po wygaśnięciu umożliwić
+przedłużenie za 49 zł na kolejne 30 dni, wyślij poniższy PATCH. Wstaw dokładną wartość `updated_at` z ostatniego odczytu.
+
+```json
+{
+  "expected_updated_at": "2026-05-04T10:00:00.123456+00:00",
+  "renewal_enabled": true,
+  "renewal_price": 49,
+  "renewal_duration_days": null,
+  "renewal_after_sale": true
+}
+```
+
+Oba przełączniki mają domyślnie wartość `false`, a cena i okres przedłużenia `null`. Wyślij `null`, aby przywrócić
+bieżącą cenę produktu (z aktywną promocją) lub domyślny okres (`auto_grant_duration_days`). Podaj cenę w głównych
+jednostkach waluty, z uwzględnieniem jej minimum i liczby miejsc po przecinku, maksymalnie 99 999 999.
+Darmowy produkt wymaga płatnej ceny `renewal_price`. Zarówno domyślny okres, jak i okres przedłużenia muszą wynosić 1–3650 dni.
+
+Wybierz produkt jednorazowy o stałej cenie. Wykluczone są wydarzenia, subskrypcje, napiwki, dowolna kwota,
+całe pakiety oraz profile kasy z wieloma sztukami lub uczestnikami. Składnik pakietu może mieć własny wygasły dostęp.
+Oferta dotyczy tylko potwierdzonego konta, na którym dostęp wygasł. Odebranie dostępu lub otwarty spór blokuje przedłużenie.
+`renewal_after_sale` uchyla tylko ograniczenie `available_until`. Produkt musi być aktywny, poza archiwum i po rozpoczęciu sprzedaży.
+
+PATCH każdego z czterech pól wymaga `expected_updated_at`. Brak wersji zwraca **400**, a nieaktualna wersja **409**.
+Sellf sprawdza wynik także przy zmianie samej ceny bazowej, waluty lub okresu. Niedozwolone połączenie zwraca **400**
+z nazwą pola w `error.details`. Po ustawieniu `renewal_enabled` na `false` zapisane wartości pozostają nieaktywne.
+
 ## Usuwanie produktów i archiwum
 
 W panelu otwórz **Produkty**, a potem wybierz filtr **Archiwum**, aby zobaczyć zakończone oferty. Usunięcie produktu z historią przenosi go do archiwum. Przywrócenie pozostawia go nieaktywnym; sprawdź ustawienia i włącz sprzedaż osobno. Kupujący zachowują nadany dostęp. Aby włączyć przywrócony produkt, kliknij **Nieaktywny** na liście produktów albo ustaw fokus na tym przycisku i naciśnij Enter.

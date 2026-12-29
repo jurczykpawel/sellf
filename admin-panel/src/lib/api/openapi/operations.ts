@@ -214,7 +214,7 @@ const PRODUCTS: ApiOperation[] = [
     operationId: 'update_product', method: 'PATCH', path: '/products/{id}', tag: 'Products', scope: S.PRODUCTS_WRITE, status: [200, 207],
     summary: 'Update a product', description: 'Partial update. categories/tags/bundleItemIds replace the whole set when present. 207: the product was saved but a category/tag write failed; see _warnings. '
       + 'A status field is refused with 400 INVALID_INPUT: archive with DELETE /products/{id}, return with POST /products/{id}/restore. '
-      + 'expected_updated_at: 409 (details.reason stale_product) when the product changed since that read; required to change the content of a course.',
+      + 'expected_updated_at: 409 (details.reason stale_product) when the product changed since that read; required to change course content or renewal settings.',
     body: z.intersection(ProductUpdateDTO, ProductRelationsDTO), response: ProductResponseDTO,
   },
   {

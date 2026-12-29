@@ -1249,6 +1249,10 @@ INSERT INTO public.products(name,slug,description,price,currency,is_active,is_li
  ('Sample template sale','sample-template-sale','A template with a scheduled sale end.',25,'USD',true,true,false,null,null,15,now()+interval '3 days',90)
 ON CONFLICT (slug) DO NOTHING;
 
+-- A timed guide with a separate renewal price after sale.
+UPDATE public.products SET renewal_enabled=true, renewal_after_sale=true, renewal_price=5
+WHERE slug='sample-limited-guide';
+
 -- Retained offer-led bindings; the published free storefront stays selected.
 UPDATE public.storefront_config SET published = jsonb_set(published, '{settingsByTemplate}',
   jsonb_build_object('storefront-a', jsonb_build_object(

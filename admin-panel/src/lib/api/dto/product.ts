@@ -4,12 +4,13 @@ import { productVersion } from '@/lib/course/api';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { deliveryConsentFieldsSchema } from '@/lib/orders/delivery-consent';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
-import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
+import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { checkoutProfileSchema, storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 import { CONTENT_DELIVERY_TYPES, MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
-import { minimumChargeAmount } from '@/lib/currency/minor-units';
+import { currencyExponent, decimalMinor, minimumChargeAmount } from '@/lib/currency/minor-units';
 
 const SLUG_RE = /^[a-z0-9-]+$/;
 
@@ -28,7 +29,28 @@ const featureSection = z.object({
   items: z.array(z.string().max(500)),
 });
 
+const accessDays = z.number().int().min(1).max(3650);
+const renewalFields = {
+  renewal_enabled: z.boolean().optional().describe('Paid renewal after expiry of a one-time access period. PATCH requires expected_updated_at.'),
+  renewal_price: z.number().nullable().optional().describe('Major currency units. Null inherits the current product price.'),
+  renewal_duration_days: z.number().int().nullable().optional().describe('1–3650 days. Null inherits auto_grant_duration_days.'),
+  renewal_after_sale: z.boolean().optional().describe('Allow renewal after available_until.'),
+};
+
+export function productInputErrors(error: z.ZodError): Record<string, string[]> {
+  const details: Record<string, string[]> = { _errors: [] };
+  for (const { path, message } of error.issues) {
+    details._errors.push(`${path.join('.') || '_'}: ${message}`);
+    const field = String(path[0]);
+    if (Object.hasOwn(renewalFields, field) || field === 'auto_grant_duration_days' || field === 'expected_updated_at') {
+      (details[field] ??= []).push(message);
+    }
+  }
+  return details;
+}
+
 const baseShape = {
+  ...renewalFields,
   expected_updated_at: productVersion.nullable().optional(),
   sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement, a Stripe tax code and a one-time, tax-inclusive price (net only at 0% VAT), without events, custom pricing or bank transfer.'),
   stripe_tax_code: stripeTaxCode.optional(),
@@ -83,7 +105,7 @@ const baseShape = {
   billing_interval_count: z.number().int().positive().nullable().optional(),
   trial_days: z.number().int().nonnegative().nullable().optional(),
   payment_grace_days: z.number().int().min(0).max(90).optional(),
-  auto_grant_duration_days: z.number().int().nonnegative().nullable().optional(),
+  auto_grant_duration_days: accessDays.nullable().optional(),
   allow_custom_price: z.boolean().optional(),
   show_price_presets: z.boolean().optional(),
   custom_price_min: z.number().nonnegative().optional(),
@@ -135,8 +157,36 @@ function refineChargeablePrice(p: { price?: number; currency?: string }, ctx: z.
   }
 }
 
-export const ProductCreateDTO = z.object(baseShape).strip().refine(isEventCompatible, 'Invalid event product type').superRefine(refineChargeablePrice);
-export const ProductUpdateDTO = z.object(baseShape).partial().strip().refine(isEventCompatible, 'Invalid event product type').superRefine(refineChargeablePrice);
+function refineRenewal(row: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  if (!row.renewal_enabled) return;
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  const profile = storedCheckoutProfileSchema.nullable().safeParse(row.checkout_profile ?? null);
+  if (row.product_type === 'subscription' || row.event_mode || row.allow_custom_price || row.is_bundle
+    || row.checkout_template === 'tip-jar' || !profile.success || profile.data?.modules.some(m =>
+      m.id === 'participants' || (m.id === 'quantity' && m.max > 1))) {
+    issue('renewal_enabled', 'Renewal requires a single one-time product with fixed pricing');
+  }
+  for (const field of ['auto_grant_duration_days', 'renewal_duration_days']) {
+    const days = row[field];
+    if (field === 'renewal_duration_days' && days == null) continue;
+    if (!accessDays.safeParse(days).success) issue(field, 'Use 1–3650 days');
+  }
+  const currency = String(row.currency ?? 'USD');
+  const price = Number(row.price);
+  const prices = row.renewal_price == null
+    ? [price, getEffectiveUnitPrice({ ...row, price })] : [Number(row.renewal_price)];
+  if (prices.some(value => value < minimumChargeAmount(currency) || value > 99999999
+    || decimalMinor(String(value), currencyExponent(currency)) === null)) {
+    issue('renewal_price', 'Set a chargeable renewal price in the product currency');
+  }
+}
+
+export const mergedRenewal = z.looseObject({}).superRefine(refineRenewal);
+
+export const ProductCreateDTO = z.object(baseShape).strip().refine(isEventCompatible, 'Invalid event product type').superRefine(refineChargeablePrice).superRefine(refineRenewal);
+export const ProductUpdateDTO = z.object(baseShape).partial().strip().refine(isEventCompatible, 'Invalid event product type')
+  .superRefine(refineChargeablePrice).refine(row => row.expected_updated_at || !Object.keys(renewalFields).some(key => key in row),
+    { path: ['expected_updated_at'], message: 'required' });
 
 export type ProductCreateInput = z.infer<typeof ProductCreateDTO>;
 export type ProductUpdateInput = z.infer<typeof ProductUpdateDTO>;
@@ -209,11 +259,11 @@ const productSession = z.object({
 /** Product as returned by /api/v1/products: the columns of PRODUCT_API_FIELDS as SQL stores them. */
 export const ProductResponseDTO = z.object({
   id: z.uuid(),
-  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required delivery_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
+  ...columns('renewal_enabled renewal_after_sale event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required delivery_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
   ...columns('name slug currency layout_template lead_consent_version lead_consent_text_pl lead_consent_text_en created_at updated_at', z.string()),
   ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier delivery_consent_text_pl delivery_consent_text_en', z.string().nullable()),
-  ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
-  ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
+  ...columns('renewal_price vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
+  ...columns('renewal_duration_days auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
   ...columns('payment_grace_days', z.number().int()),
   sale_quantity_sold: z.number().int().describe('Units sold at the sale price (counted by the system, read-only)'),
   ...columns('preview_video_config content_config marketing_fields', jsonObject),

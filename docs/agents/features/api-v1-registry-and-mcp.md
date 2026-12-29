@@ -57,6 +57,13 @@ lock. The version is the `updated_at` text as read: never convert it to a JS `Da
   like the operations; `POST /products` flattens too. The panel editor sends the version it loaded.
 - Tests: `tests/api/product-course.test.ts`, the refused panel save in `tests/admin-editor-feedback.spec.ts`.
 
+## Product renewal settings
+
+Product reads and writes include `renewal_enabled`, `renewal_price`, `renewal_duration_days` and `renewal_after_sale`.
+Only the seller API and its generated MCP tools expose these settings. PATCH requires `expected_updated_at` for
+any of the four fields. The product RPC checks the version under the same lock as a course edit. A base-only
+edit also checks the [merged renewal settings](temporal-access.md#access-renewal-after-expiry).
+
 ## What a narrow key may see and change
 
 - Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the

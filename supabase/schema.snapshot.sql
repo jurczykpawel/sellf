@@ -1962,6 +1962,60 @@ END $$;
 ALTER FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) OWNER TO postgres;
 
 --
+-- Name: access_renewal_offer(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE p public.products; a public.user_product_access; e record; amount numeric;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL) THEN
+    RETURN jsonb_build_object('reason','unauthenticated');
+  END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('reason','no_access'); END IF;
+  IF a.access_expires_at IS NULL OR a.access_expires_at > now() THEN
+    RETURN jsonb_build_object('reason','active');
+  END IF;
+  -- A dispute opened after expiry may only identify the grant in the order term.
+  IF EXISTS (
+    SELECT 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id = d.transaction_id
+    WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
+      AND (d.account_access @> jsonb_build_array(jsonb_build_object('id',a.id))
+        OR t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text)
+  ) THEN RETURN jsonb_build_object('reason','disputed'); END IF;
+  SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
+  IF e.live THEN RETURN jsonb_build_object('reason','active'); END IF;
+  IF e.live IS DISTINCT FROM false OR e.ends IS NULL OR NOT isfinite(e.ends) OR e.ends > now()
+    OR NOT isfinite(a.access_granted_at) OR a.access_granted_at >= now()
+    -- A refund can clamp the displayed deadline to the last grant start. Only an earlier
+    -- independently entitled period can then qualify, never a zero-length grant alone.
+    OR (a.access_expires_at <= a.access_granted_at AND e.ends >= a.access_granted_at) THEN
+    RETURN jsonb_build_object('reason','no_source');
+  END IF;
+  SELECT * INTO p FROM public.products WHERE id = p_product_id;
+  IF NOT FOUND OR NOT p.is_active OR p.archived_at IS NOT NULL OR p.available_from > now() THEN
+    RETURN jsonb_build_object('reason','unavailable');
+  END IF;
+  IF NOT p.renewal_enabled THEN RETURN jsonb_build_object('reason','disabled'); END IF;
+  IF p.available_until <= now() AND NOT p.renewal_after_sale THEN
+    RETURN jsonb_build_object('reason','sale_ended');
+  END IF;
+  amount := coalesce(p.renewal_price, CASE WHEN public.is_sale_price_active(p.sale_price, p.sale_price_until,
+    p.sale_quantity_limit, p.sale_quantity_sold) THEN p.sale_price ELSE p.price END);
+  RETURN jsonb_build_object('access_id',a.id, 'access_version',a.version, 'currency',upper(p.currency),
+    'unit_price',amount, 'duration_days',coalesce(p.renewal_duration_days, p.auto_grant_duration_days));
+END $$;
+
+
+ALTER FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
+
+--
 -- Name: add_access_grant_source_to_event(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11259,6 +11313,10 @@ CREATE TABLE public.products (
     delivery_consent_required boolean DEFAULT false NOT NULL,
     delivery_consent_text_pl text,
     delivery_consent_text_en text,
+    renewal_enabled boolean DEFAULT false NOT NULL,
+    renewal_price numeric,
+    renewal_duration_days integer,
+    renewal_after_sale boolean DEFAULT false NOT NULL,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -13678,7 +13736,8 @@ BEGIN
       IF before_row.updated_at IS DISTINCT FROM expected_version::timestamptz THEN
         RAISE EXCEPTION 'Product changed' USING ERRCODE = '55000', DETAIL = 'stale_product';
       END IF;
-    ELSIF product_data ? 'content_config'
+    ELSIF product_data ?| ARRAY['renewal_enabled','renewal_price','renewal_duration_days','renewal_after_sale']
+       OR product_data ? 'content_config'
         AND coalesce(before_row.content_config->'sections', '[]') NOT IN ('[]', 'null')
         AND product_data->'content_config' IS DISTINCT FROM before_row.content_config THEN
       RAISE EXCEPTION 'Product version required' USING ERRCODE = '55000', DETAIL = 'version_required';
@@ -16451,7 +16510,11 @@ BEGIN
     ||coalesce(nullif(saved_context,'')::jsonb,'{}')
     ||jsonb_build_object('sourceOrder',jsonb_build_object('id',t.id,'orderNumber',t.order_number)))::text,true);
   SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
-  IF NOT e.live AND NOT e.manual_set AND NOT EXISTS (SELECT 1 FROM public.payment_disputes d
+  -- Keep a valid earlier period on the same row for a later renewal.
+  IF NOT e.live AND NOT e.manual_set
+    AND NOT (e.ends IS NOT NULL AND isfinite(e.ends) AND EXISTS (
+      SELECT 1 FROM public.products WHERE id = p_product_id AND renewal_enabled))
+    AND NOT EXISTS (SELECT 1 FROM public.payment_disputes d
     WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = current_access.id::text)) THEN
     DELETE FROM public.user_product_access WHERE id = current_access.id;
@@ -18543,6 +18606,45 @@ ALTER FUNCTION public.validate_payment_transaction(transaction_id uuid) OWNER TO
 
 COMMENT ON FUNCTION public.validate_payment_transaction(transaction_id uuid) IS '@graphql({"include": false})';
 
+
+--
+-- Name: validate_product_renewal(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.validate_product_renewal() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE amount numeric; factor integer;
+BEGIN
+  IF NOT NEW.renewal_enabled THEN RETURN NEW; END IF;
+  IF NEW.product_type <> 'one_time' OR NEW.event_mode OR NEW.allow_custom_price OR NEW.is_bundle
+    OR NEW.checkout_template = 'tip-jar'
+    OR NEW.checkout_profile @? '$.modules[*] ? (@.id == "participants" || (@.id == "quantity" && (@.min != 1 || @.max != 1)))' THEN
+    RAISE EXCEPTION 'renewal_enabled' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.auto_grant_duration_days IS NULL OR NEW.auto_grant_duration_days NOT BETWEEN 1 AND 3650 THEN
+    RAISE EXCEPTION 'renewal_enabled requires auto_grant_duration_days' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.renewal_duration_days NOT BETWEEN 1 AND 3650 THEN
+    RAISE EXCEPTION 'renewal_duration_days' USING ERRCODE = '23514';
+  END IF;
+  factor := public.currency_minor_factor(NEW.currency);
+  -- The regular price must also work when a promotion ends.
+  FOREACH amount IN ARRAY ARRAY[coalesce(NEW.renewal_price, NEW.price),
+    CASE WHEN NEW.renewal_price IS NULL AND public.is_sale_price_active(NEW.sale_price, NEW.sale_price_until,
+      NEW.sale_quantity_limit, NEW.sale_quantity_sold) THEN NEW.sale_price END]
+  LOOP
+    IF amount NOT BETWEEN public.currency_minimum_charge(NEW.currency) AND 99999999
+       OR trunc(amount * factor) <> amount * factor THEN
+      RAISE EXCEPTION 'renewal_price' USING ERRCODE = '23514';
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $_$;
+
+
+ALTER FUNCTION public.validate_product_renewal() OWNER TO postgres;
 
 --
 -- Name: validate_seller_embed_origins(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -25362,6 +25464,13 @@ CREATE TRIGGER validate_lead_consent_version BEFORE UPDATE OF lead_consent_versi
 
 
 --
+-- Name: products validate_product_renewal; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER validate_product_renewal BEFORE INSERT OR UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.validate_product_renewal();
+
+
+--
 -- Name: user_product_access z_retain_independent_access; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -29268,6 +29377,8 @@ function | public.access_independent_grant(p_kind text, p_granted timestamp with
 function | public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) | service_role | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | postgres | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | service_role | EXECUTE | postgres | -
+function | public.access_renewal_offer(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.access_renewal_offer(p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | service_role | EXECUTE | postgres | -
 function | public.add_event_contract_fields() | postgres | EXECUTE | postgres | -
@@ -30106,6 +30217,8 @@ function | public.validate_lead_consent_version() | postgres | EXECUTE | postgre
 function | public.validate_lead_consent_version() | service_role | EXECUTE | postgres | -
 function | public.validate_payment_transaction(transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public.validate_payment_transaction(transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public.validate_product_renewal() | postgres | EXECUTE | postgres | -
+function | public.validate_product_renewal() | service_role | EXECUTE | postgres | -
 function | public.validate_seller_embed_origins() | postgres | EXECUTE | postgres | -
 function | public.validate_seller_embed_origins() | service_role | EXECUTE | postgres | -
 function | public.verify_api_key(p_key_hash text) | postgres | EXECUTE | postgres | -

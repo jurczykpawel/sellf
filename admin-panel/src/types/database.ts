@@ -3773,6 +3773,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -3848,6 +3852,10 @@ export type Database = {
           product_type?: string
           recurring_price?: number | null
           refund_period_days?: number | null
+          renewal_after_sale?: boolean
+          renewal_duration_days?: number | null
+          renewal_enabled?: boolean
+          renewal_price?: number | null
           sale_price?: number | null
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
@@ -3923,6 +3931,10 @@ export type Database = {
           product_type?: string
           recurring_price?: number | null
           refund_period_days?: number | null
+          renewal_after_sale?: boolean
+          renewal_duration_days?: number | null
+          renewal_enabled?: boolean
+          renewal_price?: number | null
           sale_price?: number | null
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
@@ -5987,6 +5999,10 @@ export type Database = {
         }
         Returns: Json
       }
+      access_renewal_offer: {
+        Args: { p_product_id: string; p_user_id: string }
+        Returns: Json
+      }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean
@@ -7554,6 +7570,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -7956,6 +7976,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -8046,6 +8070,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -8148,6 +8176,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null

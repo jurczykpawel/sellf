@@ -66,6 +66,10 @@ export interface Product {
   available_until?: string | null
   // Auto-grant access duration for users
   auto_grant_duration_days?: number | null
+  renewal_enabled?: boolean
+  renewal_price?: number | null
+  renewal_duration_days?: number | null
+  renewal_after_sale?: boolean
   // Content delivery fields (clean implementation)
   content_delivery_type: ContentDeliveryType
   content_config: ProductContentConfig

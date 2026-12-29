@@ -17,7 +17,7 @@ export interface AccessRowLike {
 export function filterActiveAccess<T extends AccessRowLike>(rows: T[], now: Date = new Date()): T[] {
   return rows.filter((row) => {
     if (row.product === null || row.product === undefined) return false;
-    if (row.access_expires_at && new Date(row.access_expires_at) < now) return false;
+    if (row.access_expires_at && new Date(row.access_expires_at) <= now) return false;
     return true;
   });
 }

@@ -498,6 +498,38 @@ In the panel, a save of a product that changed while it was being edited is refu
 
 `PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, other fields of a course product save as before, but a change of its `content_config` returns **400** (`error.details.expected_updated_at`). The layout is removed only by `flatten`, and a course product stays on content delivery until then.
 
+### Access renewal after expiry
+
+Use `POST /products` or `PATCH /products/{id}` to configure paid renewal. Read the settings with `GET /products/{id}`.
+The MCP tools are `create_product`, `update_product` and `get_product`. These settings are private to the seller.
+
+For example, a free recording has 30 days of access and its sale has ended. To allow a previous buyer to renew for
+49 PLN for another 30 days, copy the exact `updated_at` from the last read into the PATCH body.
+
+```json
+{
+  "expected_updated_at": "2026-05-04T10:00:00.123456+00:00",
+  "renewal_enabled": true,
+  "renewal_price": 49,
+  "renewal_duration_days": null,
+  "renewal_after_sale": true
+}
+```
+
+Both switches default to `false`. Both overrides default to `null`. Send `null` to restore the current product price
+(including an active sale) or the default period (`auto_grant_duration_days`). The price uses major currency units,
+must meet the currency minimum and precision, and cannot exceed 99,999,999. A free product needs a paid
+`renewal_price`. Both the default and any override must be 1–3650 days.
+
+Use a one-time product with a fixed price. Events, subscriptions, tips, buyer-set prices, whole bundles and checkout
+profiles with multiple units or participants are excluded. A bundle component can qualify through its own expired access.
+Only the confirmed account that held the access can qualify. Revocation or an open dispute prevents renewal.
+`renewal_after_sale` only lifts the `available_until` limit. The product must be active, unarchived and past its start date.
+
+PATCH requires `expected_updated_at` for any of the four settings. A missing version returns **400**, a stale one **409**.
+Sellf checks the resulting product even when only the base price, currency or duration changes. An invalid combination
+returns **400** with the field name in `error.details`. Setting `renewal_enabled` to `false` leaves saved overrides inactive.
+
 ### Deleting products and the archive
 
 In the panel, open **Products** and select the **Archive** filter to see retired offers. Removing a product with history archives it. Restoring leaves it inactive; review its settings and enable sales separately. Buyers keep their granted access. To enable a restored product, click **Inactive** in its product-list row, or focus that button and press Enter.
