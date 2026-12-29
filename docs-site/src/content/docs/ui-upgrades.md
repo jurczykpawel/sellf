@@ -102,7 +102,8 @@ afterwards (the previous folder is in `.backup/public` until the next update).
 Starting with the update to 2026.12.7, the standalone updater briefly runs the
 new version on a separate local port before replacing files or applying migrations.
 The shop is offline during the check. Stripe retries webhook deliveries later.
-If startup fails or the shop port is busy, the updater restarts the installed version. When an earlier update was interrupted while replacing files, it restores the previous version from the backup instead.
+If the trial fails or the shop port is busy, the updater restarts the installed version.
+On a retry after an interruption, it restores the previous version from the backup.
 Missing defaults added to `.env.local` stay in place. If PM2 cannot confirm the
 restart, check the shop and run `pm2 status` on the server.
 
@@ -130,10 +131,11 @@ path when available. If the log reports an unknown migration outcome, check
 folder with the previous code are in the update log. An empty or unreadable registry answer does not prove
 that the database is unchanged.
 
-From the moment the running version stops until the new one is up, the shop shows the maintenance
-page: the updater creates `<stack>/admin-panel/MAINTENANCE` and deletes it on success, on a restore
-of the previous code and on an early stop. After `migration_state_unknown` the file stays, so the
-shop takes no orders even if the application is started; see [Maintenance mode](/maintenance/).
+The updater enables maintenance mode before stopping the application and removes
+its own `<stack>/admin-panel/MAINTENANCE` file when the attempt ends.
+It keeps the file if the migration outcome is unknown (`migration_state_unknown`).
+It also leaves any file created by the seller in place.
+See [Maintenance mode](/maintenance/).
 
 If the registry shows none of the pending migrations, the panel updater checks
 again. It waits 15 seconds after a database error with a SQLSTATE code. If the
@@ -141,14 +143,11 @@ connection drops or the reply lacks that code, it waits 70 seconds because
 the database may still commit the changes. With longer custom timeouts the
 migration may finish after the second check.
 
-Before replacing files, the updater waits for PM2 to confirm that the application
-stopped. If PM2 does not confirm it, the update ends before any file or the database
-changes. If the failed stop attempt still took the application down, the updater
-starts it again. The shop keeps running the installed version only when PM2
-confirms the process is running. If it does not, the panel says so plainly: files
-and the database are unchanged, but it is not known whether the shop is running.
-Check it on the server with `pm2 status <process name>` and start a stopped process
-with `pm2 start <process name>`.
+Before replacing files, the updater checks with PM2 that the application has stopped.
+If the stop fails, the updater tries to bring the shop back.
+After an interrupted update or database return, retry the command.
+Leave `.sellf-swap` and `.backup` in place. If the updater cannot confirm startup,
+check `pm2 status` and the update log.
 
 The latest release is found through the `github.com/<repo>/releases/latest`
 redirect and release files are downloaded from `releases/download/<tag>/`. Neither
@@ -214,11 +213,11 @@ From 2026.12.7 the panel attempts a database backup before maintenance. If the d
 
 When upgrading from 2026.12.7 to 2026.12.8, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. A shop on 2026.12.6 or older that updates straight to 2026.12.8 gets the backup file only. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
 
-**If the previous code is running and the database stayed on 2026.12.8**, your shop can keep taking orders on 2026.12.7. Your orders are safe. Run the update again. The updater skips the migration that already ran and keeps the orders placed since then. You cannot use `--restore-database` from the restored 2026.12.7 code.
+**If 2026.12.7 is running and the database stayed on 2026.12.8**, run the update again. The updater skips the migration that already ran and keeps the orders placed since then. Starting the app leaves the seller’s maintenance settings in effect. The shop cannot take orders during maintenance. You cannot use `--restore-database` from the restored 2026.12.7 code.
 
 **Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes.
 
-The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to restart the installed version and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If the restart does not work, run `pm2 start <name>`.
+The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to bring the shop back and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If startup is unconfirmed, check `pm2 status` and the update log.
 
 New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear.
 

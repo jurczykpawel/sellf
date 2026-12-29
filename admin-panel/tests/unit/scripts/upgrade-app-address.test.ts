@@ -69,7 +69,7 @@ async function update(
   copyFileSync(path.join(dir, '.env.local'), path.join(dir, 'backup/.env.local'));
   const step = restore
     ? `BACKUP_DIR="$DIR/backup" TMP_DIR="$DIR"
-SWAP_FILE="$DIR/.sellf-swap" MAINTENANCE_FILE="$DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
+RESTORE_CODE=true SWAP_FILE="$DIR/.sellf-swap" MAINTENANCE_FILE="$DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
 maintenance_on_exit() { :; }
 ${block('rollback_code() {', '# ===== STEP 6: STOP PM2')}
 export START_DELAY_MS=${restore.startsAfterMs}
@@ -128,7 +128,7 @@ describe('upgrade.sh application address', () => {
 
   it('brings a slow restored version back on the previous address', async () => {
     const run = await update('::1', [], { startsAfterMs: 4000 });
-    expect(run.result).toBe('0 ::');
+    expect(run.result).toBe('1 ::');
     expect(run.publicStatus).toBe('200');
     expect(run.log).toContain('WARNING: The restored version did not answer');
   }, 30_000);
@@ -138,7 +138,7 @@ describe('upgrade.sh application address', () => {
   });
 
   it('restores on HOSTNAME from .env.local', async () => {
-    expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('0 ::');
+    expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('1 ::');
   }, 30_000);
 
   it.each([
@@ -148,7 +148,7 @@ describe('upgrade.sh application address', () => {
     expect((await update('::1', [], undefined, shell)).result).toBe('0 ::');
     expect((await update(null, [], undefined, shell)).result).toBe('0 ::');
     const restored = await update('::1', [], { startsAfterMs: 4000 }, shell);
-    expect(restored.result).toBe('0 ::');
+    expect(restored.result).toBe('1 ::');
     expect(restored.publicStatus).toBe('200');
   }, 60_000);
 

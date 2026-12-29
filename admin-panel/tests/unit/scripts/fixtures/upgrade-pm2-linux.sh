@@ -9,6 +9,7 @@ install=/opt/sellf/admin-panel
 if [ "${1:-}" = trial ]; then
   root=$(mktemp -d)
   export PM2_BIN=/root/.bun/bin/pm2 PM2_NAME=sellf-trial INSTALL_DIR="$root/shop"
+  export RESTORE_CODE=false DB_SQL="" RETURN_TO_MIGRATION=unused
   export TMP_DIR="$root/work" EXTRACT_DIR="$root/work/release" LOG_FILE="$root/log" PROGRESS_FILE="$root/status"
   trap '"$PM2_BIN" kill; rm -rf "$root"' EXIT
   mkdir -p "$INSTALL_DIR" "$EXTRACT_DIR/.next/standalone/admin-panel"

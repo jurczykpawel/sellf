@@ -15,7 +15,7 @@ on a separate OS-assigned port on 127.0.0.1 (startup_check, 60%). The child
 uses the configured V8 limit and loads .env.local when present. After HTTP 200
 on /api/health the runner stops and reaps the child, then checks that the
 shop port is free before replacing files.
-Failure restarts the installed PM2 entry (startup_check_failed, or
+Failure restarts the installed PM2 entry on a fresh attempt (startup_check_failed, or
 startup_check_failed_offline without online confirmation). No migrations run.
 Health may increment rate-limit counters. The normal post-migration check still applies.
 
@@ -27,7 +27,7 @@ runner. Stage 2 refreshes only managed artifacts in `.backup`, removes the legac
 `.backup/.env.local` and excludes every `.env.local` before copying code.
 The installation's root `.env.local` stays in place, including during rollback.
 The runner appends missing defaults and copies the live file beside the restored
-`server.js` before loading PM2's environment. Manual restores must do the same
+`server.js` before starting the application. Manual restores must do the same
 and restore only managed code, never overlay the whole backup directory. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
 `MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
@@ -68,7 +68,7 @@ SQLSTATE.
 The build archive ships real `public/` and `.next/static` directories inside
 `standalone/`; the runner replaces them with links to the installed ones, so files
 added to `$INSTALL_DIR/public` are served (the next upgrade replaces that folder).
-Before swapping files the runner requires `pm2 stop` to succeed and `pm2 jlist` to
+Before a fresh swap the runner requires `pm2 stop` to succeed and `pm2 jlist` to
 report the process stopped; otherwise it ends with `pm2_stop_failed` before any
 file or database change and starts the installed version again if the stop
 attempt left it down. When PM2 then does not report it online, the code is
@@ -125,17 +125,20 @@ The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
-Stage 2 creates `.backup/.complete` only after tar finishes. Before PM2 stops it
-checks that the marker can be hard-linked to `.sellf-swap` in the installation
-directory, and refuses with the shop still running when it cannot. The link exists
-from the first replaced file until the new version confirms its start or the code
-rollback ends; `rollback_code` puts it back before it touches a file. A retry that
-finds it reuses the backup only if both names still refer to the same file, and a
-failed trial start then restores that backup instead of restarting the installed
-files. A successful code rollback also clears the maintenance marker of an earlier
-interrupted update, leaving operator files and unknown migration markers alone.
-The message that the shop accepts orders needs a confirmed start of the previous
-version and no maintenance file.
+After tar finishes (or the seller confirms a manual return), the runner saves
+the PM2 name in `.backup/.complete` and hard-links it to `.sellf-swap` before
+maintenance or PM2 stop. Failure to link leaves the shop online. Both paths
+validate the link on retry and reuse the backup and process name. A missing
+PM2 entry confirmed by `jlist` after an interrupted delete counts as stopped.
+Only a fresh attempt before file replacement can restart the installed entry.
+After a swap, a verified database return or an interruption, `rollback_code`
+restores the backup, loading the environment before deleting the PM2 entry
+and copying `version.txt` last among the application files. The only managed
+script, `scripts/upgrade.sh`, is replaced atomically once the restored server
+answers. A matching backup and marker allow a code-only retry even after
+`version.txt` changed. Only a confirmed start clears the link and earlier upgrade maintenance. A failed health check leaves
+the link for another try. Operator files stay, and an earlier unknown migration
+marker requires a successful update or verified manual return.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
 snapshot and takes ACCESS SHARE locks on all source tables before copying
 the first one. Writes can continue while TRUNCATE and table rewrites wait.
@@ -168,7 +171,7 @@ The return transaction restores the shop’s saved object, column and postgres
 default privileges,
 including PUBLIC and grant options, and aborts on any mismatch. A refusal
 preserves the upgraded database. If the restored 12.7 app starts on 12.8,
-the shop can keep taking orders. Retry the upgrade to skip the applied migration
+sales still depend on the seller’s maintenance settings. Retry the upgrade to skip the applied migration
 and retain those orders. An unreadable outcome keeps maintenance on.
 After a lost response, a registry ending at 12.7 also requires a catalog check
 against the 12.7 manifest before the runner restores just the code. The probe
@@ -180,7 +183,7 @@ leaves the installed code in place and asks the operator to check the database.
 When the registry still shows 12.8, the manual command displays new orders,
 accounts and changed tables.
 After RESTORE, enable maintenance and confirm the PM2 stop before exporting.
-If verification fails, restart the installed version, check PM2 and remove
+If verification fails, recover the shop through `rollback_code` and remove
 this run's maintenance marker without calling the restore RPC. Send the original
 counts and table list with the public/private row version digest taken after
 PM2 stopped, just before export. The return checks the digest under the same

@@ -67,6 +67,7 @@ it.each([
     log() { :; }
     sleep() { echo "wait $1"; }
     restore_rpc() { return 1; }
+    rollback_code() { :; }
     pending_registry_state() { echo registry >&3; echo all; }
     exec 3>&1
     echo '${status}' >"$TMP_DIR/migration-response.status"
@@ -147,9 +148,11 @@ it.each([0, 1])('after a lost return answer, an empty registry counts only with 
 const earlier = '{"reason":"upgrade","started_at":"2026-12-29T00:00:00Z","run":"' + '0'.repeat(32) + '"}';
 it.each([
   ['an earlier interrupted update', earlier, 0, false, true],
-  ['the seller', 'closed for stocktaking', 0, true, false],
-  ['an earlier interrupted update, restored version unconfirmed', earlier, 1, false, false],
-] as const)('after the code rollback handles maintenance left by %s', (_, marker, started, stays, accepting) => {
+  ['a manual return after a lost response', earlier.replace('upgrade', 'migration_state_unknown'), 0, false, true],
+  ['the seller', 'closed for stocktaking', 0, true, true],
+  ['an earlier interrupted update, restored version unconfirmed', earlier, 1, true, false],
+] as const)('after the code rollback handles maintenance left by %s', (_, marker, started, stays, confirmed) => {
+  const manual = marker.includes('migration_state_unknown');
   const part = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const result = spawnSync('bash', ['-c', `
     set -eu
@@ -168,22 +171,25 @@ it.each([
     ${part('MAINTENANCE_OURS=""', 'maintenance_current() {')}
     ${part('maintenance_current() {', '# Writes this run')}
     ${part('maintenance_on_exit() {', '# maintenance-file:end')}
-    ${part('rollback_code() {', '\n}\n')}
-    }
+    RESTORE_CODE=true SELLF_MAINTENANCE=true
+    ln "$BACKUP_DIR/.complete" "$SWAP_FILE"
+    ${part('rollback_code() {', '# ===== STEP 6: STOP PM2')}
     echo '${marker}' >"$MAINTENANCE_FILE"
-    MAINTENANCE_EARLIER='${marker === earlier ? earlier : ''}' DB_MESSAGE=" Database remains upgraded. Backup: copy"
-    rollback_code
+    MAINTENANCE_EARLIER='${marker.startsWith('{') ? marker : ''}' DB_MESSAGE=" ${manual ? 'Database restored.' : 'Database remains upgraded. Backup: copy'}"
+    rollback_code ${manual ? 'success' : ''} || echo unconfirmed
     maintenance_on_exit
     [ ! -e "$MAINTENANCE_FILE" ] || echo maintenance-stays
     [ ! -e "$SWAP_FILE" ] || echo marker-stays
   `], { encoding: 'utf8' });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout.includes('maintenance-stays')).toBe(stays);
-  expect(result.stdout.includes('accepting orders')).toBe(accepting);
-  expect(result.stdout).not.toContain('marker-stays');
+  expect(result.stdout).not.toContain('accepting orders');
+  expect(result.stdout.includes('running ' + pair.from)).toBe(confirmed && !manual);
+  expect(result.stdout.includes('startup was not confirmed')).toBe(!confirmed);
+  expect(result.stdout.includes('marker-stays')).toBe(!confirmed);
 });
 
-it('keeps the backup marked when a code rollback without a swap stops halfway', () => {
+it('keeps the backup marked when a code rollback stops halfway', () => {
   const rollback = source.slice(source.indexOf('rollback_code() {'), source.indexOf('\n}\n', source.indexOf('rollback_code() {')));
   const result = spawnSync('bash', ['-c', `
     INSTALL_DIR=$(mktemp -d)
@@ -192,12 +198,15 @@ it('keeps the backup marked when a code rollback without a swap stops halfway', 
     mkdir -p "$BACKUP_DIR/.next/standalone"
     touch "$BACKUP_DIR/.next/standalone/server.js" "$BACKUP_DIR/.complete"
     log() { :; }
-    cp() { return 1; }
+    RESTORE_CODE=true
+    ln "$BACKUP_DIR/.complete" "$SWAP_FILE"
+    load_pm2_environment() { :; }
+    cp() { echo copying; return 1; }
     ${rollback}
     }
     rollback_code || [ ! "$SWAP_FILE" -ef "$BACKUP_DIR/.complete" ] || echo marked
   `], { encoding: 'utf8' });
-  expect(result.stdout.trim()).toBe('marked');
+  expect(result.stdout.trim()).toBe('copying\nmarked');
 });
 
 it('leaves the shop running and unchanged when the swap marker cannot be linked', () => {
@@ -207,6 +216,7 @@ it('leaves the shop running and unchanged when the swap marker cannot be linked'
     trap 'rm -rf "$INSTALL_DIR"' EXIT
     echo ${pair.from} >"$INSTALL_DIR/version.txt"
     log() { :; }
+    PM2_NAME=fixture
     ln() { return 1; }
     fail_unchanged() { echo "refused: $2"; exit 1; }
     ${pair.shell}

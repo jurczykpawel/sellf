@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { pair } from './fixtures/database-return';
 import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
@@ -204,6 +204,8 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   directories.push(dir);
   const health = createServer((_, response) => response.end('healthy'));
   await new Promise<void>(resolve => health.listen(0, '127.0.0.1', resolve));
+  // A later manual return in the same test checks the restored server too.
+  onTestFinished(() => new Promise<void>(resolve => health.close(() => resolve())));
   const address = health.address();
   if (!address || typeof address === 'string') throw new Error('Missing health address');
   const port = await freePort();
@@ -226,9 +228,18 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
   writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
   writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n', { mode: 0o755 });
+  writeFileSync(path.join(dir, 'pm2-state'), 'online');
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
-if [ "$1" = start ]; then head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; fi
-if [ "$1" = jlist ]; then echo '[]'; fi
+state="$FIXTURE_DIR/pm2-state"
+case "$1" in
+  stop|restart) [ -f "$state" ] || exit 1
+    if [ "$1" = stop ]; then echo stopped > "$state"; else echo online > "$state"; fi ;;
+  delete) rm -f "$state" ;;
+  start) echo online > "$state"
+    head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started" ;;
+  jlist) if [ -f "$state" ]; then echo '[{"name":"sellf-fixture","pm2_env":{"status":"'$(cat "$state")'"}}]'
+    else echo '[]'; fi ;;
+esac
 `, { mode: 0o755 });
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
@@ -259,28 +270,24 @@ log() {
 }
 ${between(source, '# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== FIREWALL CHECK =====')}
 `);
-  try {
-    const env: NodeJS.ProcessEnv = { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' };
-    const harness = path.join(dir, 'harness.sh');
-    if ('interrupt' in previous && previous.interrupt) {
-      await expect(execute('bash', [harness], { env: { ...env, INTERRUPT: previous.interrupt } }))
-        .rejects.toMatchObject({ signal: 'SIG' + previous.interrupt });
-      if ((previous.at ?? 'swap') === 'swap') expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
-      rmSync(path.join(dir, 'health'), { force: true });
-      if (previous.retry === 'rejectedMigration') {
-        for (const name of Object.keys(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), 'select missing_column;');
-      }
-      if (previous.retry === 'failedTrial') env.PROBE_CASE = 'crash';
-      mkdirSync(path.join(dir, 'scratch'), { recursive: true });
+  const env: NodeJS.ProcessEnv = { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' };
+  const harness = path.join(dir, 'harness.sh');
+  if ('interrupt' in previous && previous.interrupt) {
+    await expect(execute('bash', [harness], { env: { ...env, INTERRUPT: previous.interrupt } }))
+      .rejects.toMatchObject({ signal: 'SIG' + previous.interrupt });
+    if ((previous.at ?? 'swap') === 'swap') expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
+    rmSync(path.join(dir, 'health'), { force: true });
+    if (previous.retry === 'rejectedMigration') {
+      for (const name of Object.keys(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), 'select missing_column;');
     }
-    const code = await execute('bash', [harness], {
-      env,
-    }).then(() => 0).catch((error: { code: number }) => error.code);
-    const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8') : '';
-    return { dir, code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
-  } finally {
-    await new Promise<void>(resolve => health.close(() => resolve()));
+    if (previous.retry === 'failedTrial') env.PROBE_CASE = 'crash';
+    mkdirSync(path.join(dir, 'scratch'), { recursive: true });
   }
+  const code = await execute('bash', [harness], {
+    env,
+  }).then(() => 0).catch((error: { code: number }) => error.code);
+  const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8') : '';
+  return { dir, code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
 }
 
 const tableExists = (table: string) => psql(`SELECT to_regclass('${table}') IS NOT NULL;`) === 't';
@@ -473,14 +480,23 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
 
   it.each(['rejectedMigration', 'failedTrial'] as const)('keeps the previous server when the retry has a %s', async retry => {
     expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
-    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure',
-      { interrupt: 'KILL', at: 'swapped', retry });
-    expect(run.code, run.log).toBe(1);
-    expect((await registry()).at(-1)).toBe(pair.fromMigration);
-    expect(run.started, run.log).toBe('old-code');
-    expect(installed(run.dir, server)).toBe('old-code');
-    expect(installed(run.dir, 'version.txt')).toBe(pair.from);
-    expect(left(run.dir), run.log).toEqual([]);
+    const timeout = () => psql(`select coalesce((select format('set statement_timeout = %L', option_value)
+      from pg_options_to_table(proconfig) where option_name='statement_timeout'), 'reset statement_timeout')
+      from pg_proc where oid='public.apply_migration(text,text,text)'::regprocedure`);
+    const before = timeout();
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure',
+        { interrupt: 'KILL', at: 'swapped', retry });
+      expect(run.code, run.log).toBe(1);
+      expect((await registry()).at(-1)).toBe(pair.fromMigration);
+      expect(run.started, run.log).toBe('old-code');
+      expect(installed(run.dir, server)).toBe('old-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.from);
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      psql(`alter function public.apply_migration(text,text,text) ${before}`);
+      expect(timeout()).toBe(before);
+    }
   }, 120_000);
 
   it('runs the new version after a retried swap and keeps the previous one in the backup', async () => {
@@ -628,7 +644,7 @@ esac`);
     try {
       const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, 'startupFailure');
       if (fault === 'after') expect(result.log).toContain('SQLSTATE 57014');
-      else expect(result.progress.message).toMatch(/shop.*accepting orders.*orders are safe.*Run the update again/i);
+      else expect(result.progress.message).toMatch(/running.*2026\.12\.7.*orders are safe.*Run the update again/i);
       expect(result.log).not.toContain('private row contents');
       expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');
       expect(result.started).toBe('new-codeold-code');
@@ -758,8 +774,6 @@ esac`);
         expect(JSON.parse(read('progress.json'))).toMatchObject({ step: 'failed', message: expect.stringContaining('Interrupted.') });
         await cancelled();
       }
-      signal = 'SIGINT';
-      expect((await restore({ PM2_CASE: 'norestart' })).stderr).toContain('pm2 start sellf-fixture');
       signal = 'silence';
       expect(await restore({ RPC_TIMEOUT_SECONDS: '3' })).toMatchObject({ code: 1, stderr: expect.stringContaining('Restarted sellf-fixture') });
       await cancelled();
@@ -767,6 +781,9 @@ esac`);
       const refused = await restore({ PM2_CASE: 'stopfail' });
       expect(refused.stderr).toContain(JSON.parse(read('progress.json')).message);
       expect(refused.stderr).toContain('PM2 could not stop sellf-fixture');
+      signal = 'SIGINT';
+      expect((await restore({ PM2_CASE: 'norestart' })).stderr).toContain('pm2 start sellf-fixture');
+      expect(read('install/.sellf-swap')).toBe('sellf-fixture');
       signal = 'during return';
       expect(await restore()).toMatchObject({ code: 0 });
       expect(await registry()).not.toContain(version);

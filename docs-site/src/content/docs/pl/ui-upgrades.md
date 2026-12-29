@@ -104,7 +104,8 @@ Od aktualizacji do 2026.12.7 aktualizator standalone uruchamia nową wersję na
 próbę na osobnym porcie lokalnym, zanim podmieni pliki i wykona migracje.
 W tym czasie sklep jest niedostępny. Stripe ponowi wysyłkę webhooków.
 Jeśli próba się nie powiedzie lub port sklepu będzie zajęty, aktualizator
-ponownie uruchomi dotychczasową wersję. Jeśli wcześniejszą aktualizację przerwano w trakcie podmiany plików, zamiast tego przywróci poprzednią wersję z kopii. Brakujące ustawienia dopisane do `.env.local` zostaną zachowane.
+uruchomi dotychczasową wersję. Przy ponowieniu przerwanej aktualizacji
+przywróci ją z kopii. Brakujące ustawienia dopisane do `.env.local` zostaną zachowane.
 Jeśli PM2 nie potwierdzi uruchomienia, sprawdź sklep i wykonaj `pm2 status` na serwerze.
 
 Od 2026.12.0 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc
@@ -132,11 +133,11 @@ Dokładny zakres wersji i katalog z poprzednim kodem podaje log
 aktualizacji. Pusta lub nieczytelna odpowiedź rejestru nie dowodzi, że baza się nie
 zmieniła.
 
-Od zatrzymania działającej wersji do uruchomienia nowej sklep pokazuje stronę przerwy technicznej:
-aktualizator tworzy `<stack>/admin-panel/MAINTENANCE` i usuwa go po sukcesie, po przywróceniu
-poprzedniego kodu i przy wcześniejszym zakończeniu. Po `migration_state_unknown` plik zostaje, więc
-sklep nie przyjmuje zamówień, nawet jeśli aplikacja zostanie uruchomiona; zobacz
-[Przerwa w działaniu](/pl/maintenance/).
+Przed zatrzymaniem aplikacji aktualizator włącza przerwę techniczną.
+Usuwa swój plik `<stack>/admin-panel/MAINTENANCE` po zakończeniu próby.
+Jeśli wynik migracji jest nieznany (`migration_state_unknown`), plik zostaje.
+Aktualizator pozostawia też plik utworzony przez sprzedawcę.
+Zobacz [Przerwa w działaniu](/pl/maintenance/).
 
 Jeśli rejestr nie pokazuje żadnej z oczekiwanych migracji, aktualizator z panelu
 sprawdza go ponownie. Po błędzie z kodem SQLSTATE czeka 15 s. Gdy połączenie
@@ -144,14 +145,11 @@ się zerwie lub odpowiedź nie zawiera takiego kodu, czeka 70 s, bo baza może
 jeszcze zatwierdzić zmiany. Przy niestandardowych, dłuższych limitach czasu
 migracja może zakończyć się po drugim odczycie.
 
-Przed podmianą plików aktualizator czeka na potwierdzenie z PM2, że aplikacja się
-zatrzymała. Jeśli PM2 tego nie potwierdzi, aktualizacja kończy się, zanim zmieni się
-jakikolwiek plik albo baza. Jeśli nieudana próba zatrzymania jednak wyłączyła
-aplikację, aktualizator uruchamia ją ponownie. Sklep działa dalej na dotychczasowej
-wersji tylko wtedy, gdy PM2 potwierdzi, że proces działa. Jeśli nie potwierdzi,
-panel mówi wprost: pliki i baza są bez zmian, ale nie wiadomo, czy sklep działa.
-Sprawdź wtedy na serwerze `pm2 status <nazwa procesu>`, a zatrzymany proces uruchom
-poleceniem `pm2 start <nazwa procesu>`.
+Przed podmianą plików aktualizator sprawdza w PM2, czy aplikacja się zatrzymała.
+Jeśli zatrzymanie się nie uda, próbuje przywrócić sklep. Po przerwaniu aktualizacji
+lub powrotu bazy ponów polecenie. Zostaw plik `.sellf-swap` i katalog `.backup`
+na miejscu. Jeśli aktualizator nie potwierdzi startu, sprawdź `pm2 status`
+i dziennik aktualizacji.
 
 Najnowsze wydanie jest ustalane przez przekierowanie `github.com/<repo>/releases/latest`,
 a pliki wydania są pobierane z `releases/download/<tag>/`. Żadne z nich nie liczy się
@@ -217,11 +215,11 @@ Od wersji 2026.12.7 aktualizator z panelu próbuje zapisać kopię bazy przed pr
 
 Przy przejściu z 2026.12.7 na 2026.12.8 aktualizator tworzy dodatkową kopię w transakcji migracji. Jeśli nowa wersja nie wystartuje, próbuje przywrócić bazę przed uruchomieniem poprzedniej wersji. Nowe zamówienie, zwrot, konto lub inna zmiana danych blokuje powrót bazy. Wyjątkiem są liczniki limitów zapytań. Baza może zostać w nowej wersji również przy różnicy struktury, braku wzorca, aktualizacji ze starszej wersji lub przekroczeniu limitu czasu. Sklep z wersją 2026.12.6 lub starszą, który przechodzi od razu na 2026.12.8, dostaje tylko kopię w pliku. Wynik i ścieżkę pliku znajdziesz w dzienniku. Jeśli rejestr nie potwierdzi wyniku, sklep pozostanie zatrzymany.
 
-**Jeśli poprzedni kod już działa, a baza pozostała w wersji 2026.12.8**, sklep w wersji 2026.12.7 nadal przyjmuje zamówienia. Twoje zamówienia są bezpieczne. Ponów aktualizację. Aktualizator pominie wykonaną migrację i zachowa zamówienia złożone od tego czasu. Po przywróceniu kodu 2026.12.7 nie można już użyć `--restore-database` do cofnięcia tej aktualizacji.
+**Jeśli działa wersja 2026.12.7, a baza pozostała w wersji 2026.12.8**, ponów aktualizację. Aktualizator pominie wykonaną migrację i zachowa zamówienia złożone od tego czasu. Uruchomienie aplikacji nie wyłącza przerwy technicznej ustawionej przez sprzedawcę. W czasie takiej przerwy sklep nie przyjmuje zamówień. Po przywróceniu kodu 2026.12.7 nie można już użyć `--restore-database` do cofnięcia tej aktualizacji.
 
 **Powrót na żądanie usuwa późniejsze zmiany w sklepie.** W katalogu instalacji uruchom `bash scripts/upgrade.sh --restore-database "$PWD"`. Sprawdź liczbę nowych zamówień i kont oraz listę zmienionych tabel. Wpisz `RESTORE` tylko wtedy, gdy zgadzasz się na utratę zmian.
 
-Aktualizator włączy przerwę techniczną i zatrzyma aplikację. Następnie zapisze i sprawdzi nową kopię, poda ścieżkę pliku i dopiero wtedy przywróci bazę. Jeśli kopia się nie uda albo przerwiesz polecenie (Ctrl+C, zamknięty terminal), zanim zacznie się powrót bazy, aktualizator anuluje powrót, spróbuje ponownie uruchomić obecną wersję i usunie utworzony przez siebie plik przerwy. Gdy powrót bazy już trwa, przerwanie nie działa i polecenie dochodzi do końca. Jeśli ponowne uruchomienie się nie uda, wykonaj `pm2 start <nazwa>`.
+Aktualizator włączy przerwę techniczną i zatrzyma aplikację. Następnie zapisze i sprawdzi nową kopię, poda ścieżkę pliku i dopiero wtedy przywróci bazę. Jeśli kopia się nie uda albo przerwiesz polecenie (Ctrl+C, zamknięty terminal), zanim zacznie się powrót bazy, aktualizator anuluje powrót, spróbuje przywrócić sklep i usunie utworzony przez siebie plik przerwy. Gdy powrót bazy już trwa, przerwanie nie działa i polecenie dochodzi do końca. Jeśli startu nie udało się potwierdzić, sprawdź `pm2 status` i dziennik aktualizacji.
 
 Nowe zamówienia zostaną tylko w tym pliku. Sklep nie użyje ponownie ich numerów. Nowe konta nadal pozwolą się zalogować, ale znikną ich nowe profile, zakupy i dostępy.
 

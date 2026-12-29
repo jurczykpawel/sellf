@@ -16,9 +16,10 @@ it('keeps a valid working directory while replacing the standalone tree', () => 
     const result = spawnSync('bash', ['-c', `set -euo pipefail
       write_progress() { :; }
       log() { :; }
-      BACKUP_DIR="$INSTALL_DIR/.backup" SWAP_FILE="$INSTALL_DIR/.sellf-swap" RESUMING_SWAP=false
+      BACKUP_DIR="$INSTALL_DIR/.backup" SWAP_FILE="$INSTALL_DIR/.sellf-swap"
       mkdir "$BACKUP_DIR"
       touch "$BACKUP_DIR/.complete"
+      ln "$BACKUP_DIR/.complete" "$SWAP_FILE"
       ${block}
       test "$SWAP_FILE" -ef "$BACKUP_DIR/.complete"
       /bin/pwd -P`], { cwd, env: { ...process.env, INSTALL_DIR: install }, encoding: 'utf8' });
