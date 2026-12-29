@@ -113,7 +113,7 @@ export default {
         const { data: product } = await r.db.from('products').select('id').eq('slug', data.slug).single().throwOnError();
         await r.db.from('payment_transactions').insert(Array.from({ length: 11 }, (_, i) => ({
           product_id: product.id, customer_email: `buyer${i}@example.com`, amount: data.price * 100,
-          currency: data.currency, status: 'completed', session_id: `cs_live_${data.slug}_${i}`,
+          currency: data.currency, status: 'completed', session_id: `cs_live_goal_${data.currency}_${i}`,
         }))).throwOnError();
         const { panel } = controls(r.page, m);
         await r.go(dashboard, panel.getByText(data.later).first());
