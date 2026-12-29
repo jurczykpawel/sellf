@@ -77,11 +77,22 @@ describe('reloading the same checkout', () => {
   it('leaves a session that waits for the bank, with its hold', async () => {
     const { course, code } = await coded();
     const base = { productId: course.id, couponCode: code.code, email: mail('bank') };
-    const left = await leftAfterPay(course, base);
-    Object.assign(sessions.get(left.body.checkoutSessionId)!, { payment_intent: 'pi_waiting' });
-    expect((await openCheckout({ ...base, ownSession: bound(left) })).status).toBe(200);
-    expect(sessions.get(left.body.checkoutSessionId)!.status).toBe('open');
-    expect((await holds('coupon_id', code.id)).map(hold => hold.session_id)).toEqual([left.body.checkoutSessionId]);
+    try {
+      const left = await leftAfterPay(course, base);
+      Object.assign(sessions.get(left.body.checkoutSessionId)!, {
+        status: 'complete', payment_status: 'unpaid', payment_intent: { id: 'pi_waiting', status: 'processing' },
+      });
+      const again = await openCheckout({ ...base, ownSession: bound(left) });
+      const orders = await db.from('payment_transactions').select('session_id,status').eq('product_id', course.id).throwOnError();
+      expect(orders.data).toEqual([{ session_id: left.body.checkoutSessionId, status: 'pending' }]);
+      expect(again).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_PENDING' } });
+      expect((await holds('coupon_id', code.id)).map(hold => hold.session_id)).toEqual([left.body.checkoutSessionId]);
+    } finally {
+      await db.from('coupon_reservations').delete().eq('coupon_id', code.id).throwOnError();
+      await db.from('payment_transactions').delete().eq('product_id', course.id).throwOnError();
+      await db.from('coupons').delete().eq('id', code.id).throwOnError();
+      await db.from('products').delete().eq('id', course.id).throwOnError();
+    }
   });
 
   it('keeps the sale price of the last unit', async () => {

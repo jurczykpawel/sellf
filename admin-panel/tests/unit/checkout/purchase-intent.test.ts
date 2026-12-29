@@ -8,8 +8,8 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { Product } from '@/types';
 import type { AppliedCoupon } from '@/types/coupon';
-const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn(), search: '' }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }));
+const mocks = vi.hoisted(() => ({ track: vi.fn(), fetch: vi.fn(), confirm: vi.fn(), validate: vi.fn(async () => ({ type: 'success' })), stripe: vi.fn(() => Promise.resolve(null)), coupon: null as AppliedCoupon | null, verifying: false, transfer: vi.fn(), search: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => React.useMemo(() => new URLSearchParams(mocks.search), [mocks.search]) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, isAdmin: false, loading: false }) }));
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ stripePublishableKey: 'pk_test_example' }) }));
 vi.mock('@/components/providers/theme-provider', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
@@ -28,14 +28,24 @@ vi.mock('@/components/checkout/InvoiceSection', () => ({ default: () => null }))
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: mocks.coupon, couponCode: '', setCouponCode: vi.fn(), showCouponInput: false, isVerifyingCoupon: mocks.verifying, couponError: null, removeCoupon: vi.fn(), handleVerifyCoupon: vi.fn(), applyOtoCoupon: vi.fn() }) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
-  useCheckoutElements: () => ({ type: 'success', checkout: { confirm: mocks.confirm, updateEmail: async () => ({ type: 'success' }), updateBillingAddress: async () => ({ type: 'success' }) } }),
+  useCheckoutElements: () => React.useMemo(() => ({
+    type: 'success',
+    checkout: {
+      runServerUpdate: async (run: () => Promise<void>) => { await run(); return { type: 'success' }; },
+      confirm: mocks.confirm,
+      validateElements: mocks.validate,
+      updateEmail: async () => ({ type: 'success' }),
+      updateBillingAddress: async () => ({ type: 'success' }),
+    },
+  }), []),
   PaymentElement: ({ onReady }: { onReady: () => void }) => {
     React.useEffect(() => { onReady(); }, [onReady]);
     return React.createElement('div', { 'data-testid': 'payment-fields' });
   },
 }));
+import PaymentCheck from '@/app/[locale]/checkout/[slug]/components/PaymentCheck';
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
-afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
+afterEach(() => { vi.useRealTimers(); cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; mocks.search = ''; });
 it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a separate continue step', async locale => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -333,4 +343,318 @@ it('shows the remaining session seats and blocks excessive quantity before reque
   await act(async () => {});
   expect(mocks.fetch.mock.calls.filter(([url]) => url === '/api/create-payment-intent')).toHaveLength(0);
   expect(screen.getByLabelText('Quantity').getAttribute('aria-invalid')).toBe('true');
+});
+
+it.each([20, 100, 0])('waits after a lost confirmation with a discount of %i percent', async discount => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding-first' };
+  const sessions: string[] = [];
+  const checks: unknown[] = [];
+  let failed = false;
+  mocks.fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/update-payment-metadata') return Response.json({ success: true });
+    const body = JSON.parse(init.body);
+    if (body.expireOnly) {
+      checks.push(body);
+      if (checks.length === 2) throw new TypeError('Network error');
+      if (checks.length === 3) return Response.json({}, { status: 429 });
+      return failed ? Response.json({ success: true }) : Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 });
+    }
+    sessions.push(body.couponCode ?? 'regular');
+    return Response.json({ ...pair, checkoutSessionId: 'cs_test_first' });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  if (discount === 0) mocks.confirm.mockRejectedValueOnce(new TypeError('Network error'));
+  else mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'We are experiencing issues connecting to our payments provider.' } });
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }));
+  const view = render(tree());
+  await screen.findByTestId('payment-fields');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+  vi.useFakeTimers();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Pay/ })));
+  expect(mocks.confirm).toHaveBeenCalledOnce();
+  if (discount) mocks.coupon = { code: 'SAVE', discount_type: 'percentage', discount_value: discount };
+  view.rerender(tree());
+  await act(async () => {});
+  expect(sessions).toEqual(['regular']);
+  expect(screen.queryByTestId('free-access-view')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Pay/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  expect(checks).toHaveLength(0);
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(checks).toEqual([expect.objectContaining(pair)]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+  expect(checks).toHaveLength(3);
+  expect(sessions).toEqual(['regular']);
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  failed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  if (discount === 100) expect(screen.getByTestId('free-access-view')).toBeTruthy();
+  else expect((screen.getByRole('button', { name: discount ? /Pay.*80/ : /Pay.*100/ }) as HTMLButtonElement).disabled).toBe(false);
+  if (discount) expect(screen.getByRole('alert').textContent).toContain('We are experiencing issues connecting to our payments provider.');
+  expect(sessions).toEqual(discount === 100 ? ['regular'] : ['regular', discount ? 'SAVE' : 'regular']);
+});
+
+it.each([20, 100])('follows the original session after a discount of %i percent returns a pending payment', async discount => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding-first' };
+  let paid = false;
+  const requests: Record<string, unknown>[] = [];
+  mocks.fetch.mockImplementation(async (_, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (requests.length === 1) return Response.json({ ...pair, checkoutSessionId: 'cs_test_first' });
+    return Response.json({ code: paid ? 'CHECKOUT_PAYMENT_PAID' : 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 });
+  });
+  const redirect = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+  vi.stubGlobal('fetch', mocks.fetch);
+  const tree = () => React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }));
+  try {
+    const view = render(tree());
+    await screen.findByTestId('payment-fields');
+    vi.useFakeTimers();
+    mocks.coupon = { code: 'SAVE', discount_type: 'percentage', discount_value: discount };
+    await act(async () => { view.rerender(tree()); });
+    expect(requests[1]).toMatchObject({ ...pair, cancelAction: true, ...(discount === 100 ? { expireOnly: true } : { couponCode: 'SAVE' }) });
+    expect(screen.getByRole('status').textContent).toContain('Nie płać ponownie');
+    expect(screen.queryByTestId('free-access-view')).toBeNull();
+    expect(screen.queryByTestId('payment-fields')).toBeNull();
+    paid = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(requests.at(-1)).toMatchObject({ ...pair, expireOnly: true });
+    expect(redirect).toHaveBeenCalledWith(expect.stringContaining('/payment/success?session_id=cs_test_first&'));
+    expect(redirect).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem('sellf:checkout-session:' + product.slug)).toBeNull();
+  } finally { vi.useRealTimers(); redirect.mockRestore(); }
+});
+
+it('checks the saved payment before a full discount on a reloaded page', async () => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_reload_secret_value', bindingToken: 'binding', userId: null, closed: true };
+  window.sessionStorage.setItem('sellf:checkout-session:' + product.slug, JSON.stringify(pair));
+  mocks.coupon = { code: 'FREE', discount_type: 'percentage', discount_value: 100 };
+  mocks.fetch.mockImplementation(async () => Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 }));
+  vi.stubGlobal('fetch', mocks.fetch);
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  expect(screen.queryByTestId('free-access-view')).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('Please don’t pay again');
+  expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toMatchObject({ expireOnly: true, clientSecret: pair.clientSecret });
+});
+
+it('keeps incomplete card fields available for correction', async () => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  mocks.fetch.mockImplementation(async () => Response.json({ clientSecret: 'cs_test_first_secret_value', bindingToken: 'binding' }));
+  vi.stubGlobal('fetch', mocks.fetch);
+  mocks.validate.mockResolvedValueOnce({ type: 'error' });
+  mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Your card number is incomplete.' } });
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false })));
+  const fields = await screen.findByTestId('payment-fields');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: /Pay/ }));
+  expect(await screen.findByText('Your card number is incomplete.')).toBeTruthy();
+  expect(screen.getByTestId('payment-fields')).toBe(fields);
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each(['back', 'reload', 'lost'])('waits for bank approval on %s and only reopens after confirmed closure', async source => {
+  const product = { id: crypto.randomUUID(), name: 'Course', slug: crypto.randomUUID(), price: 100, currency: 'USD' } as Product;
+  const pair = { clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', userId: null };
+  const key = 'sellf:checkout-session:' + product.slug;
+  if (source === 'reload') window.sessionStorage.setItem(key, JSON.stringify(pair));
+  const requests: Record<string, unknown>[] = [];
+  let close!: () => void;
+  mocks.fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/update-payment-metadata') return Response.json({ success: true });
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (!body.clientSecret) return Response.json({ ...pair, checkoutSessionId: 'cs_test_bank' });
+    if (body.cancelAction) return new Promise<Response>(resolve => { close = () => resolve(Response.json({ success: true })); });
+    return Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  if (source === 'lost') mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Authentication was cancelled.' } });
+  if (source === 'back') mocks.confirm.mockReturnValueOnce(new Promise(() => {}));
+  vi.useFakeTimers();
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  if (source !== 'reload') {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Pay/ })));
+    if (source === 'back') {
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      expect(requests).toHaveLength(1);
+      await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); });
+    }
+  }
+  const restart = screen.getByRole('button', { name: 'Start over' });
+  expect(screen.queryByTestId('payment-fields')).toBeNull();
+  const cancels = () => requests.filter(body => body.cancelAction);
+  await act(async () => { await vi.advanceTimersByTimeAsync(89999); });
+  expect(cancels()).toHaveLength(0);
+  expect(requests.filter(body => !body.expireOnly)).toHaveLength(1);
+  if (source === 'back') await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  else await act(async () => fireEvent.click(restart));
+  expect(cancels()).toEqual([expect.objectContaining({ clientSecret: pair.clientSecret, expireOnly: true })]);
+  expect(screen.queryByTestId('payment-fields')).toBeNull();
+  await act(async () => close());
+  expect(screen.getByTestId('payment-fields')).toBeTruthy();
+  expect(requests.filter(body => !body.expireOnly)).toHaveLength(2);
+  if (source === 'lost') expect(screen.getByRole('alert').textContent).toBe('Authentication was cancelled.');
+});
+
+it.each([true, false])('forgets a refused binding while checking a payment (free checkout %s)', async free => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Course', price: 100, currency: 'USD' } as Product;
+  const key = 'sellf:checkout-session:' + product.slug;
+  window.sessionStorage.setItem(key, JSON.stringify({ clientSecret: 'cs_test_old_secret_value', bindingToken: 'binding', userId: null }));
+  if (free) mocks.coupon = { code: 'FREE', discount_type: 'percentage', discount_value: 100 };
+  mocks.fetch.mockImplementation(async (_, init) => {
+    const body = JSON.parse(init.body);
+    if (body.expireOnly) return new Response(null, { status: 403 });
+    return body.clientSecret ? Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 })
+      : Response.json({ clientSecret: 'cs_test_new_secret_value', bindingToken: 'fresh' });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  vi.useFakeTimers();
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(window.sessionStorage.getItem(key) ?? '').not.toContain('cs_test_old');
+  expect(screen.getByTestId(free ? 'free-access-view' : 'payment-fields')).toBeTruthy();
+});
+
+it('shows the reason after a declined confirmation returns to checkout', async () => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Course', price: 100, currency: 'USD' } as Product;
+  mocks.fetch.mockImplementation(async (url, init) => url === '/api/update-payment-metadata' || JSON.parse(init.body).expireOnly
+    ? Response.json({ success: true }) : Response.json({ clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding' }));
+  mocks.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Authentication was cancelled.' } });
+  vi.stubGlobal('fetch', mocks.fetch);
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false })));
+  await screen.findByTestId('payment-fields');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: product.slug + '@example.com' } });
+  vi.useFakeTimers();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Pay/ })));
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(screen.getByTestId('payment-fields')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toBe('Authentication was cancelled.');
+});
+
+it('forgets a finished session before redirecting even when the receipt is skipped', async () => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Course', price: 100, currency: 'USD' } as Product;
+  const key = 'sellf:checkout-session:' + product.slug;
+  window.sessionStorage.setItem(key, JSON.stringify({ clientSecret: 'cs_test_old_secret_value', bindingToken: 'binding', userId: null }));
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'CHECKOUT_PAYMENT_PAID' }, { status: 409 })));
+  let saved: string | null = 'not redirected';
+  const redirect = vi.spyOn(window.location, 'replace').mockImplementation(() => { saved = window.sessionStorage.getItem(key); });
+  try {
+    await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+      React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+    expect(redirect).toHaveBeenCalledOnce();
+    expect(saved).toBeNull();
+  } finally { redirect.mockRestore(); }
+});
+
+it.each(['processing', 'restart'])('keeps waiting through %s when there is no confirmed closure', async mode => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Course', price: 100, currency: 'USD' } as Product;
+  const key = 'sellf:checkout-session:' + product.slug;
+  window.sessionStorage.setItem(key, JSON.stringify({ clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', userId: null }));
+  const requests: Record<string, unknown>[] = [];
+  mocks.fetch.mockImplementation(async (_, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (requests.length === 1) return Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+    if (body.cancelAction) return Response.json({}, { status: 503 });
+    return Response.json({ code: 'CHECKOUT_PAYMENT_PENDING' }, { status: 409 });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  vi.useFakeTimers();
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  const button = screen.getByRole('button', { name: 'Zacznij od nowa' });
+  if (mode === 'restart') fireEvent.click(button);
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(screen.queryByRole('button', { name: 'Zacznij od nowa' })).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(92000); });
+  expect(requests.length).toBeGreaterThan(2);
+  expect(requests.slice(1).every(body => body.expireOnly && !!body.cancelAction === (mode === 'restart'))).toBe(true);
+  expect(screen.queryByTestId('payment-fields')).toBeNull();
+  expect(window.sessionStorage.getItem(key)).toContain('cs_test_bank');
+});
+
+it('retries the same event session after returning from the bank and a 503 without canceling approval', async () => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Workshop', price: 49, currency: 'PLN', event_mode: true } as Product;
+  const session = { id: crypto.randomUUID(), title: 'Workshop', startsAt: '2099-01-01T12:00:00Z', timezone: 'UTC', currentTier: { price: 49 } };
+  const pair = { clientSecret: 'cs_test_event_secret_value', bindingToken: 'binding', checkoutSessionId: 'cs_test_event' };
+  const requests: Record<string, unknown>[] = [];
+  mocks.search = 'email=' + product.slug + '@example.com';
+  mocks.fetch.mockImplementation(async (url, init) => {
+    if (url.includes('/availability')) return Response.json({ sessions: [session] });
+    if (url === '/api/update-payment-metadata') return Response.json({ success: true });
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (!body.clientSecret) return Response.json(pair);
+    if (body.expireOnly) return Response.json({}, { status: 503 });
+    return Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  mocks.confirm.mockReturnValueOnce(new Promise(() => {}));
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false })));
+  await screen.findByTestId('payment-fields');
+  fireEvent.click(screen.getByRole('button', { name: /Pay/ }));
+  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce());
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); });
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose a session' }));
+  await screen.findByRole('button', { name: 'Start over' });
+  expect(requests.at(-1)).toMatchObject({ clientSecret: pair.clientSecret, sessionId: session.id });
+  expect(requests.some(body => body.cancelAction)).toBe(false);
+});
+
+function renderApproval(locale: 'en' | 'pl') {
+  const attempt = { clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', code: 'CHECKOUT_PAYMENT_ACTION' };
+  const onClosed = vi.fn();
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', mocks.fetch);
+  render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en },
+    React.createElement(PaymentCheck, { productId: crypto.randomUUID(), slug: crypto.randomUUID(), attempt, onClosed })));
+  return onClosed;
+}
+
+it.each(['ACTION', 'PENDING'])('checks a resumed tab before acting on a fresh %s response', async code => {
+  const cancels: boolean[] = [];
+  let respond!: (response: Response) => void;
+  mocks.fetch.mockImplementation((_, init) => {
+    cancels.push(!!JSON.parse(init.body).cancelAction);
+    return new Promise<Response>(resolve => { respond = resolve; });
+  });
+  renderApproval('en');
+  vi.setSystemTime(Date.now() + 300_000);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(cancels).toEqual([false]);
+  await act(async () => { vi.advanceTimersByTime(91_000); });
+  expect(cancels).toEqual([false]);
+  await act(async () => respond(Response.json({ code: 'CHECKOUT_PAYMENT_' + code }, { status: 409 })));
+  expect(cancels).toEqual(code === 'ACTION' ? [false, true] : [false]);
+});
+
+it.each([
+  ['en', 'We’re canceling your previous payment attempt. This may take a moment.'],
+  ['pl', 'Anulujemy poprzednią próbę płatności. To może chwilę potrwać.'],
+] as const)('reports cancellation through a temporary outage in %s', async (locale, message) => {
+  let offline = true;
+  mocks.fetch.mockImplementation(async () => offline ? Response.json({}, { status: 503 }) : Response.json({ success: true }));
+  const closed = renderApproval(locale);
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByRole('status').textContent).toContain(message);
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+  expect(screen.getByRole('status').textContent).toContain(message);
+  expect(closed).not.toHaveBeenCalled();
+  offline = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(closed).toHaveBeenCalledOnce();
 });

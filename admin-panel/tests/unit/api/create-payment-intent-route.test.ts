@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { checkRateLimit } from '@/lib/rate-limiting';
 
 /**
  * Behavioural tests for POST /api/create-payment-intent (one-time path).
@@ -40,6 +41,12 @@ const mocks = vi.hoisted(() => ({
   subscriptionUpdate: vi.fn(),
   sessionsRetrieve: vi.fn(),
   sessionsExpire: vi.fn(),
+  subscriptionRetrieve: vi.fn(),
+  subscriptionCancel: vi.fn(),
+  invoiceRetrieve: vi.fn(),
+  voidInvoice: vi.fn(),
+  writes: vi.fn(),
+  invoicePayments: vi.fn(),
   sessionsUpdate: vi.fn(),
   verifyBinding: vi.fn(() => false),
   pendingInsertError: null as { message: string } | null,
@@ -82,8 +89,8 @@ function adminQuery(table: string) {
       inserting = true;
       return q;
     },
-    delete: self,
-    update: self,
+    delete: () => { mocks.writes(table); return q; },
+    update: () => { mocks.writes(table); return q; },
     then: (resolve: (v: unknown) => void) =>
       resolve({
         data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows : null,
@@ -127,7 +134,9 @@ vi.mock('@/lib/services/product-validation', async (importOriginal) => {
 vi.mock('@/lib/stripe/server', () => ({
   getStripeServer: vi.fn(async () => ({
     paymentIntents: { update: mocks.piUpdate, retrieve: mocks.piRetrieve },
-    subscriptions: { update: mocks.subscriptionUpdate },
+    subscriptions: { update: mocks.subscriptionUpdate, retrieve: mocks.subscriptionRetrieve, cancel: mocks.subscriptionCancel },
+    invoices: { retrieve: mocks.invoiceRetrieve, voidInvoice: mocks.voidInvoice },
+    invoicePayments: { list: mocks.invoicePayments },
     checkout: {
       sessions: {
         create: mocks.sessionsCreate,
@@ -281,6 +290,18 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
   function adminRpcNames() {
     return mocks.adminRpc.mock.calls.map(([name]) => name);
   }
+
+  it.each([true, false])('waits before granting free access (remembered: %s)', async remembered => {
+    mocks.userRpc.mockResolvedValue({ data: [], error: null });
+    mocks.verifyBinding.mockReturnValue(true);
+    const pair = { clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding' };
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'complete', payment_status: 'unpaid',
+      payment_intent: { id: 'pi_1', status: 'processing' }, metadata: { product_id: PRODUCT.id, user_id: SIGNED_IN.id } });
+    const res = await POST(makeRequest({ couponCode: 'free100', ...(remembered ? { ownSession: pair } : pair) }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PENDING' });
+    expect(adminRpcNames()).not.toContain('grant_free_for_user');
+  });
 
   it('grants for the signed-in buyer with the coupon code', async () => {
     mocks.userRpc.mockResolvedValue({ data: [], error: null });
@@ -445,6 +466,18 @@ describe('order placement', () => {
     });
     expect(mocks.adminInserts.filter(w => w.table === 'payment_transactions')).toHaveLength(0);
   });
+  it('returns the original payment result when fulfillment already granted access', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
+    mocks.existingAccess = true;
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValueOnce({ status: 'complete', payment_status: 'paid',
+      metadata: { product_id: PRODUCT.id, user_id: SIGNED_IN.id } });
+    const res = await POST(makeRequest({ ownSession: { clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding' } }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])('repeat purchase flag %s governs existing access', async (allow_repeat_purchase) => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
     mocks.existingAccess = true;
@@ -694,7 +727,7 @@ describe('cart change on an open checkout session (W219)', () => {
       payment_intent: null, expires_at: Math.floor(Date.now() / 1000) + 3600, client_secret: OPEN_SECRET,
       metadata: { product_id: PRODUCT.id, user_id: '', email: EMAIL, success_url: '', sf_attr_ref: 'first-visit' },
     };
-    mocks.sessionsRetrieve.mockImplementation(async () => session);
+    mocks.sessionsRetrieve.mockReset().mockImplementation(async () => session);
     mocks.sessionsExpire.mockResolvedValue({});
     mocks.sessionsUpdate.mockImplementation(async (_id: string, params: Params) => ({
       ...session, metadata: { ...(session.metadata as object), ...params.metadata }, amount_subtotal: sum(params),
@@ -751,6 +784,207 @@ describe('cart change on an open checkout session (W219)', () => {
     expect(rpcCalls('begin_pending_order_update')[0][1].p_order).toMatchObject({ coupon_id: 'coupon-1', metadata: expect.objectContaining({ coupon_id: 'coupon-1' }) });
   });
 
+  it('keeps bank confirmation open on reload and on every check until restart', async () => {
+    Object.assign(session, { payment_status: 'unpaid', payment_intent: { status: 'requires_action' } });
+    for (const response of [
+      await change({}),
+      await POST(makeRequest({ ownSession: { clientSecret: OPEN_SECRET, bindingToken: 'binding' } })),
+      await change({ expireOnly: true }),
+    ]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_ACTION' });
+    }
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect((await change({ expireOnly: true, cancelAction: true })).status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the previous attempt when Stripe cannot confirm a restart', async () => {
+    Object.assign(session, { payment_status: 'unpaid', payment_intent: { status: 'requires_action' } });
+    mocks.sessionsExpire.mockRejectedValueOnce(new Error('offline'));
+    expect((await change({ expireOnly: true, cancelAction: true })).status).toBe(503);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  // Failed SEPA invoice payment and scheduled card retry observed in Stripe test mode.
+  const invoice = { id: 'in_1', status: 'open', billing_reason: 'subscription_create', next_payment_attempt: Math.floor(Date.now() / 1000) + 5 * 86400 };
+  const sub = { id: 'sub_1', status: 'past_due', latest_invoice: invoice.id };
+  const payments = (status: string) => ({ has_more: false, data: [{
+    status: 'open', is_default: true, payment: { type: 'payment_intent', payment_intent: { status } },
+  }] });
+  function unpaidSubscription(status = sub.status) {
+    Object.assign(session, { mode: 'subscription', subscription: sub.id, status: 'complete', payment_status: 'unpaid' });
+    mocks.subscriptionRetrieve.mockResolvedValue({ ...sub, status });
+    mocks.invoiceRetrieve.mockReset().mockResolvedValue(invoice);
+    mocks.invoicePayments.mockReset().mockResolvedValue(payments('requires_payment_method'));
+    mocks.subscriptionCancel.mockResolvedValue({ ...sub, status: 'canceled' });
+    mocks.voidInvoice.mockResolvedValue({ ...invoice, status: 'void' });
+  }
+
+  it('ends a past due subscription and voids its open invoice before allowing another payment', async () => {
+    unpaidSubscription();
+    expect((await change({ expireOnly: true })).status).toBe(200);
+    expect(mocks.subscriptionCancel).toHaveBeenCalledExactlyOnceWith(sub.id);
+    expect(mocks.voidInvoice).toHaveBeenCalledExactlyOnceWith(invoice.id);
+    expect(mocks.subscriptionCancel).toHaveBeenCalledBefore(mocks.voidInvoice);
+    expect(mocks.voidInvoice).toHaveBeenCalledBefore(mocks.writes);
+  });
+
+  it('accepts a first invoice Stripe already voided when ending an incomplete subscription', async () => {
+    unpaidSubscription('incomplete');
+    mocks.invoiceRetrieve.mockImplementation(async () => mocks.subscriptionCancel.mock.calls.length
+      ? { ...invoice, status: 'void' } : invoice);
+    mocks.subscriptionCancel.mockResolvedValue({ ...sub, status: 'incomplete_expired' });
+    expect((await change({ expireOnly: true })).status).toBe(200);
+    expect(mocks.subscriptionCancel).toHaveBeenCalledOnce();
+    expect(mocks.voidInvoice).not.toHaveBeenCalled();
+  });
+
+  it.each(['paid', 'renewal'])('leaves a %s invoice alone on return to checkout', async state => {
+    unpaidSubscription();
+    mocks.invoiceRetrieve.mockResolvedValue(state === 'paid' ? { ...invoice, status: 'paid' }
+      : { ...invoice, billing_reason: 'subscription_cycle' });
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: state === 'paid' ? 'CHECKOUT_PAYMENT_PAID' : 'CHECKOUT_PAYMENT_PENDING' });
+    expect(mocks.subscriptionCancel).not.toHaveBeenCalled();
+    expect(mocks.voidInvoice).not.toHaveBeenCalled();
+    expect(mocks.writes).not.toHaveBeenCalled();
+  });
+
+  it.each(['subscriptionCancel', 'voidInvoice'] as const)('leaves the order intact if %s fails', async operation => {
+    unpaidSubscription();
+    mocks[operation].mockRejectedValueOnce(new Error('offline'));
+    expect((await change({ expireOnly: true })).status).toBe(503);
+    expect(mocks.writes).not.toHaveBeenCalled();
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('finishes voiding the first invoice of a subscription ended by an earlier check', async () => {
+    unpaidSubscription('canceled');
+    mocks.voidInvoice.mockRejectedValueOnce(new Error('offline'));
+    expect((await change({ expireOnly: true })).status).toBe(503);
+    expect(mocks.writes).not.toHaveBeenCalled();
+    expect((await change({ expireOnly: true })).status).toBe(200);
+    expect(mocks.voidInvoice).toHaveBeenCalledTimes(2);
+    expect(mocks.subscriptionCancel).not.toHaveBeenCalled();
+  });
+
+  it.each(['canceled', 'incomplete_expired'])('retires an already ended %s subscription immediately', async status => {
+    unpaidSubscription(status);
+    mocks.invoiceRetrieve.mockResolvedValue({ ...invoice, status: 'void' });
+    expect((await change({ expireOnly: true })).status).toBe(200);
+    expect(mocks.invoicePayments).not.toHaveBeenCalled();
+    expect(mocks.subscriptionCancel).not.toHaveBeenCalled();
+    expect(mocks.voidInvoice).not.toHaveBeenCalled();
+  });
+
+  it.each(['paid', 'processing', 'session paid'])('rechecks a failed subscription before ending it (%s)', async status => {
+    unpaidSubscription();
+    if (status === 'session paid') mocks.sessionsRetrieve.mockResolvedValueOnce(session).mockResolvedValueOnce({ ...session, payment_status: 'paid' });
+    else mocks.invoicePayments.mockResolvedValueOnce(payments('requires_payment_method')).mockResolvedValueOnce(
+      status === 'paid' ? { data: [{ status: 'paid' }] } : payments('processing'));
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: status === 'processing' ? 'CHECKOUT_PAYMENT_PENDING' : 'CHECKOUT_PAYMENT_PAID' });
+    expect(mocks.subscriptionCancel).not.toHaveBeenCalled();
+    expect(mocks.voidInvoice).not.toHaveBeenCalled();
+    expect(mocks.writes).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['requires_payment_method', 200], ['canceled', 200], ['processing', 409], ['succeeded', 409], [null, 409],
+  ] as const)('uses the subscription invoice payment (%s) before reopening', async (status, expected) => {
+    unpaidSubscription();
+    mocks.invoicePayments.mockResolvedValue(status ? payments(status) : { data: [] });
+    const res = await change({});
+    expect(res.status).toBe(expected);
+    expect(mocks.subscriptionRetrieve).toHaveBeenCalledWith('sub_1');
+    expect(mocks.invoicePayments).toHaveBeenCalledWith(expect.objectContaining({ invoice: 'in_1', expand: ['data.payment.payment_intent'] }));
+    if (expected === 409) expect(await res.json()).toMatchObject({ code: status === 'succeeded' ? 'CHECKOUT_PAYMENT_PAID' : 'CHECKOUT_PAYMENT_PENDING' });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(expected === 200 ? 1 : 0);
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+
+  it.each([['paid', 409], ['canceled', 200]] as const)('uses the %s invoice payment without an intent', async (status, expected) => {
+    unpaidSubscription();
+    session.subscription = { ...sub, latest_invoice: invoice };
+    mocks.invoicePayments.mockResolvedValue({ data: [{ status, payment: { type: 'payment_record' } }] });
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(expected);
+    if (expected === 409) expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+  });
+
+  it('limits checks separately from opening checkout', async () => {
+    const limit = vi.mocked(checkRateLimit);
+    limit.mockResolvedValueOnce(false);
+    expect((await change({ expireOnly: true })).status).toBe(429);
+    expect(mocks.sessionsRetrieve).not.toHaveBeenCalled();
+    await change({});
+    expect(limit.mock.calls[0][0]).not.toBe(limit.mock.calls[1][0]);
+    expect(limit.mock.calls[1][0]).toBe('create_payment_intent');
+  });
+
+  // Stripe test-mode responses plus intermediate states and missing intent expansions.
+  it.each([
+    ['complete', 'unpaid', 'processing', 'PENDING'],
+    ['open', 'unpaid', 'processing', 'PENDING'],
+    ['complete', 'unpaid', 'requires_capture', 'PENDING'],
+    ['complete', 'paid', 'succeeded', 'PAID'],
+    ['open', 'unpaid', 'succeeded', 'PAID'],
+    ['complete', 'paid', null, 'PAID'],
+    ['complete', 'no_payment_required', null, 'PAID'],
+    ['complete', 'unpaid', null, 'PENDING'],
+  ])('keeps the original order for %s / %s / %s', async (status, payment_status, intent, outcome) => {
+    Object.assign(session, { status, payment_status, payment_intent: intent && { id: 'pi_1', status: intent } });
+    mocks.piRetrieve.mockResolvedValue(session.payment_intent);
+    const ownSession = { clientSecret: OPEN_SECRET, bindingToken: 'binding' };
+    for (const response of [
+      await change({ couponCode: 'half' }),
+      await change({ expireOnly: true }),
+      await change({ expireOnly: true, cancelAction: true }),
+      await POST(makeRequest({ ownSession })),
+    ]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: `CHECKOUT_PAYMENT_${outcome}` });
+    }
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+    expect(rpcCalls('place_order')).toHaveLength(0);
+  });
+
+  it.each([
+    ['open', 'requires_action', 1],
+    ['complete', 'requires_payment_method', 0],
+    ['complete', 'canceled', 0],
+  ])('reopens after %s / %s', async (status, intent, expires) => {
+    Object.assign(session, { status, payment_status: 'unpaid', payment_intent: { id: 'pi_1', status: intent } });
+    mocks.piRetrieve.mockResolvedValue(session.payment_intent);
+    expect((await change({ quantity: 2, cancelAction: true })).status).toBe(200);
+    expect(mocks.sessionsExpire).toHaveBeenCalledTimes(expires);
+    expect(mocks.sessionsCreate).toHaveBeenCalledOnce();
+  });
+
+  it('returns the result when payment finishes just before expiration', async () => {
+    mocks.sessionsExpire.mockImplementationOnce(async () => {
+      Object.assign(session, { status: 'complete', payment_status: 'paid' });
+      throw Object.assign(new Error('Checkout Session is complete'), { statusCode: 400 });
+    });
+    const res = await change({ expireOnly: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
+    expect(mocks.sessionsExpire).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a remembered session when Stripe cannot be reached', async () => {
+    mocks.sessionsRetrieve.mockRejectedValueOnce(new Error('offline'));
+    const response = await POST(makeRequest({ ownSession: { clientSecret: OPEN_SECRET, bindingToken: 'binding' } }));
+    expect(response.status).toBe(503);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it('keeps one session across successive cart changes', async () => {
     for (const quantity of [2, 4, 1]) expect((await change({ quantity })).status).toBe(200);
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
@@ -760,8 +994,6 @@ describe('cart change on an open checkout session (W219)', () => {
   it.each([
     ['a different email', () => { session.metadata = { ...(session.metadata as object), email: 'other@example.com' }; }],
     ['a different language', () => { session.locale = 'pl'; }],
-    ['a completed session', () => { session.status = 'complete'; }],
-    ['a payment already in progress', () => { session.payment_intent = { id: 'pi_1', status: 'processing' }; mocks.piRetrieve.mockResolvedValue({ id: 'pi_1', status: 'processing' }); }],
     ['an event product', () => {
       mocks.productOverride = { ...QUANTITY_PROFILE, event_mode: true };
       const original = mocks.adminRpc.getMockImplementation()!;

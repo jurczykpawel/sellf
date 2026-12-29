@@ -550,6 +550,11 @@
       "endToast": "Koniec lejka - brak dalszych kroków"
     },
     "loadError": "Nie udało się załadować płatności. Spróbuj ponownie później.",
+    "startOver": "Zacznij od nowa",
+    "cancelingPaymentNote": "Anulujemy poprzednią próbę płatności. To może chwilę potrwać.",
+    "bankApprovalNote": "Na potwierdzenie w banku czekamy do 90 sekund. Jeśli zaczniesz od nowa, anulujemy tę próbę.",
+    "checkingPayment": "Sprawdzamy płatność",
+    "checkingPaymentNote": "Nie płać ponownie. Gdy tylko bank odpowie, pokażemy Ci wynik płatności.",
     "createSessionError": "Nie udało się utworzyć sesji płatności",
     "couponOwnedProduct": "Masz już dostęp do tego produktu, więc kodu rabatowego 100% nie można tu użyć. Usuń kod, żeby kupić same dodatki.",
     "amountBelowMinimum": "Tego produktu nie można teraz kupić. Sprzedawca musi poprawić cenę.",

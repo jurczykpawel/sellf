@@ -122,7 +122,17 @@ Konfigurację adresów i dostarczania opisuje strona [Webhooki](/pl/webhooks/).
 
 ## Zmiany podczas płatności Stripe
 
-Zmiana koszyka aktualizuje pozycje w tej samej otwartej sesji Stripe Checkout na stronie sklepu, jeśli sesja spełnia warunki ponownego użycia. Zmiana języka, adresu powrotu lub maila kupującego wymaga nowej sesji. Rozpoczęta płatność może się zakończyć. Sellf zapisuje wersje koszyka i realizuje tę, którą Stripe faktycznie obciążył, z zapisanymi cenami i uprawnieniami. Ta funkcja nie wprowadza koszyka wielu produktów.
+Zmiana koszyka aktualizuje pozycje w tej samej otwartej sesji Stripe Checkout na stronie sklepu, jeśli sesja spełnia warunki ponownego użycia. Zmiana języka, adresu powrotu lub maila kupującego wymaga nowej sesji. Sellf zapisuje wersje koszyka i realizuje tę, którą Stripe faktycznie obciążył, z zapisanymi cenami i uprawnieniami. Ta funkcja nie wprowadza koszyka wielu produktów.
+
+Jeśli po kliknięciu **Zapłać** połączenie się urwie, kupujący odświeży stronę albo wróci z banku, kasa sprawdzi wynik poprzedniej próby. Gdy widać komunikat **Sprawdzamy płatność**, warto zostawić stronę otwartą. Jeśli bank nadal czeka na zgodę, kupujący może zatwierdzić płatność w aplikacji banku albo wybrać **Zacznij od nowa**.
+
+Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi Stripe o zamknięcie próby tylko wtedy, gdy kolejne sprawdzenie potwierdzi, że bank nadal czeka na zgodę. Ponowienie po chwilowym błędzie z tym samym koszykiem pozostawia płatność otwartą.
+
+Po zmianie koszyka lub wybraniu **Zacznij od nowa** kasa od razu prosi Stripe o zamknięcie próby. Podczas anulowania wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie.
+
+Jeśli pierwsza płatność za subskrypcję się nie uda, kasa sprawdza jeszcze raz, czy bank w międzyczasie pobrał pieniądze. Gdy Stripe potwierdzi odmowę, kasa kończy subskrypcję i unieważnia otwartą fakturę. Dzięki temu Stripe nie pobierze za nią pieniędzy po rozpoczęciu kolejnej próby.
+
+Gdy bank już przetwarza płatność, nawet kupon na 100% zniżki nie uruchomi kolejnej płatności ani nie przyzna darmowego dostępu. Po udanej płatności kupujący zobaczy potwierdzenie. Po nieudanej próbie, także przy subskrypcji, kasa pokaże powód odmowy, jeśli go zna, i pozwoli dokończyć zakup z aktualną zawartością koszyka.
 
 Zastosowanie lub usunięcie kodu rabatowego również zachowuje tę samą sesję spełniającą warunki aktualizacji oraz wpisane dane karty. Sellf uwzględnia rabat w cenach pozycji, zamiast zmieniać rabaty Stripe. Podczas sprawdzania kodu i aktualizacji koszyka przycisk płatności i pola karty są chwilowo nieaktywne. Po kliknięciu przycisku płatności kontrolki koszyka pozostają zablokowane do zakończenia potwierdzania; tuż przed potwierdzeniem formularz ponownie sprawdza koszyk. Aktualizacja ma wspólny limit 15 sekund na żądania, krótszy niż 20-sekundowy limit `runServerUpdate` Stripe. Formularz pozostaje na stronie i odświeża się przez `runServerUpdate` Stripe. Ponowne użycie sesji dotyczy płatności jednorazowych poza wydarzeniami, z co najmniej dwiema minutami do wygaśnięcia; pozostałe koszyki mogą wymagać nowej sesji.
 

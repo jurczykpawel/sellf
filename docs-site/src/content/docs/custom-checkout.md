@@ -123,7 +123,17 @@ See [Webhooks](/webhooks/) for endpoint configuration and delivery settings.
 
 ## Changes during Stripe payment
 
-For an eligible open on-site Stripe Checkout Session, changing the cart updates its items in the same session. Changes to language, return URL or buyer email require a replacement session; payments already in progress are left to complete. Sellf records cart versions and fulfills the version Stripe actually charged, including its saved prices and entitlements. This does not add a multi-product shopping cart.
+For an eligible open on-site Stripe Checkout Session, changing the cart updates its items in the same session. Changes to language, return URL or buyer email require a replacement session. Sellf records cart versions and fulfills the version Stripe actually charged, including its saved prices and entitlements. This does not add a multi-product shopping cart.
+
+If the connection drops after the buyer clicks **Pay**, checkout checks the original payment. It also checks when the buyer refreshes the page or returns from the bank. While **Checking your payment** is visible, leave the page open. If the bank still needs approval, the buyer can approve the payment in the bank’s app or choose **Start over**.
+
+When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout asks Stripe to close the attempt only if a fresh check shows that the bank still needs approval. Retrying with the same cart after a temporary error keeps the payment open.
+
+Changing the cart or choosing **Start over** requests closure immediately. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure.
+
+If the first subscription payment fails, checkout checks for a successful retry before ending the subscription and voiding its open invoice. This stops Stripe from collecting that invoice after the buyer starts over.
+
+Once the bank is processing a payment, even a 100% discount won’t open another payment or grant free access. The buyer sees the confirmation page after success. After a failed payment, including a subscription payment, checkout shows the reason when available and lets the buyer continue with the current cart.
 
 Applying or removing a discount code also keeps the same eligible session and the card details already entered. Sellf applies its codes to the item prices, rather than changing Stripe discounts. While the code is being checked or the cart is being updated, the payment button and card fields are temporarily unavailable. After the buyer submits payment, cart controls stay disabled until confirmation finishes; the cart is checked again immediately before confirmation. Server updates share a 15-second request budget, shorter than Stripe’s 20-second `runServerUpdate` timeout. The payment form stays mounted and refreshes through Stripe's `runServerUpdate`. Session reuse applies to one-time, non-event payments with at least two minutes left; other checkouts may require a new session.
 

@@ -2757,5 +2757,9 @@
   "953a0f89b135fc8762bf0c62f42d85e3b82a55e8": ["api.md", "connect-ai-agent.md"],
   "630808619ecba5f1f5c0ec5d6e6649f820eb8af2": ["course-content.md", "api.md"],
   "84c13eec7b612f880c18d9d0f7f495fcdf2c0d4b": ["none — the start button of a course reads the same; only the way its text is stored changed"],
-  "576800e01ee807bc5efa6c523fa5be705fc904c3": ["course-content.md"]
+  "576800e01ee807bc5efa6c523fa5be705fc904c3": ["course-content.md"],
+  "5a1f6e325b9b60c8d1e102e6c78990c94e5f1cc0": ["custom-checkout.md", "payment-mode.md"],
+  "2f824fba3cd680ad0df52a9d9ee80f1a265f8951": ["custom-checkout.md", "payment-mode.md"],
+  "8da54ba42a18196099f0f80de1fe01af5fe4a24a": ["custom-checkout.md", "payment-mode.md"],
+  "0341265e73f6bc902da600eb7a794529544086f8": ["none — finishes the same invoice cleanup after an interrupted attempt; steps and settings are unchanged"]
 }
