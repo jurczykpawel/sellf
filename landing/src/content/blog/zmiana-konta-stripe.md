@@ -25,21 +25,21 @@ Zmiana konta Stripe w sklepie to nowy klucz w tym samym kreatorze, nowy klucz pu
 Przykład: Marek sprzedaje kursy fotografii i przeszedł z jednoosobowej firmy na spółkę. Spółka ma nowe konto Stripe. Kupujący dalej wchodzą do swoich kursów, bo dostęp trzyma sklep, a nie Stripe.
 
 1. W nowym koncie utwórz klucz. Który, opisuje [wpis o kluczu z ograniczeniami](/blog/klucz-stripe-z-ograniczeniami/).
-2. W sklepie otwórz **Ustawienia → Płatności** i kliknij **Skonfiguruj Stripe**.
+2. W sklepie otwórz **Ustawienia → Płatności** i kliknij **Skonfiguruj inny tryb**. Sklep z kluczem wpisanym tylko na serwerze może w tym miejscu pokazać **Skonfiguruj Stripe**.
 3. Przejdź kreator, wklej klucz nowego konta i kliknij **Zapisz i zakończ**.
 
-Kreator kończy się prośbą: **Skonfiguruj webhook na nowym koncie Stripe**. Przy tym samym koncie pokazałby **Webhook zachowany**.
+Kreator kończy się prośbą: **Skonfiguruj webhook na nowym koncie Stripe**. Przy tym samym koncie pokazałby **Webhook zachowany**. Gdy webhook był wpisany tylko na serwerze, kreator o niego nie poprosi, więc punkt 5 zrób i tak.
 
-<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-1-nowe-konto.webp" alt="Ostatni ekran kreatora z prośbą o webhook na nowym koncie" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-1-nowe-konto.webp" alt="Ostatni ekran kreatora z prośbą o webhook na nowym koncie" width="912" height="557" loading="lazy" class="phone"></figure>
 
 4. Na serwerze sklepu podmień klucz publiczny nowego konta (zaczyna się od `pk_`) w zmiennej `STRIPE_PUBLISHABLE_KEY` i uruchom sklep ponownie. Sklep na Vercelu ma tę zmienną w ustawieniach projektu, a po zmianie robisz nowe wdrożenie. Kreator tego klucza nie zmienia, a bez niego kasa nie przyjmie płatności.
-5. Kliknij **Utwórz webhook**. Bez niego sklep może nie dowiedzieć się o płatności i nie otworzyć dostępu, więc klucz i webhook zrób jedno po drugim, najlepiej w spokojnej godzinie.
+5. Otwórz **Ustawienia**, zakładkę **Płatności**, i kliknij **Utwórz webhook**. Bez niego sklep może nie dowiedzieć się o płatności i nie otworzyć dostępu, więc klucz i webhook zrób jedno po drugim, najlepiej w spokojnej godzinie.
 
-<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-2-webhook.webp" alt="Przycisk Utwórz webhook w ustawieniach płatności" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-2-webhook.webp" alt="Sekcja webhooka w ustawieniach płatności" width="912" height="379" loading="lazy" class="phone"></figure>
 
 6. Zrób próbny zakup. Gdy po zapłacie dostajesz potwierdzenie i kurs się otwiera, wszystko działa.
 
-<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-3-zakup.webp" alt="Potwierdzenie próbnego zakupu kursu" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zmiana-konta-stripe/pl/krok-3-zakup.webp" alt="Potwierdzenie próbnego zakupu kursu" width="1051" height="742" loading="lazy" class="phone"></figure>
 
 Zmiana nie rusza tego, co klient już ma: produktów, zamówień ani dostępów w sklepie. Gdy klientka z zeszłego miesiąca otworzy swój kurs, zobaczy to samo co wczoraj. Na nowym koncie powstają za to nowe płatności, więc pieniądze od tej chwili trafiają do spółki.
 

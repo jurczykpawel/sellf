@@ -10,23 +10,31 @@ process.env.NODE_OPTIONS = `--require ${resolve(import.meta.dirname, 'new-publis
 
 export default {
   data: {
-    pl: { slug: 'kurs-foto-pl', name: 'Kurs fotografii dla początkujących', price: 249, currency: 'PLN', buyer: 'ewa@example.com', person: 'Ewa Nowak' },
-    en: { slug: 'photo-course-en', name: 'Photography course for beginners', price: 80, currency: 'USD', buyer: 'emma@example.com', person: 'Emma Brown' },
+    pl: { slug: 'kurs-foto-pl', name: 'Kurs fotografii dla początkujących', price: 249, currency: 'PLN', buyer: 'ewa@example.com', person: 'Ewa Nowak', shop: 'Kursy Marka' },
+    en: { slug: 'photo-course-en', name: 'Photography course for beginners', price: 80, currency: 'USD', buyer: 'emma@example.com', person: 'Emma Brown', shop: 'Mark’s Courses' },
   },
 
-  async seed(db, { slug, name, price, currency }) {
+  async seed(db, { slug, name, price, currency, shop }) {
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null);
+    if (named.error) throw named.error;
     const { error } = await db.from('products').insert({ name, slug, price, currency, description: name, is_active: true });
     if (error) throw error;
+    // Marek's store already has the old account's webhook, so the wizard asks for one on the new account.
+    const key = process.env.STRIPE_SECRET_KEY;
+    const sentinel = 'env_config_sentinel';
+    const webhook = await db.from('stripe_configurations').insert({ mode: 'test', encrypted_key: sentinel, encryption_iv: sentinel, encryption_tag: sentinel,
+      key_prefix: key.slice(0, 8), key_last_4: key.slice(-4), account_id: 'acct_1OldAccount', webhook_endpoint_id: 'we_1OldAccount', is_active: true });
+    if (webhook.error) throw webhook.error;
   },
 
   steps: [
     {
       say: {
-        pl: 'Marek założył spółkę i ma nowe konto Stripe. W sklepie otwiera Ustawienia, potem Płatności, i klika Skonfiguruj Stripe.',
-        en: 'Mark registered a company and has a new Stripe account. In the store he opens Settings, then Payments, and clicks Configure Stripe.',
+        pl: 'Marek założył spółkę i ma nowe konto Stripe. W sklepie otwiera Ustawienia, potem Płatności, i klika Skonfiguruj inny tryb.',
+        en: 'Mark registered a company and has a new Stripe account. In the store he opens Settings, then Payments, and clicks Configure Another Mode.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.name);
+        await maskFilm(r.page, data.name, locale === 'pl' ? 'sklep.example.com' : 'store.example.com');
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -47,31 +55,32 @@ export default {
         const field = r.page.locator('textarea');
         // Hidden under dots by the wizard; filled, not typed, so it never shows letter by letter.
         await r.click(field, { act: () => field.fill(secret) });
-        const boxes = r.page.getByTestId('stripe-write-confirm').locator('input[type=checkbox]');
-        await boxes.first().waitFor();
-        for (let i = 0; i < (await boxes.count()); i++) await boxes.nth(i).check();
         const validate = button(r.page, m('stripe.wizard.step4.validateButton.validate'));
         const save = button(r.page, m('stripe.wizard.step4.saveButton.save'));
         await r.click(validate, { wide: true, act: async () => { await validate.click(); await save.waitFor({ timeout: 60_000 }); } });
         const asks = r.page.getByText(m('stripe.wizard.step5.webhook.setupRequired.title'));
         await r.click(save, { wide: true, act: async () => { await save.click(); await asks.waitFor({ timeout: 60_000 }); } });
         await r.look(asks);
-        await r.shot(this.shot.name, [asks, r.page.getByText(m('stripe.wizard.step5.webhook.setupRequired.description'))], 24, 440);
+        await r.shot(this.shot.name, [r.page.getByTestId('wizard-webhook-setup-required')], 12, 440);
       },
     },
     {
       say: {
-        pl: 'W ustawieniach czeka przycisk Utwórz webhook. To jedno kliknięcie, dzięki któremu nowe konto mówi sklepowi, że klient zapłacił.',
-        en: 'In the settings the Create Webhook button is waiting. That one click lets the new account tell the store that a customer has paid.',
+        pl: 'Webhook ustawia się w sklepie: Ustawienia, zakładka Płatności. To przez niego nowe konto mówi sklepowi, że klient zapłacił.',
+        en: 'The webhook is set up in the store: Settings, the Payments tab. It is how the new account tells the store that a customer has paid.',
       },
-      shot: { name: 'krok-2-webhook', alt: { pl: 'Przycisk Utwórz webhook w ustawieniach płatności', en: 'The Create Webhook button in the payment settings' } },
+      shot: { name: 'krok-2-webhook', alt: { pl: 'Sekcja webhooka w ustawieniach płatności', en: 'The webhook section in the payment settings' } },
       async run(r, { m }) {
-        await r.click(button(r.page, m('stripe.wizard.step5.doneButton')), { wide: true });
-        // Stripe takes no localhost address, so the film only points at the button.
-        const create = button(r.page, m('settings.stripe.webhook.createButton'));
-        await create.scrollIntoViewIfNeeded();
-        await r.look(create);
-        await r.shot(this.shot.name, [r.page.getByText(m('settings.stripe.webhook.title'), { exact: true }), create], 24, 440);
+        const done = button(r.page, m('stripe.wizard.step5.doneButton'));
+        const title = r.page.getByText(m('settings.stripe.webhook.title'), { exact: true });
+        // Closing the wizard goes straight to the webhook section, not to the tax settings above it.
+        await r.click(done, { wide: true, act: async () => {
+          await done.click();
+          await done.waitFor({ state: 'hidden' });
+          await title.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        } });
+        await r.look(title);
+        await r.shot(this.shot.name, [title, r.page.getByText(m('settings.stripe.webhook.description'))], 12, 440);
       },
     },
     {
@@ -98,7 +107,7 @@ export default {
         const sent = page.getByText(m('paymentStatus.magicLinkSent'));
         await r.click(pay, { wide: true, act: async () => { await pay.click(); await sent.waitFor({ timeout: 120_000 }); } });
         await r.look(sent);
-        await r.shot(this.shot.name, [sent], 120, 440);
+        await r.shot(this.shot.name, [page.getByText(m('paymentStatus.paymentSuccessful')), sent, page.getByText(/\*\*\*@/)], 32, 440);
       },
     },
   ],
@@ -106,13 +115,17 @@ export default {
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
-/** The panel names the Stripe account behind the key; the film shows the product instead. */
-async function maskStripeAccount(page, name) {
-  await page.addInitScript((shop) => {
+/** The panel names the Stripe account behind the key and its own localhost address;
+ *  the film shows the product and an example public address instead. */
+async function maskFilm(page, name, host) {
+  await page.addInitScript(({ shop, address }) => {
     const clean = () => {
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim()) || /^acct_/.test(node.data.trim())) node.data = shop;
+      for (let node; (node = walk.nextNode()); ) {
+        if (/ sandbox$/i.test(node.data.trim()) || /^acct_/.test(node.data.trim())) node.data = shop;
+        else if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/, address);
+      }
     };
     new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
-  }, name);
+  }, { shop: name, address: `https://${host}` });
 }
