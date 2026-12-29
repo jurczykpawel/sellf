@@ -8,7 +8,7 @@ export default {
   },
 
   async seed(db, data) {
-    await seedShop(db, { ...data, name: data.oldName, note: data.oldText, file: true });
+    await seedShop(db, { ...data, name: data.oldName, note: data.oldText });
   },
 
   steps: [
