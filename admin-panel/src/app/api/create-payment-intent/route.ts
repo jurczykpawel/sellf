@@ -13,7 +13,7 @@ import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
-import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { getEffectiveUnitPrice, isSalePriceActive } from '@/lib/services/omnibus';
 import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
@@ -21,7 +21,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { checkoutExpirationProblem, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { checkoutExpirationProblem, abandonPendingCheckoutSession, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -206,6 +206,7 @@ export async function POST(request: NextRequest) {
       previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId,
         renewal: renewal && renewalRef(renewal) });
     let previous = !clientSecret && ownSessionId ? ownSession : { clientSecret, bindingToken: previousBindingToken };
+    let accountSessionId: string | undefined;
     if (expireOnly === true && body.renewal === true && clientSecret == null) {
       if (!user?.email_confirmed_at) return NextResponse.json({ error: 'Sign in to renew' }, { status: 401 });
       // Another device has no saved pair. Use the grant on the pending order even if the offer has since changed.
@@ -218,6 +219,7 @@ export async function POST(request: NextRequest) {
       if (!pending) return NextResponse.json({ success: true });
       const grant = savedRenewal.safeParse(pending.renewal);
       if (!pending.session_id || !grant.success) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      accountSessionId = pending.session_id;
       previous = { clientSecret: pending.session_id, bindingToken: signCheckoutBinding({
         stripeObjectId: pending.session_id, userId: user.id, productId, renewal: renewalRef(grant.data),
       }) };
@@ -229,7 +231,11 @@ export async function POST(request: NextRequest) {
       if (!stripe) {
         return NextResponse.json({ error: 'Payment system not configured' }, { status: 503 });
       }
-      const expiration = await expireBoundCheckoutSession(stripe, dataClient, previous, body.cancelAction === true);
+      let expiration = await expireBoundCheckoutSession(stripe, dataClient, previous, body.cancelAction === true);
+      // Stripe may no longer know this account's own session, while its order still holds the slot.
+      if (accountSessionId && expiration.success && expiration.outcome === 'closed') {
+        expiration = await abandonPendingCheckoutSession(dataClient, accountSessionId);
+      }
       const problem = checkoutExpirationProblem(expiration);
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
@@ -561,7 +567,10 @@ export async function POST(request: NextRequest) {
     // Holds are counted in the product currency.
     let unitPrice: number = eventCheckout?.success ? eventCheckout.price : renewal?.unit_price ?? getEffectiveUnitPrice(product);
     const onLimitedSale = () => !product.event_mode && customAmount === undefined
-      && product.sale_quantity_limit != null && unitPrice === product.sale_price;
+      && product.sale_quantity_limit != null && unitPrice === product.sale_price
+      // A renewal uses the pool only when it inherits the price of a running promotion.
+      && (!renewal || (product.renewal_price == null && isSalePriceActive(product.sale_price, product.sale_price_until,
+        product.sale_quantity_limit, product.sale_quantity_sold)));
     if (renewal && onLimitedSale() && !ownSessionId) {
       // A managed renewal may already hold the last unit for this same buyer.
       const { data: pending, error } = await dataClient.from('payment_transactions').select('id')

@@ -206,7 +206,7 @@ Your server sends the visitor's gate token to `POST /api/loginwall/verify` and a
 
 A signed-in buyer can pay for another period after their access expires. For example, a course costs PLN 79 for 30 days and renewal costs PLN 49 for 14 days. The buyer gets all 14 days from the moment Sellf grants access, even if they waited a month. Set `renewal_after_sale` to allow renewal after the regular sale ends. A free recording can have a paid renewal price once free access is no longer available.
 
-Use the shop's Stripe checkout for one unit in the product currency. Leave out coupons, add-ons, custom amounts and `repurchase`. A renewal at the promotional price counts toward the promotion limit. The license key keeps its own term.
+Use the shop's Stripe checkout for one unit in the product currency. Leave out coupons, add-ons, custom amounts and `repurchase`. A renewal counts toward the promotion limit only when it has no renewal price of its own and takes the price of a running promotion. A renewal with its own price leaves the limit alone, even if both amounts are equal. The license key keeps its own term.
 
 For a custom checkout, send the offer the buyer saw along with `productId` to `POST /api/create-payment-intent`.
 
@@ -215,8 +215,8 @@ For a custom checkout, send the offer the buyer saw along with `productId` to `P
 ```
 
 - On 401, ask the buyer to sign in. On 403 `renewal_unavailable`, check `reason`. For `free_available`, offer free access. For `payment_pending`, wait for the bank transfer to clear.
-- On 409 `renewal_changed`, show the new `offer` and ask the buyer to confirm it. On 409 `renewal_pending`, return to the existing payment. If you no longer have the checkout tab, send `{"productId":"…","expireOnly":true,"renewal":true}` to the same endpoint while signed in to close your unpaid renewal. Wait for 200 before starting again. A payment awaiting bank approval still occupies the slot.
-- After payment, changes to the product leave the agreed term intact. If the access was revoked, changed or placed in dispute during payment, check the payment in the reconciliation list. Sellf withholds the new period. A full refund of a granted renewal removes only that period.
+- On 409 `renewal_changed`, show the new `offer` and ask the buyer to confirm it. On 409 `renewal_pending`, return to the existing payment. If you no longer have the checkout tab, send `{"productId":"…","expireOnly":true,"renewal":true}` to the same endpoint while signed in to close your unpaid renewal. Wait for 200 before starting again. A payment the bank is still processing keeps the slot (409 `renewal_pending`) for up to 30 days; if the bank rejects it, close it with the same request and start again.
+- After payment, changes to the product leave the agreed term intact. If the access was revoked, changed or placed in dispute during payment, check the payment in the reconciliation list. Sellf withholds the new period. A full refund of that payment lets the buyer start a new renewal. A full refund of a granted renewal removes only that period.
 
 ## Access from several purchases
 

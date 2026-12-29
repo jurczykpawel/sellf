@@ -14451,10 +14451,10 @@ BEGIN
       OR main->'access_duration_override' IS DISTINCT FROM offer->'duration_days' THEN
       RETURN jsonb_build_object('success',false,'error','renewal_changed','offer',offer);
     END IF;
-    -- A promotion introduced later cannot claim this order or block its payment.
-    SELECT CASE WHEN sale_price = (offer->>'unit_price')::numeric
-      THEN CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END END INTO sale_kind
-      FROM public.products WHERE id=(p_order->>'product_id')::uuid;
+    -- Only a price inherited from a running promotion takes a unit; a later promotion cannot claim or block this order.
+    SELECT CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END INTO sale_kind
+      FROM public.products WHERE id=(p_order->>'product_id')::uuid AND renewal_price IS NULL
+        AND public.is_sale_price_active(sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold);
     IF sale_kind IS NOT NULL THEN
       p_order := jsonb_set(p_order,'{metadata,sellf_renewal_sale}',to_jsonb(sale_kind));
     END IF;
@@ -29452,10 +29452,8 @@ function | private.event_mail_keys() | postgres | EXECUTE | postgres | -
 function | private.keep_account_mail_content() | postgres | EXECUTE | postgres | -
 function | private.keep_administrator_password() | postgres | EXECUTE | postgres | -
 function | private.lock_renewal_access(uid uuid, pid uuid) | postgres | EXECUTE | postgres | -
-function | private.lock_renewal_access(uid uuid, pid uuid) | service_role | EXECUTE | postgres | -
 function | private.profile_text(p_value text, p_max integer) | postgres | EXECUTE | postgres | -
 function | private.renewal_access(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
-function | private.renewal_access(p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -

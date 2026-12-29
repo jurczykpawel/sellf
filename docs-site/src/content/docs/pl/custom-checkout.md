@@ -178,7 +178,7 @@ Na liście produktów **Escape** zamyka menu **Więcej akcji** i przywraca fokus
 
 Po wygaśnięciu dostępu zalogowany kupujący może zapłacić za kolejny okres. Przykładowo kurs kosztuje 79 zł za 30 dni, a przedłużenie 49 zł za 14 dni. Kupujący dostaje pełne 14 dni od chwili nadania dostępu, nawet po miesiącu przerwy. Włącz `renewal_after_sale`, żeby umożliwić przedłużenie po zakończeniu zwykłej sprzedaży. Darmowe nagranie może mieć płatne przedłużenie, gdy nie można już odebrać go za darmo.
 
-W kasie Stripe sklepu kupujący płaci za jedną sztukę w walucie produktu. Pomiń kupony, dodatki, własną kwotę i `repurchase`. Przedłużenie w cenie promocyjnej zużywa sztukę z puli promocji. Klucz licencyjny zachowuje własny okres ważności.
+W kasie Stripe sklepu kupujący płaci za jedną sztukę w walucie produktu. Pomiń kupony, dodatki, własną kwotę i `repurchase`. Przedłużenie zużywa sztukę z puli promocji tylko wtedy, gdy nie ma własnej ceny i przejmuje cenę trwającej promocji. Przedłużenie z własną ceną nie rusza puli, nawet gdy obie kwoty są równe. Klucz licencyjny zachowuje własny okres ważności.
 
 We własnej kasie wyślij w `POST /api/create-payment-intent` oprócz `productId` ofertę, którą zobaczył kupujący.
 
@@ -187,8 +187,8 @@ We własnej kasie wyślij w `POST /api/create-payment-intent` oprócz `productId
 ```
 
 - Po 401 poproś o zalogowanie. Po 403 `renewal_unavailable` sprawdź `reason`. Przy `free_available` zaproponuj darmowy dostęp. Przy `payment_pending` poczekaj na zaksięgowanie przelewu.
-- Po 409 `renewal_changed` pokaż aktualną ofertę z pola `offer` i poproś o ponowne potwierdzenie. Po 409 `renewal_pending` wróć do rozpoczętej płatności. Jeśli karta kasy została zamknięta, po zalogowaniu wyślij `{"productId":"…","expireOnly":true,"renewal":true}` na ten sam adres, żeby zamknąć własne nieopłacone przedłużenie. Zacznij ponownie dopiero po odpowiedzi 200. Oczekiwanie na potwierdzenie banku nadal blokuje drugą płatność.
-- Po zapłacie zmiany ustawień produktu nie zmieniają uzgodnionego okresu. Jeśli w trakcie płatności dostęp odebrano, zmieniono lub objęto sporem, sprawdź listę płatności do wyjaśnienia. Sellf wstrzymuje nadanie kolejnego okresu. Pełny zwrot przedłużenia usuwa tylko okres z tego zamówienia.
+- Po 409 `renewal_changed` pokaż aktualną ofertę z pola `offer` i poproś o ponowne potwierdzenie. Po 409 `renewal_pending` wróć do rozpoczętej płatności. Jeśli karta kasy została zamknięta, po zalogowaniu wyślij `{"productId":"…","expireOnly":true,"renewal":true}` na ten sam adres, żeby zamknąć własne nieopłacone przedłużenie. Zacznij ponownie dopiero po odpowiedzi 200. Płatność, którą bank jeszcze przetwarza, trzyma miejsce (409 `renewal_pending`) do 30 dni; jeśli bank ją odrzuci, zamknij ją tym samym żądaniem i zacznij od nowa.
+- Po zapłacie zmiany ustawień produktu nie zmieniają uzgodnionego okresu. Jeśli w trakcie płatności dostęp odebrano, zmieniono lub objęto sporem, sprawdź listę płatności do wyjaśnienia. Sellf wstrzymuje nadanie kolejnego okresu. Po pełnym zwrocie takiej wpłaty kupujący może rozpocząć nowe przedłużenie. Pełny zwrot przedłużenia usuwa tylko okres z tego zamówienia.
 
 ## Dostęp z kilku zakupów
 

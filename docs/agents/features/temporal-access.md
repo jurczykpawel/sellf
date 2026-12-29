@@ -90,7 +90,9 @@ The shared `private.renewal_access` checks the account and period independently 
 For a paid pending order, `_complete_stripe_payment_with_holds` checks that right under lock against the
 saved access ID and version. A missing or changed right puts the payment on the reconciliation list
 (`renewal_access_changed`) without granting a period. Further deliveries keep that decision. Already
-completed orders follow normal deduplication.
+completed orders follow normal deduplication. A full refund of such a held payment abandons its pending order, so
+the buyer can [check out again](order-placement-and-checkout.md#access-renewal-checkout). Only the owner's
+functions call `private.renewal_access` and `private.lock_renewal_access`; `service_role` has no EXECUTE.
 
 `_order_grant_and_record` passes the saved main line duration, including inherited days, to
 `grant_product_and_bundle_components`. The new period starts at grant time. Product edits and the sale

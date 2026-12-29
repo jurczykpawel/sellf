@@ -28,6 +28,7 @@
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
  * @see src/components/admin/PaymentsReconciliationPanel.tsx
  */
+import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -198,6 +199,9 @@ export async function resolveRefundedPaymentWithoutOrder(
   if (recorded.error) throw new Error('Reconciliation record unavailable');
   // An order was saved meanwhile: Stripe redelivers and the refund goes to the order.
   if (!recorded.data) return { processed: false, message: 'Payment order saved meanwhile; retry required' };
+  // The money is back, so the held renewal order stops blocking a new checkout.
+  if (fullyRefunded && details.reason === 'renewal_access_changed' && details.session_id
+    && !(await abandonPendingCheckoutSession(db, details.session_id)).success) throw new Error('Held order unavailable');
   return { processed: true, message: fullyRefunded ? 'Refunded payment without an order; reconciliation resolved'
     : 'Partial refund of a payment without an order recorded' };
 }

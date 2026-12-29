@@ -17,6 +17,10 @@ import intent from '../../fixtures/stripe/dispute_payment_intent_won.json';
 import opened from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
 import lost from '../../fixtures/stripe/charge_dispute_closed_lost.json';
+import refunded from '../../fixtures/stripe/charge_refunded_full.json';
+import * as expiration from '@/lib/stripe/checkout-expiration';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { execFileSync } from 'node:child_process';
 
 const db = createAdminClient();
 const sessions = new Map<string, Stripe.Checkout.Session>();
@@ -38,10 +42,11 @@ const stripe = { checkout: { sessions: {
     await created();
     return session;
   },
-  retrieve: async (id: string) => sessions.get(id),
+  retrieve: async (id: string) => sessions.get(id)
+    ?? Promise.reject(Object.assign(new Error('No such checkout.session'), { code: 'resource_missing' })),
   expire: async (id: string) => { sessions.get(id)!.status = 'expired'; return sessions.get(id); },
   list: vi.fn(async () => ({ data: [...sessions.values()] })), listLineItems: async () => ({ data: [] }), update: vi.fn(),
-} }, paymentIntents: { retrieve: vi.fn() }, disputes: { list: async () => ({ data: [] }) } };
+} }, paymentIntents: { retrieve: vi.fn() }, charges: { retrieve: vi.fn() }, refunds: { list: async () => ({ data: [] }) }, disputes: { list: async () => ({ data: [] }) } };
 
 vi.mock('@/lib/supabase/server', async original => ({ ...await original<typeof import('@/lib/supabase/server')>(), createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 't=1,v1=test' }) }));
@@ -248,7 +253,7 @@ it('rechecks at Pay and retires only the unpaid session', async () => {
 
 it.each(['direct','managed'])('holds the last matching promotion unit in %s', async mode => {
   if (mode === 'managed') await managed();
-  await edit({ sale_price: 49, sale_quantity_limit: 1 });
+  await edit({ sale_price: 49, sale_quantity_limit: 1, renewal_price: null });
   const holds = async () => (await db.from('coupon_reservations').select('session_id').eq('product_id', productId).throwOnError()).data;
   const { status, body } = await open();
   expect(status).toBe(200);
@@ -480,4 +485,169 @@ it('uses the saved renewal version after the seller disables the offer', async (
   await revoke();
   expect((await closeFromAnotherDevice()).status).toBe(200);
   expect(sessions.get(body.checkoutSessionId)?.status).toBe('expired');
+});
+
+const hour = 3600000;
+async function completedUnpaid(id: string) {
+  const session = sessions.get(id)!;
+  Object.assign(session, { status: 'complete', payment_status: 'unpaid' });
+  return (await webhook(request('webhooks/stripe', { ...checkout, id: crypto.randomUUID(), data: { object: session } }))).status;
+}
+/** Moves the saved deadline back, as if that much time had passed, then runs the cron job. */
+async function cronAfter(id: string, hours: number) {
+  const { expires_at } = await order(id);
+  if (expires_at) {
+    await db.from('payment_transactions').update({ expires_at: new Date(Date.parse(expires_at) - hours * hour).toISOString() })
+      .eq('session_id', id).throwOnError();
+  }
+  await db.rpc('mark_expired_pending_payments').throwOnError();
+}
+
+it.each([['a day', null, 25], ['an hour on a limited sale', 5, 2]])('keeps a bank-pending renewal for %s and grants one period', async (_, limit, hours) => {
+  // A managed order expires with its Stripe session: an hour on a limited sale.
+  if (limit) { await managed(); await edit({ sale_price: 49, sale_quantity_limit: limit, renewal_price: null }); }
+  const { body } = await open();
+  if (!limit) expect((await submit(body)).status).toBe(200);
+  const id = body.checkoutSessionId;
+  const session = sessions.get(id)!;
+  Object.assign(session, { payment_intent: { status: 'processing' } });
+  expect(await completedUnpaid(id)).toBe(200);
+  await cronAfter(id, hours);
+  expect((await order(id)).status).toBe('pending');
+  expect(await closeFromAnotherDevice()).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_PENDING' } });
+  expect(await open()).toMatchObject({ status: 409, body: { code: 'renewal_pending' } });
+  expect(await pay(id)()).toBe(200);
+  expect((await access())!.access_duration_days).toBe(14);
+});
+
+it('lets the buyer close a payment the bank rejected after three days and start again', async () => {
+  const { body } = await open();
+  const id = body.checkoutSessionId;
+  expect(await completedUnpaid(id)).toBe(200);
+  await cronAfter(id, 72);
+  expect((await order(id)).status).toBe('pending');
+  Object.assign(sessions.get(id)!, { payment_intent: { status: 'requires_payment_method' } });
+  expect((await closeFromAnotherDevice()).status).toBe(200);
+  expect((await order(id)).status).toBe('abandoned');
+  expect((await open()).status).toBe(200);
+});
+
+it('keeps the deadline of an ordinary order awaiting the bank', async () => {
+  await edit({ available_until: null });
+  const { body } = await open({ renewal: undefined });
+  const before = (await order(body.checkoutSessionId)).expires_at;
+  expect(await completedUnpaid(body.checkoutSessionId)).toBe(200);
+  expect((await order(body.checkoutSessionId)).expires_at).toBe(before);
+});
+
+it('asks Stripe to redeliver when the pending renewal cannot be extended', async () => {
+  const { body } = await open();
+  const real = globalThis.fetch;
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
+    init?.method === 'PATCH' && String(input).includes('payment_transactions')
+      ? new Response('{"message":"unavailable"}', { status: 503 }) : real(input, init));
+  expect(await completedUnpaid(body.checkoutSessionId)).toBe(500);
+  fetch.mockRestore();
+  expect(await completedUnpaid(body.checkoutSessionId)).toBe(200);
+});
+
+it.each([[5, -1], [5, 1], [1, -1], [1, 1]])('leaves the promotion pool alone for an own renewal price (sold %i, ends in %i days)', async (sold, days) => {
+  await edit({ sale_price: 49, sale_quantity_limit: 5, sale_quantity_sold: sold, sale_price_until: ago(-days) });
+  const { status, body } = await open();
+  expect(status).toBe(200);
+  expect((await submit(body)).status).toBe(200);
+  expect(await pay(body.checkoutSessionId)()).toBe(200);
+  expect((await access())!.access_duration_days).toBe(14);
+  expect((await db.from('products').select('sale_quantity_sold').eq('id', productId).single()).data?.sale_quantity_sold).toBe(sold);
+});
+
+it('sells the last inherited promotion unit to one of two buyers', async () => {
+  await edit({ sale_price: 55, sale_quantity_limit: 5, sale_quantity_sold: 4, renewal_price: null });
+  const other = await db.from('user_product_access').insert({ user_id: seller.id, product_id: productId,
+    grant_source: 'manual', access_granted_at: ago(31), access_expires_at: ago(1) }).select('version').single().throwOnError();
+  const first = await open({ renewal: { ...renewal, shown_unit_price: 55 } });
+  user = seller;
+  const second = await open({ renewal: { ...renewal, shown_unit_price: 55, access_version: other.data.version } });
+  const tabs = [[buyer, first], [seller, second]] as const;
+  const paid: number[] = [];
+  for (const [who, tab] of tabs) {
+    expect(tab.status).toBe(200);
+    user = who;
+    paid.push((await submit(tab.body)).status);
+  }
+  expect(paid).toEqual([200, 409]);
+  user = buyer;
+  expect(await pay(first.body.checkoutSessionId)()).toBe(200);
+  expect((await db.from('products').select('sale_quantity_sold').eq('id', productId).single()).data?.sale_quantity_sold).toBe(5);
+});
+
+it.each([null, 49])('lets an open checkout pay after a sold-out promotion appears (renewal price %s)', async price => {
+  await edit({ renewal_price: price });
+  const amount = price ?? 79;
+  const { body } = await open({ renewal: { ...renewal, shown_unit_price: amount } });
+  await edit({ sale_price: amount, sale_quantity_limit: 1, sale_quantity_sold: 1 });
+  // An inherited price becomes the promotion price only while units are left, so the offer stays the same.
+  expect((await submit(body)).status).toBe(200);
+});
+
+it('releases the slot when Stripe no longer knows the buyer’s own session', async () => {
+  const { body } = await open();
+  sessions.delete(body.checkoutSessionId);
+  expect(await closeFromAnotherDevice()).toEqual({ status: 200, body: { success: true } });
+  expect((await order(body.checkoutSessionId)).status).toBe('abandoned');
+  expect((await open()).status).toBe(200);
+});
+
+it('keeps the owner’s order when someone else names a session Stripe does not know', async () => {
+  const { body } = await open();
+  sessions.delete(body.checkoutSessionId);
+  user = seller;
+  for (const extra of [{}, { renewal: true }]) {
+    expect((await open({ ...pair(body), ...extra, expireOnly: true })).status).toBe(200);
+  }
+  expect((await order(body.checkoutSessionId)).status).toBe('pending');
+});
+
+/** A payment held because a dispute opened before it was paid and was won afterwards. */
+async function heldPayment() {
+  const { body } = await open();
+  const earlier = await previousOrder();
+  await dispute(earlier, opened);
+  const deliver = pay(body.checkoutSessionId);
+  expect(await deliver()).toBe(200);
+  await dispute(earlier, won);
+  await db.from('payment_transactions').delete().eq('id', earlier).throwOnError();
+  const paymentIntent = String(sessions.get(body.checkoutSessionId)!.payment_intent);
+  const refund = async (amount: number) => {
+    const charge = { ...refunded.data.object, payment_intent: paymentIntent, amount: 4900, amount_refunded: amount, refunded: amount === 4900 };
+    stripe.charges.retrieve.mockResolvedValue(charge);
+    return (await webhook(request('webhooks/stripe', { ...refunded, id: crypto.randomUUID(), data: { object: charge } }))).status;
+  };
+  return { id: body.checkoutSessionId, deliver, refund };
+}
+
+it('releases the slot after a full refund of a held payment, not after a partial one', async () => {
+  const { id, deliver, refund } = await heldPayment();
+  expect(await refund(1000)).toBe(200);
+  expect((await order(id)).status).toBe('pending');
+  expect(await open()).toMatchObject({ status: 409, body: { code: 'renewal_pending' } });
+  const before = await access();
+  expect(await refund(4900)).toBe(200);
+  expect((await order(id)).status).toBe('abandoned');
+  expect(await deliver()).toBe(200);
+  expect(await access()).toEqual(before);
+  expect((await open()).status).toBe(200);
+});
+
+it('asks Stripe to redeliver a refund until the held order is released', async () => {
+  const { id, refund } = await heldPayment();
+  vi.spyOn(expiration, 'abandonPendingCheckoutSession').mockResolvedValueOnce({ success: false, error: 'unavailable', status: 503 });
+  expect(await refund(4900)).toBe(500);
+  expect(await refund(4900)).toBe(200);
+  expect((await order(id)).status).toBe('abandoned');
+});
+
+it.each(['renewal_access', 'lock_renewal_access'])('keeps private.%s to its owner', name => {
+  const sql = `SELECT has_function_privilege('service_role','private.${name}(uuid,uuid)','EXECUTE')`;
+  expect(execFileSync('docker', ['exec', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-tAc', sql], { encoding: 'utf8' }).trim()).toBe('f');
 });
