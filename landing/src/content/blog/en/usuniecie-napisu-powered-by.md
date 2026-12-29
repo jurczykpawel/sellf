@@ -1,0 +1,66 @@
+---
+title: "White label checkout: your brand, no badge"
+keyword: "white label checkout"
+description: "A white label checkout shows your name and domain from day one. See when the Sellf line disappears, what needs Pro and where the Sellf name stays."
+topic: selling
+cover:
+  product: "Yoga course"
+  price: "$45"
+  button: "Pay"
+  result: "Your brand only"
+draft: true
+---
+
+A white label checkout in Sellf starts on day one with your shop name and your own domain. The small line with the Sellf name at the bottom of a page disappears with Pro, and Pro is also where you save your own colours and font.
+
+<figure class="film">
+<player-stack src="/assets/blog/usuniecie-napisu-powered-by/film-en.mp4" poster="/assets/blog/usuniecie-napisu-powered-by/film-en.webp" title="Studio colours and a shop without the Sellf line"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/usuniecie-napisu-powered-by/film-en.webp" src="/assets/blog/usuniecie-napisu-powered-by/film-en.mp4"></video></noscript>
+<figcaption>A course page before and after entering a Pro licence, with made-up data.</figcaption>
+</figure>
+
+Example: Chris runs a small yoga studio and sells a course for $45. He wants customers to see the studio’s brand, not the name of a program.
+
+## How do you get a white label checkout?
+
+For free you set the shop name, your own domain and light or dark mode (**Settings**, **Store**, **Site Theme**). The shop name appears on the shop page and next to purchased content. The payment page does not show it, so put it in the product description. There is no logo setting for buyers today.
+
+You need Pro for two things: hiding the line and saving your own theme. This includes the ready presets in **Branding & Themes**.
+
+## What does a customer see for free and with Pro?
+
+| Item | Free | Pro |
+|---|---|---|
+| Course page before buying | **This checkout runs on Sellf →** | no line |
+| Page with the purchased content | **Secured by → Sellf** | no line |
+| Shop page | **Runs on Sellf** | no line |
+| Colours and font | default | yours |
+| Shop name, domain, light or dark mode | yours | yours |
+| Browser tab | course name and “Sellf” | course name and “Sellf” |
+| Access email | “Sellf” header and footer | “Sellf” header and footer |
+
+<!-- zrzut: krok-1 -->
+
+So the Sellf name stays in the browser tab and in the access email, also with Pro. You can change the email design in the Supabase templates, but that is technical work.
+
+You can also place just the checkout on your own website. That embedded checkout shows no line in either version.
+
+## How do you remove the line and set studio colours?
+
+1. Open **Settings**, **License**, paste your **License Key** and click **Save License**.
+2. Open **Settings**, **Store**, section **Branding & Themes**.
+3. Pick one of the **Theme Presets** or set your own colours, then click **Save Theme**.
+
+<!-- zrzut: krok-2 -->
+
+The line disappears within about a minute, and the colours show after a page refresh.
+
+<!-- zrzut: krok-3 -->
+
+You buy the licence once and tie it to one domain. You choose the amount, from $9 (as of 29 December 2026). If the licence stops working, for example after a domain change, the line returns and the shop uses the default colours again. Your saved theme stays on the server.
+
+## Does the Sellf line hurt sales?
+
+You do not need to worry about it at the start. Buy Pro when the studio brand matters to you or when you also need other Pro features, such as licence keys for your own software. See the [plans](/en/#pricing) and the [Sellf Pro offer](https://sellf.techskills.academy/p/sellf-pro).
+
+Do customers come to you from your studio website? Read how to build a [sales page without code](/en/blog/strona-sprzedazowa-bez-kodowania/) and a [sign-up form on your own site](/en/blog/formularz-zapisu-na-wlasnej-stronie/).
