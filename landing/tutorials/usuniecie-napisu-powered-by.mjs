@@ -32,8 +32,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Krzysiek prowadzi studio jogi. Sprzedaje kurs za sto osiemdziesiąt złotych, a na dole strony widzi napis Ten koszyk działa na Sellf. Chce, żeby klientki widziały tylko jego studio.',
-        en: 'Chris runs a yoga studio. He sells a course for forty five dollars, and at the bottom of the page he sees This checkout runs on Sellf. He wants customers to see only his studio.',
+        pl: 'Krzysiek prowadzi studio jogi. Sprzedaje kurs za sto osiemdziesiąt złotych, a na dole strony widzi napis Ten koszyk działa na Sellf. Chce, żeby strona kursu pokazywała tylko jego studio.',
+        en: 'Chris runs a yoga studio. He sells a course for forty five dollars, and at the bottom of the page he sees This checkout runs on Sellf. He wants the course page to show only his studio.',
       },
       shot: { name: 'krok-1-z-napisem', alt: { pl: 'Strona kursu z napisem Ten koszyk działa na Sellf na dole', en: 'Course page with This checkout runs on Sellf at the bottom' } },
       async run(r, { locale, data, m }) {
@@ -85,8 +85,8 @@ export default {
     },
     {
       say: {
-        pl: 'Na stronie kursu są teraz kolory studia, a napisu z nazwą Sellf już nie ma. Klientka widzi tylko jego markę.',
-        en: 'The course page now has the studio colours, and the Sellf line is gone. A customer sees only his brand.',
+        pl: 'Teraz są tu kolory studia, a napisu z nazwą Sellf już nie ma. Na stronie kursu klientka widzi już tylko jego studio.',
+        en: 'The studio colours are here now, and the Sellf line is gone. On the course page, a customer now sees only his studio.',
       },
       shot: { name: 'krok-3-bez-napisu', alt: { pl: 'Ta sama strona kursu w kolorach motywu i bez napisu Sellf', en: 'The same course page in the theme colours and without the Sellf line' } },
       async run(r, { locale, data, m }) {

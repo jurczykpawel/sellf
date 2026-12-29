@@ -60,8 +60,8 @@ export default {
     },
     {
       say: {
-        pl: 'Lena wpisuje e-mail i przechodzi do płatności. Kasa mówi, że płatność i dokument obsługuje Link. Lena płaci kartą, a dostęp do kursu przyjdzie od sklepu Agnieszki.',
-        en: 'Lucy types her email and goes on to pay. The checkout says Link handles the payment and the document. She pays by card, and the access to the course comes from Emma’s shop.',
+        pl: 'Lena wpisuje e-mail i przechodzi do płatności. Kasa mówi, że płatność i dokument obsługuje Link. Lena zapłaci tu kartą, a dostęp do kursu przyjdzie od sklepu Agnieszki.',
+        en: 'Lucy types her email and goes on to pay. The checkout says Link handles the payment and the document. She can pay by card here, and the access to the course will come from Emma’s shop.',
       },
       shot: { name: 'krok-3-kasa', alt: { pl: 'Kasa kursu z informacją, że płatność i dokument obsługuje Link', en: 'Course checkout saying Link handles the payment and sales document' } },
       async run(r, { locale, data, m }) {

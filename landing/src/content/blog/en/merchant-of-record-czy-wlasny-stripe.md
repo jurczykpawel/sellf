@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-Merchant of record vs payment processor: a merchant of record sells to your customer in your place, issues the document and settles sales tax. With your own Stripe you pay less, while handing over the tax costs 3.5% more and pays off when you sell to many countries.
+Merchant of record vs payment processor: a merchant of record sells to your customer in your place, issues the document and settles sales tax. With your own Stripe you pay less, while handing over the tax costs an extra 3.5% of the price and pays off when you sell to many countries.
 
 <figure class="film">
 <player-stack src="/assets/blog/merchant-of-record-czy-wlasny-stripe/film-en.mp4" poster="/assets/blog/merchant-of-record-czy-wlasny-stripe/film-en.webp" title="Switching on Managed Payments for a course in Sellf"></player-stack>

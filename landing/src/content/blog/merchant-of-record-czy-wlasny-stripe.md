@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Merchant of record co to znaczy? To firma, która sprzedaje klientowi zamiast Ciebie, wystawia dokument i rozlicza podatek od sprzedaży. Własny Stripe jest tańszy i daje BLIK, a oddanie podatku kosztuje 3,5% więcej i ma sens przy sprzedaży do wielu krajów.
+Merchant of record co to jest? To firma, która sprzedaje klientowi zamiast Ciebie, wystawia dokument i rozlicza podatek od sprzedaży. Własny Stripe jest tańszy i daje BLIK, a oddanie podatku kosztuje dodatkowe 3,5% ceny i ma sens przy sprzedaży do wielu krajów.
 
 <figure class="film">
 <player-stack src="/assets/blog/merchant-of-record-czy-wlasny-stripe/film-pl.mp4" poster="/assets/blog/merchant-of-record-czy-wlasny-stripe/film-pl.webp" title="Włączenie Managed Payments dla kursu w Sellfie"></player-stack>
@@ -22,7 +22,7 @@ Merchant of record co to znaczy? To firma, która sprzedaje klientowi zamiast Ci
 
 W Sellfie wybierasz to osobno przy każdym produkcie. Jeden kurs możesz sprzedawać sam, a drugi oddać Stripe.
 
-## Merchant of record co to w praktyce?
+## Merchant of record: co to znaczy w praktyce?
 
 Przy zwykłej sprzedaży sprzedawcą jesteś Ty. Ty wystawiasz fakturę i Ty rozliczasz podatek. W trybie Managed Payments Stripe sprzedaje kurs pod marką Link: wystawia dokument i płaci podatek w krajach ze [swojej listy](https://docs.stripe.com/payments/managed-payments/tax-compliance). Kurs nadal dostarczasz Ty i to do Ciebie klientka pisze w sprawie lekcji. W krajach spoza listy obowiązki mogą zostać po Twojej stronie, więc szczegóły zostaw księgowej.
 

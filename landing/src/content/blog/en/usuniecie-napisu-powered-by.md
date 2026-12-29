@@ -7,11 +7,11 @@ cover:
   product: "Yoga course"
   price: "$45"
   button: "Pay"
-  result: "Your brand only"
+  result: "No Sellf line"
 draft: true
 ---
 
-A white label checkout in Sellf starts on day one with your shop name and your own domain. The small line with the Sellf name at the bottom of a page disappears with Pro, and Pro is also where you save your own colours and font.
+A white label checkout in Sellf starts on day one with your shop name and your own domain. Pro removes the Sellf line at the bottom and saves your own colours and font. The name stays in the browser tab and access email.
 
 <figure class="film">
 <player-stack src="/assets/blog/usuniecie-napisu-powered-by/film-en.mp4" poster="/assets/blog/usuniecie-napisu-powered-by/film-en.webp" title="Studio colours and a shop without the Sellf line"></player-stack>

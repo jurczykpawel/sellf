@@ -8,11 +8,11 @@ cover:
   product: "Kurs jogi"
   price: "180 zł"
   button: "Zapłać"
-  result: "Tylko Twoja marka"
+  result: "Bez napisu Sellf"
 draft: true
 ---
 
-Sklep pod własną marką masz w Sellfie od pierwszego dnia: z Twoją nazwą i na Twojej domenie. Mały napis z nazwą Sellf na dole strony znika w wersji Pro, i dopiero w Pro zapisujesz też własne kolory i czcionkę.
+Sklep pod własną marką masz w Sellfie od pierwszego dnia: z Twoją nazwą i na Twojej domenie. Napis Sellf na dole strony znika w Pro, tam też zapisujesz własne kolory i czcionkę. Nazwa zostaje w karcie przeglądarki i mailu z dostępem.
 
 <figure class="film">
 <player-stack src="/assets/blog/usuniecie-napisu-powered-by/film-pl.mp4" poster="/assets/blog/usuniecie-napisu-powered-by/film-pl.webp" title="Kolory studia i sklep bez napisu Sellf"></player-stack>
