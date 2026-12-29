@@ -9,6 +9,7 @@ import { fromMinorUnits } from '@/lib/currency/minor-units';
 import type { PaymentReconciliationReason, PaymentToReconcile } from '@/lib/stripe/payment-reconciliation';
 
 const REASON_LABELS = {
+  renewal_access_changed: 'reasons.renewalAccessChanged',
   product_deleted: 'reasons.productDeleted', coupon_not_redeemed: 'reasons.couponNotRedeemed',
   price_changed: 'reasons.priceChanged', bump_unavailable: 'reasons.bumpUnavailable',
   currency_changed: 'reasons.currencyChanged', below_minimum: 'reasons.belowMinimum', order_mismatch: 'reasons.orderMismatch',

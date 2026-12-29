@@ -77,6 +77,32 @@ line's list amount divided by quantity replaces an outdated unit price and remov
 Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
 For transfers the form sends `shownUnitPrice`. A changed non-event price returns 409 and the new price before placement.
 
+### Access renewal checkout
+
+Only the shop's `POST /api/create-payment-intent` accepts `renewal` with `shown_unit_price` (major units),
+`currency`, `shown_days` and `access_version`. The confirmed account supplies the buyer. Check the
+[offer](temporal-access.md#access-renewal-after-expiry) before the regular sale window. One Stripe main line,
+quantity one, product currency, no coupon, add-on, custom price or repurchase. Keep the profile, tax,
+custom field and consent checks. Use `holdCheckout` for a matching limited sale price, including an explicit price.
+
+`place_order` locks the product, disputes and access, checks the same offer and stores
+`metadata.sellf_renewal={access_id,access_version}` plus the main line's `access_duration_override`.
+A repeat placement of the same session is idempotent. A second pending session for the pair gets 409
+`renewal_pending` (partial unique index). On refusal close the new session before releasing any secret.
+Renewals use a separate signed binding and cannot take part in cart updates in either direction.
+Use `renewalSessionKey(slug)` for remembered sessions and the usual `expireOnly` and `PaymentCheck` protocol.
+Without the saved pair, the signed-in buyer can send `{productId, expireOnly: true, renewal: true}` from another device.
+The server signs the newest pending renewal for this account and product from its saved grant and uses the same
+expiration check, including `cancelAction`. A missing order is success. Only confirmed unpaid closure releases the slot during checkout. Both payment modes settle from the saved
+session and its account, even with a different billing email. If Stripe sends the PaymentIntent first, wait
+for the paid session to be visible before processing it. The saved promotion state keeps a later sale from
+counting or blocking the renewal.
+
+Recheck at `update-payment-metadata` for direct, just before returning the managed secret otherwise.
+Return 401 without a session, 403 `renewal_unavailable` with `reason`, or 409 `renewal_changed` with
+`offer` for a fresh confirmation. Never substitute the regular price.
+Tests in `tests/unit/orders/renewal-checkout.integration.test.ts`.
+
 ### Buyer currency
 
 The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurrency` only when the shop converts and

@@ -198,7 +198,7 @@ export async function buildStripeLineItems(
  */
 export function buildOrderSnapshotLines(
   specs: CheckoutLineSpec[],
-  options: { orderBumpIds: Record<string, string>; accessOverrides: Record<string, number | null> },
+  options: { mainDuration?: number; orderBumpIds: Record<string, string>; accessOverrides: Record<string, number | null> },
 ): OrderSnapshotLine[] {
   if (specs.some(spec => spec.currency.toUpperCase() !== specs[0].currency.toUpperCase())) throw new Error('Mixed order currencies');
   return specs.map(spec => ({
@@ -211,7 +211,7 @@ export function buildOrderSnapshotLines(
     currency: spec.currency.toUpperCase(),
     product_name: spec.name,
     order_bump_id: spec.isBump ? options.orderBumpIds[spec.productId] ?? null : null,
-    access_duration_override: spec.isBump ? options.accessOverrides[spec.productId] ?? null : null,
+    access_duration_override: spec.isBump ? options.accessOverrides[spec.productId] ?? null : options.mainDuration ?? null,
     vat_rate: spec.vatRate,
     tax_behavior: spec.taxBehavior,
     vat_exempt: spec.vatExempt,

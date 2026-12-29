@@ -5,6 +5,7 @@
  * The server still verifies the signature. One entry per product.
  * @see src/app/[locale]/checkout/[slug]/components/PaidProductForm.tsx
  */
+export const renewalSessionKey = (slug: string): string => 'renewal:' + slug;
 const key = (slug: string): string => `sellf:checkout-session:${slug}`;
 
 export interface RememberedCheckoutSession { clientSecret: string; bindingToken: string }
@@ -73,9 +74,11 @@ export function readManagedSession(slug: string, userId: string | null): Managed
 /** A receipt from an older tab must leave a newer cart alone. */
 export function forgetFinishedSession(slug: string, sessionId: string): void {
   const matches = (secret?: string) => secret?.split('_secret_')[0] === sessionId;
-  if (matches(ownCheckoutSession(slug)?.clientSecret)) forgetCheckoutSession(slug);
-  try {
-    const key = managedSessionKey(slug);
-    if (matches(JSON.parse(window.localStorage.getItem(key) ?? 'null')?.clientSecret)) window.localStorage.removeItem(key);
-  } catch { /* Storage may be disabled. */ }
+  for (const scope of [slug, renewalSessionKey(slug)]) {
+    if (matches(ownCheckoutSession(scope)?.clientSecret)) forgetCheckoutSession(scope);
+    try {
+      const key = managedSessionKey(scope);
+      if (matches(JSON.parse(window.localStorage.getItem(key) ?? 'null')?.clientSecret)) window.localStorage.removeItem(key);
+    } catch { /* Storage may be disabled. */ }
+  }
 }

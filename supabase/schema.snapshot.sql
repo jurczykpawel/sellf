@@ -288,6 +288,26 @@ END $$;
 ALTER FUNCTION private.keep_administrator_password() OWNER TO postgres;
 
 --
+-- Name: lock_renewal_access(uuid, uuid); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.lock_renewal_access(uid uuid, pid uuid) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id=d.transaction_id
+    WHERE NOT d.closed AND (EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item
+      WHERE item->>'user_id'=uid::text AND item->>'product_id'=pid::text)
+      OR t.access_terms ? (uid::text || ':' || pid::text))
+    ORDER BY d.stripe_dispute_id FOR UPDATE OF d;
+  PERFORM 1 FROM public.user_product_access WHERE user_id=uid AND product_id=pid FOR UPDATE;
+END $$;
+
+
+ALTER FUNCTION private.lock_renewal_access(uid uuid, pid uuid) OWNER TO postgres;
+
+--
 -- Name: profile_text(text, integer); Type: FUNCTION; Schema: private; Owner: postgres
 --
 
@@ -300,6 +320,57 @@ $$;
 
 
 ALTER FUNCTION private.profile_text(p_value text, p_max integer) OWNER TO postgres;
+
+--
+-- Name: renewal_access(uuid, uuid); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.renewal_access(p_user_id uuid, p_product_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; e record;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL) THEN
+    RETURN jsonb_build_object('reason','unauthenticated');
+  END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('reason','no_access'); END IF;
+  IF a.access_expires_at IS NULL OR a.access_expires_at > now() THEN
+    RETURN jsonb_build_object('reason','active');
+  END IF;
+  -- A dispute opened after expiry may only identify the grant in the order term.
+  IF EXISTS (
+    SELECT 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id = d.transaction_id
+    WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
+      AND (d.account_access @> jsonb_build_array(jsonb_build_object('id',a.id))
+        OR t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text)
+  ) THEN RETURN jsonb_build_object('reason','disputed'); END IF;
+  SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
+  IF e.live THEN RETURN jsonb_build_object('reason','active'); END IF;
+  IF e.live IS DISTINCT FROM false OR e.ends IS NULL OR NOT isfinite(e.ends) OR e.ends > now()
+    OR NOT isfinite(a.access_granted_at) OR a.access_granted_at >= now()
+    -- A refund can clamp the displayed deadline to the last grant start. Only an earlier
+    -- independently entitled period can then qualify, never a zero-length grant alone.
+    OR (a.access_expires_at <= a.access_granted_at AND e.ends >= a.access_granted_at) THEN
+    RETURN jsonb_build_object('reason','no_source');
+  END IF;
+  -- A transfer still awaiting payment is no source on its own; a paid order or a grant by hand is.
+  IF a.independent_access IS NULL
+    AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components WHERE component_access_id = a.id)
+    AND (SELECT bool_and(status = 'awaiting_payment') FROM public.payment_transactions
+      WHERE id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
+        AND access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text) THEN
+    RETURN jsonb_build_object('reason','payment_pending');
+  END IF;
+  RETURN jsonb_build_object('access_id',a.id, 'access_version',a.version);
+END $$;
+
+
+ALTER FUNCTION private.renewal_access(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
 -- Name: with_event_mail(text, jsonb); Type: FUNCTION; Schema: private; Owner: postgres
@@ -534,6 +605,25 @@ BEGIN
       WHERE pt.id <> tx.id AND (pt.session_id = session_id_param OR pt.stripe_payment_intent_id = pi_param)) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Order records need review', 'error_kind', 'data');
     END IF;
+    IF tx.metadata ? 'sellf_renewal' AND tx.status IN ('pending','abandoned') THEN
+      -- A paid renewal uses its saved price and days. Only the right to this grant can still change.
+      PERFORM 1 FROM public.products WHERE id=tx.product_id FOR UPDATE;
+      PERFORM private.lock_renewal_access(tx.user_id,tx.product_id);
+      IF private.renewal_access(tx.user_id,tx.product_id) IS DISTINCT FROM tx.metadata->'sellf_renewal'
+        OR EXISTS (SELECT 1 FROM public.admin_actions WHERE action='stripe_payment_needs_reconciliation'
+          AND target_id IN (pi_param,session_id_param) AND details->>'reason'='renewal_access_changed') THEN
+        INSERT INTO public.admin_actions(action,target_type,target_id,details)
+        VALUES ('stripe_payment_needs_reconciliation','stripe_payment',coalesce(pi_param,session_id_param),
+          jsonb_build_object('reason','renewal_access_changed','product_id',tx.product_id,'session_id',tx.session_id,
+            'payment_intent_id',pi_param,'amount',amount_total,'currency',upper(currency_param),
+            'customer_email',tx.customer_email,'event_type','completion','severity','WARNING','context','payment_reconciliation'))
+        ON CONFLICT (target_id) WHERE action='stripe_payment_needs_reconciliation' DO NOTHING;
+        RETURN jsonb_build_object('success',false,'error','Paid amount needs review','error_kind','data',
+          'reconciliation_reason','renewal_access_changed');
+      END IF;
+      user_id_param := tx.user_id;
+      customer_email_param := tx.customer_email;
+    END IF;
     -- The cart Stripe charged (no version in the session metadata = the cart the order was placed with).
     IF tx.status IN ('pending', 'abandoned') AND EXISTS (SELECT 1 FROM public.checkout_cart_versions v
       WHERE v.transaction_id = tx.id AND v.version = coalesce(cart_version_param, 1)) THEN
@@ -761,7 +851,8 @@ BEGIN
   -- Only units sold at the sale price count, judged by the saved line price in the product currency; a line whose
   -- price cannot be told counts. What is added is recorded, so a full refund returns exactly that.
   FOR line IN SELECT li.product_id,li.quantity FROM public.payment_line_items li JOIN public.products p ON p.id=li.product_id
-    WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
+    WHERE (NOT tx.metadata ? 'sellf_renewal' OR tx.metadata ? 'sellf_renewal_sale' OR tx.held_sale_quantity > 0 OR tx.metadata IS NULL)
+      AND li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
       AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
         WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
         -- The price the add-on was sold at (its countdown may have ended); older orders: today's add-on price.
@@ -781,7 +872,9 @@ BEGIN
       SELECT 1 FROM public.guest_purchases gp WHERE gp.transaction_id=tx.id AND gp.customer_email=u.email AND gp.claimed_by_user_id IS NULL);
   END IF;
   IF p_user_id IS NOT NULL THEN
-    PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,NULL,tx.id);
+    PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,
+      CASE WHEN tx.metadata ? 'sellf_renewal' THEN (SELECT access_duration_override
+        FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product') END,tx.id);
     PERFORM set_config('sellf.paid_order',tx.id::text,true);
     FOR line IN SELECT product_id,access_duration_override FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump' LOOP
       PERFORM public.grant_product_and_bundle_components(p_user_id,line.product_id,line.access_duration_override,tx.id);
@@ -881,7 +974,9 @@ BEGIN
   ELSE
     -- A retry may recover the same managed session, never replace its original cart.
     SELECT * INTO tx FROM public.payment_transactions t
-    WHERE sale_mode = 'managed' AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
+    WHERE (sale_mode = 'managed' OR t.metadata ? 'sellf_renewal')
+      AND t.metadata->'sellf_renewal' IS NOT DISTINCT FROM p_order->'metadata'->'sellf_renewal'
+      AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
       AND t.product_id = main_id AND t.currency = currency_code AND t.amount = (priced->>'charge')::numeric
       AND t.user_id IS NOT DISTINCT FROM (p_order->>'user_id')::uuid
       AND t.customer_email = lower(trim(p_order->>'customer_email'))
@@ -1969,43 +2064,10 @@ CREATE FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) R
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE p public.products; a public.user_product_access; e record; amount numeric;
+DECLARE p public.products; grant_ref jsonb; amount numeric;
 BEGIN
-  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
-    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL) THEN
-    RETURN jsonb_build_object('reason','unauthenticated');
-  END IF;
-  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
-  IF NOT FOUND THEN RETURN jsonb_build_object('reason','no_access'); END IF;
-  IF a.access_expires_at IS NULL OR a.access_expires_at > now() THEN
-    RETURN jsonb_build_object('reason','active');
-  END IF;
-  -- A dispute opened after expiry may only identify the grant in the order term.
-  IF EXISTS (
-    SELECT 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id = d.transaction_id
-    WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
-      AND (d.account_access @> jsonb_build_array(jsonb_build_object('id',a.id))
-        OR t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text)
-  ) THEN RETURN jsonb_build_object('reason','disputed'); END IF;
-  SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
-  IF e.live THEN RETURN jsonb_build_object('reason','active'); END IF;
-  IF e.live IS DISTINCT FROM false OR e.ends IS NULL OR NOT isfinite(e.ends) OR e.ends > now()
-    OR NOT isfinite(a.access_granted_at) OR a.access_granted_at >= now()
-    -- A refund can clamp the displayed deadline to the last grant start. Only an earlier
-    -- independently entitled period can then qualify, never a zero-length grant alone.
-    OR (a.access_expires_at <= a.access_granted_at AND e.ends >= a.access_granted_at) THEN
-    RETURN jsonb_build_object('reason','no_source');
-  END IF;
-  -- A transfer still awaiting payment is no source on its own; a paid order or a grant by hand is.
-  IF a.independent_access IS NULL
-    AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components WHERE component_access_id = a.id)
-    AND (SELECT bool_and(status = 'awaiting_payment') FROM public.payment_transactions
-      WHERE id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
-        AND access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text) THEN
-    RETURN jsonb_build_object('reason','payment_pending');
-  END IF;
+  grant_ref := private.renewal_access(p_user_id,p_product_id);
+  IF grant_ref ? 'reason' THEN RETURN grant_ref; END IF;
   SELECT * INTO p FROM public.products WHERE id = p_product_id;
   IF NOT FOUND OR NOT p.is_active OR p.archived_at IS NOT NULL OR p.available_from > now() THEN
     RETURN jsonb_build_object('reason','unavailable');
@@ -2021,7 +2083,7 @@ BEGIN
   END IF;
   amount := coalesce(p.renewal_price, CASE WHEN public.is_sale_price_active(p.sale_price, p.sale_price_until,
     p.sale_quantity_limit, p.sale_quantity_sold) THEN p.sale_price ELSE p.price END);
-  RETURN jsonb_build_object('access_id',a.id, 'access_version',a.version, 'currency',upper(p.currency),
+  RETURN grant_ref || jsonb_build_object('currency',upper(p.currency),
     'unit_price',amount, 'duration_days',coalesce(p.renewal_duration_days, p.auto_grant_duration_days));
 END $$;
 
@@ -4753,6 +4815,7 @@ BEGIN
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
   IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe' OR tx.sales_mode = 'managed'
+    OR tx.metadata ? 'sellf_renewal' OR p_order->'metadata' ? 'sellf_renewal'
     OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
@@ -14364,8 +14427,45 @@ CREATE FUNCTION public.place_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
 DECLARE
   event boolean; sid uuid; selected jsonb; tier jsonb; main jsonb; result jsonb;
   deadline timestamptz; q integer; txid uuid;
+  renewal jsonb := p_order->'metadata'->'sellf_renewal';
+  offer jsonb; conflict_name text; sale_kind text;
 BEGIN
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
+  IF renewal IS NOT NULL THEN
+    main := p_lines->0;
+    IF jsonb_array_length(p_lines) IS DISTINCT FROM 1 OR main->>'item_type' IS DISTINCT FROM 'main_product'
+      OR (main->>'quantity')::integer IS DISTINCT FROM 1 OR p_order->>'payment_provider' IS DISTINCT FROM 'stripe'
+      OR p_order->>'coupon_id' IS NOT NULL OR p_order->>'fx' IS NOT NULL OR p_order->>'session_id' IS NULL
+      OR p_order->'metadata'->>'repurchase' = 'true' THEN
+      RAISE EXCEPTION 'Invalid renewal order' USING ERRCODE='22023';
+    END IF;
+    PERFORM private.lock_renewal_access((p_order->>'user_id')::uuid,(p_order->>'product_id')::uuid);
+    offer := public.access_renewal_offer((p_order->>'user_id')::uuid,(p_order->>'product_id')::uuid);
+    IF offer ? 'reason' THEN
+      RETURN jsonb_build_object('success',false,'error','renewal_unavailable','reason',offer->>'reason');
+    END IF;
+    IF renewal IS DISTINCT FROM (offer - 'currency' - 'unit_price' - 'duration_days')
+      OR p_order->>'currency' IS DISTINCT FROM offer->>'currency'
+      OR main->'unit_price' IS DISTINCT FROM offer->'unit_price'
+      OR main->'discounted_total' IS DISTINCT FROM offer->'unit_price'
+      OR main->'access_duration_override' IS DISTINCT FROM offer->'duration_days' THEN
+      RETURN jsonb_build_object('success',false,'error','renewal_changed','offer',offer);
+    END IF;
+    -- A promotion introduced later cannot claim this order or block its payment.
+    SELECT CASE WHEN sale_price = (offer->>'unit_price')::numeric
+      THEN CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END END INTO sale_kind
+      FROM public.products WHERE id=(p_order->>'product_id')::uuid;
+    IF sale_kind IS NOT NULL THEN
+      p_order := jsonb_set(p_order,'{metadata,sellf_renewal_sale}',to_jsonb(sale_kind));
+    END IF;
+    BEGIN
+      RETURN public._place_order_without_event(p_order,p_lines);
+    EXCEPTION WHEN unique_violation THEN
+      GET STACKED DIAGNOSTICS conflict_name = CONSTRAINT_NAME;
+      IF conflict_name <> 'one_pending_renewal' THEN RAISE; END IF;
+      RETURN jsonb_build_object('success',false,'error','renewal_pending');
+    END;
+  END IF;
   IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
   -- Event sessions are sold in the product currency only.
   IF jsonb_exists(p_order, 'fx') AND jsonb_typeof(p_order->'fx') <> 'null' THEN
@@ -14607,6 +14707,7 @@ BEGIN
     SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
     SELECT * INTO product FROM public.products WHERE id=line.product_id;
     IF product.sale_price=(CASE WHEN tx.base_currency IS NOT NULL THEN (tx.metadata->>'base_unit_price')::numeric ELSE line.unit_price END) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+      AND (NOT tx.metadata ? 'sellf_renewal' OR tx.metadata->>'sellf_renewal_sale' = 'limited')
       AND tx.held_sale_quantity < line.quantity THEN
       PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
       -- Sold out leaves no active sale price, so sold units are compared here as well.
@@ -24179,6 +24280,13 @@ CREATE INDEX maintenance_mode_changed_by_idx ON public.maintenance_mode USING bt
 
 
 --
+-- Name: one_pending_renewal; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX one_pending_renewal ON public.payment_transactions USING btree ((((metadata -> 'sellf_renewal'::text) ->> 'access_id'::text)), (((metadata -> 'sellf_renewal'::text) ->> 'access_version'::text))) WHERE ((status = 'pending'::text) AND (metadata ? 'sellf_renewal'::text));
+
+
+--
 -- Name: order_bundle_components_component_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -29343,7 +29451,11 @@ function | private.end_account_sign_ins() | postgres | EXECUTE | postgres | -
 function | private.event_mail_keys() | postgres | EXECUTE | postgres | -
 function | private.keep_account_mail_content() | postgres | EXECUTE | postgres | -
 function | private.keep_administrator_password() | postgres | EXECUTE | postgres | -
+function | private.lock_renewal_access(uid uuid, pid uuid) | postgres | EXECUTE | postgres | -
+function | private.lock_renewal_access(uid uuid, pid uuid) | service_role | EXECUTE | postgres | -
 function | private.profile_text(p_value text, p_max integer) | postgres | EXECUTE | postgres | -
+function | private.renewal_access(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | private.renewal_access(p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -

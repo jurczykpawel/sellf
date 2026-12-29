@@ -170,9 +170,25 @@ Jeśli koszyk zmieni się podczas przygotowywania płatności, Sellf zatrzymuje 
 
 Wyłączenie produktu zachowuje zakup w **Moich produktach**, ale wstrzymuje dostęp do treści, login wall i bramek elementów. Zalogowany posiadacz zapisanego dostępu, także wygasłego, otrzymuje HTTP 200 z `hasAccess: false` i `reason: "inactive"` z `/api/public/products/{slug}/access`; odpowiedź opisuje zapisany zakup i nie przyznaje dostępu. Endpoint treści zwraca HTTP 403. Nieaktywny produkt bez posiadanego dostępu pozostaje niedostępny. Archiwizacja zachowuje treści dla dotychczasowych kupujących, dopóki ich dostęp jest ważny. Po wygaśnięciu dostępu kupujący nadal widzi stronę z informacją o wygaśnięciu; `/access` zwraca HTTP 200 z `hasAccess: false` i `reason: "expired"`, a endpoint treści — HTTP 403. Dla produktu wstrzymanego lub archiwalnego login wall kieruje kupującego z wygasłym dostępem na `/p/{slug}` bez przyznania dostępu do treści. Weryfikacja bramki przez ważny token działa także bez ciasteczek Sellf, również po archiwizacji; nadal sprawdza bieżące uprawnienie kupującego.
 
-Zamknięcie okna sprzedaży (`available_until`) zatrzymuje nowe zakupy; kupujący z ważnym dostępem zachowują stronę produktu, chronioną treść, bramkę logowania i bramki elementów. Goście, osoby bez dostępu i z wygasłym dostępem nie otworzą zamkniętej oferty. Wstrzymanie i archiwizacja zachowują opisane wyżej działanie.
+Zamknięcie okna sprzedaży (`available_until`) kończy zwykłą sprzedaż. Kupujący z ważnym dostępem zachowują stronę produktu, chronioną treść, bramkę logowania i bramki elementów. Goście, osoby bez dostępu i z wygasłym dostępem nie otworzą zamkniętej oferty. Wstrzymanie i archiwizacja zachowują opisane wyżej działanie.
 
 Na liście produktów **Escape** zamyka menu **Więcej akcji** i przywraca fokus na jego przycisku, również wtedy, gdy fokus był na akcji wewnątrz menu. Jeśli po odświeżeniu listy produkt nadal jest w wynikach, fokus pozostaje na jego przycisku. Gdy produkt znika z wyników, menu się zamyka. Jeśli fokus był w menu lub na jego przycisku, przechodzi do obszaru wyników.
+
+## Przedłużenie wygasłego dostępu
+
+Po wygaśnięciu dostępu zalogowany kupujący może zapłacić za kolejny okres. Przykładowo kurs kosztuje 79 zł za 30 dni, a przedłużenie 49 zł za 14 dni. Kupujący dostaje pełne 14 dni od chwili nadania dostępu, nawet po miesiącu przerwy. Włącz `renewal_after_sale`, żeby umożliwić przedłużenie po zakończeniu zwykłej sprzedaży. Darmowe nagranie może mieć płatne przedłużenie, gdy nie można już odebrać go za darmo.
+
+W kasie Stripe sklepu kupujący płaci za jedną sztukę w walucie produktu. Pomiń kupony, dodatki, własną kwotę i `repurchase`. Przedłużenie w cenie promocyjnej zużywa sztukę z puli promocji. Klucz licencyjny zachowuje własny okres ważności.
+
+We własnej kasie wyślij w `POST /api/create-payment-intent` oprócz `productId` ofertę, którą zobaczył kupujący.
+
+```json
+{"renewal":{"shown_unit_price":49,"currency":"PLN","shown_days":14,"access_version":7}}
+```
+
+- Po 401 poproś o zalogowanie. Po 403 `renewal_unavailable` sprawdź `reason`. Przy `free_available` zaproponuj darmowy dostęp. Przy `payment_pending` poczekaj na zaksięgowanie przelewu.
+- Po 409 `renewal_changed` pokaż aktualną ofertę z pola `offer` i poproś o ponowne potwierdzenie. Po 409 `renewal_pending` wróć do rozpoczętej płatności. Jeśli karta kasy została zamknięta, po zalogowaniu wyślij `{"productId":"…","expireOnly":true,"renewal":true}` na ten sam adres, żeby zamknąć własne nieopłacone przedłużenie. Zacznij ponownie dopiero po odpowiedzi 200. Oczekiwanie na potwierdzenie banku nadal blokuje drugą płatność.
+- Po zapłacie zmiany ustawień produktu nie zmieniają uzgodnionego okresu. Jeśli w trakcie płatności dostęp odebrano, zmieniono lub objęto sporem, sprawdź listę płatności do wyjaśnienia. Sellf wstrzymuje nadanie kolejnego okresu. Pełny zwrot przedłużenia usuwa tylko okres z tego zamówienia.
 
 ## Dostęp z kilku zakupów
 
