@@ -25,7 +25,7 @@ To stop bot signups in Sellf, you use two things: protection against bots and a 
 Martha gives away a free guide to houseplants. Her list grows, but part of it is random strings and 10-minute mailboxes. The shop defends itself in several places at once.
 
 1. **Protection against bots.** Sellf knows two: ALTCHA and Cloudflare Turnstile. ALTCHA runs on your server with no account at another service. Whoever sets up your shop adds one setting: `ALTCHA_HMAC_KEY`. Turnstile needs a free Cloudflare account and two keys. Without either one, a live shop sends nobody a link.
-2. **Checking.** Open **Settings**, the **System** tab, and in **Security Audit** click **Run audit**. Look for **Captcha (bot protection)**.
+2. **Checking.** Open **Settings**, the **System** tab, and find **Security Audit**. The results show up by themselves. Open the **Captcha (bot protection)** check. After changing settings, click **Run again**.
 3. **Temporary addresses.** The block works right after installation. The shop ships with a list of throwaway mailbox domains and refuses them on the free product, the waitlist, sign-in and paid checkout. You can add or allow domains as the [configuration guide](https://docs.sellf.app/configuration/) shows.
 
 <figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-1-audyt.webp" alt="Security audit with a passed bot protection check" width="900" height="900" loading="lazy" class="phone"></figure>

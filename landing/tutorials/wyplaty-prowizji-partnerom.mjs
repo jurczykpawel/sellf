@@ -24,7 +24,7 @@ export default {
       content_config: { content_items: [{ id: 'text', type: 'markdown_text', title: product, config: { markdown: product }, order: 0, is_active: true }] },
     });
     const terms = { pl: 'Prowizja za zakupy z Twoim kodem.', en: 'A commission for purchases with your code.' };
-    const program = await insert('affiliate_programs', { enabled: true, terms_version: '1', terms, thresholds: { [currency]: threshold } });
+    const program = await insert('affiliate_programs', { enabled: true, terms_version: '1', terms, thresholds: { PLN: '10000', [currency]: threshold } });
     const { id, version, enabled, hold_days, buffer_days, terms_version, thresholds } = program;
     await insert('affiliate_program_versions', { program_id: id, version, enabled, hold_days, buffer_days, terms_version, terms, thresholds, created_at: long });
     await insert('affiliate_rules', { product_id: item.id, revision: 1, enabled: true, percentage_bps: 2000, created_at: long });
@@ -57,7 +57,7 @@ export default {
     {
       say: {
         pl: 'Koniec miesiąca i czas rozliczyć partnerki. Ola otwiera Wypłaty i wybiera Kasię. Sklep pokazuje dostępne prowizje, potrącenie za jeden zwrot i kwotę do wypłaty: dwieście pięćdziesiąt dwa złote.',
-        en: 'It is the end of the month, time to settle with the partners. Olivia opens Payouts and picks Kate. The shop shows the available earnings, a deduction for one refund and the amount ready to pay: sixty three dollars.',
+        en: 'It is the end of the month, time to settle with the partners. Olivia opens Payouts, picks Kate and dollars. The shop shows the available earnings, a deduction for one refund and the amount ready to pay: sixty three dollars.',
       },
       shot: { name: 'krok-1-kwota', alt: { pl: 'Wypłaty: dostępne prowizje, potrącenie i kwota do wypłaty dla Kasi', en: 'Payouts: available earnings, the deduction and the amount ready to pay Kate' } },
       async run(r, { locale, data, m }) {
@@ -66,6 +66,8 @@ export default {
         await r.go(`/${locale}/dashboard/affiliates/payouts`, picker);
         await r.click(picker);
         await r.click(r.page.getByRole('option', { name: new RegExp(data.partners[0][0]) }));
+        // A shop keeps its first threshold in PLN, so a dollar seller switches the currency by hand.
+        if (data.currency !== 'PLN') await r.select(r.page.locator('label > select').first(), data.currency);
         const debt = r.page.getByText(m('affiliates.payouts.debt'), { exact: true });
         await r.arrive(debt);
         const card = debt.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');

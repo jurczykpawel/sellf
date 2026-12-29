@@ -26,7 +26,7 @@ Spam w formularzu zapisu w Sellfie zatrzymujesz dwiema rzeczami: ochroną przed 
 Marta rozdaje darmowy poradnik o roślinach. Lista rośnie, ale część adresów to przypadkowe ciągi liter i skrzynki na 10 minut. Sklep broni się w kilku miejscach naraz.
 
 1. **Ochrona przed botami.** Sellf zna dwie: ALTCHA i Cloudflare Turnstile. ALTCHA działa na Twoim serwerze, bez konta w obcej usłudze. Osoba, która stawia Ci sklep, dopisuje jedno ustawienie: `ALTCHA_HMAC_KEY`. Turnstile potrzebuje darmowego konta w Cloudflare i dwóch kluczy. Bez żadnej z nich sklep na serwerze nie wyśle nikomu linku.
-2. **Sprawdzenie.** Otwórz **Ustawienia**, zakładkę **System**, i w sekcji **Audyt bezpieczeństwa** kliknij **Uruchom audyt**. Szukasz pozycji **Captcha (ochrona przed botami)**.
+2. **Sprawdzenie.** Otwórz **Ustawienia**, zakładkę **System**, i znajdź sekcję **Audyt bezpieczeństwa**. Wyniki pojawiają się same. Rozwiń pozycję **Captcha (ochrona przed botami)**. Po zmianie ustawień kliknij **Uruchom ponownie**.
 3. **Adresy tymczasowe.** Blokada działa od razu po instalacji. Sklep ma w sobie listę domen skrzynek na chwilę i odmawia przy darmowym produkcie, na liście oczekujących, przy logowaniu i w płatnej kasie. Własne domeny dopiszesz lub przepuścisz według [instrukcji konfiguracji](https://docs.sellf.app/pl/configuration/#adresy-e-mail-i-limity-maili).
 
 <figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-1-audyt.webp" alt="Audyt bezpieczeństwa z zaliczoną pozycją o ochronie przed botami" width="900" height="900" loading="lazy" class="phone"></figure>

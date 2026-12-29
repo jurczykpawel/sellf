@@ -19,8 +19,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Na listę Marty trafiają boty i skrzynki na dziesięć minut. Marta otwiera Ustawienia, potem System, i klika Uruchom audyt. Przy captchy widzi, że ochrona przed botami jest włączona.',
-        en: 'Bots and ten minute mailboxes are joining Martha’s list. She opens Settings, then System, and clicks Run audit. The bot protection is on.',
+        pl: 'Na listę Marty trafiają boty i skrzynki na dziesięć minut. Marta otwiera Ustawienia, potem System. Audyt bezpieczeństwa rusza sam. Po rozwinięciu pozycji o captchy widać, że ochrona jest skonfigurowana.',
+        en: 'Bots and ten minute mailboxes are joining Martha’s list. She opens Settings, then System. The security audit runs by itself. She opens the captcha check: the protection is configured.',
       },
       shot: { name: 'krok-1-audyt', alt: { pl: 'Audyt bezpieczeństwa z zaliczoną pozycją o ochronie przed botami', en: 'Security audit with a passed bot protection check' } },
       async run(r, { locale, m }) {
@@ -28,11 +28,12 @@ export default {
         const tab = r.page.getByRole('tab', { name: m('settings.tabs.system') }).or(r.page.getByRole('button', { name: m('settings.tabs.system'), exact: true })).first();
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
-        const run = r.page.getByRole('button', { name: m('securityAudit.runAudit') });
-        const check = r.page.getByText(m('securityAudit.checks.captchaName'), { exact: true });
-        await r.click(run, { act: async () => { await run.click(); await check.waitFor({ timeout: 120_000 }); }, wide: true });
-        await r.look(check);
-        await r.shot(this.shot.name, [check, r.page.getByText(m('securityAudit.checks.captchaMessage4'))], 24, 440);
+        const check = r.page.getByRole('button', { name: m('securityAudit.checks.captchaName') });
+        const message = r.page.getByText(m('securityAudit.checks.captchaMessage4'));
+        await check.waitFor({ timeout: 120_000 });
+        await r.click(check, { act: async () => { await check.click(); await message.waitFor(); }, wide: true });
+        await r.look(message);
+        await r.shot(this.shot.name, [check, message], 6, 440);
       },
     },
     {
@@ -50,7 +51,7 @@ export default {
         const refused = r.page.getByText(m('productView.invalidEmailDisposable'));
         await r.click(send, { act: async () => { await send.click(); await refused.waitFor({ timeout: 60_000 }); }, wide: true });
         await r.look(refused);
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.guide }).first(), r.page.locator('input#email'), refused], 24, 440);
+        await r.shot(this.shot.name, [r.page.locator('input#email'), refused, send], 34, 440);
       },
     },
     {
