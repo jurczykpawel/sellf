@@ -162,7 +162,7 @@ for (const choice of ['free amount', 'invalid amount', 'full coupon', 'free date
       await acceptAllCookies(page);
       const query = new URLSearchParams();
       if (custom) query.set('amount', '20');
-      if (!custom || choice === 'invalid amount') query.set('email', email);
+      if (choice !== 'free amount') query.set('email', email);
       if (event) query.set('session', paidDate);
       if (coupon) query.set('coupon', `OTHER-${code}`);
       await page.goto(`/en/checkout/${product.slug}?${query}`);
@@ -187,7 +187,9 @@ for (const choice of ['free amount', 'invalid amount', 'full coupon', 'free date
         } else if (choice === 'invalid amount') await amount.fill('');
         else if (custom) {
           await page.getByRole('button', { name: 'Free', exact: true }).click();
-          await free.fill(email);
+          // The free form waits for the card session to close; a rapid return leaves before that.
+          if (choice === 'rapid return') await expect(free).toHaveCount(0);
+          else await free.fill(email);
         } else {
           await quantity.fill(choice === 'sale limit' ? '4' : '6');
           await expect(choice === 'sale limit' ? page.getByTestId('sale-units-notice') : page.locator('#checkoutQuantity-error')).toBeVisible();
