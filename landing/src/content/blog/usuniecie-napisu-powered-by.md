@@ -40,7 +40,7 @@ Pro potrzebujesz do dwóch rzeczy: ukrycia napisu i własnych kolorów. Kolory s
 | Karta przeglądarki | nazwa kursu i „Sellf” | nazwa kursu i „Sellf” |
 | Mail z dostępem | nagłówek i stopka „Sellf” | nagłówek i stopka „Sellf” |
 
-<!-- zrzut: krok-1 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/pl/krok-1-z-napisem.webp" alt="Strona kursu z napisem Ten koszyk działa na Sellf na dole" width="893" height="648" loading="lazy" class="phone"></figure>
 
 Nazwa Sellf zostaje więc w karcie przeglądarki i w mailu z dostępem, także w Pro. Wygląd maila możesz zmienić w szablonach Supabase, ale to robota techniczna.
 
@@ -55,11 +55,11 @@ Na własnej stronie możesz też osadzić samą kasę. Taka osadzona kasa nie po
 
 Masz już kolory zapisane w **Branding i motywy**? W sekcji **Wygląd** kliknij **Importuj poprzedni motyw**, a potem opublikuj tę wersję.
 
-<!-- zrzut: krok-2 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/pl/krok-2-kolory.webp" alt="Sekcja Wygląd z zielonym kolorem akcentu" width="1440" height="1644" loading="lazy"></figure>
 
 Napis znika w ciągu około minuty, a kolory zobaczysz po odświeżeniu strony.
 
-<!-- zrzut: krok-3 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/pl/krok-3-bez-napisu.webp" alt="Ta sama strona kursu w kolorach motywu i bez napisu Sellf" width="893" height="545" loading="lazy" class="phone"></figure>
 
 Licencję kupujesz raz i przypisujesz do jednej domeny. Kwotę wybierasz sam, od 9 $ (stan z 29.12.2026). Jeśli licencja przestanie działać, na przykład po zmianie domeny, napis wraca, a sklep znów ma domyślne kolory. Zapisane kolory zostają na serwerze.
 

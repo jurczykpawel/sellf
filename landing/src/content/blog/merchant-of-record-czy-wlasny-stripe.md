@@ -51,12 +51,12 @@ Najpierw włącz usługę na swoim koncie Stripe. Stripe sam decyduje, czy konto
 1. Wejdź w **Ustawienia**, **Płatności**, sekcja **Tryb płatności**.
 2. Zaznacz **Udostępnij Managed Payments w tym sklepie** i kliknij **Zapisz**.
 
-<!-- zrzut: krok-1 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/pl/krok-1-ustawienie.webp" alt="Sekcja Tryb płatności z zaznaczonym udostępnieniem Managed Payments" width="1440" height="969" loading="lazy"></figure>
 
 3. Otwórz produkt i pod ceną wybierz **Managed Payments**.
 4. W polu **Co kupujący dostaje?** wybierz **Kurs wideo do oglądania online** i kliknij **Aktualizuj produkt**.
 
-<!-- zrzut: krok-2 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/pl/krok-2-tryb.webp" alt="Kurs z wybranym Managed Payments, kategorią kursu wideo i wyliczeniem opłat przy 500 zł" width="1440" height="834" loading="lazy"></figure>
 
 Pod wyborem widać wyliczenie opłat przy Twojej cenie. Ten tryb działa przy jednorazowej sprzedaży produktów cyfrowych z ceną brutto. Abonamenty, wydarzenia, „zapłać, ile chcesz”, przelew, BLIK i Przelewy24 zostają przy zwykłej sprzedaży.
 
@@ -64,6 +64,6 @@ Pod wyborem widać wyliczenie opłat przy Twojej cenie. Ten tryb działa przy je
 
 Przed płatnością dowiaduje się, że płatność i dokument obsługuje Link. Płaci kartą, dokument dostaje od Link, a dostęp do kursu od Twojego sklepu. Na wyciągu zobaczy nazwę zaczynającą się od `LINK.COM*`.
 
-<!-- zrzut: krok-3 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/pl/krok-3-kasa.webp" alt="Kasa kursu z informacją, że płatność i dokument obsługuje Link" width="974" height="1200" loading="lazy" class="phone"></figure>
 
 Wybierasz dopiero dostawcę? Porównaj [Stripe i Paddle](/blog/stripe-czy-paddle/) i zobacz, [ile kosztuje sprzedaż produktów cyfrowych](/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/). Sellf nie bierze prowizji od sprzedaży, a [plany znajdziesz tutaj](/#pricing). Dokładne zasady trybu opisuje [dokumentacja](https://docs.sellf.app/pl/payment-mode/).

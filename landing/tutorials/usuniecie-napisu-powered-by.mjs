@@ -41,6 +41,8 @@ export default {
         // The buyer's view: the recording starts signed in as the owner.
         await r.page.context().clearCookies({ name: /^sb-/ });
         await dressPages(r.page);
+        // The other language's licence stays in the running shop for up to half a minute after the database reset.
+        await r.page.waitForTimeout(31_000);
         await openProduct(r, `/${locale}/p/${data.slug}`, data);
         const line = sellfLine(r.page, m);
         await r.look(line);
@@ -71,6 +73,8 @@ export default {
       },
       shot: { name: 'krok-2-kolory', alt: { pl: 'Sekcja Wygląd z zielonym kolorem akcentu', en: 'The Appearance section with a green accent colour' } },
       async run(r, { locale, m }) {
+        // Publishing colours is a Pro right, and the shop re-reads the saved licence only every half a minute.
+        await r.page.waitForTimeout(31_000);
         const look = r.page.locator('[data-tour="template-appearance"]');
         await r.go(`/${locale}/dashboard/templates`, look);
         await r.click(look, { wide: true });
@@ -84,7 +88,9 @@ export default {
         const publish = r.page.getByRole('button', { name: /Opublikuj tę wersję|Publish this version/i }).first();
         await r.arrive(publish);
         await r.click(publish, { wide: true });
-        await r.page.locator('strong').filter({ hasText: /Opublikowana teraz|Published now/ }).first().waitFor({ timeout: 60_000 });
+        // "Published now" already stands next to the old version, so ask the database.
+        const { data, error } = await r.db.from('storefront_config').select('published').single();
+        if (error || data.published.tokens?.light?.accent !== green) throw new Error('The colours were not published');
       },
     },
     {
@@ -133,5 +139,13 @@ async function openProduct(r, path, data) {
   await waitForHydration(field);
   // The card field arrives last; without the wait the film shows the payment methods still loading.
   await r.page.frameLocator('iframe[src*="elements-inner-payment"]').locator('input[name="number"]').waitFor({ timeout: 120_000 });
+  // Stripe's form keeps growing after that and pushes the foot of the page down, under a camera already aimed at it.
+  await r.page.evaluate(async () => {
+    for (let last = 0, same = 0; same < 4; await new Promise((done) => setTimeout(done, 1000))) {
+      window.scrollTo(0, document.body.scrollHeight);
+      same = document.body.scrollHeight === last ? same + 1 : 0;
+      last = document.body.scrollHeight;
+    }
+  });
   await r.arrive(r.page.getByRole('heading', { name: data.name }));
 }

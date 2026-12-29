@@ -50,19 +50,19 @@ First activate the service in your Stripe account. Stripe decides whether the ac
 1. Open **Settings**, **Payments**, section **Payment mode**.
 2. Tick **Offer Managed Payments in this shop** and click **Save**.
 
-<!-- zrzut: krok-1 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/en/krok-1-ustawienie.webp" alt="The Payment mode section with Managed Payments offered in the shop" width="1440" height="969" loading="lazy"></figure>
 
 3. Open the product and choose **Managed Payments** under the price.
 4. In **What does the buyer get?** choose **Video course to watch online** and click **Update Product**.
 
-<!-- zrzut: krok-2 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/en/krok-2-tryb.webp" alt="The course with Managed Payments, the video course category and the $4.20 fee at $120" width="1440" height="751" loading="lazy"></figure>
 
-The fees at your price appear under the choice. The mode covers one-time sales of digital products with a gross price. Subscriptions, events, “pay what you want”, bank transfer, BLIK and Przelewy24 stay with the regular sale.
+The Managed Payments fee at your price appears under the choice; card processing comes on top. The mode covers one-time sales of digital products with a gross price. Subscriptions, events, “pay what you want”, bank transfer, BLIK and Przelewy24 stay with the regular sale.
 
 ## What does the buyer see?
 
 Before paying, the buyer learns that Link handles the payment and the document. They pay by card, get the document from Link and the course access from your shop. Their card statement shows a name starting with `LINK.COM*`.
 
-<!-- zrzut: krok-3 -->
+<figure><img src="/assets/blog/merchant-of-record-czy-wlasny-stripe/en/krok-3-kasa.webp" alt="Course checkout saying Link handles the payment and sales document" width="974" height="1200" loading="lazy" class="phone"></figure>
 
 Still choosing a provider? Compare [Stripe and Paddle](/en/blog/stripe-czy-paddle/) and see [what selling digital products costs](/en/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/). Sellf takes no commission on sales, and the [plans are here](/en/#pricing). The [documentation](https://docs.sellf.app/payment-mode/) has the full rules.

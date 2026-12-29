@@ -39,7 +39,7 @@ You need Pro for two things: hiding the line and using your own colours. You set
 | Browser tab | course name and “Sellf” | course name and “Sellf” |
 | Access email | “Sellf” header and footer | “Sellf” header and footer |
 
-<!-- zrzut: krok-1 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/en/krok-1-z-napisem.webp" alt="Course page with This checkout runs on Sellf at the bottom" width="893" height="679" loading="lazy" class="phone"></figure>
 
 So the Sellf name stays in the browser tab and in the access email, also with Pro. You can change the email design in the Supabase templates, but that is technical work.
 
@@ -54,11 +54,11 @@ You can also place just the checkout on your own website. That embedded checkout
 
 Already saved colours in **Branding & Themes**? In **Appearance**, click **Import previous theme**, then publish that version.
 
-<!-- zrzut: krok-2 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/en/krok-2-kolory.webp" alt="The Appearance section with a green accent colour" width="1440" height="1644" loading="lazy"></figure>
 
 The line disappears within about a minute, and the colours show after a page refresh.
 
-<!-- zrzut: krok-3 -->
+<figure><img src="/assets/blog/usuniecie-napisu-powered-by/en/krok-3-bez-napisu.webp" alt="The same course page in the theme colours and without the Sellf line" width="893" height="545" loading="lazy" class="phone"></figure>
 
 You buy the licence once and tie it to one domain. You choose the amount, from $9 (as of 29 December 2026). If the licence stops working, for example after a domain change, the line returns and the shop uses the default colours again. Your saved colours stay on the server.
 

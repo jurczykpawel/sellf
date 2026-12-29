@@ -44,7 +44,7 @@ export default {
         pl: 'Potem otwiera kurs. Pod ceną wybiera Managed Payments, a w polu Co kupujący dostaje wskazuje Kurs wideo do oglądania online. Widzi, ile wyniosą opłaty, i klika Aktualizuj produkt.',
         en: 'Then she opens the course. Under the price she picks Managed Payments, and in What does the buyer get she selects Video course to watch online. She sees the fees and clicks Update Product.',
       },
-      shot: { name: 'krok-2-tryb', alt: { pl: 'Kurs z wybranym Managed Payments, kategorią kursu wideo i wyliczeniem opłat przy 500 zł', en: 'The course with Managed Payments, the video course category and the fees at $120' } },
+      shot: { name: 'krok-2-tryb', alt: { pl: 'Kurs z wybranym Managed Payments, kategorią kursu wideo i wyliczeniem opłat przy 500 zł', en: 'The course with Managed Payments, the video course category and the $4.20 fee at $120' } },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
         await r.go(`/${locale}/dashboard/products`, edit);
