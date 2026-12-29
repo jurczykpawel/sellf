@@ -22,7 +22,7 @@ To collect phone number at checkout in Sellf, turn the field on in the product s
 
 ## How do you collect phone number at checkout?
 
-Mark is a running coach and calls every participant before a workshop. He asks about shoes and injuries, so email is not enough. He sets it up once, on the product:
+Mark is a running coach and calls every participant before a workshop. He asks about shoes and pace, so email is not enough. He sets it up once, on the product:
 
 1. He opens the product in the panel and goes to **Checkout details**.
 2. He turns on **Custom checkout for this product**. This also turns on **Buyer**. If you only need a number, untick it.

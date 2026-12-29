@@ -44,7 +44,7 @@ Of every 199 zł, Easytools Starter keeps about 6 zł, and you pay the subscript
 
 Your own shop does not replace several things Easytools includes:
 
-- **KSeF.** Poland's national e-invoice system is built in. Sellf does not have it.
+- **KSeF.** Poland's national e-invoice system is built in. In Sellf it is not: you send the invoice with a [ready automation template](https://github.com/jurczykpawel/sellf/blob/main/n8n/sellf-ksef.json) or your own invoicing tool.
 - **Emails and pages.** Campaigns and pages come with the subscription. Sellf passes events to your email tool.
 - **Support in Polish.** You can reach them by chat and by phone.
 - **No server.** You install and update nothing.

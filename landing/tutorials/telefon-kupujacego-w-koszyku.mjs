@@ -13,7 +13,7 @@ export default {
     {
       say: {
         pl: 'Jak zebrać od kupującego numer telefonu przed płatnością? Marek prowadzi warsztat biegowy i przed zajęciami dzwoni do uczestników. Marek otwiera produkt, przechodzi do Dane w koszyku i włącza Własny koszyk dla tego produktu. Zaznacza Telefon, a potem Telefon: wymagane.',
-        en: 'How do you collect a phone number at checkout? Mark runs a running workshop and calls people before the class. Mark opens the product, goes to Checkout details and turns on Custom checkout for this product. He ticks Phone, then Phone: required.',
+        en: 'How do you collect a phone number at checkout? Mark teaches a running workshop and calls people before the class. Mark opens the product, goes to Checkout details and turns on Custom checkout for this product. He ticks Phone, then Phone: required.',
       },
       shot: { name: 'krok-1-opcja', alt: { pl: 'Ustawienia koszyka z zaznaczonym wymaganym telefonem', en: 'Checkout settings with the phone field set as required' } },
       async run(r, { locale, data, m }) {

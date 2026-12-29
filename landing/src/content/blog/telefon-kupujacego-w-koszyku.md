@@ -13,7 +13,7 @@ cover:
 draft: true
 ---
 
-Numer telefonu w koszyku włączysz w ustawieniach produktu i sam zdecydujesz, czy jest wymagany. Kupujący wpisuje go przed płatnością, a Ty widzisz go w zamówieniu.
+Numer telefonu w koszyku włączysz w ustawieniach produktu i zdecydujesz, czy jest wymagany. Kupujący wpisuje go przed płatnością, a Ty widzisz go w zamówieniu.
 
 <figure class="film">
 <player-stack src="/assets/blog/telefon-kupujacego-w-koszyku/film-pl.mp4" poster="/assets/blog/telefon-kupujacego-w-koszyku/film-pl.webp" title="Numer telefonu od ustawienia do zamówienia"></player-stack>
@@ -23,7 +23,7 @@ Numer telefonu w koszyku włączysz w ustawieniach produktu i sam zdecydujesz, c
 
 ## Jak zebrać numer telefonu w koszyku przed płatnością?
 
-Marek jest trenerem biegania i przed warsztatem dzwoni do każdego uczestnika. Pyta o buty i kontuzje, więc e-mail mu nie wystarcza. Ustawia to raz, przy produkcie:
+Marek jest trenerem biegania i przed warsztatem dzwoni do każdego uczestnika. Pyta o buty i tempo, więc e-mail mu nie wystarcza. Ustawia to raz, przy produkcie:
 
 1. Otwiera produkt w panelu i przechodzi do **Dane w koszyku**.
 2. Włącza **Własny koszyk dla tego produktu**. Włącza się wtedy także **Nabywca**. Jeśli potrzebujesz tylko numeru, odznacz go.

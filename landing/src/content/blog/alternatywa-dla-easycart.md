@@ -43,7 +43,7 @@ Z każdych 199 zł Easytools w planie Starter bierze ok. 6 zł, a do tego płaci
 
 Własny sklep nie zastępuje kilku rzeczy, które Easytools daje w cenie:
 
-- **KSeF.** Obsługa jest wbudowana. Sellf jej nie ma.
+- **KSeF.** Obsługa jest wbudowana. W Sellfie nie jest wbudowana: fakturę wysyłasz przez [gotowy szablon automatyzacji](https://github.com/jurczykpawel/sellf/blob/main/n8n/sellf-ksef-PL.json) albo swój program do faktur.
 - **Maile i strony.** Kampanie i strony są w abonamencie. Sellf przekazuje zdarzenia do Twojego programu do maili.
 - **Wsparcie po polsku.** Masz je na czacie i przez telefon.
 - **Brak serwera.** Nie instalujesz ani nie aktualizujesz niczego.
@@ -52,7 +52,7 @@ Jeśli z któregoś korzystasz na co dzień, zostań. Różnica w cenie to wtedy
 
 ## Co dostajesz we własnym sklepie?
 
-W Sellfie pieniądze trafiają na Twoje konto Stripe, kupujący płaci kartą lub BLIKIEM, a zamówienia i klienci są w Twojej bazie. Nie ma abonamentu ani prowizji od Sellfa. Serwer i aktualizacje są po Twojej stronie, więc dolicz tę pracę, jeśli ktoś ma ją robić za Ciebie.
+W Sellfie pieniądze trafiają na Twoje konto Stripe, kupujący płaci kartą lub BLIK-iem, a zamówienia i klienci są w Twojej bazie. Nie ma abonamentu ani prowizji od Sellfa. Serwer i aktualizacje są po Twojej stronie, więc dolicz tę pracę, jeśli ktoś ma ją robić za Ciebie.
 
 Od czego zacząć bez zamykania obecnego sklepu? Dodaj jeden produkt, kup go sam, sprawdź mail z dostępem i dopiero potem podmień link. Dawne zamówienia możesz później [przenieść przez import](https://docs.sellf.app/pl/import-history/), z darmową licencją Registered.
 

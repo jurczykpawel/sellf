@@ -14,7 +14,7 @@ export default {
     {
       say: {
         pl: 'Czym zastąpić EasyCart bez abonamentu i prowizji? Basia sprzedaje kurs parzenia kawy za sto dziewięćdziesiąt dziewięć złotych we własnym sklepie. Ola otwiera go na telefonie i widzi nazwę, cenę i pole na adres e-mail.',
-        en: 'How do you replace EasyCart with no subscription and no commission? Beth sells a home coffee course for one hundred and ninety nine złoty in her own shop. Lucy opens it on her phone and sees the name, the price and an email field.',
+        en: 'How do you replace Easytools with no subscription and no commission? Beth sells a home coffee course for one hundred and ninety nine złoty in her own shop. Lucy opens it on her phone and sees the name, the price and an email field.',
       },
       shot: { name: 'krok-1-strona', alt: { pl: 'Strona kursu za 199 zł w sklepie Basi na telefonie', en: 'The 199 zł course page in Beth’s shop on a phone' } },
       async run(r, { data, locale }) {
@@ -42,8 +42,8 @@ export default {
     },
     {
       say: {
-        pl: 'Basia otwiera Płatności i widzi pełne sto dziewięćdziesiąt dziewięć złotych. Sellf nie pobiera prowizji ani abonamentu. Basia płaci Stripe za karty i sama dba o serwer. KSeF i kampanie mailowe to już zadanie dla innych narzędzi.',
-        en: 'Beth opens Payments and sees all one hundred and ninety nine złoty. Sellf takes no commission and no subscription. Beth pays Stripe for cards and looks after the server herself. National e-invoicing and email campaigns are jobs for other tools.',
+        pl: 'Basia otwiera Płatności i widzi pełne sto dziewięćdziesiąt dziewięć złotych. Sellf nie pobiera prowizji ani abonamentu. Basia płaci Stripe za karty i sama dba o serwer. KSeF i kampanie mailowe załatwia osobnymi narzędziami.',
+        en: 'Beth opens Payments and sees all one hundred and ninety nine złoty. Sellf takes no commission and no subscription. Beth pays Stripe for cards and looks after the server herself. She handles e-invoicing and email campaigns with separate tools.',
       },
       shot: { name: 'krok-2-platnosc', alt: { pl: 'Wiersz w Płatnościach z kwotą 199 zł', en: 'One row in Payments showing 199 zł' } },
       async run(r, { locale, data, signIn }) {
