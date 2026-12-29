@@ -2773,5 +2773,6 @@
   "646b0e44ac1d1c59d8ecfeeabfbd3f87efbe2bbf": ["none — wording and amounts of two n8n template messages only; the docs site does not describe them"],
   "1dea8b72528cf88da3d4282373287a4e9b8c00e2": ["bank-transfers.md", "custom-checkout.md"],
   "f946d59869b6dd5b39494a37ae0425b008b94da6": ["bank-transfers.md", "custom-checkout.md"],
-  "42067f3e565c7e94a1574fa1cb887f53c95dd51a": ["bank-transfers.md", "custom-checkout.md"]
+  "42067f3e565c7e94a1574fa1cb887f53c95dd51a": ["bank-transfers.md", "custom-checkout.md"],
+  "39e5a7d925dc6c3be2c75d142a3c110435d0d7db": ["none — label of the fixed exchange rate in one settings table only; steps and settings are unchanged"]
 }
