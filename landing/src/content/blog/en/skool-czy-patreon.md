@@ -35,7 +35,7 @@ How we worked it out (prices checked on 29 December 2026):
 - Patreon: 10% plus payment processing of 2.9% and 30¢ for US dollar payouts, no monthly fee. When a fan pays in another currency than your payout, 2.5% is added ([Patreon fees](https://support.patreon.com/hc/en-us/articles/11111747095181-Creator-fees-overview)). Payout fees are not counted.
 - Skool Hobby: $9 a month plus 10% and 30¢ per payment. Skool Pro: $99 plus 2.9% and 30¢. Paying yearly costs less ([pricing](https://www.skool.com/pricing), [fees](https://help.skool.com/article/86-subscriptions-faq)).
 
-Up to 31 members Patreon leaves you more, from 32 Skool Hobby does. The pricier Skool plan starts to pay off at 127 members. The sums assume your members come from you. Skool has Growth Boost on by default: when it brings you a paying member itself, it takes 30%. You can turn it off in the group settings.
+Up to 31 members Patreon leaves you more, from 32 Skool Hobby does. The pricier Skool plan starts to pay off at 127 members. The sums assume your members come from you. Skool has Growth Boost on by default: when it brings you a paying member itself, it takes 30% ([Skool help](https://help.skool.com/article/86-subscriptions-faq)). You can turn it off in the group settings.
 
 Mind the iPhone: someone who joins inside the Patreon app pays through Apple, which takes 30%. By default Patreon then raises the price in the app by about 43%, so you get the same amount ([how it works](https://support.patreon.com/hc/en-us/articles/27991664769677-How-iOS-in-app-purchases-work-on-Patreon)).
 

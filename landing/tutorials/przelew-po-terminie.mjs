@@ -3,7 +3,7 @@
 // The panel starts with this secret when the recording machine has none; the film runs the cancelling job with it.
 process.env.CRON_SECRET ||= 'film-cron-secret';
 // Always ahead of the day of recording.
-const starts = new Date(Date.now() + 60 * 86_400_000).toISOString();
+const starts = `${new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)}T16:00:00Z`;
 let order;
 
 export default {
@@ -11,12 +11,12 @@ export default {
     pl: {
       slug: 'warsztaty-ceramiki', locale: 'pl', name: 'Warsztaty ceramiki', shop: 'Pracownia Hani', venue: 'Pracownia Hani, Kraków',
       email: 'ola@example.com', first: 'Ola', last: 'Zielińska', title: 'Zamówienie {order_number}', content: 'Przed warsztatami',
-      text: 'Przyjdź w ubraniu, które można pobrudzić. Glinę i szkliwa mamy na miejscu.', reason: 'Wpłata doszła w poniedziałek',
+      text: 'Przyjdź w ubraniu, które można pobrudzić. Glinę i szkliwa mamy na miejscu.', reason: 'Wpłata doszła po terminie',
     },
     en: {
       slug: 'pottery-class', locale: 'en', name: 'Pottery class', shop: 'Helen’s Pottery', venue: 'Helen’s Pottery, Krakow',
       email: 'olivia@example.com', first: 'Olivia', last: 'Green', title: 'Order {order_number}', content: 'Before the class',
-      text: 'Wear clothes that can get dirty. Clay and glazes are waiting for you.', reason: 'The money arrived on Monday',
+      text: 'Wear clothes that can get dirty. Clay and glazes are waiting for you.', reason: 'The money arrived late',
     },
   },
 
@@ -74,8 +74,8 @@ export default {
     },
     {
       say: {
-        pl: 'Przelew dotarł w poniedziałek. Hania otwiera zamówienie w Płatnościach i widzi, że w terminie zostały trzy wolne miejsca.',
-        en: 'The money arrived on Monday. Helen opens the order in Payments and sees that three seats are still free.',
+        pl: 'Przelew dotarł po terminie. Organizatorka Hania otwiera zamówienie w Płatnościach i widzi, że w terminie zostały trzy wolne miejsca.',
+        en: 'The money arrived after the deadline. Helen, who runs the class, opens the order in Payments and sees that three seats are still free.',
       },
       shot: { name: 'krok-2-podglad', alt: { pl: 'Podgląd przed przyjęciem: cena z zamówienia i trzy wolne miejsca', en: 'Preview before accepting: the order price and three free seats' } },
       async run(r, { locale, data, m, signIn }) {

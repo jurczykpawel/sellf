@@ -34,9 +34,9 @@ Przykład: Kuba uczy gry na gitarze. Ma widzów na YouTube i chce im dawać lekc
 Tak to policzyliśmy (cenniki sprawdzone 29.12.2026):
 
 - Patreon: 10% i obsługa płatności 2,9% + 0,30 $ przy wypłacie w dolarach, bez abonamentu. W złotówkach obsługa płatności kartą to 3,4% i 1,75 zł, a gdy fan płaci w innej walucie niż Twoja wypłata, dochodzi 2,5% ([opłaty Patreona](https://support.patreon.com/hc/en-us/articles/11111747095181-Creator-fees-overview)). Nie liczymy opłaty za wypłatę.
-- Skool Hobby: 9 $ miesięcznie oraz 10% i 0,30 $ od płatności. Skool Pro: 99 $ oraz 2,9% i 0,30 $. Płacąc za rok, jest taniej ([cennik](https://www.skool.com/pricing), [opłaty](https://help.skool.com/article/86-subscriptions-faq)).
+- Skool Hobby: 9 $ miesięcznie oraz 10% i 0,30 $ od płatności. Skool Pro: 99 $ oraz 2,9% i 0,30 $. Przy płatności za rok jest taniej ([cennik](https://www.skool.com/pricing), [opłaty](https://help.skool.com/article/86-subscriptions-faq)).
 
-Do 31 osób więcej zostawia Patreon, od 32 Skool Hobby. Droższy plan Skool zaczyna się opłacać od 127 osób. Rachunek zakłada, że członkowie przychodzą od Ciebie. Skool ma domyślnie włączone Growth Boost: gdy sam przyprowadzi Ci płacącego członka, bierze 30%. Wyłączysz to w ustawieniach grupy.
+Do 31 osób więcej zostawia Patreon, od 32 Skool Hobby. Droższy plan Skool zaczyna się opłacać od 127 osób. Rachunek zakłada, że członkowie przychodzą od Ciebie. Skool ma domyślnie włączone Growth Boost: gdy sam przyprowadzi Ci płacącego członka, bierze 30% ([pomoc Skool](https://help.skool.com/article/86-subscriptions-faq)). Wyłączysz to w ustawieniach grupy.
 
 Uwaga na iPhone’a: kto zapisze się w aplikacji Patreona, płaci przez Apple, które bierze 30%. Domyślnie Patreon podnosi wtedy cenę w aplikacji o ok. 43%, więc Ty dostajesz tyle samo ([jak to działa](https://support.patreon.com/hc/en-us/articles/27991664769677-How-iOS-in-app-purchases-work-on-Patreon)).
 
@@ -61,6 +61,5 @@ W obu platformach nie musisz sam liczyć VAT-u od członków z Unii. Skool jest 
 ## Trzecia droga: grupa gdzie indziej, płatności u Ciebie
 
 Kuba ma już Discorda z widzami i brakuje mu tylko płatności? Może sprzedawać dostęp w Sellfie: strona z ceną miesięczną i treść tylko dla płacących, na przykład link do serwera i lekcja miesiąca. Ma to sens też, gdy obok sprzedajesz kursy albo nuty w plikach. Sellf sprzedaje dostęp, a grupy nie prowadzi: rozmowy i usuwanie z serwera tych, którzy przestali płacić, ustawiasz po swojej stronie. Płacisz Stripe i serwer, a VAT rozliczasz sam.
-
 
 Jak sprzedawać dostęp do serwera, opisuje wpis o [płatnym serwerze Discord](/blog/platny-serwer-discord/). Zobacz też porównania [Skool czy Circle](/blog/skool-czy-circle/) i [Patreon czy Ko-fi](/blog/patreon-czy-ko-fi/) oraz [abonamenty w Sellfie](/#feature-subscriptions).
