@@ -12,7 +12,7 @@ cover:
   result: "6149 zł razem"
 ---
 
-Przychód w wielu walutach zobaczysz w Sellfie jako jedną kwotę: na pulpicie wybierasz **Przelicz na** i złotówki. Widzisz jedną sumę z kursu w złotówkach i z kursu w euro, a jednym kliknięciem wracasz do podziału. To suma dla Ciebie, do decyzji, liczona po bieżącym kursie.
+Przychód w wielu walutach zobaczysz w Sellfie jako jedną kwotę: na pulpicie wybierasz **Przelicz na** i złotówki. Widzisz jedną sumę z kursu w złotówkach i z kursu w euro, a jednym kliknięciem wracasz do podziału. Ta suma pomaga Ci w decyzjach i jest liczona po bieżącym kursie.
 
 <figure class="film">
 <player-stack src="/assets/blog/przychod-w-jednej-walucie/film-pl.mp4" poster="/assets/blog/przychod-w-jednej-walucie/film-pl.webp" title="Przychód w złotówkach i euro na pulpicie"></player-stack>

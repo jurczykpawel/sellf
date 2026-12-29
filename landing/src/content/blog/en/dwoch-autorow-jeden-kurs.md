@@ -11,7 +11,7 @@ cover:
   result: "$20 for Anna"
 ---
 
-To set up a revenue share with a course co-creator in Sellf, open the product and enter their email and percentage. From then on Anna earns a share of every sale, even when the buyer has no code. You see how much to pay her and send the money yourself.
+To set up a revenue share with a course co-creator in Sellf, open the product and enter their email and percentage. From then on your co-creator earns a share of every sale, even when the buyer has no code. You see how much to pay them and send the money yourself.
 
 <figure class="film">
 <player-stack src="/assets/blog/dwoch-autorow-jeden-kurs/film-en.mp4" poster="/assets/blog/dwoch-autorow-jeden-kurs/film-en.webp" title="A co-creator share on a course"></player-stack>
@@ -50,7 +50,7 @@ From the price the buyer paid, without tax. The Stripe fee does not reduce Annaâ
 
 ## Where do you see how much to pay?
 
-Emma opens **Affiliate program**, then **Payouts**, and picks Anna. She sees what is **Ready to pay** and what is still waiting. She sends the money from her bank and records it in the same place. By default a share waits 30 days, and with a longer refund period 2 days after it ends. Set a refund period on the course: with an unlimited one the share never becomes payable. Add a minimum payout in dollars in the program settings.
+Emma opens **Affiliate program**, then **Payouts**, and picks Anna. She sees what is **Ready to pay** and what is still waiting. She sends the money from her bank and records it in the same place. By default a share waits 30 days, and with a longer refund period 2 days after it ends. If you accept refunds, set a refund period on the course: with an unlimited one the share never becomes payable. Add a minimum payout in dollars in the program settings.
 
 Anna sees her amounts in **Partner earnings** without asking Emma.
 

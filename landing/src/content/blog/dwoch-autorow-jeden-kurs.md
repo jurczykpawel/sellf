@@ -12,7 +12,7 @@ cover:
   result: "80 zł dla Ani"
 ---
 
-Podział przychodu ze sprzedaży kursu ustawiasz w Sellfie przy produkcie: wpisujesz e-mail drugiej autorki i jej procent. Od tej chwili Ania dostaje udział z każdej sprzedaży, także wtedy, gdy klient nie ma żadnego kodu. Ty widzisz, ile masz jej wypłacić, i robisz przelew.
+Podział przychodu ze sprzedaży kursu ustawiasz w Sellfie przy produkcie: wpisujesz e-mail drugiej autorki i jej procent. Od tej chwili druga autorka dostaje udział z każdej sprzedaży, także wtedy, gdy klient nie ma żadnego kodu. Ty widzisz, ile masz jej wypłacić, i robisz przelew.
 
 <figure class="film">
 <player-stack src="/assets/blog/dwoch-autorow-jeden-kurs/film-pl.mp4" poster="/assets/blog/dwoch-autorow-jeden-kurs/film-pl.webp" title="Udział współtwórcy w kursie"></player-stack>
@@ -53,7 +53,7 @@ Od ceny, którą zapłacił klient, ale bez VAT. Opłata Stripe nie zmniejsza ud
 
 ## Gdzie widać, ile wypłacić?
 
-Ewa otwiera **Program partnerski**, potem **Wypłaty**, i wybiera Anię. Widzi, ile jest **Do wypłaty**, a ile jeszcze czeka. Przelew robi sama ze swojego banku i zapisuje go w tym samym miejscu. Domyślnie udział czeka 30 dni, a przy dłuższym terminie zwrotu 2 dni po nim. Ustaw przy kursie termin zwrotu, bo przy bezterminowym udział nigdy nie będzie do wypłaty. Wypłata zbiera się od 100 zł.
+Ewa otwiera **Program partnerski**, potem **Wypłaty**, i wybiera Anię. Widzi, ile jest **Do wypłaty**, a ile jeszcze czeka. Przelew robi sama ze swojego banku i zapisuje go w tym samym miejscu. Domyślnie udział czeka 30 dni, a przy dłuższym terminie zwrotu 2 dni po nim. Jeśli przyjmujesz zwroty, ustaw przy kursie ich termin: przy bezterminowym udział nigdy nie będzie do wypłaty. Wypłata zbiera się od 100 zł.
 
 Ania w **Moich prowizjach** widzi swoje kwoty bez pytania Ewy.
 
