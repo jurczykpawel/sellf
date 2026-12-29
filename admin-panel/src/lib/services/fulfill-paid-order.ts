@@ -4,6 +4,9 @@
  * @see supabase/migrations/20261002000000_payment_order_reconciliation.sql
  */
 import { revalidateTag } from 'next/cache';
+import { readOrderDetails } from '@/lib/checkout-modules/order-details';
+import { EU_COUNTRY_CODES } from '@/lib/checkout/eu-countries';
+import { toEuVatValue } from '@/lib/stripe/buyer-tax-identity';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers';
 import { recordedHeldPaymentDisputes } from '@/lib/stripe/payment-reconciliation';
@@ -42,7 +45,7 @@ interface FulfillmentInput {
   amount: number;
   currency: string;
   metadata?: Record<string, string | undefined> | null;
-  customerDetails?: Stripe.Checkout.Session.CustomerDetails | null;
+  checkoutSession?: Stripe.Checkout.Session | null;
   isGuest?: boolean;
   couponId?: string | null;
 }
@@ -90,6 +93,23 @@ async function readOrder(args: FulfillmentInput, provider: PaymentProvider) {
   return tx;
 }
 
+function taxMismatch(session: Stripe.Checkout.Session | null | undefined, details: unknown) {
+  const paid = session?.customer_details;
+  if (!session?.automatic_tax?.enabled || session.ui_mode !== 'elements' || !paid) return;
+  const buyer = readOrderDetails(details).buyer;
+  const country = buyer?.country?.trim().toUpperCase();
+  const paidCountry = paid.address?.country?.trim().toUpperCase();
+  const differentCountry = country && paidCountry && country !== paidCountry;
+  const allowed = buyer?.stripe_tax_id_used ?? (buyer?.tax_id_vies !== 'invalid' && buyer?.source !== 'stripe_metadata');
+  const expected = allowed && country && EU_COUNTRY_CODES.has(country) && buyer?.nip
+    ? toEuVatValue(country, buyer.nip) : null;
+  const ids = paid.tax_ids ?? [];
+  const actual = ids[0]?.value ? toEuVatValue(paidCountry || country || '', ids[0].value) : null;
+  const differentId = ids.length > 1 || expected !== actual;
+  if (differentId) return differentCountry ? 'both' : 'tax_id';
+  if (differentCountry) return 'country';
+}
+
 async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProvider, tx: Awaited<ReturnType<typeof readOrder>>, claim: string) {
   const { data: items, error: itemsError } = await args.supabase.from('payment_line_items').select('product_id,item_type,discounted_total,currency,vat_rate,tax_behavior,vat_exempt,net_amount,tax_amount,session_id,tier_id,session_label,session_starts_at,tier_label').eq('transaction_id', tx.id);
   if (itemsError) throw new Error('Order items unavailable');
@@ -100,7 +120,8 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
     for (const component of await resolveComponentProductIds(args.supabase, bumpId)) productIds.add(component);
   }
   const customFieldValues = (tx.custom_field_values ?? {}) as Record<string, string>;
-  const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}) };
+  const mismatch = tx.sales_mode !== 'managed' && taxMismatch(args.checkoutSession, tx.order_details);
+  const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}), ...(mismatch && { tax_mismatch: mismatch }) };
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
   const orderKey = provider.kind !== 'stripe' ? tx.id : provider.paymentIntentId || tx.session_id;
@@ -135,12 +156,13 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   const payload = await buildPurchaseWebhookPayload({
     salesMode: tx.sales_mode, exchange: tx, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
     userId: tx.user_id, productId: args.productId, bumpProductIds,
-    componentProductIds, metadata, stripeCustomerDetails: args.customerDetails,
+    componentProductIds, metadata, stripeCustomerDetails: args.checkoutSession?.customer_details,
     amount: args.amount, currency: args.currency, sessionId: provider.kind === 'stripe' ? tx.session_id : undefined,
     // A transfer order paid online carries the payment intent it was settled with (W147-10).
     paymentIntentId: provider.kind === 'stripe' ? provider.paymentIntentId ?? null : tx.stripe_payment_intent_id ?? null, taxSnapshot, couponId: args.couponId ?? null,
     isGuest: args.isGuest, customFieldValues, orderDetails: tx.order_details, source: args.source,
   });
+  if (mismatch) payload.order.taxMismatch = mismatch;
   payload.order.orderId = tx.id;
   payload.order.orderNumber = tx.order_number;
   payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);

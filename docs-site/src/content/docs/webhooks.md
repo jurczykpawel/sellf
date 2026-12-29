@@ -137,6 +137,11 @@ An automation that adds up revenue in the product currency reads `baseAmount` (a
 
 ### `purchase.completed` — VAT tax snapshot
 
+For one-time Stripe Tax purchases on the product page, `data.order.taxMismatch`
+appears only if the paid session differs from the billing data accepted for tax
+calculation. Values are `country` (buyer country), `tax_id` (VAT number) or
+`both`. Flag the order for review and keep the paid amount and access unchanged.
+
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax
 snapshot captured from Stripe at purchase. **All amounts are in minor units**
 (cents/grosze), matching `order.amount`:

@@ -147,6 +147,12 @@ Automatyzacja, która sumuje przychód w walucie produktu, czyta `baseAmount` (a
 
 ## Zakupy i subskrypcje
 
+Przy jednorazowym zakupie ze Stripe Tax na stronie produktu webhook
+`purchase.completed` zawiera pole `data.order.taxMismatch` tylko wtedy, gdy dane
+z opłaconej sesji różnią się od przyjętych do obliczenia podatku. Wartość
+`country` oznacza kraj nabywcy, `tax_id` numer VAT, a `both` oba pola.
+Oznacz zamówienie do sprawdzenia. Zachowaj pobraną kwotę i dostęp kupującego.
+
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
 albo `null` dla licencji bezterminowej. Odbiorca nie musi dekodować tokenu.
 

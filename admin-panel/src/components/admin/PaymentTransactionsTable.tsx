@@ -493,6 +493,7 @@ export default function PaymentTransactionsTable({
 {detailsTransaction.payment_provider !== 'free' && <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} issuable={providerKind(detailsTransaction.payment_provider) !== 'external'} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />}
             <OrderDetailsSection
               details={detailsTransaction.order_details}
+              taxMismatch={detailsTransaction.metadata?.tax_mismatch}
               customFields={formatCustomFieldsForDisplay(detailsTransaction.custom_field_values, detailsTransaction.product?.custom_checkout_fields, locale)}
             />
 

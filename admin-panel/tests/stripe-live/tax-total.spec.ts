@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
-import { createTestUser, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
+import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
 import { test, clickNativeCheckoutPay, waitForNativeCheckoutReady } from '../helpers/checkout-intent';
 import { acceptAllCookies } from '../helpers/consent';
 import { waitForHydration } from '../helpers/hydration';
@@ -15,6 +15,7 @@ const buyers = [
   { id: 'de-valid', nip: 'DE123456789', netCharge: 20000, vies: 'valid' },
   { id: 'de-invalid', nip: 'DE111111111', netCharge: 23800, vies: 'invalid' },
   { id: 'de-person', nip: '', netCharge: 23800, vies: undefined },
+  { id: 'ie', nip: 'IE1+23456W', netCharge: 24600, vies: 'valid' },
 ] as const;
 
 if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
@@ -24,13 +25,17 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
     expect((await db.from('shop_config').select('tax_mode').single().throwOnError()).data.tax_mode).toBe('stripe_tax');
   });
   test.use({ locale: 'pl', viewport: { width: 1280, height: 1800 } });
-  const matrix = [false, true].flatMap(included => ['guest', 'known'].flatMap(entry => buyers.map(buyer => ({ included, entry, buyer }))));
+  const matrix = [false, true].flatMap(included => ['guest', 'known'].flatMap(entry => buyers.slice(0, 4).map(buyer => ({ included, entry, buyer }))));
   for (const entry of ['account', 'mapped', 'subscription', 'revised']) matrix.push({ included: false, entry, buyer: buyers[entry === 'revised' ? 1 : 3] });
   matrix.push({ included: false, entry: 'subscription-vat', buyer: buyers[1] });
+  matrix.push({ included: false, entry: 'mismatch', buyer: buyers[1] },
+    { included: false, entry: 'country', buyer: buyers[3] },
+    { included: false, entry: 'retry', buyer: buyers[4] }, { included: false, entry: 'preview', buyer: buyers[4] });
   for (const { included, entry, buyer } of matrix) {
     const name = [buyer.id, included ? 'gross' : 'net', entry].join('-');
     const subscription = entry.startsWith('subscription');
     const known = entry === 'known' || subscription;
+    const expected = entry === 'mismatch' ? 'tax_id' : entry === 'country' ? 'country' : undefined;
     test(name, async ({ page }) => {
       const slug = 'tax-' + randomUUID();
       const user = ['account', 'mapped'].includes(entry) ? await createTestUser('tax') : null;
@@ -60,6 +65,18 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         }
         // A preview without a number, followed by a positive VIES answer on Pay.
         if (entry === 'revised') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.fulfill({ json: { taxId: null } }));
+        if (entry === 'retry') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.abort());
+        if (expected) await page.route('**/api/update-payment-metadata', async route => {
+          const response = await route.fetch();
+          const saved = await db.from('payment_transactions').select('order_details').eq('session_id', id!).single().throwOnError();
+          const details = saved.data.order_details as { buyer: Record<string, string | boolean> };
+          // Pair a real Stripe payment with a different buyer country or VAT decision in the fixture.
+          const difference = expected === 'country' ? { country: 'PL' } : { tax_id_vies: 'invalid', stripe_tax_id_used: false };
+          await db.from('payment_transactions').update({ order_details: {
+            ...details, buyer: { ...details.buyer, ...difference },
+          } }).eq('session_id', id!).throwOnError();
+          await route.fulfill({ response });
+        });
         await acceptAllCookies(page);
         await page.goto('/pl/p/' + slug + (known ? '?email=' + email : ''));
         const mail = page.locator('#checkoutEmail');
@@ -100,12 +117,13 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         await waitForNativeCheckoutReady(page);
         expect(await container.getAttribute('data-checkout-session-id')).toBe(id);
         const button = container.locator('button[type=submit]');
-        if (entry === 'revised') {
-          await expect(button).toContainText('238,00');
+        if (entry === 'revised' || entry === 'retry') {
+          await expect(button).toContainText(entry === 'retry' ? '200,00' : '238,00');
           await clickNativeCheckoutPay(page);
           await expect(page.locator('#checkout-payment-error')).toContainText('kwota', { timeout: 15000 });
           expect((await stripe.checkout.sessions.retrieve(id!)).payment_status).toBe('unpaid');
         }
+        if (buyer.id === 'ie') await expect(button).toContainText('246,00');
         const shownTax = Number((await page.getByText('VAT', { exact: true }).locator('..').innerText()).replace(/\D/g, ''));
         const shown = Number((await button.innerText()).replace(/\D/g, ''));
         expect((await page.getByTestId('order-summary-total').innerText()).replace(/\D/g, '')).toBe(String(shown));
@@ -128,19 +146,41 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         expect(session.amount_total).toBe(pi.amount_received);
         expect(session.total_details?.amount_tax).toBe(shownTax);
         if (!included) expect(pi.amount_received).toBe(buyer.netCharge);
-        if (buyer.vies === 'valid') expect(session.customer_details?.tax_exempt).toBe('reverse');
+        if (buyer.id === 'ie') expect(session.customer_details?.tax_ids ?? []).toHaveLength(0);
+        if (buyer.id === 'de-valid') expect(session.customer_details?.tax_exempt).toBe('reverse');
         await expect.poll(async () => (await db.from('payment_transactions').select('amount,status,tax_total,order_details')
           .eq('session_id', id!).eq('customer_email', email).single()).data, { timeout: 60000 }).toMatchObject({
           amount: pi.amount_received, status: 'completed', tax_total: session.total_details?.amount_tax,
-          ...(buyer.vies && { order_details: { buyer: { tax_id_vies: buyer.vies } } }),
+          ...(buyer.vies && { order_details: { buyer: { tax_id_vies: entry === 'mismatch' ? 'invalid' : buyer.vies,
+            ...(buyer.id === 'ie' && { stripe_tax_id_used: false }) } } }),
         });
+        const tx = await db.from('payment_transactions').select('metadata,order_number').eq('session_id', id!).single().throwOnError();
+        expect((tx.data.metadata as Record<string, unknown>).tax_mismatch).toBe(expected);
         await expect.poll(async () => {
           const log = await db.from('webhook_logs').select('payload').eq('endpoint_id', endpoint)
             .eq('event_type', 'purchase.completed').maybeSingle().throwOnError();
-          return log.data && readBuyerPayload(log.data.payload);
+          if (!log.data) return null;
+          const event = await readBuyerPayload(log.data.payload) as { data: { order: Record<string, unknown> } };
+          expect(event.data.order.taxMismatch).toBe(expected);
+          return event;
         }, { timeout: 30000 }).toMatchObject({ data: { order: {
           amount: shown, grossTotal: shown, currency: 'PLN', netTotal: shown - shownTax, taxTotal: shownTax,
         } } });
+        if (expected) {
+          expect((await db.from('guest_purchases').select('session_id').eq('session_id', id!)
+            .eq('customer_email', email).throwOnError()).data).toHaveLength(1);
+          const admin = await createTestAdmin('tax-review');
+          try {
+            await setAuthSession(page, admin.email, admin.password);
+            await page.goto('/pl/dashboard/payments?includeTest=1&order=' + tx.data.order_number);
+            const warning = page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Stripe' });
+            await expect(warning).toContainText(expected === 'tax_id' ? 'numer VAT' : 'kraj nabywcy', { timeout: 30000 });
+            if (process.env.STRIPE_TAX_SHOTS) await warning.screenshot({ path: process.env.STRIPE_TAX_SHOTS + '/' + name + '-alert.png' });
+            await page.waitForLoadState('networkidle', { timeout: 10000 });
+          } finally {
+            try { await page.close(); } finally { await admin.cleanup(); }
+          }
+        }
       } finally {
         if (!subscription) {
           await db.from('webhook_logs').delete().eq('endpoint_id', endpoint).throwOnError();

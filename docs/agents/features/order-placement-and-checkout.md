@@ -90,7 +90,24 @@ One-time Elements sessions enable tax ID collection and pass `customer_email` wh
 They need no Customer. Use the approved number in `updateTaxIdInfo` and clear any previous
 number on a personal purchase or a negative decision. Elements subscriptions enable tax ID
 collection for automatic tax even when the shop's embedded checkout has it turned off. With
-a Customer, set address and name updates to auto and apply the checked identity on Pay.
+a Customer, update the address automatically for automatic tax and update the
+name only when collecting tax IDs. Apply the checked identity on Pay. The public
+embed route accepts one-time products only.
+
+Each Stripe billing update has 15 seconds to respond. A timeout releases the
+preview queue and Pay retries before confirmation. Only `invalidTaxId` triggers
+a second update with `null`. After Stripe accepts the removal, the next save
+uses `omitTaxId` to decline the number for that quote. The server still checks
+the invoice number and saves `buyer.stripe_tax_id_used` with it. A profile
+person sends the billing country used in Elements.
+
+For one-time Elements payments with automatic tax, both verification and Stripe
+events pass the owning session to `deliverClaimedOrder`. Compare its country
+and normalized VAT number with the saved buyer and server decision. Skip
+country comparison when either country is missing. A Stripe backfill is
+not an independent VAT decision. Save `metadata.tax_mismatch` on the order
+and emit `order.taxMismatch` in the same fulfillment attempt. Access and the
+paid total stay unchanged. See `payment/stripe-tax-buyer.integration.test.ts`.
 
 The button waits for the latest preview. Its amount and both summaries use the last Stripe
 response, with inclusive and exclusive tax added together for the tax row. Before `confirm()`,

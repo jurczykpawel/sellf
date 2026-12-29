@@ -43,7 +43,7 @@ beforeEach(() => {
   checkout.updateBillingAddress.mockResolvedValue(result(24600));
   checkout.updateTaxIdInfo.mockResolvedValue(result(24600));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
 it.each([[false, false], [true, false], [true, true]])('requires a new click for a revised quote (subscription %s, trial %s)', async (sub, trial) => {
   checkout.updateBillingAddress.mockResolvedValue(result(24600, trial));
@@ -162,4 +162,120 @@ it('previews the same normalized company name and address that are submitted', a
     address: expect.objectContaining({ country: 'DE', city: 'Berlin', line1: 'Street 1', postal_code: '10115' }),
   }));
   expect(checkout.updateTaxIdInfo).toHaveBeenLastCalledWith(expect.objectContaining({ businessName: 'Berlin GmbH' }));
+});
+
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const irish = { invoice: { fullName: 'Jan Kowalski', nip: 'IE1+23456W', companyName: 'Dublin Ltd',
+  address: 'Street 1', postalCode: 'D02 X285', city: 'Dublin', country: 'IE' } };
+
+it('serializes previews and never publishes an obsolete country to the summary', async () => {
+  vi.useFakeTimers();
+  const old = Promise.withResolvers<ReturnType<typeof result>>();
+  const onTaxQuote = vi.fn();
+  checkout.updateBillingAddress.mockReturnValueOnce(old.promise).mockResolvedValue(result(23800));
+  const view = render(tree('PL', false, false, { onTaxQuote }));
+  await advance(250);
+  view.rerender(tree('DE', false, false, { onTaxQuote }));
+  await advance(250);
+  expect(checkout.updateBillingAddress).toHaveBeenCalledOnce();
+  onTaxQuote.mockClear();
+  await act(async () => old.resolve(result(24600)));
+  expect(onTaxQuote.mock.calls).toEqual([[{ amount: 238, tax: 38 }]]);
+  expect(button().textContent).toContain('238,00');
+});
+
+it('does not confirm a matching total for a country changed during Pay', async () => {
+  const view = render(tree('PL'));
+  await ready(246);
+  const old = Promise.withResolvers<ReturnType<typeof result>>();
+  checkout.updateBillingAddress.mockReturnValueOnce(old.promise).mockResolvedValue(result(23800));
+  fireEvent.click(button());
+  await waitFor(() => expect(checkout.updateBillingAddress).toHaveBeenCalledTimes(2));
+  view.rerender(tree('DE'));
+  await act(async () => old.resolve(result(24600)));
+  await ready(238);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('releases the queue after timeout and ignores the earlier response after retry', async () => {
+  vi.useFakeTimers();
+  const old = Promise.withResolvers<ReturnType<typeof result>>();
+  checkout.updateBillingAddress.mockReturnValueOnce(old.promise).mockResolvedValue(result(23800));
+  const view = render(tree('PL'));
+  await advance(15250);
+  expect(view.getByRole('alert').textContent).toBeTruthy();
+  expect(button().disabled).toBe(false);
+  view.rerender(tree('DE'));
+  await advance(250);
+  expect(button().textContent).toContain('238,00');
+  await act(async () => old.resolve(result(24600)));
+  expect(button().textContent).toContain('238,00');
+  expect(view.queryByRole('alert')).toBeNull();
+});
+
+it('lets Pay retry a stalled billing update without confirming its late response', async () => {
+  render(tree('PL'));
+  await ready(246);
+  vi.useFakeTimers();
+  const old = Promise.withResolvers<ReturnType<typeof result>>();
+  checkout.updateBillingAddress.mockReturnValueOnce(old.promise);
+  fireEvent.click(button());
+  await advance(15001);
+  expect(button().disabled).toBe(false);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  fireEvent.click(button());
+  await advance(1);
+  await act(async () => old.resolve(result(24600)));
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+});
+
+it('clears a declined VAT number and charges the revised total on the next click', async () => {
+  vi.mocked(fetch).mockImplementation(async (_, init) => Response.json({
+    taxId: JSON.parse(String(init?.body)).omitTaxId ? null : 'IE1+23456W',
+  }));
+  checkout.updateTaxIdInfo.mockResolvedValueOnce(result(20000))
+    .mockResolvedValueOnce({ type: 'error', error: { code: 'invalidTaxId', message: 'Invalid VAT' } });
+  const view = render(tree('IE', false, false, irish));
+  await ready(200);
+  fireEvent.click(button());
+  await view.findByRole('alert');
+  expect(checkout.updateTaxIdInfo).toHaveBeenLastCalledWith(null);
+  await ready(246);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  fireEvent.click(button());
+  await waitFor(() => expect(checkout.confirm).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body)).omitTaxId).toBe(true);
+});
+
+it('keeps Pay stopped when the VAT update loses its connection', async () => {
+  vi.mocked(fetch).mockImplementation(async () => Response.json({ taxId: 'IE1+23456W' }));
+  const view = render(tree('IE', false, false, irish));
+  await ready(246);
+  checkout.updateTaxIdInfo.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Network' } });
+  fireEvent.click(button());
+  await view.findByRole('alert');
+  expect(checkout.updateTaxIdInfo).not.toHaveBeenCalledWith(null);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('saves the same personal country for a profile buyer and Stripe', async () => {
+  const person = { first_name: 'Jan', last_name: 'Kowalski', email: 'buyer@example.com' };
+  const buyer = { type: 'person', ...person };
+  render(tree('DE', false, false, {
+    product: { id: 'course', currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] } },
+    profileForm: { errors: [], validate: () => true, person, buyerType: 'person', values: { buyer } },
+  }));
+  await ready(246);
+  fireEvent.click(button());
+  await waitFor(() => expect(checkout.confirm).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body)).moduleValues.buyer.country).toBe('DE');
+});
+
+it.each(['updateEmail', 'updateBillingAddress'] as const)('stops Pay on an error from %s', async method => {
+  const view = render(tree('PL'));
+  await ready(246);
+  checkout[method].mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Network' } });
+  fireEvent.click(button());
+  expect((await view.findByRole('alert')).textContent).toContain('Network');
+  expect(checkout.confirm).not.toHaveBeenCalled();
 });

@@ -39,6 +39,8 @@ import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations
 
 import { needsPaymentCheck } from './PaymentCheck';
 
+const TAX_TIMEOUT_MS = 15_000;
+
 type ServerUpdateRunner = (update: () => Promise<unknown>) => Promise<void>;
 type StripeState = ReturnType<typeof useCheckoutElements>;
 type StripeCheckout = Extract<StripeState, { type: 'success' }>['checkout'];
@@ -248,8 +250,19 @@ export default function CustomPaymentForm({
     onTaxQuote?.(quote);
   };
 
+  const rejectedTaxKey = useRef<string | null>(null);
+  async function taxRequest<T>(request: Promise<T>): Promise<T> {
+    if (!taxKey) return request;
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(t('failedToPreparePayment'))), TAX_TIMEOUT_MS);
+    });
+    try { return await Promise.race([request, timeout]); }
+    finally { clearTimeout(timer!); }
+  }
+
   async function updateBilling(checkout: StripeCheckout, taxId?: string | null): Promise<TaxQuote | undefined> {
-    const billing = await checkout.updateBillingAddress({
+    const billing = await taxRequest(checkout.updateBillingAddress({
       name: profile
         ? (profileCompany ? profileCompany.companyName : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
         : invoice.fullName,
@@ -261,16 +274,21 @@ export default function CustomPaymentForm({
         state: null,
         postal_code: (company ? company.postalCode : invoice.postalCode) || null,
       },
-    });
+    }));
     if (billing.type === 'error') throw new Error(billing.error.message || t('paymentFailed'));
-    if (!taxKey) return;
+    if (!taxKey || currentCart.current.taxKey !== taxKey) return;
     let { session } = billing;
     if (taxId || session.taxIdInfo || sentTaxId.current) {
       const businessName = company?.companyName.trim();
       const info = taxId && businessName ? { taxId: { type: 'eu_vat' as const, value: taxId }, businessName } : null;
-      const updated = await checkout.updateTaxIdInfo(info);
+      let updated = await taxRequest(checkout.updateTaxIdInfo(info));
+      if (info && updated.type === 'success') rejectedTaxKey.current = null;
+      if (info && updated.type === 'error' && updated.error.code === 'invalidTaxId') {
+        updated = await taxRequest(checkout.updateTaxIdInfo(null));
+        if (updated.type === 'success') rejectedTaxKey.current = taxKey;
+      }
       if (updated.type === 'error') throw new Error(updated.error.message || t('paymentFailed'));
-      sentTaxId.current = !!info;
+      sentTaxId.current = !!info && rejectedTaxKey.current !== taxKey;
       session = updated.session;
     }
     if (session.currency?.toUpperCase() !== product.currency.toUpperCase() || (trialDays && session.total?.total?.minorUnitsAmount !== 0))
@@ -295,6 +313,7 @@ export default function CustomPaymentForm({
       const key = JSON.stringify([clientSecret, company?.taxId, company?.country, section?.mode]);
       if (company?.taxId && decision.current?.key !== key) {
         const response = await fetch('/api/update-payment-metadata?taxPreview=1', {
+          signal: AbortSignal.timeout(TAX_TIMEOUT_MS),
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ clientSecret, bindingToken, productId: product.id,
             invoice: { want: true, mode: section.mode, buyer: { tax_id: company.taxId, country: company.country } } }),
@@ -304,9 +323,15 @@ export default function CustomPaymentForm({
         if (!current()) return;
       }
       const quote = await updateBilling(checkout, decision.current?.key === key ? decision.current.taxId : null);
-      if (current()) publish(quote);
+      if (current()) {
+        publish(quote);
+        setErrorMessage(message => message === t('failedToPreparePayment') ? '' : message);
+      }
     } catch {
-      if (current()) publish(); // Pay retries the calculation before confirmation.
+      if (current()) {
+        publish();
+        setErrorMessage(t('failedToPreparePayment'));
+      }
     }
   });
   useEffect(() => {
@@ -399,18 +424,22 @@ export default function CustomPaymentForm({
 
     try {
       if (clientSecret) {
+        const values = profile ? profileForm.values : undefined;
         const updateResponse = await fetch('/api/update-payment-metadata', {
+          signal: taxKey ? AbortSignal.timeout(TAX_TIMEOUT_MS) : undefined,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             clientSecret,
             bindingToken,
+            ...(taxKey && rejectedTaxKey.current === taxKey && { omitTaxId: true }),
             // The built-in decision travels in the cookie. Some external banners only expose a browser API.
             consent: isExternalConsentMode() ? await settleConsentLevel() : undefined,
             productId: product.id,
             email: finalEmail,
             locale,
-            moduleValues: profile ? profileForm.values : undefined,
+            moduleValues: taxKey && values?.buyer && profileForm.buyerType === 'person'
+              ? { ...values, buyer: { ...profileForm.person, type: 'person', country: invoice.country || 'PL' } } : values,
             fullName: invoice.fullName,
             showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
@@ -494,7 +523,7 @@ export default function CustomPaymentForm({
       // Stripe rejects updateEmail when session already has customer_email.
       const currentSessionEmail = (checkout as unknown as { email?: string | null }).email ?? null;
       if (currentSessionEmail !== finalEmail) {
-        const emailUpdate = await checkout.updateEmail(finalEmail);
+        const emailUpdate = await taxRequest(checkout.updateEmail(finalEmail));
         if (emailUpdate.type === 'error') {
           refuse(emailUpdate.error.message || t('emailRequired', { defaultValue: 'Email is required' }));
           setIsProcessing(false);
@@ -532,7 +561,8 @@ export default function CustomPaymentForm({
       }
       if (taxKey) {
         publish(quote);
-        if (quote && toMinorUnits(totalPayable, product.currency) !== toMinorUnits(quote.amount, product.currency)) {
+        if ((taxId && rejectedTaxKey.current === taxKey) ||
+            (quote && toMinorUnits(totalPayable, product.currency) !== toMinorUnits(quote.amount, product.currency))) {
           refuse(t('taxTotalChanged'));
           setIsProcessing(false);
           return;
@@ -555,7 +585,8 @@ export default function CustomPaymentForm({
     } catch (err) {
       if (confirming && onConfirmationUnknown) return onConfirmationUnknown();
       onConfirmationChange?.(false);
-      refuse(err instanceof Error ? err.message : t('unexpectedError'));
+      refuse(taxKey && err instanceof Error && err.name === 'TimeoutError'
+        ? t('failedToPreparePayment') : err instanceof Error ? err.message : t('unexpectedError'));
       setIsProcessing(false);
     } finally {
       submitting.current = false;

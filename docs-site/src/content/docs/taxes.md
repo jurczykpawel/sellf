@@ -56,6 +56,20 @@ order. The seller remains responsible for checking buyer information.
 See [Stripe's EU rules](https://docs.stripe.com/tax/supported-countries/european-union)
 and [tax ID validation](https://docs.stripe.com/billing/customer/tax-ids).
 
+If Stripe rejects the format of a VAT number, the checkout recalculates without
+it. The order keeps the number for invoicing. If the total changes at payment,
+the buyer must confirm the new amount. If Stripe stops responding, the buyer
+can retry with **Pay** or by changing the billing details.
+
+### A tax warning in order details
+
+For a one-time purchase on the product page, a warning means that Stripe
+used a different buyer country, VAT number or both from the data Sellf
+accepted for tax calculation. The order stays paid and the buyer keeps access.
+Compare the billing country and VAT number in Stripe with the buyer on the
+order. Check the tax charged, any reverse charge and the invoice. The warning
+also appears as `order.taxMismatch` in [purchase webhooks](/webhooks/).
+
 Enable Stripe Tax and configure the business address and tax registrations in Stripe.
 In Stripe's tax settings also choose the default product tax code that fits what you
 sell: outside Managed Payments, Sellf does not send a code for each product, and Stripe

@@ -10,7 +10,7 @@ import type { ViesStatus } from '@/lib/validation/vies';
  * seller's is asked about in VIES first; one VIES does not know stays out, so VAT is charged.
  * `vies` is the answer to keep with the order; `apply` writes the identity to the customer.
  */
-export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTaxIdentity, known?: ViesStatus) {
+export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTaxIdentity, known?: ViesStatus, omit = false) {
   const country = identity.country?.trim().toUpperCase();
   const taxId = identity.taxId?.trim();
   const value = country && taxId && EU_COUNTRY_CODES.has(country) ? toEuVatValue(country, taxId) : null;
@@ -27,11 +27,12 @@ export async function prepareBuyerTaxIdentity(stripe: Stripe, identity: BuyerTax
     foreign = !seller || !value.startsWith(seller === 'GR' ? 'EL' : seller);
     if (foreign && !vies) vies = await checkViesVat(value);
   }
+  const taxIdForStripe = omit || (foreign && vies === 'invalid') ? null : value;
   return {
     vies,
-    taxId: foreign && vies === 'invalid' ? null : value,
+    taxId: taxIdForStripe,
     apply: (customerId: string) => applyBuyerTaxIdentityToCustomer({
-      stripe, customerId, identity: foreign && vies === 'invalid' ? { ...identity, taxId: null } : identity,
+      stripe, customerId, identity: { ...identity, taxId: taxIdForStripe },
     }),
   };
 }

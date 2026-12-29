@@ -293,3 +293,13 @@ it('replaces the pre-tax quote with the session amount in both summaries', async
   expect(summary).toContain('VAT 5,29 €');
   expect(summary).not.toContain('doliczy');
 });
+
+it('uses the same Stripe amount after the trial in the product and summary', async () => {
+  session = body => opened(body, { trialDays: 7 });
+  show({ product_type: 'subscription', recurring_price: 200, price: 200, sale_price: null,
+    billing_interval: 'month', billing_interval_count: 1, trial_days: 7, price_includes_vat: false }, false, 'stripe_tax');
+  await waitFor(() => expect(tax.publish).toBeDefined());
+  act(() => tax.publish!({ amount: 238, tax: 38 }));
+  expect(screen.getByTestId('trial-terms').textContent).toContain('238,00');
+  expect(screen.getByTestId('trial-later-total').textContent).toContain('238,00');
+});

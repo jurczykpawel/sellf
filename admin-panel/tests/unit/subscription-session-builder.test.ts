@@ -279,12 +279,12 @@ describe('buildSubscriptionSessionConfig', () => {
     expect(config.tax_id_collection).toEqual({ enabled: true });
   });
 
-  it('keeps the embedded subscription settings when tax ID collection is off', () => {
+  it('updates just the embedded subscription address when tax ID collection is off', () => {
     const config = buildSubscriptionSessionConfig({
       product: baseProduct, customerId: 'cus_x', stripePriceId: 'price_test_fixture', returnUrl: 'https://x.test/r',
       uiMode: 'embedded_page', instanceId: 'shop', checkoutConfig: baseConfig,
     });
-    expect(config.customer_update).toBeUndefined();
+    expect(config.customer_update).toEqual({ address: 'auto' });
     expect(config.tax_id_collection).toEqual({ enabled: false });
   });
 

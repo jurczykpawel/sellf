@@ -127,8 +127,10 @@ Run the tax matrix separately with a local shop already set to Stripe Tax, match
 test keys in the environment, no database Stripe key and a sandbox with a Polish
 business address, domestic and EU registrations and a default product tax code.
 Set `STRIPE_TAX_TEST_ACCOUNT` to the expected sandbox account ID. The test verifies
-the account before creating payments. Only the two VIES numbers in `tax-vies.cjs`
-receive fixture answers. The revised quote case also simulates a preview without a
+the account before creating payments. The three
+numbers in `tax-vies.cjs` receive fixture VIES answers. Two cases pair real Stripe
+payments with a different country or VAT decision in the pending test order,
+then check the warning in the dashboard and the stored webhook. The Irish retry case simulates a lost preview. The revised quote case also simulates a preview without a
 number, followed by the normal server check at payment. Set `STRIPE_TAX_SHOTS` to a
 directory for screenshots.
 

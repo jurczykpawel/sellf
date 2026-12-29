@@ -98,6 +98,7 @@ export async function POST(request: NextRequest) {
     // 3. Parse and validate request
     const {
       moduleValues,
+      omitTaxId,
       consent,
       email,
       locale,
@@ -530,8 +531,9 @@ export async function POST(request: NextRequest) {
       const tax = stripeTax
         ? await prepareBuyerTaxIdentity(stripe, {
           country: text('country'), taxId: text('nip'),
-        }, party?.tax_id_vies as ViesStatus | undefined)
+        }, party?.tax_id_vies as ViesStatus | undefined, omitTaxId === true)
         : null;
+      if (tax && party?.nip) party.stripe_tax_id_used = !!tax.taxId;
       if (tax?.vies && party) party.tax_id_vies = tax.vies;
       const rawQuantity = result.quantity;
       const detailsTooLarge = () => NextResponse.json({
@@ -574,7 +576,7 @@ export async function POST(request: NextRequest) {
 
     const tax = stripeTax ? await prepareBuyerTaxIdentity(stripe, {
       country: buyer.country, taxId: buyer.nip, address: buyer.address, city: buyer.city, postalCode: buyer.postal_code,
-    }) : null;
+    }, undefined, omitTaxId === true) : null;
     if (tax && stripeTaxCustomerId && isSubscription) await tax.apply(stripeTaxCustomerId);
 
     // The buyer details must be stored with the order before the payment can be confirmed;
@@ -586,7 +588,7 @@ export async function POST(request: NextRequest) {
       );
     try {
       const { data: savedRows, error: saveError } = await createAdminClient().rpc('set_payment_order_buyer', {
-        p_buyer: tax?.vies ? { ...buyer, tax_id_vies: tax.vies } : buyer,
+        p_buyer: tax && buyer.nip ? { ...buyer, tax_id_vies: tax.vies, stripe_tax_id_used: !!tax.taxId } : buyer,
         ...(isCheckoutSession ? { p_session_id: stripeObjectId } : { p_payment_intent_id: stripeObjectId }),
         p_only_if_missing: false,
       });

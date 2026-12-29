@@ -169,7 +169,7 @@ export async function handleCheckoutSessionCompleted(
     source: 'stripe_webhook', supabase, stripe: await getStripeServer(), transactionId: result.transaction_id as string,
     sessionId, paymentIntentId: stripePaymentIntentId, productId,
     customerEmail, amount: session.amount_total || 0, currency: session.currency || 'usd',
-    metadata: session.metadata, customerDetails: session.customer_details,
+    metadata: session.metadata, checkoutSession: session,
     isGuest: result.is_guest_purchase as boolean, couponId: hasCoupon ? couponId : null,
   });
   return { processed: true, message: `Payment processed: ${result.scenario}` };
@@ -304,7 +304,7 @@ export async function handlePaymentIntentSucceeded(
     source: 'stripe_webhook', supabase, stripe, transactionId: result.transaction_id as string, sessionId,
     paymentIntentId: paymentIntent.id, productId,
     customerEmail, amount: paymentIntent.amount, currency: paymentIntent.currency,
-    metadata: ownerSession?.metadata ?? paymentIntent.metadata, customerDetails: ownerSession?.customer_details,
+    metadata: ownerSession?.metadata ?? paymentIntent.metadata, checkoutSession: ownerSession,
     isGuest: result.is_guest_purchase as boolean, couponId,
   });
   return { processed: true, message: `Payment processed: ${result.scenario}` };

@@ -118,14 +118,9 @@ export function buildSubscriptionSessionConfig(
     automatic_tax: checkoutConfig.automatic_tax,
     tax_id_collection: { enabled: collectTaxId },
     billing_address_collection: checkoutConfig.billing_address_collection,
-    ...(customerId && collectTaxId
-      ? {
-          customer_update: {
-            address: 'auto',
-            name: 'auto',
-          },
-        }
-      : {}),
+    ...(customerId && (collectTaxId || checkoutConfig.automatic_tax.enabled) && {
+      customer_update: { address: 'auto', ...(collectTaxId && { name: 'auto' }) },
+    }),
   };
 
   // Stripe rejects customer_email when `customer` is set — Stripe pulls the email from the customer.

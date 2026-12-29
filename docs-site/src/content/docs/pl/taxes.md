@@ -56,6 +56,21 @@ jednorazowym. Sprzedawca odpowiada za sprawdzenie danych.
 Zobacz [zasady Stripe dla UE](https://docs.stripe.com/tax/supported-countries/european-union)
 i [weryfikację numerów](https://docs.stripe.com/billing/customer/tax-ids).
 
+Jeśli Stripe odrzuci format numeru VAT, kasa ponownie obliczy podatek bez tego
+numeru. Numer pozostanie w danych do faktury. Gdy suma zmieni się przy płatności,
+kupujący musi ją ponownie potwierdzić. Jeśli Stripe przestanie odpowiadać, kupujący
+może ponowić próbę przyciskiem „Zapłać” lub zmienić dane rozliczeniowe.
+
+### Ostrzeżenie o podatku w szczegółach zamówienia
+
+Przy jednorazowym zakupie na stronie produktu ostrzeżenie oznacza, że kraj
+nabywcy, numer VAT lub oba te pola w Stripe różnią się od danych, które Sellf
+przyjął do obliczenia podatku. Zamówienie pozostaje opłacone, a kupujący
+zachowuje dostęp. Porównaj kraj i numer VAT w Stripe z danymi nabywcy
+w zamówieniu. Sprawdź naliczony podatek, ewentualne odwrotne obciążenie
+i fakturę. Ostrzeżenie trafia również do pola `order.taxMismatch`
+w [webhooku zakupu](/pl/webhooks/).
+
 Włącz Stripe Tax i ustaw w Stripe adres firmy oraz rejestracje podatkowe. W ustawieniach
 podatków Stripe wybierz też domyślny kod podatkowy pasujący do tego, co sprzedajesz: poza
 Managed Payments Sellf nie wysyła kodu dla każdego produktu, a bez domyślnego kodu Stripe

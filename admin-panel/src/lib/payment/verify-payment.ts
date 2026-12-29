@@ -727,7 +727,7 @@ export async function verifyPaymentSession(
             sessionId: session.id, paymentIntentId: stripePaymentIntentId, productId,
             customerEmail, amount: session.amount_total || 0,
             currency: session.currency || 'usd', metadata: session.metadata,
-            customerDetails: session.customer_details, isGuest: paymentResult.is_guest_purchase,
+            checkoutSession: session, isGuest: paymentResult.is_guest_purchase,
             couponId: hasCoupon ? couponId : null,
           });
 
@@ -1038,7 +1038,7 @@ export async function verifyPaymentIntent(
             sessionId: canonicalSessionId, paymentIntentId: paymentIntent.id, productId,
             customerEmail, amount: paymentIntent.amount,
             currency: paymentIntent.currency, metadata: ownerSession?.metadata ?? paymentIntent.metadata,
-            customerDetails: ownerSession?.customer_details, isGuest: paymentResult.is_guest_purchase, couponId,
+            checkoutSession: ownerSession, isGuest: paymentResult.is_guest_purchase, couponId,
           });
 
           // Update user profile with company data if invoice was requested

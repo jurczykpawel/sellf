@@ -9,6 +9,7 @@ const party = z.object({
   tax_id_vies: z.enum(['valid', 'invalid', 'unavailable']).optional(),
 });
 const buyer = party.extend({
+  stripe_tax_id_used: z.boolean().optional(),
   type: z.enum(['person', 'organization']).optional(), needs_invoice: z.boolean().optional(),
   first_name: z.string().optional(), last_name: z.string().optional(), email: z.string().optional(),
 }).passthrough();

@@ -68,3 +68,15 @@ it('checks the organization buyer in the checkout profile even without an openin
   expect((await orderOf(opened.body.checkoutSessionId)).order_details.buyer)
     .toMatchObject({ country: 'DE', nip: buyer.nip, tax_id_vies: 'invalid' });
 });
+
+it('retains the invoice number but records the choice to calculate without it', async () => {
+  vi.spyOn(vies, 'checkViesVat').mockResolvedValue('valid');
+  const course = await product();
+  const opened = await openCheckout({ productId: course.id });
+  const invoice = { want: true, mode: 'tax_id', buyer: { tax_id: 'IE1+23456W', country: 'IE',
+    company_name: 'Dublin Ltd', address: 'Street 1', city: 'Dublin', postal_code: 'D02 X285' } };
+  expect(await pay(opened, course.id, mail('ie-tax'), { invoice, omitTaxId: true }))
+    .toMatchObject({ status: 200, body: { success: true, taxId: null } });
+  expect((await orderOf(opened.body.checkoutSessionId)).order_details.buyer)
+    .toMatchObject({ nip: invoice.buyer.tax_id, tax_id_vies: 'valid', stripe_tax_id_used: false });
+});
