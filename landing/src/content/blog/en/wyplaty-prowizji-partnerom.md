@@ -28,11 +28,11 @@ Olivia sells a photography course and already runs an [affiliate program](/en/bl
 3. **Download the statement** with the **CSV** button. It is a file with amounts in cents. It sends nothing.
 4. **Make the transfer**, then enter the **Bank transfer reference**, the **Invoice or approved document number**, the **Amount actually transferred** and the **Transfer date**. Tick that the transfer settles the whole reservation and click **Record completed transfer**.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-1-kwota.webp" alt="Payouts: available earnings, the deduction and the amount ready to pay Kate" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-1-kwota.webp" alt="Payouts: available earnings, the deduction and the amount ready to pay Kate" width="941" height="535" loading="lazy" class="phone"></figure>
 
 This shows where the amount comes from. After the reservation only the transfer is left.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-2-przelew.webp" alt="Recording the transfer with its reference and document number" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-2-przelew.webp" alt="Recording the transfer with its reference and document number" width="878" height="998" loading="lazy" class="phone"></figure>
 
 ## What does the example come to?
 
@@ -61,6 +61,6 @@ Before the first payout, turn on the job that counts commissions, following the 
 
 Kate opens **Partner earnings**. Under her currency she sees **Paid** with $63, and the purchases carry the status **Paid**. She does not see who bought.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-3-partnerka.webp" alt="Partner earnings with the paid amount" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/en/krok-3-partnerka.webp" alt="Partner earnings with the paid amount" width="859" height="593" loading="lazy" class="phone"></figure>
 
 Sort out the agreement, your partner’s invoice and tax with your accountant. To hand over the month’s sales too, a [sales report for your accountant](/en/blog/zestawienie-dla-ksiegowej/) helps. The affiliate program comes included, see [pricing](/en/#pricing).

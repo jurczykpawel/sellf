@@ -29,7 +29,7 @@ Marta rozdaje darmowy poradnik o roślinach. Lista rośnie, ale część adresó
 2. **Sprawdzenie.** Otwórz **Ustawienia**, zakładkę **System**, i znajdź sekcję **Audyt bezpieczeństwa**. Wyniki pojawiają się same. Rozwiń pozycję **Captcha (ochrona przed botami)**. Po zmianie ustawień kliknij **Uruchom ponownie**.
 3. **Adresy tymczasowe.** Blokada działa od razu po instalacji. Sklep ma w sobie listę domen skrzynek na chwilę i odmawia przy darmowym produkcie, na liście oczekujących, przy logowaniu i w płatnej kasie. Własne domeny dopiszesz lub przepuścisz według [instrukcji konfiguracji](https://docs.sellf.app/pl/configuration/#adresy-e-mail-i-limity-maili).
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-1-audyt.webp" alt="Audyt bezpieczeństwa z zaliczoną pozycją o ochronie przed botami" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-1-audyt.webp" alt="Audyt bezpieczeństwa z zaliczoną pozycją o ochronie przed botami" width="878" height="358" loading="lazy" class="phone"></figure>
 
 Po tym audycie Marta wie, że ochrona jest włączona.
 
@@ -39,11 +39,11 @@ Przy ALTCHA przeglądarka sama rozwiązuje małe zadanie. Czytelniczka nie szuka
 
 Gdy adres pochodzi ze skrzynki na chwilę, przy polu pojawia się napis „Niedozwolony lub jednorazowy adres e-mail”.
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-2-odmowa.webp" alt="Formularz darmowego poradnika odrzuca adres tymczasowy" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-2-odmowa.webp" alt="Formularz darmowego poradnika odrzuca adres tymczasowy" width="902" height="485" loading="lazy" class="phone"></figure>
 
 Ze stałym adresem przychodzi mail z linkiem. Po kliknięciu czytelniczka ma poradnik.
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-3-poradnik.webp" alt="Otwarty poradnik po kliknięciu linku z wiadomości" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/pl/krok-3-poradnik.webp" alt="Otwarty poradnik po kliknięciu linku z wiadomości" width="1046" height="360" loading="lazy" class="phone"></figure>
 
 ## Ile razy można próbować?
 

@@ -28,7 +28,7 @@ Martha gives away a free guide to houseplants. Her list grows, but part of it is
 2. **Checking.** Open **Settings**, the **System** tab, and find **Security Audit**. The results show up by themselves. Open the **Captcha (bot protection)** check. After changing settings, click **Run again**.
 3. **Temporary addresses.** The block works right after installation. The shop ships with a list of throwaway mailbox domains and refuses them on the free product, the waitlist, sign-in and paid checkout. You can add or allow domains as the [configuration guide](https://docs.sellf.app/configuration/) shows.
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-1-audyt.webp" alt="Security audit with a passed bot protection check" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-1-audyt.webp" alt="Security audit with a passed bot protection check" width="878" height="266" loading="lazy" class="phone"></figure>
 
 After this audit Martha knows the protection is on.
 
@@ -38,11 +38,11 @@ With ALTCHA the browser solves a small task by itself. The reader does not hunt 
 
 When the address belongs to a throwaway mailbox, the form shows “Invalid or disposable email address not allowed”.
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-2-odmowa.webp" alt="The free guide form refuses a temporary address" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-2-odmowa.webp" alt="The free guide form refuses a temporary address" width="902" height="485" loading="lazy" class="phone"></figure>
 
 With a permanent address, an email with a link arrives. After one click the reader has the guide.
 
-<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-3-poradnik.webp" alt="The open guide after clicking the link in the message" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/boty-w-formularzu-zapisu/en/krok-3-poradnik.webp" alt="The open guide after clicking the link in the message" width="1046" height="298" loading="lazy" class="phone"></figure>
 
 ## How many tries are there?
 

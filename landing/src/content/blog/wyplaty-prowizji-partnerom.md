@@ -29,11 +29,11 @@ Ola prowadzi kurs fotografii i ma już włączony [program partnerski](/blog/pro
 3. **Pobierz zestawienie** przyciskiem **CSV**. To plik z kwotami w groszach. Niczego nie wysyła.
 4. **Zrób przelew**, a potem wpisz **Referencję przelewu bankowego**, **Numer faktury lub zatwierdzonego dokumentu**, **Rzeczywistą kwotę przelewu** i **Datę przelewu**. Zaznacz, że przelew rozlicza całą rezerwację, i kliknij **Zapisz wykonany przelew**.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-1-kwota.webp" alt="Wypłaty: dostępne prowizje, potrącenie i kwota do wypłaty dla Kasi" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-1-kwota.webp" alt="Wypłaty: dostępne prowizje, potrącenie i kwota do wypłaty dla Kasi" width="941" height="574" loading="lazy" class="phone"></figure>
 
 Tu widać, skąd bierze się kwota. Po rezerwacji zostaje sam przelew.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-2-przelew.webp" alt="Formularz zapisu przelewu z referencją i numerem dokumentu" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-2-przelew.webp" alt="Formularz zapisu przelewu z referencją i numerem dokumentu" width="878" height="998" loading="lazy" class="phone"></figure>
 
 ## Ile wychodzi w przykładzie?
 
@@ -62,6 +62,6 @@ Przed pierwszą wypłatą włącz w sklepie zadanie naliczające prowizje, wedł
 
 Kasia otwiera **Moje prowizje**. Przy swojej walucie widzi **Wypłacone** z kwotą 252 zł, a przy zakupach status **Wypłacona**. Nie widzi, kto kupował.
 
-<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-3-partnerka.webp" alt="Prowizje partnera z kwotą wypłaconą" width="900" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/wyplaty-prowizji-partnerom/pl/krok-3-partnerka.webp" alt="Prowizje partnera z kwotą wypłaconą" width="859" height="593" loading="lazy" class="phone"></figure>
 
 Umowę, fakturę od partnerki i podatek ustalasz z księgową. Do przekazania jej sprzedaży z miesiąca przyda się [zestawienie dla księgowej](/blog/zestawienie-dla-ksiegowej/). Program partnerski jest w cenie, zobacz [cennik](/#pricing).
