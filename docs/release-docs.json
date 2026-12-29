@@ -2759,5 +2759,6 @@
   "abca478ef4821d35da6bcf6efc650599ab93b0e9": ["none — marketing site in landing/ only; the released application does not change"],
   "3633e73d905d5f305e53c07c9016c06cf7f7a451": ["none — marketing site in landing/ only; the released application does not change"],
   "9ddb6f1c790192e0d48683064a5bd763d80b2a0a": ["none — marketing site in landing/ only; the released application does not change"],
-  "919eaae40b887143630a9d3222094355997cfead": ["none — marketing site in landing/ only; the released application does not change"]
+  "919eaae40b887143630a9d3222094355997cfead": ["none — marketing site in landing/ only; the released application does not change"],
+  "c8a15b8faf02fe113a6ccea9ca49821d373efae0": ["none — n8n template message only; its row in n8n/README.md is updated, the docs site does not describe the template"]
 }
