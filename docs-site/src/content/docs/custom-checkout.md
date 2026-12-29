@@ -131,6 +131,8 @@ When the buyer returns to the tab, checkout checks the payment again. After 90 s
 
 Changing the cart or choosing **Start over** requests closure immediately. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure.
 
+A buyer who starts paying as a guest and then signs in the same tab is covered too: checkout settles the guest payment first, and only then opens a new one for the account.
+
 If the first subscription payment fails, checkout checks for a successful retry before ending the subscription and voiding its open invoice. This stops Stripe from collecting that invoice after the buyer starts over.
 
 Once the bank is processing a payment, even a 100% discount won’t open another payment or grant free access. The buyer sees the confirmation page after success. After a failed payment, including a subscription payment, checkout shows the reason when available and lets the buyer continue with the current cart.

@@ -130,6 +130,8 @@ Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność
 
 Po zmianie koszyka lub wybraniu **Zacznij od nowa** kasa od razu prosi Stripe o zamknięcie próby. Podczas anulowania wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie.
 
+Działa to także, gdy kupujący zacznie płacić jako gość, a potem zaloguje się w tej samej karcie przeglądarki: kasa najpierw rozstrzyga płatność gościa i dopiero potem otwiera nową dla konta.
+
 Jeśli pierwsza płatność za subskrypcję się nie uda, kasa sprawdza jeszcze raz, czy bank w międzyczasie pobrał pieniądze. Gdy Stripe potwierdzi odmowę, kasa kończy subskrypcję i unieważnia otwartą fakturę. Dzięki temu Stripe nie pobierze za nią pieniędzy po rozpoczęciu kolejnej próby.
 
 Gdy bank już przetwarza płatność, nawet kupon na 100% zniżki nie uruchomi kolejnej płatności ani nie przyzna darmowego dostępu. Po udanej płatności kupujący zobaczy potwierdzenie. Po nieudanej próbie, także przy subskrypcji, kasa pokaże powód odmowy, jeśli go zna, i pozwoli dokończyć zakup z aktualną zawartością koszyka.
