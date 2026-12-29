@@ -39,8 +39,10 @@ obecne zamówienie nie podaje, są usuwane. Sprzedawca odpowiada za sprawdzenie 
 Zobacz [zasady Stripe dla UE](https://docs.stripe.com/tax/supported-countries/european-union)
 i [weryfikację numerów](https://docs.stripe.com/billing/customer/tax-ids).
 
-Włącz Stripe Tax, ustaw adres firmy i rejestracje podatkowe w Stripe, dobierz
-kody podatkowe produktów i wybierz Stripe Tax w ustawieniach podatków Sellf.
+Włącz Stripe Tax i ustaw w Stripe adres firmy oraz rejestracje podatkowe. W ustawieniach
+podatków Stripe wybierz też domyślny kod podatkowy pasujący do tego, co sprzedajesz: poza
+Managed Payments Sellf nie wysyła kodu dla każdego produktu, a bez domyślnego kodu Stripe
+odrzuca płatność. Potem wybierz Stripe Tax w ustawieniach podatków Sellf.
 Sprawdź zakup krajowy i zagraniczny B2B w trybie testowym.
 W trybie **stałej stawki lokalnej** obowiązuje skonfigurowana stawka niezależnie
 od zagranicznego numeru VAT. Nie ma automatycznego odwrotnego obciążenia, a wynik

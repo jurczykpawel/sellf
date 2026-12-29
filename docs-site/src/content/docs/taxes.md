@@ -41,8 +41,10 @@ buyer information.
 See [Stripe's EU rules](https://docs.stripe.com/tax/supported-countries/european-union)
 and [tax ID validation](https://docs.stripe.com/billing/customer/tax-ids).
 
-Enable Stripe Tax, configure the business address and tax registrations in Stripe,
-choose the correct product tax codes, and select Stripe Tax in Sellf's tax settings.
+Enable Stripe Tax and configure the business address and tax registrations in Stripe.
+In Stripe's tax settings also choose the default product tax code that fits what you
+sell: outside Managed Payments, Sellf does not send a code for each product, and Stripe
+refuses the payment when no default is set. Then select Stripe Tax in Sellf's tax settings.
 Check both a domestic and an international business purchase in test mode.
 With **fixed local rates**, Sellf keeps the configured rate regardless of a foreign
 VAT number. There is no automatic reverse charge in this mode, and a VIES result
