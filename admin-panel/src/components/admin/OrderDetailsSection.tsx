@@ -7,13 +7,15 @@ import type { DisplayCustomField } from '@/lib/format-custom-fields';
 
 interface OrderDetailsSectionProps {
   details: unknown;
+  taxMismatch?: unknown;
   customFields: DisplayCustomField[];
 }
-export default function OrderDetailsSection({ details, customFields }: OrderDetailsSectionProps) {
+export default function OrderDetailsSection({ details, customFields, taxMismatch }: OrderDetailsSectionProps) {
   const t = useTranslations('admin.payments.orderDetails');
   const d = readOrderDetails(details);
   const hasBuyer = d.buyer && ['type', 'first_name', 'last_name', 'email', 'company_name', 'nip', 'address', 'city', 'postal_code', 'country'].some(key => Boolean(d.buyer?.[key]));
-  const hasModules = hasBuyer || d.recipient || d.phone || d.quantity || d.participants || d.details_missing;
+  const warning = taxMismatch === 'country' || taxMismatch === 'tax_id' || taxMismatch === 'both' ? taxMismatch : null;
+  const hasModules = warning || hasBuyer || d.recipient || d.phone || d.quantity || d.participants || d.details_missing;
   if (!hasModules && customFields.length === 0) return null;
   const party = (value: NonNullable<typeof d.buyer>, isBuyer = false) => (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -30,6 +32,7 @@ export default function OrderDetailsSection({ details, customFields }: OrderDeta
     <section className="mt-5 border border-sf-border bg-sf-base/60 rounded-xl overflow-hidden" aria-label={t('title')}>
       <h3 className="px-4 py-3 bg-sf-float/60 text-sm font-semibold text-sf-heading">{t('title')}</h3>
       <div className="p-4 space-y-4 text-sf-heading break-words">
+        {warning && <p role="alert" className="text-sf-warning">{t('taxMismatch', { field: warning })}</p>}
         {d.details_missing && <p role="alert" className="text-sf-warning">{d.missing_modules?.length ? d.missing_modules.map(id => t(`missingModules.${id}`)).join(' · ') : t('missing')}</p>}
         {hasModules && d.buyer && <div><h4 className="font-semibold mb-2">{t('buyer')}</h4>{party(d.buyer, true)}</div>}
         {d.recipient?.differs && <div><h4 className="font-semibold mb-2">{t('recipient')}</h4>{party(d.recipient)}</div>}

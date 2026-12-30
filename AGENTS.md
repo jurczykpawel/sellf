@@ -214,6 +214,7 @@ file in the same commit.
 | temporal (time-limited) access | [features/temporal-access.md](docs/agents/features/temporal-access.md) |
 | Login Wall snippet (`src/lib/loginwall/`) | [features/login-wall.md](docs/agents/features/login-wall.md) |
 | element gating (per-element content + features) | [features/element-gating.md](docs/agents/features/element-gating.md) |
+| course screen for buyers, lesson addresses, `lib/course/view.ts`, `buyerContentConfig` | [features/course-content.md](docs/agents/features/course-content.md) |
 | license keys for sold products, revocation (`src/lib/license-keys/`, `src/lib/license/`) | [features/license-keys.md](docs/agents/features/license-keys.md) |
 | generated Terms of Service / Privacy Policy (`src/lib/legal/`) | [features/legal-documents.md](docs/agents/features/legal-documents.md) |
 | purchase attribution (`src/lib/attribution/`) | [features/purchase-attribution.md](docs/agents/features/purchase-attribution.md) |

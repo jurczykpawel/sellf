@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { currencyExponent } from '@/lib/currency/minor-units';
 
 interface Node { name: string; type: string; typeVersion: number; parameters: Record<string, any>; [key: string]: unknown }
 interface Template {
@@ -89,10 +90,17 @@ describe.each(WEBHOOK_FILES)('%s: only the endpoint signing secret opens the web
 });
 
 describe('both languages of a template', () => {
-  it.each(FILES.filter((f) => !f.endsWith('-PL.json')))('%s: the Polish copy differs only in the notes', (file) => {
+  it.each(FILES.filter((f) => !f.endsWith('-PL.json')))('%s: the Polish copy differs only in the notes and the wording block', (file) => {
+    const withoutWording = (n: Node) => (n.parameters.jsCode
+      ? { ...n.parameters, jsCode: n.parameters.jsCode.replace(/^const WORDING = \{\n[\s\S]*?\n\};\n/, '') }
+      : n.parameters);
     const logic = (name: string) => {
       const t = load(name);
-      return { ...t, name: '', nodes: t.nodes.filter((n) => !n.type.endsWith('.stickyNote')).map((n) => ({ ...n, notes: undefined })) };
+      return {
+        ...t, name: '',
+        nodes: t.nodes.filter((n) => !n.type.endsWith('.stickyNote'))
+          .map((n) => ({ ...n, notes: undefined, parameters: withoutWording(n) })),
+      };
     };
     expect(logic(file.replace('.json', '-PL.json'))).toEqual(logic(file));
   });
@@ -205,6 +213,72 @@ describe.each(TELEGRAM)('%s: Telegram shows API values as text', (file) => {
   });
 });
 
+describe('daily sales report', () => {
+  type Revenue = Record<string, number>;
+  const product = (name: string, revenue: Revenue) => ({
+    name, revenue: Object.values(revenue).reduce((a, b) => a + b, 0),
+    by_currency: Object.fromEntries(Object.entries(revenue).map(([c, r]) => [c, { revenue: r, count: 1 }])),
+  });
+  const report = (file: string, products: ReturnType<typeof product>[], orders = products.length) => {
+    vi.useFakeTimers({ now: new Date('2026-12-29T09:00:00Z') });
+    const t = load(file);
+    const stats = { data: {
+      revenue: { today: products.reduce((sum, p) => sum + p.revenue, 0) }, transactions: { today: orders },
+      users: { with_access: 4 }, products: { active: 2 }, refunds: { pending_count: 0 },
+    } };
+    // Intl separates the amount and the symbol with a no-break space.
+    return textOf(t, format(t, { stats, top: { data: { products } } })).replace(/[\u00a0\u202f]/g, ' ');
+  };
+  const EN = 'sellf-daily-sales-report.json';
+  const PL = 'sellf-daily-sales-report-PL.json';
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('writes the Polish message with amounts in the currency', () => {
+    expect(report(PL, [product('Plan treningowy dla biegaczy', { PLN: 14700 }), product('Rozgrzewka przed biegiem', { PLN: 2900 })], 4)).toBe([
+      '📊 <b>Raport sprzedaży Sellf</b>', '📅 2026-12-29', '',
+      '💰 Przychód dziś: <b>176,00 zł</b>', '🛒 Zamówienia dziś: <b>4</b>', '👥 Osoby z dostępem: <b>4</b>',
+      '📦 Aktywne produkty: <b>2</b>', '↩️ Prośby o zwrot: <b>0</b>', '',
+      '🏆 <b>Najlepsze produkty (dziś):</b>',
+      '  1. Plan treningowy dla biegaczy - 147,00 zł', '  2. Rozgrzewka przed biegiem - 29,00 zł',
+    ].join('\n'));
+  });
+
+  it('writes the English message with amounts in the currency', () => {
+    expect(report(EN, [product('Running plan', { USD: 5700 }), product('Warm-up', { USD: 900 })])).toBe([
+      '📊 <b>Sellf Daily Report</b>', '📅 2026-12-29', '',
+      '💰 Revenue today: <b>$66.00</b>', '🛒 Orders today: <b>2</b>', '👥 Users with access: <b>4</b>',
+      '📦 Active products: <b>2</b>', '↩️ Pending refunds: <b>0</b>', '',
+      '🏆 <b>Top products (today):</b>', '  1. Running plan - $57.00', '  2. Warm-up - $9.00',
+    ].join('\n'));
+  });
+
+  it('keeps two currencies of one day apart', () => {
+    const text = report(PL, [product('Plan', { PLN: 14700, EUR: 4000 }), product('Rozgrzewka', { PLN: 2900 })]);
+    expect(text).toContain('Przychód dziś: <b>176,00 zł + 40,00 €</b>');
+    expect(text).toContain('1. Plan - 147,00 zł + 40,00 €');
+  });
+
+  it('says that a day had no sales', () => {
+    expect(report(PL, [])).toMatch(/Przychód dziś: <b>0<\/b>[\s\S]*Brak sprzedaży$/);
+    expect(report(EN, [])).toMatch(/Revenue today: <b>0<\/b>[\s\S]*No sales yet$/);
+  });
+
+  it('counts revenue from every product and lists five', () => {
+    const text = report(EN, Array.from({ length: 7 }, (_, i) => product(`P${i + 1}`, { USD: 1000 })));
+    expect(text).toContain('Revenue today: <b>$70.00</b>');
+    expect(text).toContain('5. P5');
+    expect(text).not.toContain('P6');
+    for (const file of [EN, PL]) expect(node(load(file), 'Get Top Products').parameters.url).toContain('limit=50');
+  });
+
+  it('reads minor units the way Sellf stores them', () => {
+    expect(report(EN, [product('Plan', { JPY: 1200 })])).toContain('Revenue today: <b>¥1,200</b>');
+    const code = node(load(EN), 'Format Report').parameters.jsCode as string;
+    const listed = /ZERO_DECIMAL = '([A-Z ]+)'/.exec(code)?.[1].split(' ') ?? [];
+    expect(listed).toEqual(Intl.supportedValuesOf('currency').filter((c) => currencyExponent(c) === 0));
+  });
+});
+
 describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund request list', (file) => {
   const t = load(file);
   const alert = (count: number, email = 'jan_kowalski@example.com', product = 'Course') => format(t, {
@@ -213,6 +287,14 @@ describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund req
 
   it('shows an address with an underscore in full', () => {
     expect(alert(1)).toContain('jan_kowalski@example.com');
+  });
+
+  it('writes in the language of the template and keeps whole amounts of currencies without minor units', () => {
+    const message = format(t, { data: [{ customer_email: 'a@b.pl', product_name: 'Course', amount: 1200, currency: 'jpy' }] })[0].json.message;
+    expect(message).toContain('(1200 JPY)');
+    expect(alert(1)).toContain('(1 PLN)');
+    expect(message).toContain(file.endsWith('-PL.json') ? 'Oczekujące prośby o zwrot: 1' : 'Pending refund requests: 1');
+    expect(message).toContain(file.endsWith('-PL.json') ? 'Obsłuż je w panelu Sellf' : 'Handle them in the Sellf admin panel');
   });
 
   it('lists at most 20 requests and counts the rest', () => {
@@ -401,7 +483,8 @@ describe.each(FILES.filter((f) => f.startsWith('sellf-failed-webhooks-monitor'))
       ['a', 'a', 'b'].map((endpoint_id, i) => ({ json: { id: `l-${i}`, endpoint_id, event_type: 'purchase.completed' } })));
     expect(out.map((o) => o.json.failedCount)).toEqual([2, 1]);
     expect(out[0].json.alertMessage).toContain('https://shop.example/dashboard/webhooks/deliveries');
-    expect(out[0].json.alertMessage).toContain('Replay');
+    expect(out[0].json.alertMessage).toContain(file.endsWith('-PL.json') ? 'Powtórz: ' : 'Replay: ');
+    expect(out[0].json.alertMessage).toContain(file.endsWith('-PL.json') ? 'Nieudane dostawy webhooka: 2' : 'Failed webhook deliveries: 2');
   });
 });
 

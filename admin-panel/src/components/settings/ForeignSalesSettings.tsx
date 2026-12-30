@@ -195,7 +195,7 @@ function SettingsForm({ initial }: { initial: Preview }) {
                             1 {base} = {quote.fx_rate_mid.toLocaleString(locale, { maximumFractionDigits: 8 })}{' '}
                             {code}
                             <div className="text-xs text-sf-muted">
-                              {quote.fx_source.toUpperCase()} ·{' '}
+                              {quote.fx_source === 'fixed' ? t('fixedRate') : quote.fx_source.toUpperCase()} ·{' '}
                               {new Date(quote.fx_rate_at).toLocaleDateString(locale, { timeZone: 'UTC' })}
                             </div>
                           </div>

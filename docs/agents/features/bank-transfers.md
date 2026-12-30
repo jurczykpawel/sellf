@@ -4,6 +4,12 @@ Placement is counted per e-mail and NIP with `checkIdentityRateLimit()`, right b
 
 The transfer form shows the email length limit next to the address and clears its field summary when the last email, profile or custom field error clears.
 
+**The card payment comes first.** The form waits for the account and for `sessionQueue.settled()`. A change of buyer while waiting stops submission and enables retry. If available, the tab sends the buyer’s `cardSession: { clientSecret, bindingToken }`. A pair bound to neither this account nor a guest returns 403 `CHECKOUT_BINDING`.
+
+For a signed-in buyer the route also reads all pending Stripe Checkout Sessions for this account and product, excluding renewals. It signs each session ID and checks each distinct session once, starting with the one from the request. The availability checks can exclude one seat, sale or coupon reservation by session ID, so use the request’s session or, without it, the newest account session. After validation, before order placement, `releaseCheckoutSession` closes unpaid sessions and releases their holds, including a session Stripe no longer knows. The first paid, processing or bank-approval payment stops placement with 409 `CHECKOUT_PAYMENT_{PAID,PENDING,ACTION}`. The signed-in buyer receives the corresponding `cardSession` for `PaymentCheck`, even with empty tab storage. An unavailable account service, incomplete order lookup or Stripe failure returns 503 without placing an order.
+
+After placement or `CHECKOUT_BINDING` the page forgets the submitted pair. Other failures, including a lost response, keep it for retry as `ownSession` when returning to card payment. Tests in `tests/unit/orders/bank-transfer-placement.test.ts`, `tests/unit/orders/card-release.integration.test.ts`, `tests/unit/checkout/transfer-card-session.test.ts` and `tests/checkout-payment-switch.spec.ts`.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.

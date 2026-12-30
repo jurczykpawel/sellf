@@ -6,6 +6,7 @@ export interface CheckoutBindingPayload {
   stripeObjectId: string;
   userId: string | null;
   productId: string;
+  renewal?: string;
 }
 
 function getSecret(): Buffer {
@@ -18,7 +19,8 @@ function getSecret(): Buffer {
 
 function canonicalise(payload: CheckoutBindingPayload): string {
   const user = payload.userId ?? '';
-  return `${TOKEN_NAMESPACE}|${payload.stripeObjectId}|${user}|${payload.productId}`;
+  const base = `${TOKEN_NAMESPACE}|${payload.stripeObjectId}|${user}|${payload.productId}`;
+  return payload.renewal ? base + '|renewal|' + payload.renewal : base;
 }
 
 function base64UrlEncode(buf: Buffer): string {
@@ -38,7 +40,7 @@ function base64UrlDecode(token: string): Buffer | null {
 
 export function signCheckoutBinding(payload: CheckoutBindingPayload): string {
   const mac = createHmac('sha256', getSecret()).update(canonicalise(payload)).digest();
-  return base64UrlEncode(mac);
+  return (payload.renewal ? 'r.' + payload.renewal + '.' : '') + base64UrlEncode(mac);
 }
 
 export function verifyCheckoutBinding(
@@ -46,7 +48,9 @@ export function verifyCheckoutBinding(
   payload: CheckoutBindingPayload,
 ): boolean {
   if (!token) return false;
-  const candidate = base64UrlDecode(token);
+  const prefix = payload.renewal ? 'r.' + payload.renewal + '.' : '';
+  if (!token.startsWith(prefix)) return false;
+  const candidate = base64UrlDecode(token.slice(prefix.length));
   if (!candidate) return false;
   let expected: Buffer;
   try {

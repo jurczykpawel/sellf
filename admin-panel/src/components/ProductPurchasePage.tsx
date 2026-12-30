@@ -14,6 +14,7 @@ import { canConvert } from '@/lib/fx/buyer';
 import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
 import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import type { RenewalQuote } from '@/lib/access/expired';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import type { BundleContents } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
@@ -56,7 +57,7 @@ async function withCheckoutSettings(product: Product): Promise<Product> {
   return { ...product, delivery_consent_required: true, delivery_consent_text_pl, delivery_consent_text_en };
 }
 
-export default async function ProductPurchasePage({ product: publicProduct, locale }: { product: Product; locale: string }) {
+export default async function ProductPurchasePage({ product: publicProduct, locale, renewal }: { product: Product; locale: string; renewal?: RenewalQuote }) {
   const product = await localizeProduct(await withCheckoutSettings(publicProduct), locale);
   const paymentConfig = await getPublicPaymentConfig();
   const paymentMethodOrder = paymentConfig?.config_mode === 'custom'
@@ -88,7 +89,7 @@ export default async function ProductPurchasePage({ product: publicProduct, loca
 
   // Dispatch to the registered template (default / tip-jar / future). Unknown
   // slugs fall back to default — verified by tests/unit/checkout-templates/registry.test.ts.
-  const template = getTemplate(product.checkout_template);
+  const template = getTemplate(renewal ? 'default' : product.checkout_template);
   const TemplateComponent = template.Component;
   return (
     <TemplateComponent
@@ -100,7 +101,8 @@ export default async function ProductPurchasePage({ product: publicProduct, loca
       collectTermsOfService={collectTermsOfService}
       collectInvoiceRecipient={collectInvoiceRecipient}
       bundleContents={bundleContents}
-      buyerCurrency={await sellsInBuyerCurrency(product)}
+      renewal={renewal}
+      buyerCurrency={!renewal && await sellsInBuyerCurrency(product)}
     />
   );
 }

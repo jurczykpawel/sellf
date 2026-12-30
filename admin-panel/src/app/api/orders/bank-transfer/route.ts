@@ -30,8 +30,11 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttributio
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { paymentModeProblem } from '@/lib/orders/payment-mode';
+import { signCheckoutBinding } from '@/lib/security/checkout-binding';
+import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { checkoutUser } from '@/lib/checkout/checkout-user';
 import { createClient } from '@/lib/supabase/server';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import type { NextRequest } from 'next/server';
@@ -50,6 +53,8 @@ const inputSchema = z.object({
   shownBumpOffers: z.array(z.uuid()).max(20).optional(),
   shownUnitPrice: z.number().nonnegative().optional(),
   deliveryConsent: acceptedConsentSchema.optional(),
+  /** The card session this tab started before the buyer chose a transfer. */
+  cardSession: z.object({ clientSecret: z.string().max(2000), bindingToken: z.string().max(500) }).strict().optional(),
 }).strict();
 /** Orders an hour for one e-mail or NIP (each): per network and across networks. */
 const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
@@ -60,13 +65,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
   try {
     if (!isJsonContentType(request)) return fail('JSON required', 415);
+    const user = await checkoutUser(await createClient());
+    if (user === undefined) return fail('Account unavailable', 503);
     if (!await checkRateLimit('bank_transfer_place', 10, 5)) return fail('Too many orders', 429);
     const parsed = inputSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) return fail('Invalid order');
     const body = parsed.data;
     const signToken = createTransferTokenSigner();
     if (!(await verifyCaptchaToken(body.captchaToken)).success) return fail('Captcha required', 403);
-    const session = await createClient(); const { data: { user } } = await session.auth.getUser();
     const email = (user?.email ?? body.email).trim().toLowerCase();
     const checkoutConfig = await getCheckoutConfig();
     const termsRequired = shouldShowTosCheckbox(checkoutConfig.collect_terms_of_service, !user);
@@ -96,16 +102,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!defs.ok) return fail('Invalid checkout configuration', 500);
     const custom = validateOrderFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
     if (!custom.ok) return NextResponse.json({ error: 'Invalid custom fields', fieldErrors: custom.errors }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    const card = body.cardSession;
+    const requestedId = card ? ownCheckoutSessionId(card.clientSecret, card.bindingToken, { userId: user?.id ?? null, productId: product.id }) : null;
+    if (card && !requestedId) return NextResponse.json({ error: 'Invalid checkout binding', code: 'CHECKOUT_BINDING' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+    const cards = new Map<string, NonNullable<typeof card>>();
+    if (card && requestedId) cards.set(requestedId, card);
+    if (user) {
+      const { data, error, count } = await db.from('payment_transactions').select('session_id', { count: 'exact' })
+        .eq('user_id', user.id).eq('product_id', product.id).eq('status', 'pending')
+        .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null)
+        .order('created_at', { ascending: false }).order('id', { ascending: false });
+      if (error || data.length !== count) return fail('Order unavailable', 503);
+      for (const { session_id: id } of data) {
+        if (id) cards.set(id, { clientSecret: id,
+          bindingToken: signCheckoutBinding({ stripeObjectId: id, userId: user.id, productId: product.id }) });
+      }
+    }
+    // Availability checks can exclude one reservation: the tab's, otherwise the newest on the account.
+    const cardSessionId = cards.keys().next().value ?? null;
     let price = getEffectiveUnitPrice(product);
     const ip = rateLimitSource(getClientIp(request));
     if (product.event_mode) {
-      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: null });
+      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: cardSessionId });
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
     }
     // The buyer accepted the regular price after the sale units ran out; the database counts the units at placement.
     if (body.saleSoldOut && !product.event_mode && product.sale_quantity_limit != null && price === product.sale_price) {
-      const units = await holdCheckout(db, { sessionId: null, productId: product.id, couponId: null, quantity: validation.quantity,
+      const units = await holdCheckout(db, { sessionId: cardSessionId, store: false, productId: product.id, couponId: null, quantity: validation.quantity,
         unitPrice: price, currency: product.currency, email, source: null, expiresAt: null });
       if (!units.ok && units.left === 0) price = product.price;
     }
@@ -145,7 +169,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (body.couponCode) {
       if (await couponBudgetSpent(body.couponCode)) return fail('Too many attempts', 429);
       const verified = await db.rpc('verify_coupon', { code_param: normalizeCouponCode(body.couponCode), product_id_param: product.id,
-        customer_email_param: email, currency_param: product.currency, reserve_param: false });
+        customer_email_param: email, currency_param: product.currency, reserve_param: false,
+        p_session_id: cardSessionId ?? undefined });
       const value = couponSchema.safeParse(verified.data);
       if (verified.error || !value.success) {
         if (!verified.error && !await recordRejectedCouponAttempt(body.couponCode)) return fail('Too many attempts', 429);
@@ -171,6 +196,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       grantAccessOnPlacement: config.data.bank_transfer_grant_access_on_placement, eventMode: Boolean(product.event_mode),
     }) > ORDER_PAYLOAD_MAX_BYTES) {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
+    }
+    // One payment per order: the card session is settled before the order exists and takes a seat.
+    for (const [id, session] of cards) {
+      const waiting = await releaseCheckoutSession(db, session, false, id);
+      if (waiting) return NextResponse.json({
+        error: waiting.error, code: waiting.code,
+        cardSession: waiting.status === 409 && user ? session : undefined,
+      }, { status: waiting.status, headers: { 'Cache-Control': 'no-store' } });
     }
     // Counted last, so a form that fails a check uses up nobody's allowance.
     const network = await getRateLimitIdentifier();

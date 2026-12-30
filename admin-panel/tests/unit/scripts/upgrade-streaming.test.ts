@@ -688,7 +688,7 @@ describe('trial startup', () => {
     expect(run.maintenanceAfter).toBeNull();
     expect(existsSync(path.join(run.dir, 'leak'))).toBe(false);
     expect(run.pm2State).toBe('online');
-    expect(run.log).toContain('failed its trial start')
+    expect(run.log).toContain(probe === 'signal' ? 'Interrupted. Update cancelled.' : 'failed its trial start');
     if (probe !== 'signal') expect(run.stdout).toContain('startup_check_failed');
     expect(run.read('install/.next/standalone/admin-panel/server.js')).toBe('old-code');
     for (const file of ['public/asset.txt', 'version.txt', 'scripts/upgrade.sh', 'bun.lock']) {

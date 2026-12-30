@@ -34,7 +34,9 @@ systemd-only installs use their existing deployment procedure instead.
 
 **The in-place updater does not upload templates to hosted Supabase Auth.** It updates application files and SQL using the project's service-role key; changing hosted Auth configuration needs a separate Management API access token. Copying the release's HTML files to the server does not update the hosted templates. Stackpilot can upload them only when it has that token, the project reference and the template files; verify the result even after a Stackpilot update.
 
-After updating to **2026.12.0**:
+**2026.12.8** changes all five templates and their subjects. Replace all five, set the subjects listed in [email setup](/email-setup/#5-upload-sellfs-templates), then confirm on the admin **Dashboard**.
+
+After updating to **2026.12.0 or later**:
 
 1. In Supabase **Authentication → Emails → Templates**, save a private copy of the current body and subject of all five templates before changing anything. Keep the copy outside your repository, accessible only to the operator. Compare any shop-specific wording with the new files.
 2. From the **same release you installed**, replace the complete bodies using the file-to-template table in [email setup](/email-setup/#5-upload-sellfs-templates). Use `supabase/templates/` in the release package or tagged source. Update both **Confirm sign up** (`confirmation.html`) and **Magic link** (`magic-link.html`); a new recipient and an existing recipient use different templates. Preserve the supplied authentication links and the `access_on_placement` conditions. Reapplying identical bodies is safe. Leave SMTP, transport and unrelated Auth settings unchanged.
@@ -102,7 +104,8 @@ afterwards (the previous folder is in `.backup/public` until the next update).
 Starting with the update to 2026.12.7, the standalone updater briefly runs the
 new version on a separate local port before replacing files or applying migrations.
 The shop is offline during the check. Stripe retries webhook deliveries later.
-If startup fails or the shop port is busy, the updater restarts the installed version.
+If the trial fails or the shop port is busy, the updater restarts the installed version.
+On a retry after an interruption, it restores the previous version from the backup.
 Missing defaults added to `.env.local` stay in place. If PM2 cannot confirm the
 restart, check the shop and run `pm2 status` on the server.
 
@@ -130,10 +133,13 @@ path when available. If the log reports an unknown migration outcome, check
 folder with the previous code are in the update log. An empty or unreadable registry answer does not prove
 that the database is unchanged.
 
-From the moment the running version stops until the new one is up, the shop shows the maintenance
-page: the updater creates `<stack>/admin-panel/MAINTENANCE` and deletes it on success, on a restore
-of the previous code and on an early stop. After `migration_state_unknown` the file stays, so the
-shop takes no orders even if the application is started; see [Maintenance mode](/maintenance/).
+The updater enables maintenance mode before stopping the application and removes
+its own `<stack>/admin-panel/MAINTENANCE` file when the attempt ends.
+It keeps the file if the migration outcome is unknown (`migration_state_unknown`)
+or if it could not finish restoring the previous version.
+In the second case, repeat the update or the database return.
+It also leaves any file created by the seller in place.
+See [Maintenance mode](/maintenance/).
 
 If the registry shows none of the pending migrations, the panel updater checks
 again. It waits 15 seconds after a database error with a SQLSTATE code. If the
@@ -141,14 +147,16 @@ connection drops or the reply lacks that code, it waits 70 seconds because
 the database may still commit the changes. With longer custom timeouts the
 migration may finish after the second check.
 
-Before replacing files, the updater waits for PM2 to confirm that the application
-stopped. If PM2 does not confirm it, the update ends before any file or the database
-changes. If the failed stop attempt still took the application down, the updater
-starts it again. The shop keeps running the installed version only when PM2
-confirms the process is running. If it does not, the panel says so plainly: files
-and the database are unchanged, but it is not known whether the shop is running.
-Check it on the server with `pm2 status <process name>` and start a stopped process
-with `pm2 start <process name>`.
+Before replacing files, the updater checks with PM2 that the application has stopped.
+If the stop fails, the updater tries to bring the shop back.
+If you interrupt the update before the migration, or the disk fills up while files
+are being replaced, the updater restores the previous version and the panel shows
+the error. Once the migration has started, an interrupt has no effect and the
+update runs to the end.
+If the process was killed or the server lost power, retry the update or the database
+return.
+Leave `.sellf-swap` and `.backup` in place. If the updater cannot confirm startup,
+check `pm2 status` and the update log.
 
 The latest release is found through the `github.com/<repo>/releases/latest`
 redirect and release files are downloaded from `releases/download/<tag>/`. Neither
@@ -212,15 +220,19 @@ For a manual rollback, stop the app and restore only the application files. Leav
 
 From 2026.12.7 the panel attempts a database backup before maintenance. If the database rejects the export, the update continues and the panel and log warn that no file was created. During the one update from 2026.12.6 to 2026.12.7 the open panel is still the old one and does not show this warning: check the update log or the `.database-backups/` directory. The panel warning works from the next update on. The in-database return point is independent. A local error, failed checksum or lost connection stops the update while the shop stays online. The two latest verified gzip files (`.jsonl.gz`) stay in `.database-backups/` under the installation directory. They contain customer data, orders, settings, account records, password hashes, identities and MFA factors. Restrict server access and encrypt any copies you move elsewhere. The files are unencrypted and omit Storage files and live sessions. Keep a separate, tested Supabase backup.
 
-When upgrading from 2026.12.6, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
+When upgrading from 2026.12.7 to 2026.12.8, the updater also copies the data inside the migration transaction. If the new app fails to start, it tries to restore the previous database before restarting the old app. A new order, refund, account or other data change blocks that return. Rate-limit counters are exempt. A different schema, missing template, older starting version or timeout can also leave the upgraded database in place. When a shop on 2026.12.6 or older updates straight to 2026.12.8, the updater only tries to save the backup file. If the database rejects the export, the update continues without any database copy, so make a Supabase backup first. Check the log for the result and file path. If the registry cannot confirm the outcome, the shop stays stopped.
+
+**If 2026.12.7 is running and the database stayed on 2026.12.8**, run the update again. The updater skips the migration that already ran and keeps the orders placed since then. Starting the app leaves the seller’s maintenance settings in effect. The shop cannot take orders during maintenance. You cannot use `--restore-database` from the restored 2026.12.7 code.
 
 **Manual return discards later shop changes.** In the installation directory run `bash scripts/upgrade.sh --restore-database "$PWD"`. Review new order and account counts and the changed tables. Enter `RESTORE` only if you accept losing those changes.
 
-The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to restart the installed version and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If the restart does not work, run `pm2 start <name>`.
+The updater enables maintenance mode and stops the app. It then saves and verifies a fresh backup and prints its path before restoring the database. If the backup fails, or you interrupt the command (Ctrl+C, closed terminal) before the database return starts, the updater cancels the return, tries to bring the shop back and removes its maintenance marker. Once the database return has started, interrupting has no effect and the command runs to the end. If startup is unconfirmed, check `pm2 status` and the update log.
 
 New orders will be available only in that file. Their order numbers will not be reused. New accounts can still sign in, but their new profiles, purchases and access disappear.
 
-If the new order or account count changes or another shop table changes, run the command again to review the new preview. Session refreshes and further changes in tables already listed do not block return. It also checks the schema, external dependencies and migration history. Automatic return never overrides the data check. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the database is already at 2026.12.6, it restores only the matching code.
+Run the command again for a new preview and backup if the number of new orders or accounts changes, or if another shop table changes. Once the backup starts, even a change in a table you already reviewed stops the return. Session refreshes do not block it.
+
+The updater also checks the schema, external dependencies and migration history. Automatic return always checks for data changes. If the command reports an unknown outcome, leave the shop stopped and run it again once the registry is readable. If the registry and schema both match 2026.12.7, it restores only the matching code.
 
 You need the previous code in `.backup` and the matching database copy. JSONL alone cannot restore the shop. The database copy contains customer data and stays in `sellf_backup` until the next update replaces the code backup, even if there are no new migrations. To remove it earlier and give up database return, run this in the Supabase SQL Editor while no update is running.
 

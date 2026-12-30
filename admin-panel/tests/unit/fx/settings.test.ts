@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import ForeignSalesSettings from '@/components/settings/ForeignSalesSettings';
 import { saveForeignSales } from '@/lib/fx/actions';
 import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
 
 vi.mock('@/lib/fx/actions', () => ({
   saveForeignSales: vi.fn(async () => ({ success: true })),
@@ -19,9 +20,13 @@ vi.mock('@/lib/fx/actions', () => ({
       currencies: [
         { currency: 'EUR', enabled: true },
         { currency: 'USD', enabled: false },
+        { currency: 'GBP', enabled: true },
       ],
       countries: [{ country: 'DE', currency: 'EUR' }],
-      rates: { EUR: { fx_rate_mid: 0.22531, fx_source: 'ecb', fx_rate_at: new Date().toISOString() } },
+      rates: {
+        EUR: { fx_rate_mid: 0.22531, fx_source: 'ecb', fx_rate_at: new Date().toISOString() },
+        GBP: { fx_rate_mid: 0.2, fx_source: 'fixed', fx_rate_at: new Date().toISOString() },
+      },
     },
   }),
 }));
@@ -68,4 +73,20 @@ it('allows switching off after entering an invalid margin', async () => {
       expect.objectContaining({ foreign_sales_mode: 'off', fx_margin_bps: 200 }),
     ),
   );
+});
+
+it.each([
+  ['en', en, 'Fixed rate'],
+  ['pl', pl, 'Stały kurs'],
+])('names a fixed rate in %s and keeps the provider code', async (locale, messages, label) => {
+  render(
+    createElement(NextIntlClientProvider, {
+      locale,
+      messages: messages as typeof en,
+      children: createElement(ForeignSalesSettings),
+    }),
+  );
+  expect(await screen.findByText(new RegExp(`^${label} · `))).toBeTruthy();
+  expect(screen.getByText(/^ECB · /)).toBeTruthy();
+  expect(screen.queryByText(/FIXED/)).toBeNull();
 });

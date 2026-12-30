@@ -383,6 +383,8 @@ log "PM2 name: $PM2_NAME"
 if [ "$MANUAL_RETURN" = true ]; then
   TMP_DIR=$(mktemp -d)
   EXTRACT_DIR="$INSTALL_DIR"
+  # Interrupted between the two renames of supabase/: the backup holds the same return files.
+  [ -d "$INSTALL_DIR/supabase" ] || [ ! -e "$INSTALL_DIR/.sellf-swap" ] || EXTRACT_DIR="$INSTALL_DIR/.backup"
   trap 'rm -rf "$TMP_DIR"; cleanup_lock' EXIT
 else
 # ===== STEP 1: GET LATEST RELEASE INFO =====
@@ -898,6 +900,17 @@ save_pm2() {
   log "WARNING: PM2 could not save its process list. Run 'pm2 save' again as the user running PM2."
   return 1
 }
+# Status of $PM2_NAME in "pm2 jlist" ("none" without an entry, several joined
+# by commas); fails when PM2 does not answer with a process list.
+pm2_status() {
+  local list
+  list=$("$PM2_BIN" jlist 2>>"$LOG_FILE") || return 1
+  jq -er --arg name "$PM2_NAME" '
+    if type != "array" then error("not a process list")
+    else [.[] | select(.name == $name) | (.pm2_env.status // "unknown")]
+      | if length == 0 then "none" else unique | join(",") end
+    end' <<< "$list" 2>>"$LOG_FILE"
+}
 # app-start:end
 
 # .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
@@ -960,6 +973,11 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
 fi
 
 # database-backup:start
+# The release pair of the automatic database return; a new release changes only these lines.
+RETURN_FROM=2026.12.7
+RETURN_TO=2026.12.8
+RETURN_FROM_MIGRATION=20261225090000_release_2026_12_7
+RETURN_TO_MIGRATION=20261229094819_release_2026_12_8
 export_pages() {
   local manifest name blocks count b page data sha seen
   manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
@@ -1018,11 +1036,11 @@ database_backup() {
   [ "${MANUAL_RETURN:-false}" != true ] || stage=manual
   echo "set local sellf.stage='$stage';" >"$TMP_DIR/export.sql" || return 1
   cat "$DB_SQL/copy.sql" >>"$TMP_DIR/export.sql" || return 1
-  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" | sed 's/sellf_backup/sellf_export_data/g' >>"$TMP_DIR/export.sql" || return 1
+  sed "/^-- copy rows here/r $DB_SQL/copy.sql" "$DB_SQL/export.sql" |
+    sed -e 's/sellf_backup/sellf_export_data/g' -e "s/__to_version__/${RETURN_TO_MIGRATION%%_*}/" >>"$TMP_DIR/export.sql" || return 1
   prepare_request "$TMP_DIR/export.sql" 20991231000000_sellf_export "$TMP_DIR/export.json" || return 1
   # Allocate first so even an unwritable destination leaves no SQL artifacts.
   DB_FILE=$(mktemp "$dir/$(date -u +%Y%m%d%H%M%S)-XXXXXXXX") || return 1
-  [ "${MANUAL_RETURN:-false}" = true ] || trap 'drop_partial_backup; exit 1' HUP INT TERM
   if result=$(export_rpc apply_migration "@$TMP_DIR/export.json") &&
     jq -e '.success == true and .skipped == false' <<<"$result" >/dev/null; then
     DB_EXPORT_INSTALLED=true
@@ -1072,15 +1090,16 @@ RESET_RPC_LIMIT='alter function public.apply_migration(text,text,text) reset sta
 
 with_return_point() {
   local schema="$TMP_DIR/schema" combined="$TMP_DIR/combined.sql"
-  gzip -dc "$DB_SQL/20261222120000.gz" >"$schema" || return 1
+  gzip -dc "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" >"$schema" || return 1
   head -1 "$schema" >"$TMP_DIR/catalog" || return 1
-  gzip -dc "$DB_SQL/20261225090000.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
+  gzip -dc "$DB_SQL/${RETURN_TO_MIGRATION%%_*}.gz" | sed -n '1p' >"$TMP_DIR/target" || return 1
   sed "1d; /^-- load rows here/r $DB_SQL/load.sql" "$schema" >"$TMP_DIR/ddl" || return 1
   cat "$DB_SQL/clear.sql" "$TMP_DIR/ddl" >"$TMP_DIR/rebuild" || return 1
   { echo "$RESET_RPC_LIMIT"; cat "$DB_SQL/copy.sql" "$DB_SQL/catalog.sql"; } >"$combined" || return 1
   sed "/^-- manifest here/r $TMP_DIR/catalog" "$DB_SQL/guard.sql" | sed '/^-- manifest here/d' >>"$combined" || return 1
   cat "$BATCH_FILE" >>"$combined" || return 1
   sed -e "/^-- target here/r $TMP_DIR/target" -e "/^-- rebuild here/r $TMP_DIR/rebuild" \
+    -e "s/__to_version__/${RETURN_TO_MIGRATION%%_*}/" -e "s/__to_name__/${RETURN_TO_MIGRATION#*_}/" \
     "$DB_SQL/return.sql" | sed '/^-- target here/d' >>"$combined" || return 1
   prepare_request "$combined" "$LAST_MIGRATION" "$PAYLOAD_FILE.next" && mv "$PAYLOAD_FILE.next" "$PAYLOAD_FILE"
 }
@@ -1101,13 +1120,33 @@ apply_with_backup() {
   migration_rpc apply_migration "@$PAYLOAD_FILE"
 }
 matching_backup() {
-  grep -Eq '^v?2026\.12\.6$' "$BACKUP_DIR/version.txt" &&
+  grep -Eq "^v?${RETURN_FROM//./\\.}$" "$BACKUP_DIR/version.txt" &&
     { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
+}
+
+# Probe the previous release under the migration lock. Both outcomes roll back
+# everything here, including the removal of what an interrupted export left.
+# PostgREST maps PT200 to HTTP 200.
+database_returned() {
+  local query="$TMP_DIR/check.sql" response
+  { echo "set local sellf.stage='manual'; $RESET_RPC_LIMIT"; cat "$DB_SQL/copy.sql"
+    echo 'create schema sellf_backup;'; cat "$DB_SQL/catalog.sql"; } >"$query" || return 1
+  echo 'do $check$ begin if sellf_backup.catalog() = $expected$' >>"$query" || return 1
+  gzip -dc "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" | sed -n '1p' >>"$query" || return 1
+  cat >>"$query" <<'SQL' || return 1
+$expected$::jsonb then raise sqlstate 'PT200' using message='Release matches'; end if;
+raise exception 'Release mismatch'; end $check$;
+SQL
+  prepare_request "$query" 20991231000000_sellf_check "$TMP_DIR/check.json" &&
+    response=$(migration_rpc apply_migration "@$TMP_DIR/check.json") &&
+    jq -se 'length==1 and .[0].code=="PT200" and .[0].message=="Release matches"' <<<"$response" >/dev/null
 }
 # database-backup:end
 
 DB_SQL="$EXTRACT_DIR/supabase/upgrade"
 DB_RETURN=false
+DB_UNKNOWN=false
+DB_MIGRATED=false
 DB_FILE=""
 DB_EXPORT_STATE=""
 # ===== STEP 5: BACKUP =====
@@ -1116,13 +1155,29 @@ write_progress "backing_up" 45 "Creating backup..."
 log "Backing up current installation..."
 
 BACKUP_DIR="$INSTALL_DIR/.backup"
+SWAP_FILE="$INSTALL_DIR/.sellf-swap"
+RESTORE_CODE=false
 CODE_ONLY=false
-if [ "${MANUAL_RETURN:-false}" = true ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! matching_backup || ! grep -Eq '^v?2026\.12\.7(-rc\.[0-9]+)?$' "$INSTALL_DIR/version.txt"; then
-    echo "Missing matching database or 2026.12.6 code backup." >&2
+if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
+  if [ -L "$BACKUP_DIR" ] || [ -L "$SWAP_FILE" ] || [ ! "$SWAP_FILE" -ef "$BACKUP_DIR/.complete" ] ||
+    ! IFS= read -r PM2_NAME < "$SWAP_FILE" || [ -z "$PM2_NAME" ]; then
+    write_error "Interrupted installation without a complete code backup. Check $BACKUP_DIR before retrying."
     exit 1
   fi
-  if jq -e 'map(.version | split("_")[0]) | max=="20261222120000"' <<<"$APPLIED" >/dev/null; then
+  RESTORE_CODE=true
+  log "Resuming interrupted installation with the completed backup at $BACKUP_DIR"
+fi
+if [ "${MANUAL_RETURN:-false}" = true ]; then
+  if [ "$APPLIED_STATE" != ok ] || ! matching_backup ||
+    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt"; }; then
+    echo "Missing matching database or $RETURN_FROM code backup." >&2
+    exit 1
+  fi
+  if jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null; then
+    if ! database_returned; then
+      echo "Could not verify database version $RETURN_FROM. Code unchanged. Check the schema and migration registry before retrying." >&2
+      exit 1
+    fi
     CODE_ONLY=true
   else
     if ! DB_PREVIEW=$(migration_rpc sellf_return '{"preview":true}') ||
@@ -1132,17 +1187,21 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
       exit 1
     fi
     echo "New orders will remain only in the backup file. New accounts remain, but their new purchases and access will be lost."
-    read -r -p "Type RESTORE to discard the changes listed above: " answer
-    [ "$answer" = RESTORE ] || exit 1
+    read -r -p "Type RESTORE to discard the changes listed above: " answer || true
+    if [ "${answer:-}" != RESTORE ]; then
+      [ "$(pm2_status || true)" = online ] ||
+        echo "The shop is stopped ($PM2_NAME). Run this command again and type RESTORE, or run the update again." >&2
+      exit 1
+    fi
   fi
-else
+elif [ "$RESTORE_CODE" != true ]; then
 # Refresh only updater-owned entries, including the legacy dotenv snapshot.
 if [ -L "$BACKUP_DIR" ]; then
   rm -f "$BACKUP_DIR"
 fi
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-rm -f "$BACKUP_DIR/.env.local"
+rm -f "$BACKUP_DIR/.env.local" "$BACKUP_DIR/.complete"
 backup_artifacts=()
 for artifact in .next public package.json version.txt bun.lock scripts supabase; do
   rm -rf "$BACKUP_DIR/$artifact"
@@ -1154,16 +1213,9 @@ done
 # Exclude dotenv before writing anything, even for nested standalone builds.
 tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
   tar -C "$BACKUP_DIR" -xf -
-
 log "Backup created at $BACKUP_DIR"
+fi
 
-if [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/20261225090000_release_2026_12_7.sql" ]; then
-  if [ "$APPLIED_STATE" != ok ] || ! database_backup; then
-    shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
-    fail_unchanged database_backup_failed "Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}" cause "$shortfall"
-  fi
-fi
-fi
 
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
@@ -1175,8 +1227,9 @@ fi
 # Every file this run writes carries a random run token, and the file is rewritten or removed only
 # while it still holds exactly what this run wrote: a file the operator created or put in place
 # (any other content, also JSON without the token) is never changed. This run's own file is removed
-# on every exit except an unknown migration result, where it stays (reason migration_state_unknown)
-# so that nobody takes orders against a database in an unknown state. A marker an earlier update
+# on every exit except while the installed files are uncertain or the migration result is unknown
+# (reason migration_state_unknown), so that nobody takes orders on a mismatched pair of code and
+# database, also after PM2 starts the application by itself. A marker an earlier update
 # left (an updater file with a token) stays during this run and is removed only after it succeeds.
 maintenance_trim() {
   local value="$1"
@@ -1249,7 +1302,7 @@ maintenance_keep() {
 }
 maintenance_on_exit() {
   local current
-  [ "$MAINTENANCE_KEEP" != true ] || return 0
+  [ "$MAINTENANCE_KEEP" != true ] && [ "${RESTORE_CODE:-false}" != true ] || return 0
   current=$(maintenance_current || true)
   if [ -n "$current" ] && [ "$current" = "$MAINTENANCE_OURS" ]; then
     rm -f "$MAINTENANCE_FILE" && log "Maintenance mode off: removed $MAINTENANCE_FILE"
@@ -1263,104 +1316,240 @@ maintenance_on_exit() {
 }
 # maintenance-file:end
 remember_public_address
-maintenance_begin
-trap 'maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
+
+# Only a fresh attempt that has not touched the code can reuse the installed entry.
+rollback_code() {
+  if [ "$RESTORE_CODE" != true ]; then
+    if [ "$(pm2_status || true)" != online ]; then
+      "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
+      [ "$(pm2_status || true)" = online ] || return 1
+    fi
+    finish_change
+    return 0 # a bare return in the EXIT trap repeats the status from before it
+  fi
+  local old_server="$BACKUP_DIR/.next/standalone/admin-panel/server.js"
+  [ -f "$old_server" ] || old_server="$BACKUP_DIR/.next/standalone/server.js"
+  if [ ! -f "$old_server" ]; then
+    log "ERROR: Previous server.js missing from backup; application remains stopped"
+    return 1
+  fi
+  cd "$INSTALL_DIR" || return 1
+  # Room on a full disk: the unpacked release is no longer needed.
+  rm -rf "${TMP_DIR:-/nonexistent}/extracted"
+  load_pm2_environment || return 1
+  "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || [ "$(pm2_status)" = none ] || return 1
+  replace_files "$BACKUP_DIR" 2>>"$LOG_FILE" || return 1
+  old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
+  [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
+  if [ -f "$INSTALL_DIR/.env.local" ]; then
+    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
+  fi
+  RESTORE_CODE=false
+  local old_port
+  old_port=$(read_env_value PORT || true)
+  if ! [[ "$old_port" =~ ^[0-9]+$ ]] || [ "$old_port" -lt 1024 ] || [ "$old_port" -gt 65535 ]; then
+    old_port=3333
+  fi
+  cd "$(dirname "$old_server")" || return 1
+  local started=0
+  start_app "$(basename "$old_server")" "$old_port" || started=$?
+  [ "$started" -ne 2 ] || return 1
+  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
+  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
+    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
+    retry 12 curl -sf "http://localhost:$old_port/api/health" && started=0
+  fi
+  save_pm2 || true
+  if [ "$started" -ne 0 ]; then
+    CODE_RESTORED=true
+    log "Previous code restored but startup was not confirmed."
+    return 1
+  fi
+  if [[ "${DB_MESSAGE:-}" == " Database remains upgraded."* ]] && matching_backup; then
+    DB_MESSAGE=" Database remains upgraded. The shop is running $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
+  fi
+  log "Previous code restored.${DB_MESSAGE:-}"
+  # While the marker is left, only the current runner can finish the change. A link needs no disk space.
+  local runner="$INSTALL_DIR/scripts/upgrade.sh"
+  ln -f "$runner" "$runner.current" 2>/dev/null || true
+  install_runner "$BACKUP_DIR" || return 1
+  finish_change "$@" || { [ ! -e "$SWAP_FILE" ] || mv -f "$runner.current" "$runner"; return 1; }
+  rm -f "$runner.current" || true
+}
+
+# Replaces the application files with those in $1. supabase/ changes by rename, so an interrupted
+# run leaves it whole or missing, never cut. version.txt goes last.
+replace_files() {
+  local artifact new="$INSTALL_DIR/.sellf-supabase.next" old="$INSTALL_DIR/.sellf-supabase.old"
+  rm -rf "$new" "$old" || return 1
+  for artifact in .next public package.json bun.lock; do
+    rm -rf "$INSTALL_DIR/$artifact" || return 1
+    [ ! -e "$1/$artifact" ] || cp -r "$1/$artifact" "$INSTALL_DIR/" || return 1
+  done
+  [ ! -d "$1/supabase" ] || cp -r "$1/supabase" "$new" || return 1
+  [ ! -d "$INSTALL_DIR/supabase" ] || mv "$INSTALL_DIR/supabase" "$old" || return 1
+  [ ! -d "$new" ] || mv "$new" "$INSTALL_DIR/supabase" || return 1
+  rm -rf "$old" "$INSTALL_DIR/version.txt" || return 1
+  [ ! -e "$1/version.txt" ] || cp "$1/version.txt" "$INSTALL_DIR/"
+}
+
+# Only upgrade.sh changes under scripts/. Keep the current runner usable until
+# the recovered server answers, even when version.txt is already back.
+install_runner() {
+  local runner="$INSTALL_DIR/scripts/upgrade.sh"
+  [ -f "$1/scripts/upgrade.sh" ] || return 0
+  mkdir -p "$INSTALL_DIR/scripts" && cp "$1/scripts/upgrade.sh" "$runner.next" &&
+    chmod +x "$runner.next" && mv -f "$runner.next" "$runner"
+}
+
+# The marker goes first: once it is gone the installed files are certain.
+finish_change() {
+  # With the marker left the next run restores the backup, so maintenance stays too.
+  rm -f "$SWAP_FILE" || { RESTORE_CODE=true; return 1; }
+  RESTORE_CODE=false
+  if [ "${1:-}" = success ] || [[ "$MAINTENANCE_EARLIER" == *'"reason":"upgrade"'* ]]; then
+    MAINTENANCE_SUCCEEDED=true
+  fi
+  maintenance_on_exit
+}
 
 # ===== STEP 6: STOP PM2 =====
 
+PROBE_PID=""
+stop_probe() {
+  # A signal can arrive before PROBE_PID is set; the trial is the only background job.
+  local pid=${PROBE_PID:-$(jobs -p)}
+  [ -n "$pid" ] || return 0
+  # The disposable server has no work to drain, even if its event loop hangs.
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  PROBE_PID=""
+}
+
+# cancel_change <code> <message> [<detail key> <detail value>]...: names the reason, end_change acts.
+cancel_change() { FAILURE=("$@"); exit 1; }
+
+# The EXIT trap: the only way out between the marker and its removal, also for a signal or a
+# failed command. After a committed migration the database is returned first. An unknown database
+# result leaves the shop stopped. Otherwise rollback_code starts the installed files when no run
+# touched them, and the backup when one did.
+end_change() {
+  local status=$? started=true code message version
+  set +e
+  trap '' HUP INT TERM PIPE
+  stop_probe
+  drop_partial_backup
+  [ ! -e "$SWAP_FILE" ] || [ "$DB_MIGRATED" != true ] || return_database
+  code="${FAILURE[0]}" message="${FAILURE[1]}"
+  local -a details=(${FAILURE[@]+"${FAILURE[@]:2}"})
+  [ "$DB_MIGRATED" != true ] || code=start_failed
+  if [ ! -e "$SWAP_FILE" ]; then :
+  elif [ "$DB_UNKNOWN" = true ]; then
+    maintenance_keep
+    write_failure migration_state_unknown "$message" ${details[@]+"${details[@]}"} maintenance_file "$MAINTENANCE_FILE"
+    [ "${MANUAL_RETURN:-false}" != true ] || echo "$message Run the command again when the registry is available." >&2
+  elif [ "$status" = 0 ]; then
+    rollback_code success || { status=1; echo "The return did not finish. Check 'pm2 status $PM2_NAME' and $LOG_FILE, then run the command again." >&2; }
+  else
+    rollback_code || started=false
+    version=$(read_installed_version)
+    case "$code:$started" in
+      migration_failed:true)
+        write_failure "$code" "$message The previous code was restored; the shop is running the previous version${version:+ (${version#v})} again." \
+          "${details[@]}" installed_version "${version#v}" rollback true ;;
+      migration_failed:false)
+        write_failure "$code" "$message Startup of the previous version was not confirmed. Check PM2 and the update log." "${details[@]}" ;;
+      start_failed:true) write_error "$message Rolled back to previous version.$DB_MESSAGE" true ;;
+      start_failed:false)
+        write_error "$message Startup of the previous version was not confirmed. Check PM2 and the update log.$DB_MESSAGE" "${CODE_RESTORED:-false}" ;;
+      *)
+        ECHO_FAILURE=${MANUAL_RETURN:-false}
+        if [ "$started" = true ]; then
+          [ "$ECHO_FAILURE" != true ] || message+=" Restarted $PM2_NAME."
+        else
+          [[ "$code" != *_failed ]] || [ "$code" = database_backup_failed ] || code+=_offline
+          details+=(app_stopped 1 note "Startup was not confirmed. Check 'pm2 status $PM2_NAME' and start it with 'pm2 start $PM2_NAME' if stopped.")
+        fi
+        (fail_unchanged "$code" "$message" ${details[@]+"${details[@]}"}) ;;
+    esac
+  fi
+  maintenance_on_exit
+  rm -rf "${TMP_DIR:-}"
+  rm -f "${LOCK_FILE:-}"
+  exit "$status"
+}
+
+CHANGE=Update
+[ "${MANUAL_RETURN:-false}" != true ] || CHANGE="Database return"
+FAILURE=(update_stopped "A command failed. $CHANGE cancelled. Check free disk space and the log $LOG_FILE.")
+trap end_change EXIT
+trap 'cancel_change update_interrupted "Interrupted. $CHANGE cancelled."' HUP INT TERM
+# Writing to a closed terminal must not stop the cleanup. With only the code left to restore,
+# the database is already back, so no signal may interrupt.
+[ "${MANUAL_RETURN:-false}" != true ] || trap '' PIPE
+[ "$CODE_ONLY" != true ] || trap '' HUP INT TERM
+
+# Both operations pin the complete backup before stopping the shop.
+if [ "$RESTORE_CODE" != true ] && { [ -L "$BACKUP_DIR" ] || [ -L "$BACKUP_DIR/.complete" ] ||
+  ! printf '%s\n' "$PM2_NAME" > "$BACKUP_DIR/.complete" || ! ln "$BACKUP_DIR/.complete" "$SWAP_FILE"; }; then
+  ECHO_FAILURE=${MANUAL_RETURN:-false}
+  fail_unchanged database_backup_failed "Could not link the swap marker to the code backup. Keep $BACKUP_DIR on the same filesystem as $INSTALL_DIR."
+fi
+[ "$CODE_ONLY" != true ] || RESTORE_CODE=true
+
+if [ "${MANUAL_RETURN:-false}" != true ] &&
+  { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/$RETURN_TO_MIGRATION.sql" ]; } &&
+  { [ "$APPLIED_STATE" != ok ] || ! database_backup; }; then
+  shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
+  message="Could not verify the backup. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.}"
+  [ "$RESTORE_CODE" != true ] || maintenance_begin
+  cancel_change database_backup_failed "$message" cause "$shortfall"
+fi
+
+maintenance_begin
 write_progress "stopping" 55 "Stopping application..."
 log "Stopping PM2 process: $PM2_NAME"
-
-# Status of $PM2_NAME in "pm2 jlist" ("none" without an entry, several joined
-# by commas); fails when PM2 does not answer with a process list.
-pm2_status() {
-  local list
-  list=$("$PM2_BIN" jlist 2>>"$LOG_FILE") || return 1
-  jq -er --arg name "$PM2_NAME" '
-    if type != "array" then error("not a process list")
-    else [.[] | select(.name == $name) | (.pm2_env.status // "unknown")]
-      | if length == 0 then "none" else unique | join(",") end
-    end' <<< "$list" 2>>"$LOG_FILE"
-}
-
-# A manual return that has not reached the database ends with the installed version running.
-cancel_return() {
-  trap '' HUP INT TERM
-  local message="$1"
-  "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
-  if [ "$(pm2_status || true)" != online ]; then
-    echo "$message PM2 did not confirm restart. Check 'pm2 status $PM2_NAME'; if it is stopped, run 'pm2 start $PM2_NAME'." >&2 || true
-    fail_unchanged database_backup_failed "$message" app_stopped 1
-  fi
-  echo "$message Restarted $PM2_NAME." >&2 || true
-  fail_unchanged database_backup_failed "$message"
-}
-if [ "${MANUAL_RETURN:-false}" = true ]; then
-  # PIPE: writing to a closed terminal must not stop the cleanup. With only the code left to
-  # restore, the database is already back, so no signal may interrupt.
-  trap '' PIPE
-  if [ "$CODE_ONLY" = true ]; then trap '' HUP INT TERM
-  else trap 'drop_partial_backup; cancel_return "Interrupted. Database return cancelled."' HUP INT TERM; fi
-fi
 
 # Files and the database change only after PM2 confirms the process is down.
 PM2_STOP_PROBLEM=""
 if ! "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1; then
   PM2_STOP_PROBLEM="PM2 could not stop $PM2_NAME"
-elif ! PM2_STATE=$(pm2_status); then
+fi
+if ! PM2_STATE=$(pm2_status); then
   PM2_STOP_PROBLEM="PM2 did not report the state of $PM2_NAME after stopping it"
-elif ! [[ "$PM2_STATE" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
+elif [ "$PM2_STATE" = none ] && [ "$RESTORE_CODE" = true ]; then
+  PM2_STOP_PROBLEM=""
+elif [ -z "$PM2_STOP_PROBLEM" ] && ! [[ "$PM2_STATE" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
   PM2_STOP_PROBLEM="PM2 still reports $PM2_NAME as $PM2_STATE after stopping it"
 fi
 if [ -n "$PM2_STOP_PROBLEM" ]; then
-  PM2_STOP_MESSAGE="$PM2_STOP_PROBLEM, so the update stopped before replacing any file or changing the database."
-  ECHO_FAILURE=${MANUAL_RETURN:-false}
-  if [ "$(pm2_status || true)" != online ]; then
-    # Nothing was replaced yet, so the installed version can serve again.
-    "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-    if [ "$(pm2_status || true)" != online ]; then
-      fail_unchanged pm2_stop_failed_offline "$PM2_STOP_MESSAGE" app_stopped 1 \
-        note "PM2 did not report $PM2_NAME as online after a restart. Check it with 'pm2 status $PM2_NAME'; if it is stopped, start it with 'pm2 start $PM2_NAME'."
-    fi
-  fi
-  fail_unchanged pm2_stop_failed "$PM2_STOP_MESSAGE"
+  cancel_change pm2_stop_failed "$PM2_STOP_PROBLEM, so the update stopped before replacing any file or changing the database."
 fi
 log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$CODE_ONLY" != true ]; then
+    # Keep the seller's original counts and tables. Refresh only the data version.
+    if ! latest=$(migration_rpc sellf_return '{"preview":true}') ||
+      ! DB_PREVIEW=$(jq -ces '.[0] + {shop_version:(.[1].shop_version | strings)}' <<<"$DB_PREVIEW $latest"); then
+      cancel_change database_backup_failed "Could not verify shop data before export. Run the command again."
+    fi
     if ! database_backup; then
       shortfall=$(cat "$TMP_DIR/shortfall" 2>/dev/null || true)
-      cancel_return "Could not verify the backup. Database return cancelled. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.} Log: $LOG_FILE."
+      cancel_change database_backup_failed "Could not verify the backup. Database return cancelled. Check free space and connectivity.${shortfall:+ Free at least $shortfall MiB.} Log: $LOG_FILE."
     fi
     echo "Verified current backup: $DB_FILE" || true
   fi
 else
 # ===== STEP 6b: TRIAL START =====
 write_progress "startup_check" 60 "Checking that the new version starts..."
-PROBE_PID=""
-stop_probe() {
-  [ -n "$PROBE_PID" ] || return 0
-  # The disposable server has no work to drain, even if its event loop hangs.
-  kill -KILL "$PROBE_PID" 2>/dev/null || true
-  wait "$PROBE_PID" 2>/dev/null || true
-  PROBE_PID=""
-}
-
 probe_failed() {
-  trap '' HUP INT TERM
-  stop_probe
   tail -n 40 "$TMP_DIR/probe.log" >> "$LOG_FILE" 2>/dev/null || true
-  local message="The new version failed its trial start. The update was cancelled."
-  "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-  if [ "$(pm2_status || true)" != online ]; then
-    fail_unchanged startup_check_failed_offline "$message" app_stopped 1 \
-      note "The shop may be offline. Check 'pm2 status $PM2_NAME' and start it with 'pm2 start $PM2_NAME' if stopped."
-  fi
-  fail_unchanged startup_check_failed "$message"
+  cancel_change startup_check_failed "The new version failed its trial start. The update was cancelled."
 }
-trap 'stop_probe; maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
-trap probe_failed HUP INT TERM
 
 # Separate the first appended setting from an unterminated operator value.
 if [ -s "$INSTALL_DIR/.env.local" ] && [ -n "$(tail -c 1 "$INSTALL_DIR/.env.local")" ]; then
@@ -1458,9 +1647,6 @@ trial_start() {
     }
     choose();
   ' "$PORT" 2>>"$LOG_FILE") || return 1
-  # Defer signals across fork until the cleanup trap knows the child PID.
-  local interrupted=false
-  trap 'interrupted=true' HUP INT TERM
   (
     cd "$dir" || exit 1
     load_pm2_environment || exit 1
@@ -1468,8 +1654,6 @@ trial_start() {
     exec "${NODE_BIN:-node}" --max-old-space-size="${SELLF_NODE_MAX_OLD_SPACE:-400}" server.js
   ) > "$TMP_DIR/probe.log" 2>&1 &
   PROBE_PID=$!
-  trap probe_failed HUP INT TERM
-  [ "$interrupted" = false ] || return 1
   retry 12 probe_health
 }
 trial_start || probe_failed
@@ -1479,7 +1663,6 @@ stop_probe
   const server = require("node:net").createServer();
   server.listen(Number(process.argv[1]), "127.0.0.1", () => server.close());
 ' "$PORT" 2>>"$LOG_FILE" || probe_failed
-trap - HUP INT TERM
 
 # ===== STEP 7: SWAP FILES =====
 
@@ -1489,31 +1672,10 @@ log "Swapping files..."
 # Keep the launcher outside the build tree that is about to be replaced.
 cd "$INSTALL_DIR"
 
-# Remove old build artifacts
-rm -rf "$INSTALL_DIR/.next"
-rm -rf "$INSTALL_DIR/public"
-
-# Copy new files
-cp -r "$EXTRACT_DIR/.next" "$INSTALL_DIR/"
-cp -r "$EXTRACT_DIR/public" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/package.json" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/bun.lock" "$INSTALL_DIR/" 2>/dev/null || true
-cp "$EXTRACT_DIR/version.txt" "$INSTALL_DIR/" 2>/dev/null || true
-
-# Copy upgrade script itself (self-update)
-if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
-  mkdir -p "$INSTALL_DIR/scripts"
-  cp "$EXTRACT_DIR/scripts/upgrade.sh" "$INSTALL_DIR/scripts/upgrade.sh.next"
-  chmod +x "$INSTALL_DIR/scripts/upgrade.sh.next"
-  mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
-fi
-
-# Replace supabase/ as a whole: files left by earlier releases must not survive.
-rm -rf "$INSTALL_DIR/supabase.next"
-cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
-rm -rf "$INSTALL_DIR/supabase"
-mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
-
+# Copy new files. The runner goes first: from here on it can also return the database.
+RESTORE_CODE=true
+install_runner "$EXTRACT_DIR"
+replace_files "$EXTRACT_DIR" 2>>"$LOG_FILE"
 
 # Copy .env.local into standalone dir
 STANDALONE_DIR="$INSTALL_DIR/.next/standalone/admin-panel"
@@ -1532,50 +1694,8 @@ fi
 
 # ===== STEP 8: RUN MIGRATIONS =====
 
-# Restore only code/configuration. A failed migration batch is rolled back by the
-# database itself; migrations of a successful batch stay applied.
-rollback_code() {
-  local old_server="$BACKUP_DIR/.next/standalone/admin-panel/server.js"
-  [ -f "$old_server" ] || old_server="$BACKUP_DIR/.next/standalone/server.js"
-  if [ ! -f "$old_server" ]; then
-    log "ERROR: Previous server.js missing from backup; application remains stopped"
-    return 1
-  fi
-  "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-  "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-  cd "$INSTALL_DIR" || return 1
-  local artifact
-  for artifact in .next public package.json version.txt bun.lock scripts supabase; do
-    rm -rf "$INSTALL_DIR/$artifact" || return 1
-    if [ -e "$BACKUP_DIR/$artifact" ]; then
-      cp -r "$BACKUP_DIR/$artifact" "$INSTALL_DIR/" || return 1
-    fi
-  done
-  old_server="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
-  [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
-  if [ -f "$INSTALL_DIR/.env.local" ]; then
-    cp "$INSTALL_DIR/.env.local" "$(dirname "$old_server")/.env.local" || return 1
-  fi
-  load_pm2_environment || return 1
-  local old_port
-  old_port=$(read_env_value PORT || true)
-  if ! [[ "$old_port" =~ ^[0-9]+$ ]] || [ "$old_port" -lt 1024 ] || [ "$old_port" -gt 65535 ]; then
-    old_port=3333
-  fi
-  cd "$(dirname "$old_server")" || return 1
-  local started=0
-  start_app "$(basename "$old_server")" "$old_port" || started=$?
-  [ "$started" -ne 2 ] || return 1
-  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
-  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
-    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on $(previous_address) again."
-    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-    pm2_launch "$(previous_address)" "$(basename "$old_server")" "$old_port" || return 1
-  fi
-  save_pm2 || true
-  log "Previous code restored.${DB_MESSAGE:-}"
-}
-
+# Past this point a signal would leave the database result unknown, so the run goes on to its end.
+trap '' HUP INT TERM
 write_progress "migrating" 75 "Running database migrations..."
 log "Running migrations..."
 MIGRATION_ERRORS=0
@@ -1594,7 +1714,7 @@ build_migration_batch() {
   quote="sellf_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   last="${!#}"
   : > "$output"
-  [[ " $* " != *" 20261225090000_release_2026_12_7 "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
+  [[ " $* " != *" $RETURN_TO_MIGRATION "* ]] || echo "$RESET_RPC_LIMIT" >"$output"
   for version in "$@"; do
     if grep -qF "\$${quote}" "$INSTALL_DIR/supabase/migrations/$version.sql"; then
       log "ERROR: Migration $version contains the batch quote; retry the update"
@@ -1659,12 +1779,15 @@ restore_rpc() {
 
 return_database() {
   DB_MESSAGE=""
-  [ -n "${DB_FILE:-}${DB_EXPORT_STATE:-}" ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ] || return 0
+  [ -n "${DB_FILE:-}${DB_EXPORT_STATE:-}" ] || return 0
+  [ "$MIGRATION_PENDING_COUNT" -gt 0 ] ||
+    { matching_backup && jq -e --arg v "${RETURN_TO_MIGRATION%%_*}" 'any(.[]; .version | startswith($v))' <<<"$APPLIED" >/dev/null; } || return 0
   DB_MESSAGE=" Database remains upgraded.${DB_FILE:+ Backup: $DB_FILE}${DB_EXPORT_STATE:+ No backup file (SQLSTATE $DB_EXPORT_STATE).}"
   if [ "$DB_RETURN" = true ] && [ ! -f "$TMP_DIR/no-return" ]; then
     "$PM2_BIN" stop "$PM2_NAME" >>"$LOG_FILE" 2>&1 || true
     if [[ "$(pm2_status || true)" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
       local response rc status
+      DB_UNKNOWN=true
       if response=$(restore_rpc) &&
         jq -e '.restored == true' <<<"$response" >/dev/null; then
         DB_MESSAGE=" Database restored."
@@ -1678,45 +1801,39 @@ return_database() {
         fi
         if [ "${MANUAL_RETURN:-false}" = true ] &&
           jq -e '.message=="Data changed since preview"' "$reply" >/dev/null 2>&1; then
-          DB_MESSAGE+=" The order or account count changed, or another table changed since the preview. Run the command again to review the changes."
+          DB_MESSAGE+=" Shop data changed during the return. Run the command again to review the changes and create a fresh backup."
         fi
-        case "$(pending_registry_state)" in
+        local state
+        state=$(pending_registry_state)
+        if [ "$state" = none ] && ! database_returned; then state=unverified; fi
+        case "$state" in
           none) DB_MESSAGE=" Database restored." ;;
           all) ;;
           *)
-            maintenance_keep
-            local unknown="Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}"
-            [ "${MANUAL_RETURN:-false}" != true ] || echo "$unknown Run the command again when the registry is available." >&2 || true
-            write_failure migration_state_unknown "$unknown" maintenance_file "$MAINTENANCE_FILE"
-            exit 1 ;;
+            FAILURE=(migration_state_unknown "Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}")
+            return 0 ;; # DB_UNKNOWN stays true; end_change may be the caller
         esac
       fi
+      DB_UNKNOWN=false
     fi
   fi
-  log "$DB_MESSAGE"
+  log "$DB_MESSAGE" || true # a full disk must not stop a return the database has finished
 }
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "${CODE_ONLY:-false}" = true ]; then
-    echo "Database already at 2026.12.6. Restoring the matching code." || true
-    rollback_code
-    MAINTENANCE_SUCCEEDED=true
-    exit 0
+    echo "Database already at $RETURN_FROM. Restoring the matching code." || true
+  else
+    PENDING_MIGRATIONS=("$RETURN_TO_MIGRATION")
+    MIGRATION_PENDING_COUNT=1
+    DB_RETURN=true
+    return_database
+    [ "$DB_UNKNOWN" != true ] || exit 1
+    echo "$DB_MESSAGE" || true
+    [ "$DB_MESSAGE" = " Database restored." ] || cancel_change database_backup_failed "Database return refused."
   fi
-  PENDING_MIGRATIONS=(20261225090000_release_2026_12_7)
-  MIGRATION_PENDING_COUNT=1
-  DB_RETURN=true
-  # From here the database may be returning, and only the registry knows.
-  trap '' HUP INT TERM
-  return_database
-  echo "$DB_MESSAGE" || true
-  if [ "$DB_MESSAGE" = " Database restored." ]; then
-    rollback_code
-    MAINTENANCE_SUCCEEDED=true
-    exit 0
-  fi
-  "$PM2_BIN" restart "$PM2_NAME" >>"$LOG_FILE" 2>&1
-  exit 1
+  RESTORE_CODE=true
+  exit 0
 fi
 
 MIGRATION_UNKNOWN=""
@@ -1758,8 +1875,9 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
     else
-      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = 20261225090000_release_2026_12_7 ] &&
-        [ -f "$DB_SQL/20261222120000.gz" ] && jq -e 'any(.[]; .version | startswith("20261222120000"))' <<<"$APPLIED" >/dev/null &&
+      if [ -n "$DB_FILE$DB_EXPORT_STATE" ] && [ "${PENDING_MIGRATIONS[*]}" = "$RETURN_TO_MIGRATION" ] &&
+        [ -f "$DB_SQL/${RETURN_FROM_MIGRATION%%_*}.gz" ] &&
+        jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'any(.[]; .version | startswith($v))' <<<"$APPLIED" >/dev/null &&
         matching_backup && with_return_point; then
         DB_RETURN=true
       elif [ -n "$DB_FILE" ]; then
@@ -1767,7 +1885,7 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       fi
     fi
     if [ "$MIGRATION_ERRORS" -ne 0 ]; then :
-    elif ! RESULT=$(apply_with_backup); then
+    elif DB_UNKNOWN=true;  ! RESULT=$(apply_with_backup); then
       read -r RPC_EXIT RPC_STATUS < "$TMP_DIR/migration-response.status" || { RPC_EXIT=1; RPC_STATUS=000; }
       MIGRATION_CAUSE=$(jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' \
         "$TMP_DIR/migration-response.json" 2>/dev/null || true)
@@ -1828,6 +1946,10 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       *) MIGRATION_UNKNOWN="$MIGRATION_STATE" ;;
     esac
   fi
+  if [ -z "$MIGRATION_UNKNOWN" ]; then
+    [ "$MIGRATION_ERRORS" -gt 0 ] || DB_MIGRATED=true
+    DB_UNKNOWN=false
+  fi
   MIGRATION_CAUSE=$(printf '%s' "$MIGRATION_CAUSE" | tr -d '\000-\037' | cut -c1-300)
   MIGRATION_FAILED_FILE=$(printf '%s' "$MIGRATION_CAUSE" | sed -n 's/^Migration \([0-9]\{14\}_[a-z0-9_]*\) failed: .*/\1/p')
   if [ "$MIGRATION_ERRORS" -eq 0 ]; then
@@ -1859,11 +1981,8 @@ if [ -n "$MIGRATION_UNKNOWN" ]; then
   FIRST_PENDING="${PENDING_MIGRATIONS[0]%%_*}"
   LAST_PENDING="${LAST_MIGRATION%%_*}"
   log "ERROR: Migration outcome unknown; application left stopped"
-  maintenance_keep
-  write_failure migration_state_unknown "The result of the database migration is unknown: ${MIGRATION_CAUSE%.}. The migration registry $REGISTRY_TEXT. The application was left stopped so that neither the old nor the new version runs against a database in an unknown state. Check supabase_migrations.schema_migrations for versions $FIRST_PENDING to $LAST_PENDING: if all $MIGRATION_PENDING_COUNT are present, run the update again (it skips them and starts the new version); if none is present, run the update again or restore the previous code from $BACKUP_DIR; if only some are present, restore the database from your latest backup first. Maintenance mode stays on (file $MAINTENANCE_FILE), so the shop takes no orders even if the application is started; a successful update removes it, or delete it yourself once the database is checked: rm $MAINTENANCE_FILE" \
-    cause "$MIGRATION_CAUSE" maintenance_file "$MAINTENANCE_FILE"
-  rm -rf "$TMP_DIR"
-  exit 1
+  cancel_change migration_state_unknown "The result of the database migration is unknown: ${MIGRATION_CAUSE%.}. The migration registry $REGISTRY_TEXT. The application was left stopped so that neither the old nor the new version runs against a database in an unknown state. Check supabase_migrations.schema_migrations for versions $FIRST_PENDING to $LAST_PENDING: if all $MIGRATION_PENDING_COUNT are present, run the update again (it skips them and starts the new version); if none is present, run the update again or restore the previous code from $BACKUP_DIR; if only some are present, restore the database from your latest backup first. Maintenance mode stays on (file $MAINTENANCE_FILE), so the shop takes no orders even if the application is started; a successful update removes it, or delete it yourself once the database is checked: rm $MAINTENANCE_FILE" \
+    cause "$MIGRATION_CAUSE"
 fi
 
 if [ "$MIGRATION_ERRORS" -gt 0 ]; then
@@ -1875,16 +1994,7 @@ if [ "$MIGRATION_ERRORS" -gt 0 ]; then
   else
     MIGRATION_MESSAGE="$MIGRATION_MESSAGE No migration of this release was applied."
   fi
-  PREVIOUS_VERSION=$(INSTALL_DIR="$BACKUP_DIR" read_installed_version || true)
-  if rollback_code; then
-    write_failure migration_failed "$MIGRATION_MESSAGE The previous code was restored; the shop is running the previous version${PREVIOUS_VERSION:+ (${PREVIOUS_VERSION#v})} again." \
-      cause "$MIGRATION_CAUSE" migration "$MIGRATION_FAILED_FILE" installed_version "${PREVIOUS_VERSION#v}" rollback true
-  else
-    write_failure migration_failed "$MIGRATION_MESSAGE Restoring the previous code failed. Application remains stopped." \
-      cause "$MIGRATION_CAUSE" migration "$MIGRATION_FAILED_FILE"
-  fi
-  rm -rf "$TMP_DIR"
-  exit 1
+  cancel_change migration_failed "$MIGRATION_MESSAGE" cause "$MIGRATION_CAUSE" migration "$MIGRATION_FAILED_FILE"
 fi
 
 # ===== STEP 9: START PM2 =====
@@ -1892,52 +2002,29 @@ fi
 write_progress "restarting" 90 "Starting application..."
 log "Starting PM2 process..."
 
-# Determine server.js path
-SERVER_JS="$INSTALL_DIR/.next/standalone/admin-panel/server.js"
-if [ ! -f "$SERVER_JS" ]; then
-  SERVER_JS="$INSTALL_DIR/.next/standalone/server.js"
-fi
-
-if [ ! -f "$SERVER_JS" ]; then
-  log "ERROR: server.js not found — rolling back!"
-  write_progress "rolling_back" 95 "Error: server.js not found. Rolling back..."
-  return_database
-  if rollback_code; then
-    write_error "Upgrade failed: server.js not found. Rolled back to previous version.$DB_MESSAGE" true
-  else
-    write_error "Upgrade failed: server.js not found and code restoration failed. Application remains stopped.$DB_MESSAGE"
-  fi
-  rm -rf "$TMP_DIR"
-  exit 1
-fi
-
-# Delete old PM2 entry and start fresh
-"$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
-cd "$(dirname "$SERVER_JS")"
-# Load .env.local into shell so PM2 captures actual values.
-# dotenv in server.js won't override vars already set by PM2, so we pre-load them here.
-load_pm2_environment
+SERVER_JS="$STANDALONE_DIR/server.js"
 HEALTH_OK=false
-if start_app "$(basename "$SERVER_JS")" "$PORT"; then HEALTH_OK=true; fi
+START_ERROR="health check timeout"
+if [ ! -f "$SERVER_JS" ]; then
+  START_ERROR="server.js not found"
+elif ! load_pm2_environment; then
+  START_ERROR="could not load PM2 environment"
+else
+  "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+  cd "$STANDALONE_DIR"
+  if start_app server.js "$PORT"; then HEALTH_OK=true; fi
+fi
 
 if [ "$HEALTH_OK" = "true" ]; then
-  MAINTENANCE_SUCCEEDED=true
+  finish_change success
   save_code=""
   save_pm2 || save_code=pm2_save_failed
   write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!" "$save_code"
   log "Upgrade complete! Version: $TAG_NAME"
 else
-  log "ERROR: Health check failed after 60s — rolling back!"
-  write_progress "rolling_back" 95 "Health check failed. Rolling back..."
-
-  return_database
-  if rollback_code; then
-    write_error "Upgrade failed: health check timeout. Rolled back to previous version.$DB_MESSAGE" true
-  else
-    write_error "Upgrade failed: health check timeout and code restoration failed. Application remains stopped.$DB_MESSAGE"
-  fi
-  rm -rf "$TMP_DIR"
-  exit 1
+  log "ERROR: $START_ERROR — rolling back!"
+  write_progress "rolling_back" 95 "Error: $START_ERROR. Rolling back..."
+  cancel_change start_failed "Upgrade failed: $START_ERROR."
 fi
 
 # firewall-check:start — extracted verbatim by tests/unit/scripts/upgrade-firewall-check.test.ts

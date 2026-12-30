@@ -1,39 +1,18 @@
 'use client';
 
-import React from 'react';
-import MarkdownContent from '@/components/MarkdownContent';
+import React, { useState } from 'react';
+import { useLocale } from 'next-intl';
 import { ModalSection } from '@/components/ui/Modal';
-import { VideoOptionsPanel, type VideoOptionKey } from '@/components/player/VideoOptionsPanel';
-import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH, isUrlContentType } from '@/lib/content-items';
-import type { UrlContentType } from '@/lib/content-items';
-import type { ContentItem, ProductContentConfig } from '@/types';
-import type { ContentDeliverySectionProps, UrlValidation, TranslationFunction } from '../types';
+import { applyCourseOps } from '@/lib/course/apply';
+import { lessonsOf, organizeOp, withIds, type CourseLang } from '@/lib/course/editor';
+import { hasCourseLayout } from '@/lib/course/schema';
+import type { ProductContentConfig } from '@/types';
+import type { ContentDeliverySectionProps, UrlValidation } from '../types';
+import { CourseEditor } from './CourseEditor';
+import { InlineConfirm } from './InlineConfirm';
+import { MaterialFields } from './MaterialFields';
 
 // ── Small helpers ──────────────────────────────────────────────────────────────
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
-
-function XIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-    </svg>
-  );
-}
-
-function WarningIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 15.5c-.77.833.192 2.5 1.732 2.5z" />
-    </svg>
-  );
-}
 
 function InfoIcon({ className }: { className?: string }) {
   return (
@@ -80,26 +59,6 @@ function InfoBanner({ icon, color, title, description, children }: {
   );
 }
 
-// ── Validation message ─────────────────────────────────────────────────────────
-
-function ValidationMessage({ validation, t }: { validation: UrlValidation; t: TranslationFunction }) {
-  return (
-    <div className={`mt-2 text-xs flex items-start space-x-1 ${
-      validation.isValid ? 'text-sf-success' : 'text-sf-danger'
-    }`}>
-      {validation.isValid
-        ? <CheckIcon className="w-3 h-3 mt-0.5 flex-shrink-0" />
-        : <WarningIcon className="w-3 h-3 mt-0.5 flex-shrink-0" />
-      }
-      <span>
-        {validation.isValid && validation.platform
-          ? t('videoDetected', { platform: validation.platform })
-          : t(validation.message, { max: MAX_CONTENT_URL_LENGTH })}
-      </span>
-    </div>
-  );
-}
-
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export function ContentDeliverySection({
@@ -109,7 +68,13 @@ export function ContentDeliverySection({
   urlValidation,
   setUrlValidation,
   validateContentItemUrl,
+  courseErrors = [],
+  setCourseErrors,
 }: ContentDeliverySectionProps) {
+  const locale = useLocale();
+  const isCourse = hasCourseLayout(formData.content_config);
+  /** Question shown before a change of layout; `organize` carries the chosen lesson language. */
+  const [asking, setAsking] = useState<{ what: 'organize'; lang: CourseLang } | { what: 'redirect' } | null>(null);
   const contentItems = (formData.content_config as ProductContentConfig)?.content_items || [];
   const hasVideoEmbeds = contentItems.some(item => item.type === 'video_embed');
   const hasDownloadLinks = contentItems.some(item => item.type === 'download_link');
@@ -124,6 +89,7 @@ export function ContentDeliverySection({
   };
 
   const handleContentTypeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    if (e.target.value === 'redirect' && isCourse) return setAsking({ what: 'redirect' });
     setFormData(prev => ({
       ...prev,
       content_delivery_type: e.target.value as 'redirect' | 'content',
@@ -137,52 +103,12 @@ export function ContentDeliverySection({
     }));
   };
 
-  const handleItemTypeChange = (index: number, newType: ContentItem['type']) => {
-    updateContentItems(items => items.map((item, i) => {
-      if (i !== index) return item;
-      // Settings of the previous type stay until save, so switching back loses nothing.
-      const config: ContentItem['config'] = { ...item.config };
-      if (isUrlContentType(newType)) {
-        const key = CONTENT_URL_KEY[newType];
-        config[key] = isUrlContentType(item.type) ? item.config?.[CONTENT_URL_KEY[item.type]] ?? '' : config[key] ?? '';
-      }
-      return { ...item, type: newType, config };
-    }));
-    clearValidation(index);
-  };
-
-  const handleItemFieldChange = (index: number, field: string, value: string) => {
-    updateContentItems(items => items.map((item, i) =>
-      i === index ? { ...item, [field]: value } : item
-    ));
-  };
-
-  const handleItemConfigChange = (index: number, key: 'embed_url' | 'download_url' | 'url' | 'button_label' | 'markdown', value: string) => {
-    updateContentItems(items => items.map((item, i) =>
-      i === index ? { ...item, config: { ...item.config, [key]: value } } : item
-    ));
-  };
-
   const clearValidation = (index: number) => {
     setUrlValidation(prev => {
       const next = { ...prev };
       delete next[index];
       return next;
     });
-  };
-
-  const handleItemUrlBlur = (index: number, url: string, type: UrlContentType) => {
-    if (url) {
-      setUrlValidation(prev => ({ ...prev, [index]: validateContentItemUrl(url, type) }));
-    } else {
-      clearValidation(index);
-    }
-  };
-
-  const handleVideoOptionChange = (index: number, option: VideoOptionKey, checked: boolean) => {
-    updateContentItems(items => items.map((item, i) =>
-      i === index ? { ...item, config: { ...item.config, [option]: checked } } : item
-    ));
   };
 
   const handleRemoveItem = (index: number) => {
@@ -209,6 +135,19 @@ export function ContentDeliverySection({
     }]);
   };
 
+  const organize = (lang: CourseLang) => {
+    const config = withIds(formData.content_config);
+    const result = applyCourseOps(config, [organizeOp(config, lang, lang === 'pl' ? 'Lekcje' : 'Lessons')], { draft: true });
+    if (result.success) setFormData(prev => ({ ...prev, content_config: result.config as typeof prev.content_config }));
+    setUrlValidation({});
+    setAsking(null);
+  };
+
+  const switchToRedirect = () => {
+    setFormData(prev => ({ ...prev, content_delivery_type: 'redirect', content_config: { content_items: [] } }));
+    setAsking(null);
+  };
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -230,6 +169,20 @@ export function ContentDeliverySection({
           </select>
         </div>
 
+        {asking?.what === 'redirect' && (
+          <InlineConfirm
+            question={t('course.confirmRedirect', {
+              lessons: lessonsOf(formData.content_config, 'pl').length + lessonsOf(formData.content_config, 'en').length,
+              count: contentItems.length,
+            })}
+            confirmLabel={t('course.removeCourse')}
+            cancelLabel={t('course.keepCourse')}
+            onConfirm={switchToRedirect}
+            onCancel={() => setAsking(null)}
+            danger
+          />
+        )}
+
         {/* Redirect URL input */}
         {formData.content_delivery_type === 'redirect' && (
           <div>
@@ -250,7 +203,18 @@ export function ContentDeliverySection({
         )}
 
         {/* Content items list */}
-        {formData.content_delivery_type === 'content' && (
+        {formData.content_delivery_type === 'content' && isCourse && (
+          <CourseEditor
+            formData={formData}
+            setFormData={setFormData}
+            t={t}
+            validateContentItemUrl={validateContentItemUrl}
+            errors={courseErrors}
+            setErrors={setCourseErrors}
+          />
+        )}
+
+        {formData.content_delivery_type === 'content' && !isCourse && (
           <div>
             <p className="block text-sm font-medium text-sf-body mb-2">
               {t('contentItems')}
@@ -282,123 +246,23 @@ export function ContentDeliverySection({
             )}
 
             <div className="space-y-3">
-              {contentItems.map((item, index) => {
-                const urlType = isUrlContentType(item.type) ? item.type : null;
-                return (
+              {contentItems.map((item, index) => (
                 <div key={index} data-testid="content-item" className="p-3 bg-sf-raised border-2 border-sf-border-medium">
-                  {/* Item header: type, title, URL, remove */}
-                  <div className="flex items-center space-x-2 mb-2">
-                    <select
-                      value={item.type}
-                      aria-label={t('contentType')}
-                      onChange={(e) => handleItemTypeChange(index, e.target.value as ContentItem['type'])}
-                      className="px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
-                    >
-                      <option value="video_embed">{t('videoEmbed')}</option>
-                      <option value="download_link">{t('downloadLink')}</option>
-                      <option value="external_link">{t('externalLink')}</option>
-                      <option value="markdown_text">{t('markdownText')}</option>
-                    </select>
-                    <input
-                      type="text"
-                      placeholder={t('title')}
-                      value={item.title}
-                      onChange={(e) => handleItemFieldChange(index, 'title', e.target.value)}
-                      className="flex-1 px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
-                    />
-                    {urlType && (
-                      <div className="flex-1 relative">
-                        <input
-                          type="text"
-                          id={`content_url_${index}`}
-                          aria-invalid={urlValidation[index]?.isValid === false}
-                          // One over the limit: a longer paste is reported instead of silently cut to a valid-looking address.
-                          maxLength={urlType === 'external_link' ? MAX_CONTENT_URL_LENGTH + 1 : undefined}
-                          placeholder={t('url')}
-                          value={item.config?.[CONTENT_URL_KEY[urlType]] || ''}
-                          onChange={(e) => handleItemConfigChange(index, CONTENT_URL_KEY[urlType], e.target.value)}
-                          onBlur={(e) => handleItemUrlBlur(index, e.target.value, urlType)}
-                          className={`w-full px-2 py-1 pr-8 border text-sm bg-sf-input text-sf-heading ${
-                            urlValidation[index]
-                              ? urlValidation[index].isValid ? 'border-green-500' : 'border-red-500'
-                              : 'border-sf-border'
-                          }`}
-                        />
-                        {urlValidation[index] && (
-                          <div className="absolute right-2 top-1/2 transform -translate-y-1/2">
-                            {urlValidation[index].isValid
-                              ? <CheckIcon className="w-4 h-4 text-green-500" />
-                              : <XIcon className="w-4 h-4 text-red-500" />
-                            }
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(index)}
-                      className="px-2 py-1 text-sf-danger hover:text-sf-danger"
-                    >
-                      {t('remove')}
-                    </button>
-                  </div>
-
-                  {urlValidation[index] && (
-                    <ValidationMessage validation={urlValidation[index]} t={t} />
-                  )}
-
-                  {item.type === 'video_embed' && (
-                    <VideoOptionsPanel
-                      mode="content"
-                      config={item.config}
-                      platform={urlValidation[index]?.platform ?? null}
-                      t={t}
-                      onOptionChange={(option, checked) =>
-                        handleVideoOptionChange(index, option, checked)
-                      }
-                      testId={`content-video-options-${index}`}
-                    />
-                  )}
-
-                  {item.type === 'external_link' && (
-                    <input
-                      type="text"
-                      maxLength={BUTTON_LABEL_MAX_LENGTH}
-                      aria-label={t('buttonLabel')}
-                      placeholder={t('buttonLabelPlaceholder')}
-                      value={item.config?.button_label ?? ''}
-                      onChange={(e) => handleItemConfigChange(index, 'button_label', e.target.value)}
-                      className="mt-2 w-full px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
-                    />
-                  )}
-
-                  {item.type === 'markdown_text' && (
-                    <div className="space-y-2">
-                      <textarea
-                        id={`content_url_${index}`}
-                        rows={6}
-                        maxLength={MARKDOWN_MAX_LENGTH}
-                        aria-label={t('markdownContent')}
-                        aria-invalid={urlValidation[index]?.isValid === false}
-                        placeholder={t('markdownPlaceholder')}
-                        value={item.config?.markdown ?? ''}
-                        onChange={(e) => {
-                          handleItemConfigChange(index, 'markdown', e.target.value);
-                          clearValidation(index);
-                        }}
-                        className="w-full px-2 py-1 border-2 border-sf-border-medium text-sm font-mono bg-sf-input text-sf-heading"
-                      />
-                      {item.config?.markdown && (
-                        <div data-testid="markdown-preview" className="p-3 border border-sf-border bg-sf-input">
-                          <p className="text-xs text-sf-muted mb-2">{t('preview')}</p>
-                          <MarkdownContent linkRel="noopener noreferrer nofollow">{item.config.markdown}</MarkdownContent>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <MaterialFields
+                    item={item}
+                    domId={index}
+                    t={t}
+                    validation={urlValidation[index]}
+                    onValidation={(validation: UrlValidation | null) => {
+                      if (validation) setUrlValidation(prev => ({ ...prev, [index]: validation }));
+                      else clearValidation(index);
+                    }}
+                    validateContentItemUrl={validateContentItemUrl}
+                    onChange={next => updateContentItems(items => items.map((old, i) => (i === index ? next : old)))}
+                    onRemove={() => handleRemoveItem(index)}
+                  />
                 </div>
-                );
-              })}
+              ))}
 
               <button
                 type="button"
@@ -407,6 +271,39 @@ export function ContentDeliverySection({
               >
                 {t('addContentItem')}
               </button>
+
+              {asking?.what === 'organize' ? (
+                <InlineConfirm
+                  question={t('course.organizeQuestion', { count: contentItems.length })}
+                  confirmLabel={t('course.organizeConfirm')}
+                  cancelLabel={t('cancel')}
+                  onConfirm={() => organize(asking.lang)}
+                  onCancel={() => setAsking(null)}
+                >
+                  <label className="flex flex-wrap items-center gap-2 text-sm text-sf-body">
+                    {t('course.language')}
+                    <select
+                      value={asking.lang}
+                      onChange={(e) => setAsking({ what: 'organize', lang: e.target.value as CourseLang })}
+                      className="min-h-11 px-3 border-2 border-sf-border-medium bg-sf-input text-sf-heading"
+                    >
+                      <option value="pl">{t('course.langPl')}</option>
+                      <option value="en">{t('course.langEn')}</option>
+                    </select>
+                  </label>
+                  <ol className="list-decimal pl-5 max-h-48 overflow-y-auto text-sm text-sf-body">
+                    {contentItems.map((item, index) => <li key={index}>{item.title || t('course.untitled')}</li>)}
+                  </ol>
+                </InlineConfirm>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAsking({ what: 'organize', lang: locale === 'pl' ? 'pl' : 'en' })}
+                  className="min-h-11 ml-2 px-3 text-sm border-2 border-sf-border-medium text-sf-heading hover:bg-sf-hover"
+                >
+                  {t('course.organize')}
+                </button>
+              )}
             </div>
           </div>
         )}

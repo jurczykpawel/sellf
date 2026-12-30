@@ -315,3 +315,21 @@ it('stops before confirming a wallet payment when the last unit is gone', async 
   await waitFor(() => expect(onSaleUnits).toHaveBeenCalledWith(0));
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
+
+it.each([['DE', 'DE'], ['Germany', 'PL']])('prices a profile without a country field for the account country %s, and leaves the country to the server', async (account, priced) => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ success: true, data: { isValid: true } }));
+  vi.stubGlobal('fetch', fetch);
+  const person = { first_name: 'Test', last_name: 'Buyer', email: 'buyer@example.com' };
+  const view = form('en', {
+    taxMode: 'stripe_tax', invoice: { fullName: 'Test Buyer', country: account },
+    product: { id: 'product', price: 100, currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] } },
+    profileForm: { errors: [], setErrors: vi.fn(), validate: () => true, person, buyerType: 'person', values: { buyer: { type: 'person', ...person } }, invoiceSection: { mode: 'manual' } },
+  });
+  await waitFor(() => expect(stripe.updateBillingAddress).toHaveBeenCalledWith(expect.objectContaining({ address: expect.objectContaining({ country: priced }) })));
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === '/api/update-payment-metadata')).toBe(true));
+  const sent = JSON.parse(fetch.mock.calls.find(([url]) => url === '/api/update-payment-metadata')![1].body as string);
+  expect(sent).not.toHaveProperty('country');
+  expect(sent.moduleValues.buyer).not.toHaveProperty('country');
+});

@@ -60,6 +60,7 @@ export interface UseInvoiceSectionOptions {
 export function useInvoiceSection({ recipientEnabled, prefill, initialWant = false }: UseInvoiceSectionOptions) {
   const [want, setWantState] = useState(initialWant);
   const [mode, setModeState] = useState<InvoiceMode>('tax_id');
+  const [editingTaxId, setEditingTaxId] = useState(false);
   const [buyer, setBuyer] = useState<InvoicePartyState>(emptyParty);
   const [recipient, setRecipient] = useState<InvoicePartyState>(emptyParty);
   const [wantRecipient, setWantRecipientState] = useState(false);
@@ -100,12 +101,14 @@ export function useInvoiceSection({ recipientEnabled, prefill, initialWant = fal
   }, [setParty]);
 
   const setField = useCallback((role: InvoiceRole, key: keyof InvoicePartyFields, value: string) => {
+    if (role === 'buyer' && key === 'taxId') setEditingTaxId(true);
     dropPendingLookup(role);
     setParty(role, party => ({ ...party, fields: { ...party.fields, [key]: value } }));
     clearError(`${ROLE_PREFIX[role]}.${FIELD_KEYS[key]}`);
   }, [setParty, clearError, dropPendingLookup]);
 
   const setTaxId = useCallback((role: InvoiceRole, value: string) => {
+    if (role === 'buyer') setEditingTaxId(true);
     clearError(`${ROLE_PREFIX[role]}.tax_id`);
     const seq = ++lookupSeq.current[role];
     const detected = detectTaxId(value, { allowEu: role === 'buyer' });
@@ -132,6 +135,7 @@ export function useInvoiceSection({ recipientEnabled, prefill, initialWant = fal
   }, [setParty, clearError]);
 
   const blurTaxId = useCallback((role: InvoiceRole) => {
+    if (role === 'buyer') setEditingTaxId(false);
     const party = role === 'buyer' ? buyer : recipient;
     const detected = detectTaxId(party.fields.taxId, { allowEu: role === 'buyer' });
     if (detected.status === 'invalid') setErrors(current => ({ ...current, [`${ROLE_PREFIX[role]}.tax_id`]: detected.code }));
@@ -207,7 +211,7 @@ export function useInvoiceSection({ recipientEnabled, prefill, initialWant = fal
   }, [toSubmit, recipientEnabled, applyServerErrors]);
 
   return {
-    want, setWant, mode, setMode, buyer, recipient, wantRecipient, setWantRecipient, recipientEnabled,
+    want, setWant, mode, setMode, editingTaxId, setEditingTaxId, buyer, recipient, wantRecipient, setWantRecipient, recipientEnabled,
     errors, setField, setTaxId, blurTaxId, blurPostalCode, startEditing, view, toSubmit, validate, applyServerErrors,
   };
 }

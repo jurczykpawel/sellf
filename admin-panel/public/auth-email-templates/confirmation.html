@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ if eq .Data.locale "en" }}Confirm your email - Sellf{{ else }}Potwierdź swój email - Sellf{{ end }}</title>
+  <title>{{ if eq .Data.locale "en" }}Confirm your email - {{ or .Data.shop_name .SiteURL }}{{ else }}Potwierdź swój email - {{ or .Data.shop_name .SiteURL }}{{ end }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0B1120;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -14,7 +14,7 @@
           <tr>
             <td align="center" style="padding: 30px 40px; background: linear-gradient(135deg, #111B2E 0%, #0D2E50 100%); border-radius: 16px 16px 0 0;">
               <img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt="" style="display: block; margin: 0 auto 16px; border: 0;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">{{ if and .Data.purchase_product (not .Data.mail_kind) (not .Data.license_key) (not .Data.payment_received) }}{{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}Sellf{{ end }}</h1>
+              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">{{ if and .Data.purchase_product (not .Data.mail_kind) (not .Data.license_key) (not .Data.payment_received) }}{{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ or .Data.shop_name .SiteURL }}{{ end }}</h1>
             </td>
           </tr>
 
@@ -22,7 +22,7 @@
           <tr>
             <td style="padding: 40px; background-color: #111B2E;">
               <h2 style="margin: 0 0 16px 0; color: #ffffff; font-size: 20px; font-weight: 600;">
-                {{ if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Order received, awaiting your transfer{{ else }}Zamówienie przyjęte, czekamy na przelew{{ end }}{{ else if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder{{ else }}Przypomnienie o płatności{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Order cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}One more step: add the participants{{ else }}Jeszcze jeden krok: uzupełnij uczestników{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license is ready{{ else }}Twoja licencja jest gotowa{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase!{{ else }}Dziękujemy za zakup!{{ end }}{{ else if .Data.purchase_product }}{{ if eq .Data.locale "en" }}Thank you for your order!{{ else }}Dziękujemy za zamówienie!{{ end }}{{ else }}{{ if eq .Data.locale "en" }}Welcome to Sellf!{{ else }}Witaj w Sellf!{{ end }}{{ end }}
+                {{ if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Order received, awaiting your transfer{{ else }}Zamówienie przyjęte, czekamy na przelew{{ end }}{{ else if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder{{ else }}Przypomnienie o płatności{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Order cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}One more step: add the participants{{ else }}Jeszcze jeden krok: uzupełnij uczestników{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license is ready{{ else }}Twoja licencja jest gotowa{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase!{{ else }}Dziękujemy za zakup!{{ end }}{{ else if .Data.purchase_product }}{{ if eq .Data.locale "en" }}Thank you for your order!{{ else }}Dziękujemy za zamówienie!{{ end }}{{ else }}{{ if eq .Data.locale "en" }}Welcome to {{ or .Data.shop_name .SiteURL }}!{{ else }}Witaj w sklepie {{ or .Data.shop_name .SiteURL }}!{{ end }}{{ end }}
               </h2>
               {{ if eq .Data.mail_kind "transfer_placed" }}<p style="margin: 0 0 24px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">{{ if eq .Data.locale "en" }}{{ if eq .Data.access_on_placement "true" }}You get access after confirming your email, without waiting for the payment to be booked. Please pay by the deadline below.{{ else }}Thank you for your order. The bank transfer details are below; you get access once the payment is booked.{{ end }}{{ else }}{{ if eq .Data.access_on_placement "true" }}Dostęp otrzymujesz po potwierdzeniu adresu email, bez czekania na zaksięgowanie wpłaty. Opłać zamówienie do wskazanego poniżej terminu.{{ else }}Dziękujemy za zamówienie. Dane do przelewu znajdziesz poniżej; dostęp otrzymasz po zaksięgowaniu wpłaty.{{ end }}{{ end }}</p>
               {{ else if eq .Data.mail_kind "payment_reminder" }}<p style="margin: 0 0 24px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">{{ if eq .Data.locale "en" }}Your order is still waiting for the payment.{{ else }}Twoje zamówienie wciąż czeka na wpłatę.{{ end }}</p>
@@ -111,7 +111,7 @@
 
               <!-- Security note -->
               <p style="margin: 32px 0 0 0; color: #64748b; font-size: 13px; line-height: 1.5;">
-                {{ if .Data.mail_kind }}{{ if eq .Data.locale "en" }}Didn’t place this order? You can ignore this email.{{ else }}Nie składałeś tego zamówienia? Możesz zignorować tę wiadomość.{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Didn’t make this purchase? You can ignore this email.{{ else }}Nie dokonywałeś tego zakupu? Możesz zignorować tę wiadomość.{{ end }}{{ else }}{{ if eq .Data.locale "en" }}If you did not create a Sellf account, ignore this email. The link will expire automatically.{{ else }}Jeśli nie zakładałeś konta w Sellf, zignoruj tę wiadomość. Link wygaśnie automatycznie.{{ end }}{{ end }}
+                {{ if .Data.mail_kind }}{{ if eq .Data.locale "en" }}Didn’t place this order? You can ignore this email.{{ else }}Nie składałeś tego zamówienia? Możesz zignorować tę wiadomość.{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Didn’t make this purchase? You can ignore this email.{{ else }}Nie dokonywałeś tego zakupu? Możesz zignorować tę wiadomość.{{ end }}{{ else }}{{ if eq .Data.locale "en" }}If you did not create an account at {{ or .Data.shop_name .SiteURL }}, ignore this email. The link will expire automatically.{{ else }}Jeśli nie zakładałeś konta w sklepie {{ or .Data.shop_name .SiteURL }}, zignoruj tę wiadomość. Link wygaśnie automatycznie.{{ end }}{{ end }}
               </p>
             </td>
           </tr>
@@ -120,7 +120,7 @@
           <tr>
             <td style="padding: 24px 40px; background-color: #06080D; border-radius: 0 0 16px 16px; border-top: 1px solid #1a2740;">
               <p style="margin: 0 0 8px 0; color: #64748b; font-size: 12px; text-align: center;">
-                {{ if eq .Data.locale "en" }}This email was sent automatically by Sellf.{{ else }}Ten email został wysłany automatycznie przez Sellf.{{ end }}
+                {{ if eq .Data.locale "en" }}This email was sent automatically by {{ or .Data.shop_name .SiteURL }}.{{ else }}Ten email został wysłany automatycznie przez sklep {{ or .Data.shop_name .SiteURL }}.{{ end }}
               </p>
               <p style="margin: 0; color: #64748b; font-size: 12px; text-align: center;">
                 &copy; {{ .SiteURL }} | {{ if eq .Data.locale "en" }}All rights reserved{{ else }}Wszystkie prawa zastrzeżone{{ end }}

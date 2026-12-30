@@ -54,6 +54,10 @@ dispute suspends (`dispute_suspended_guest_access`, the accessRevoked condition 
 for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per dispute/purchase/product.
 `dispute.created/closed` carry `payment.orderNumber`.
 
+For a product with [access renewal](temporal-access.md#access-renewal-after-expiry) enabled, a full refund
+keeps the expired access row if another valid period remains. An unresolved dispute on the same grant
+prevents an offer even when the dispute opened after expiry.
+
 # Refund notifications
 
 The seller's answer: `decide_refund_request` and `process_refund_request` copy it into `refund_requests.buyer_message`;

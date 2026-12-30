@@ -10,16 +10,19 @@ import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
+import { checkoutUser } from '@/lib/checkout/checkout-user';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
-import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { getEffectiveUnitPrice, isSalePriceActive } from '@/lib/services/omnibus';
 import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
 import { getStripeServer } from '@/lib/stripe/server';
+import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
+import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -44,7 +47,7 @@ import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checko
 import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { getCanonicalOrigin } from '@/lib/utils/canonical-url';
-import { boundCheckoutSessionId, signCheckoutBinding } from '@/lib/security/checkout-binding';
+import { signCheckoutBinding } from '@/lib/security/checkout-binding';
 import { canRenewExpiredLicenseWithActiveAccess } from '@/lib/license-keys/renewal';
 import { findIssuedLicense } from '@/lib/license-keys/lookup';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -77,10 +80,12 @@ export async function POST(request: NextRequest) {
   }
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await checkoutUser(supabase);
+    if (user === undefined) return NextResponse.json({ error: 'Account unavailable' }, { status: 503 });
 
-    // Rate limiting: 60 requests per 5 minutes (allows PWYW price changes + form retries)
-    const rateLimitOk = await checkRateLimit('create_payment_intent', 60, 5, user?.id);
+    const body = await readJsonBody<any>(request);
+    const action = body?.expireOnly === true ? 'check_checkout_payment' : 'create_payment_intent';
+    const rateLimitOk = await checkRateLimit(action, 60, 5, user?.id);
     if (!rateLimitOk) {
       return NextResponse.json(
         { error: 'Too many payment attempts. Please try again later.' },
@@ -88,7 +93,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await readJsonBody<any>(request);
     const {
       productId,
       sessionId: eventSessionId,
@@ -188,25 +192,49 @@ export async function POST(request: NextRequest) {
 
     const dataClient = createAdminClient();
 
-    // The buyer's previous session is closed only when it cannot be updated for the new cart
-    // (W219): released once, right before another session is created or access is granted.
-    const hasPreviousSession = (typeof clientSecret === 'string' && clientSecret.startsWith('cs_')) || expireOnly === true;
-    let previousReleased = !hasPreviousSession;
+    let renewal: RenewalOffer | undefined;
+    if (body.renewal !== undefined && expireOnly !== true) {
+      const parsed = renewalRequest.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: 'Invalid renewal order' }, { status: 400 });
+      if (!user) return NextResponse.json({ error: 'Sign in to renew' }, { status: 401 });
+      const decision = await checkRenewal(productId, parsed.data.renewal);
+      if (!decision.ok) return NextResponse.json(decision, { status: decision.status });
+      renewal = decision.offer;
+    }
+
+    // A returning tab names a session it asked to close. Exclude its holds as usual,
+    // but verify the outcome before replacing it or granting free access.
+    const namedRenewal = expireOnly === true && typeof previousBindingToken === 'string' && previousBindingToken.startsWith('r.')
+      ? previousBindingToken.split('.')[1] : undefined;
+    const ownSessionId = ownCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
+      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId,
+        renewal: namedRenewal ?? (renewal && renewalRef(renewal)) });
+    let previous = !clientSecret && ownSessionId ? ownSession : { clientSecret, bindingToken: previousBindingToken };
+    let accountSessionId: string | undefined;
+    if (expireOnly === true && body.renewal === true && clientSecret == null) {
+      if (!user?.email_confirmed_at) return NextResponse.json({ error: 'Sign in to renew' }, { status: 401 });
+      // Another device has no saved pair. Use the grant on the pending order even if the offer has since changed.
+      const { data: pending, error } = await dataClient.from('payment_transactions')
+        .select('session_id, renewal:metadata->sellf_renewal')
+        .eq('user_id', user.id).eq('product_id', productId).eq('status', 'pending')
+        .not('metadata->sellf_renewal', 'is', null)
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
+      if (error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      if (!pending) return NextResponse.json({ success: true });
+      const grant = savedRenewal.safeParse(pending.renewal);
+      if (!pending.session_id || !grant.success) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      accountSessionId = pending.session_id;
+      previous = { clientSecret: pending.session_id, bindingToken: signCheckoutBinding({
+        stripeObjectId: pending.session_id, userId: user.id, productId, renewal: renewalRef(grant.data),
+      }) };
+    }
     const releasePreviousSession = async (): Promise<NextResponse | null> => {
-      if (previousReleased) return null;
-      const stripe = await getStripeServer();
-      if (!stripe) {
-        return NextResponse.json({ error: 'Payment system not configured' }, { status: 503 });
-      }
-      const expiration = await expireBoundCheckoutSession(stripe, dataClient, {
-        clientSecret,
-        bindingToken: previousBindingToken,
-      });
-      if (!expiration.success) {
-        return NextResponse.json({ error: expiration.error }, { status: expiration.status ?? 503 });
-      }
-      previousReleased = true;
-      return null;
+      if (expireOnly !== true && (!previous.clientSecret ||
+        Boolean(renewal) !== (typeof previous.bindingToken === 'string' && previous.bindingToken.startsWith('r.')))) return null;
+      const cancelAction = body.cancelAction === true && !!(accountSessionId ?? ownSessionId);
+      // A missing renewal is released only by the account lookup above.
+      const problem = await releaseCheckoutSession(dataClient, previous, cancelAction, accountSessionId ?? (namedRenewal ? null : ownSessionId));
+      return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
 
@@ -233,6 +261,7 @@ export async function POST(request: NextRequest) {
     if (!choice.success) return NextResponse.json(currencyUnavailable, { status: 400 });
     const currency = choice.data ?? product.currency;
     const convert = currency !== product.currency;
+    if (convert && renewal) return NextResponse.json(productCurrencyRequired, { status: 400 });
     if (convert && [product, ...bumps.map(b => b.product)].some(p =>
       p.event_mode || p.product_type === 'subscription' || salesMode(p) === 'managed')) {
       return NextResponse.json(productCurrencyRequired, { status: 400 });
@@ -259,10 +288,6 @@ export async function POST(request: NextRequest) {
     }
 
     const eventIp = rateLimitSource(getClientIp(request));
-    // The buyer's own session behind this checkout: what it holds is free for them.
-    // A page that came back names a session it closed: recognised as their own, never continued.
-    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
-      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId });
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
       replacing: ownSessionId,
@@ -271,9 +296,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: eventCheckout.error }, { status: eventCheckout.status });
     }
 
-    // Sale window applies to every product type; an open checkout tab must not outlive it.
+    // The renewal offer has already checked its own sale window.
     try {
-      ProductValidationService.validateTemporalAvailability(product as unknown as ValidatedProduct);
+      if (!renewal) ProductValidationService.validateTemporalAvailability(product as unknown as ValidatedProduct);
     } catch {
       return NextResponse.json({ error: 'Product not available for purchase' }, { status: 404 });
     }
@@ -328,7 +353,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Check if user already has non-expired access.
     // Expired access is allowed to re-purchase — check access_expires_at.
-    if (user) {
+    if (user && !renewal) {
       const { data: existingAccess } = await dataClient
         .from('user_product_access')
         .select('access_expires_at')
@@ -340,7 +365,7 @@ export async function POST(request: NextRequest) {
         const expiresAt = existingAccess.access_expires_at
           ? new Date(existingAccess.access_expires_at)
           : null;
-        const isExpired = expiresAt !== null && expiresAt < new Date();
+        const isExpired = expiresAt !== null && expiresAt <= new Date();
         if (!isExpired) {
           hasActiveAccess = true;
           const latestLicense = await findIssuedLicense(dataClient, productId, user, 'expires_at');
@@ -352,6 +377,8 @@ export async function POST(request: NextRequest) {
           canRepurchaseTipJar = explicitRepurchase && product.checkout_template === 'tip-jar';
 
           if (!product.allow_repeat_purchase && !canRenewLicense && !canRepurchaseTipJar) {
+            const released = await releasePreviousSession();
+            if (released) return released;
             return NextResponse.json(
               { error: 'You already have access to this product' },
               { status: 400 }
@@ -497,7 +524,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid checkout session format' }, { status: 400 });
     }
 
-    let reusable = !previousReleased && !product.event_mode
+    let reusable = clientSecret && !renewal && !product.event_mode
       ? await findReusableCheckoutSession(await getStripeServer(), {
           currency, salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
@@ -535,15 +562,26 @@ export async function POST(request: NextRequest) {
 
     // A limited code or sale is only checked here; "Pay" holds it. Such a session is payable for an hour.
     // Holds are counted in the product currency.
-    let unitPrice: number = eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product);
+    let unitPrice: number = eventCheckout?.success ? eventCheckout.price : renewal?.unit_price ?? getEffectiveUnitPrice(product);
     const onLimitedSale = () => !product.event_mode && customAmount === undefined
-      && product.sale_quantity_limit != null && unitPrice === product.sale_price;
+      && product.sale_quantity_limit != null && unitPrice === product.sale_price
+      // A renewal uses the pool only when it inherits the price of a running promotion.
+      && (!renewal || (product.renewal_price == null && isSalePriceActive(product.sale_price, product.sale_price_until,
+        product.sale_quantity_limit, product.sale_quantity_sold)));
+    if (renewal && onLimitedSale() && !ownSessionId) {
+      // A managed renewal may already hold the last unit for this same buyer.
+      const { data: pending, error } = await dataClient.from('payment_transactions').select('id')
+        .eq('user_id', user!.id).eq('product_id', productId).eq('status', 'pending')
+        .contains('metadata', { sellf_renewal: { access_id: renewal.access_id, access_version: renewal.access_version } }).maybeSingle();
+      if (error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      if (pending) return NextResponse.json({ code: 'renewal_pending', error: 'Renewal pending' }, { status: 409 });
+    }
     let limited = false;
     if (appliedCoupon || onLimitedSale()) {
       const check = () => holdCheckout(dataClient, { sessionId: ownSessionId, store: false, productId, couponId: appliedCoupon?.id ?? null, quantity,
         unitPrice, currency: product.currency, email: finalEmail, source: null, expiresAt: null });
       let hold = await check();
-      if (!hold.ok && hold.left === 0 && saleSoldOut === true) {
+      if (!hold.ok && hold.left === 0 && !renewal && saleSoldOut === true) {
         unitPrice = product.price;
         hold = await check();
       }
@@ -565,6 +603,7 @@ export async function POST(request: NextRequest) {
       product,
       // Charge the active sale price (Omnibus) when running; coupon stacks on top.
       unitPrice,
+      renewal,
       limited,
       holdsAtPay: !managed,
       quantity,
@@ -730,22 +769,6 @@ export async function POST(request: NextRequest) {
     }
     const released = await releasePreviousSession();
     if (released) return released;
-    // The session the page named as closed may still be open (its request on the way out was lost).
-    // Its hold would refuse this buyer at "Pay"; a paid session or one waiting for the bank stays.
-    if (!clientSecret && ownSessionId) {
-      const closed = await expireBoundCheckoutSession(stripe, dataClient, ownSession);
-      if (!closed.success) console.error('[create-payment-intent] Left session stays open:', closed.error);
-    }
-
-    // stripe_tax + on-site (Elements): the session is otherwise a guest-by-email checkout with
-    // no Customer. Attach a Customer NOW so that update-payment-metadata can later set the
-    // buyer's country + EU VAT-ID on it (the buyer hasn't typed them yet at this point — they
-    // arrive on submit). A Checkout Session's customer can't be set after creation, so it must
-    // be attached here. Gated on stripe_tax → the local guest path is byte-identical.
-    if (salesMode(product) === 'direct' && orderInput.checkoutConfig.tax_mode === 'stripe_tax' && finalEmail) {
-      session.params.customer = await getOrCreateStripeCustomer({ email: finalEmail, userId: user?.id }, stripe);
-      delete session.params.customer_email; // Stripe rejects customer + customer_email together
-    }
 
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
@@ -760,13 +783,19 @@ export async function POST(request: NextRequest) {
               : { ok: false, status: 400, error: COUPON_REJECTED_MESSAGE };
           }
         }
-        if (!managedDetails) return null;
-        const { data: saved, error } = await dataClient.rpc('set_payment_order_details', {
-          p_details: managedDetails as never, p_product_id: productId, p_quantity: quantity, p_session_id: sessionId,
-        });
-        return error || saved !== 1 ? { ok: false, status: 500, error: 'Failed to save order details' } : null;
+        if (managedDetails) {
+          const { data: saved, error } = await dataClient.rpc('set_payment_order_details', {
+            p_details: managedDetails as never, p_product_id: productId, p_quantity: quantity, p_session_id: sessionId,
+          });
+          if (error || saved !== 1) return { ok: false, status: 500, error: 'Failed to save order details' };
+        }
+        if (!renewal) return null;
+        const checked = await checkRenewal(productId, {
+          shown_unit_price: renewal.unit_price, currency: renewal.currency, shown_days: renewal.duration_days, access_version: renewal.access_version,
+        }, renewalRef(renewal));
+        return checked.ok ? null : checked;
       } : undefined);
-    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, left: (opened as { left?: number }).left }, { status: opened.status });
+    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, offer: opened.offer, reason: opened.reason, left: (opened as { left?: number }).left }, { status: opened.status });
 
     return NextResponse.json({
       uiMode: session.params.ui_mode,

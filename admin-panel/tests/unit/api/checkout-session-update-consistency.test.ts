@@ -78,7 +78,7 @@ vi.mock('@/lib/stripe/server', () => {
         },
       },
     },
-    paymentIntents: { retrieve: async (id: string) => ({ id, status: 'requires_payment_method' }) },
+    paymentIntents: { retrieve: async (id: string) => ({ id, status: 'succeeded' }) },
   };
   return { getStripeServer: async () => client };
 });
@@ -196,20 +196,16 @@ describe('paid payments settle whatever the order of cart change, Stripe update 
     expect(await savedOrder(open.id)).toMatchObject({ status: 'completed', amount, payment_line_items: [{ quantity: amount / 10000 }] });
   });
 
-  it('the old session is paid between the cart change and the Stripe update: old 10000 and the new session both settle', async () => {
+  it('settles only the original session when payment finishes during the cart change', async () => {
     const open = await openCheckout();
     let oldPayment: FakeSession | null = null;
     stripe.onUpdate = async (id) => { oldPayment = pay(id); throw new Error('This Checkout Session is no longer open'); };
     const response = await post({ quantity: 2, clientSecret: open.clientSecret, bindingToken: open.bindingToken });
-    expect(response.status).toBe(200);
-    const next = await response.json() as { checkoutSessionId: string };
-    expect(next.checkoutSessionId).not.toBe(open.id);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
     expect(oldPayment!.amount_total).toBe(10000);
     expect(await settle(oldPayment!)).toMatchObject({ processed: true });
     expect(await savedOrder(open.id)).toMatchObject({ status: 'completed', amount: 10000, payment_line_items: [{ quantity: 1 }] });
-    const newPayment = pay(next.checkoutSessionId);
-    expect(newPayment.amount_total).toBe(20000);
-    expect(await settle(newPayment)).toMatchObject({ processed: true });
   });
 
   it.each([
@@ -224,7 +220,8 @@ describe('paid payments settle whatever the order of cart change, Stripe update 
       throw Object.assign(new Error('Request timed out'), { type: 'StripeConnectionError' });
     };
     const response = await post({ quantity: 2, clientSecret: open.clientSecret, bindingToken: open.bindingToken });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_PAID' });
     expect(payment!.amount_total).toBe(amount);
     expect(await settle(payment!)).toMatchObject({ processed: true });
     expect(await savedOrder(open.id)).toMatchObject({ status: 'completed', amount });

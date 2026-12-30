@@ -442,7 +442,11 @@ export async function POST(request: NextRequest) {
         if (session.payment_status === 'paid') {
           result = await handleCheckoutSessionCompleted(session, supabase);
         } else {
-          result = { processed: true, message: 'Skipped: payment not yet paid' };
+          // A renewal keeps its slot while the bank decides; a forgotten order is still released later.
+          const { error } = await supabase.from('payment_transactions')
+            .update({ expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() })
+            .eq('session_id', session.id).eq('status', 'pending').not('metadata->sellf_renewal', 'is', null);
+          result = { processed: !error, message: error ? 'Unable to keep the pending renewal' : 'Skipped: payment not yet paid' };
         }
         break;
       }

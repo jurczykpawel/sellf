@@ -10,6 +10,7 @@
  *   `price_changed` (promotion ended or price changed while paying), `bump_unavailable` (an order bump was deleted),
  *   `currency_changed` (product currency changed), `below_minimum` (pay-what-you-want minimum raised) and
  *   `order_mismatch` (the saved order differs from the charge; the saved order is granted).
+ * - renewal_access_changed: held in the completion transaction for review without granting a new period.
  * - the same reasons without an order: the charge is below what the product or saved order requires and no earlier
  *   price explains it (or the currency differs), so nothing is granted automatically. The RPC rejects it with
  *   `reconciliation_reason`; the webhook records it here (`recordHeldPayment`) and acknowledges the event: the
@@ -27,6 +28,7 @@
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
  * @see src/components/admin/PaymentsReconciliationPanel.tsx
  */
+import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -47,7 +49,7 @@ export interface ReconciliationPayment {
 }
 
 export type PaymentReconciliationReason = 'product_deleted' | 'coupon_not_redeemed' | 'price_changed'
-  | 'bump_unavailable' | 'currency_changed' | 'below_minimum' | 'order_mismatch';
+  | 'renewal_access_changed' | 'bump_unavailable' | 'currency_changed' | 'below_minimum' | 'order_mismatch';
 
 export interface PaymentToReconcile {
   id: string;
@@ -111,7 +113,7 @@ interface RecordedDisputes {
 }
 
 const REASONS: ReadonlySet<string> = new Set<PaymentReconciliationReason>(['product_deleted', 'coupon_not_redeemed',
-  'price_changed', 'bump_unavailable', 'currency_changed', 'below_minimum', 'order_mismatch']);
+  'renewal_access_changed', 'price_changed', 'bump_unavailable', 'currency_changed', 'below_minimum', 'order_mismatch']);
 
 /** Records a paid payment that has no order (one record per payment). Returns false without a payment id. */
 async function recordPaymentWithoutOrder(db: Db, payment: ReconciliationPayment, reason: PaymentReconciliationReason): Promise<boolean> {
@@ -197,6 +199,9 @@ export async function resolveRefundedPaymentWithoutOrder(
   if (recorded.error) throw new Error('Reconciliation record unavailable');
   // An order was saved meanwhile: Stripe redelivers and the refund goes to the order.
   if (!recorded.data) return { processed: false, message: 'Payment order saved meanwhile; retry required' };
+  // The money is back, so the held renewal order stops blocking a new checkout.
+  if (fullyRefunded && details.reason === 'renewal_access_changed' && details.session_id
+    && !(await abandonPendingCheckoutSession(db, details.session_id)).success) throw new Error('Held order unavailable');
   return { processed: true, message: fullyRefunded ? 'Refunded payment without an order; reconciliation resolved'
     : 'Partial refund of a payment without an order recorded' };
 }

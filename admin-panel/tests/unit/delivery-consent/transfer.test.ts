@@ -9,7 +9,8 @@ vi.mock('@/lib/orders/transfer-mail', () => ({ sendOrderNotice: vi.fn() }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mocks.rpc, from: (table: string) => {
   const data = table === 'products' ? mocks.product : { bank_transfer_enabled: true, bank_account_holder: 'Example', bank_account_number: 'PL61109010140000071219812874' };
-  const query = { select: () => query, eq: () => query, single: async () => ({ data, error: null }) }; return query;
+  const query = { select: () => query, eq: () => query, like: () => query, is: () => query, order: () => query,
+    data: [], count: 0, error: null, single: async () => ({ data, error: null }) }; return query;
 } }) }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ collect_terms_of_service: false }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: '30000000-0000-4000-8000-000000000001', email: 'marek@example.com' } } }) } }) }));

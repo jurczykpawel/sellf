@@ -221,6 +221,7 @@ export function buildSubscriptionRenewalUpcomingPayload(input: BaseInput & {
 
 export function buildInvoicePaidPayload(input: BaseInput & {
   order?: { id: string; orderNumber: number | null };
+  taxMismatch?: unknown;
   invoice: Stripe.Invoice;
   subscriptionId: string;
   /** The paid subscription; adds status and stripeCustomerId as in subscription.created. */
@@ -228,6 +229,7 @@ export function buildInvoicePaidPayload(input: BaseInput & {
   /** Order-level VAT snapshot for this invoice (net/tax in MAJOR units, matching amountPaid). */
   taxSnapshot?: OrderTaxSnapshot;
 }) {
+  const { taxMismatch } = input;
   const inv = input.invoice;
   const period = getPaidInvoicePeriod(inv, input.subscriptionId);
   const snap = input.taxSnapshot;
@@ -257,6 +259,7 @@ export function buildInvoicePaidPayload(input: BaseInput & {
       stripeInvoiceId: inv.id,
       orderId: input.order?.id ?? null,
       orderNumber: input.order?.orderNumber ?? null,
+      ...((taxMismatch === 'country' || taxMismatch === 'tax_id' || taxMismatch === 'both') && { taxMismatch }),
       amountPaid: fromMinor(inv.amount_paid, inv.currency || 'usd'),
       currency: (inv.currency || 'usd').toUpperCase(),
       hostedInvoiceUrl: inv.hosted_invoice_url ?? null,

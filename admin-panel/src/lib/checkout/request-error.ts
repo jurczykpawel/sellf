@@ -1,6 +1,10 @@
 /** Code of a cart change refused while another one updates the same session (HTTP 409); retry. */
 export const CHECKOUT_UPDATE_IN_PROGRESS = 'CHECKOUT_UPDATE_IN_PROGRESS';
 
+export const CHECKOUT_PAYMENT_ACTION = 'CHECKOUT_PAYMENT_ACTION';
+export const CHECKOUT_PAYMENT_PENDING = 'CHECKOUT_PAYMENT_PENDING';
+export const CHECKOUT_PAYMENT_PAID = 'CHECKOUT_PAYMENT_PAID';
+
 /**
  * Buyer-facing message for a failed checkout request. Server texts are English, so a
  * 5xx always falls back to the localized message and known error codes use their

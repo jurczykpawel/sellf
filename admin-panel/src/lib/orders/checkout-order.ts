@@ -8,6 +8,7 @@
  * @see docs/agents/features/order-placement-and-checkout.md
  */
 import type Stripe from 'stripe';
+import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { chargedBumpPrice } from '@/lib/orders/bump-offer';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
@@ -25,6 +26,7 @@ import {
 } from '@/lib/services/checkout-line-items';
 import { paymentModeError, salesMode } from '@/lib/orders/payment-mode';
 import type { PaymentModeProduct } from '@/lib/orders/payment-mode';
+import { renewalRef } from '@/lib/orders/renewal-checkout';
 import { placeOrder } from '@/lib/orders/place-order';
 import { readProductLocalizations } from '@/lib/products/localized-read';
 import { ATTRIBUTION_REF_KEY } from '@/lib/attribution/store';
@@ -63,6 +65,7 @@ export interface CheckoutOrderCoupon {
 
 export interface CheckoutOrderInput {
   uiMode: CheckoutUiMode;
+  renewal?: RenewalOffer;
   fx?: CheckoutFX;
   product: CheckoutOrderProduct;
   /** Price of one unit before coupon: the event tier or the effective (sale) price, resolved by the entry. */
@@ -91,7 +94,7 @@ export interface CheckoutOrderInput {
   paymentConfig: PaymentMethodConfig | null;
 }
 
-export type CheckoutOrderFailure = { ok: false; status: number; error: string; code?: string };
+export type CheckoutOrderFailure = { ok: false; status: number; error: string; code?: string; reason?: string; offer?: RenewalOffer };
 
 export interface CheckoutOrderPricing {
   ok: true;
@@ -179,6 +182,7 @@ export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPric
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
   }
   const orderLines = buildOrderSnapshotLines(specs, {
+    mainDuration: input.renewal?.duration_days,
     orderBumpIds: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.orderBumpId])),
     accessOverrides: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.accessDuration])),
   }).map(snapshot => input.event && snapshot.item_type === 'main_product' ? { ...snapshot, session_id: input.event.sessionId } : snapshot);
@@ -228,6 +232,7 @@ function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrderPricin
     custom_amount: pricing.isPwyw ? pricing.basePrice.toString() : '',
     is_pwyw: pricing.isPwyw ? 'true' : 'false',
     ...input.metadata,
+    ...(input.renewal ? { sellf_renewal: 'true' } : {}),
     ...(input.attributionRef ? { [ATTRIBUTION_REF_KEY]: input.attributionRef } : {}),
   };
 }
@@ -312,6 +317,7 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
       : { metadata: instanceMetadata },
   };
   if (input.uiMode === 'elements') {
+    if (config.tax_mode === 'stripe_tax') params.tax_id_collection = { enabled: true };
     applyProductPagePaymentMethods(params, input.paymentConfig, pricing.currency);
     if (input.event || input.limited) params.expires_at = now() + (input.event ? 1800 : LIMITED_SESSION_SECONDS);
   } else {
@@ -355,6 +361,7 @@ export function pendingCheckoutOrder(
       : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     metadata: {
       ...metadata,
+      ...(input.renewal ? { sellf_renewal: { access_id: input.renewal.access_id, access_version: input.renewal.access_version } } : {}),
       ...(input.event ? { event_ip: input.event.ip } : {}),
       // Sale units of a converted order are counted by the price in the product currency (0: a chosen amount).
       ...(pricing.fx ? { fx_rounding: pricing.fxRounding, base_unit_price: input.customAmount === undefined ? input.unitPrice : 0 } : {}),
@@ -401,13 +408,18 @@ export async function openCheckoutOrder(
     if (managed) return unavailable();
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
   }
-  const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id });
+  const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id,
+    renewal: input.renewal && renewalRef(input.renewal) });
   let failure: { error?: string; status?: number; code?: string } | null = null;
   let refused: CheckoutOrderFailure | null = null;
   try {
     await beforePlacement?.(created.id);
     const placed = await placeOrder(dataClient, pendingCheckoutOrder(input, pricing, session.metadata, created), pricing.orderLines);
-    if (!placed.success) { failure = placed; throw new Error(placed.error); }
+    if (!placed.success) {
+      failure = placed;
+      refused = placed.refusal ?? null;
+      throw new Error(placed.error);
+    }
     refused = await afterPlacement?.(created.id, created.expires_at) ?? null;
     if (refused) throw new Error(refused.error);
   } catch (error) {

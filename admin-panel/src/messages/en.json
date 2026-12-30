@@ -22,6 +22,7 @@
     "currencies": "Buyer currencies",
     "currency": "Currency",
     "rate": "Exchange rate before margin",
+    "fixedRate": "Fixed rate",
     "countries": "Buyers from",
     "more": "Show all currencies ({count})",
     "less": "Show fewer currencies",
@@ -390,6 +391,7 @@
     },
     "showSupporterName": "Show my first name in the supporters list",
     "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
+    "taxTotalChanged": "Your total changed after tax was calculated. Review it and confirm again.",
     "cartChanged": "Your cart has changed. Review it before paying again.",
     "invoiceSection": {
       "wantInvoice": "I want a company invoice",
@@ -550,6 +552,11 @@
       "endToast": "End of funnel - no further steps"
     },
     "loadError": "Failed to load checkout. Please try again later.",
+    "startOver": "Start over",
+    "cancelingPaymentNote": "We’re canceling your previous payment attempt. This may take a moment.",
+    "bankApprovalNote": "We’ll wait up to 90 seconds for bank approval. Starting over cancels this attempt.",
+    "checkingPayment": "Checking your payment",
+    "checkingPaymentNote": "Please don’t pay again. We’ll show you the result as soon as your bank responds.",
     "createSessionError": "Failed to create checkout session",
     "couponOwnedProduct": "You already have access to this product, so a 100% coupon cannot be used. Remove the coupon to buy only the add-ons.",
     "amountBelowMinimum": "This product cannot be purchased right now. The seller needs to correct its price.",
@@ -1618,6 +1625,7 @@
     }
   },
   "productView": {
+    "courseBroken": "We cannot show the lessons of this course right now. Refresh the page in a moment or contact the seller.",
     "playerControls": {
       "playTooltip": "Play",
       "pauseTooltip": "Pause",
@@ -1786,6 +1794,37 @@
     "bundle": {
       "includesHeading": "This bundle includes"
     }
+  },
+  "accessRenewal": {
+    "title": "Access renewal",
+    "enable": "Let buyers renew expired access",
+    "price": "Renewal price ({currency})",
+    "duration": "Number of days",
+    "after": "Allow renewals after sales end",
+    "inherit": "Leave fields blank to use the current product price and default access period.",
+    "example": "The buyer will pay {price} for {days, plural, one {# day} other {# days}}.",
+    "currency": "Enter a new price in {currency} or clear the renewal price.",
+    "renewal_enabled": "Choose a fixed-price one-time product without bundles, events, tips, participants or multiple units.",
+    "auto_grant_duration_days": "Set default access to 1–3650 days.",
+    "renewal_duration_days": "Enter 1 to 3650 whole days.",
+    "renewal_price": "Enter at least {min} using the correct number of decimal places for the currency.",
+    "expired": "Expired access",
+    "until": "Expired {date}",
+    "closed": "Sales have ended",
+    "renew": "Renew for {days, plural, one {# day} other {# days}} at {price}",
+    "net": "{price} net",
+    "free_available": "Claim again for free",
+    "disabled": "The seller does not offer renewals.",
+    "unavailable": "Renewal is currently unavailable.",
+    "payment_pending": "Waiting for your bank transfer",
+    "disputed": "Access is paused until the payment dispute is resolved.",
+    "read_error": "We could not check the offer. Refresh the page to try again.",
+    "back": "Back to my products",
+    "summary": "Renew access for {days, plural, one {# day} other {# days}}",
+    "changed": "The offer has changed. Check the new terms and confirm payment again.",
+    "pending": "Payment is open in another tab or on another device. Return there to pay or close the previous checkout and continue here.",
+    "close": "Close previous checkout",
+    "paid": "Payment received. Please wait for access to be granted."
   },
   "myProducts": {
     "accessPaused": "The seller has paused access to this product. Your purchase remains saved.",
@@ -2098,6 +2137,7 @@
       "updateSuccess": "Product \"{name}\" was successfully updated",
       "savedWithWarnings": "Saved “{name}”, but its categories, tags or OTO offer were not saved. Open the product and save it again.",
       "updateError": "Failed to update product",
+      "staleProductError": "Someone else changed this product in the meantime. Your changes are still in the form. To save them, open the product again in a new tab and copy them over.",
       "loadError": "Could not load the product. Try again.",
       "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
@@ -2381,6 +2421,61 @@
         "url": "URL",
         "remove": "Remove",
         "addContentItem": "Add Content Item",
+        "course": {
+          "organize": "Arrange into sections",
+          "organizeQuestion": "Arrange the list into a course: one section and one lesson for each material ({count}). You can change everything before saving.",
+          "organizeConfirm": "Arrange",
+          "untitled": "Untitled",
+          "language": "Lesson language",
+          "langPl": "Polish",
+          "langEn": "English",
+          "backToList": "Back to the list",
+          "confirmList": "Go back to a plain list? The split into lessons and languages disappears. All materials ({count}) stay, in course order.",
+          "confirmRedirect": "A redirect removes the course: {lessons, plural, one {# lesson} other {# lessons}} and {count, plural, one {# material} other {# materials}}.",
+          "removeCourse": "Remove the course and redirect",
+          "keepCourse": "Keep the course",
+          "section": "Section {n}",
+          "newSection": "New section",
+          "addSection": "Add section",
+          "removeSection": "Delete section",
+          "lessonTitle": "Lesson title",
+          "addLesson": "Add lesson",
+          "removeLesson": "Delete lesson",
+          "materials": "Materials",
+          "material": "Material {n}",
+          "addMaterial": "Add material",
+          "visible": "Visible to the buyer",
+          "up": "Move up",
+          "down": "Move down",
+          "move": "Move",
+          "add": "Add",
+          "moveTo": "Move to…",
+          "linkTranslation": "Link to a translation",
+          "noTranslation": "Not a translation",
+          "noSections": "There are no lessons in this language yet.",
+          "confirmRemove": "Delete “{name}”? {count, plural, one {# material} other {# materials}} will be lost.",
+          "sectionPosition": "Section {n} of {total}",
+          "lessonPosition": "Lesson {n} of {total}",
+          "materialPosition": "Material {n} of {total}",
+          "materialMoved": "Moved to lesson {lesson}, material {n} of {total}",
+          "kinds": {
+            "video_embed": "Video",
+            "markdown_text": "Text",
+            "external_link": "Link",
+            "download_link": "File",
+            "prompt": "Prompt",
+            "image": "Image"
+          },
+          "errors": {
+            "title_length": "Enter a title (up to 200 characters, 100 for a section).",
+            "invalid_url": "Enter a full https:// address that works for this type.",
+            "invalid_markdown": "Enter the text.",
+            "invalid_image": "Every image needs a description and an https:// address.",
+            "lesson_items_count": "A lesson needs 1 to 30 materials.",
+            "too_large": "The course is too large to save.",
+            "other": "This field was refused ({code})."
+          }
+        },
         "advancedSettings": "Advanced Settings",
         "productActive": "Product is active and visible to users",
         "archivedActiveHint": "This product is in the archive. Restore it from the product list before activating it.",
@@ -3583,7 +3678,7 @@
         "title": "{count, plural, one {# paid payment needs your decision} other {# paid payments need your decision}}",
         "help": "Stripe charged these payments, but each needs your decision. With an order link: the order is saved at the amount the buyer paid and access is granted, but not exactly as priced (for example, the coupon was no longer valid for the buyer, or the price, an order bump or the saved order changed while they were paying), so keep the order or refund it from its details. Without an order link: nothing was granted (the product was deleted, or the buyer paid less than the price or in another currency and no earlier price explains it), so refund the payment in Stripe (a full refund removes it from this list) or grant access manually. After you decide (kept the order, refunded it or granted access), mark the payment as decided to remove it from this list.",
         "payment": "Stripe payment", "email": "Buyer", "amount": "Amount", "product": "Product", "reason": "Reason", "recorded": "Recorded",
-        "reasons": { "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted", "priceChanged": "Price changed during payment", "bumpUnavailable": "Order bump removed during payment", "currencyChanged": "Product currency changed during payment", "belowMinimum": "Amount below the new minimum", "orderMismatch": "Order details do not match" },
+        "reasons": { "renewalAccessChanged": "Access changed during renewal", "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted", "priceChanged": "Price changed during payment", "bumpUnavailable": "Order bump removed during payment", "currencyChanged": "Product currency changed during payment", "belowMinimum": "Amount below the new minimum", "orderMismatch": "Order details do not match" },
         "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "markResolvedOrder": "Mark as decided: order #{number}", "markResolvedPayment": "Mark as decided: payment {payment}", "productDeleted": "Product deleted", "allResolved": "Every payment awaiting a decision is decided", "resolveFailed": "Could not mark the payment as decided. Try again.",
         "dispute": "Dispute: {status}, {amount}, reason: {reason}, opened {date}",
         "disputeTitle": "Dispute", "disputeError": "Could not load disputes.",
@@ -3598,6 +3693,7 @@
         "mailSent": "Sent {date}", "mailPending": "Not sent yet"
       },
       "orderDetails": {
+        "taxMismatch": "Stripe reported a different {field, select, country {buyer country} tax_id {VAT number} other {buyer country and VAT number}} than checkout. Check the tax charged and the invoice.",
         "title": "Checkout data",
         "missing": "Checkout details are incomplete.",
         "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer", "form": "Paid without submitting the form: no terms acceptance or required answers"},
@@ -4160,6 +4256,22 @@
       }
     },
     "shop": {
+      "logo": {
+        "label": "Shop logo",
+        "choose": "Choose file",
+        "change": "Change logo",
+        "remove": "Remove",
+        "saving": "Saving…",
+        "help": "PNG, JPG or WebP, up to 1 MB. A square works best, e.g. 512 × 512. It appears in the emails to your customers and in the customer panel.",
+        "saved": "Logo saved",
+        "removed": "Logo removed",
+        "saveError": "The logo could not be saved. Try again.",
+        "errors": {
+          "type": "Choose a PNG, JPG or WebP file.",
+          "size": "The file is larger than 1 MB. Choose a smaller one.",
+          "broken": "This file is not a readable image. Choose another one."
+        }
+      },
       "title": "Shop Configuration",
       "subtitle": "Basic shop settings and preferences",
       "shopName": "Shop Name",
@@ -4871,7 +4983,7 @@
         "checkout_sessions": "Checkout, cart changes and closing abandoned payments",
         "payment_intents": "Payment status and buyer details saved on the payment",
         "subscriptions": "Subscriptions: start, cancel, resume, and cancel after a refund",
-        "invoices": "Subscription renewals and payments waiting for confirmation",
+        "invoices": "Subscription renewals, payments waiting for confirmation and closing an unpaid first invoice",
         "disputes": "Payment disputes (chargebacks)",
         "products": "Stripe products for subscriptions",
         "prices": "Subscription prices and price changes",
@@ -7705,5 +7817,24 @@
       "VI": "from the US Virgin Islands",
       "XK": "from Kosovo"
     }
+  },
+  "course": {
+    "start": "Start",
+    "contents": "Lessons",
+    "skip": "Skip the lesson list",
+    "language": "Lesson language",
+    "begin": "Start with:",
+    "minutes": "{count} min",
+    "readingMinutes": "{count} min read",
+    "position": "Lesson {number} of {total}",
+    "inThisLesson": "In this lesson",
+    "neighbours": "Previous and next lesson",
+    "previous": "Previous",
+    "next": "Next",
+    "untranslated": "This lesson is not available in {lang, select, pl {Polish} other {English}} yet.",
+    "unknown": "There is no such lesson. Choose one from the list.",
+    "noneInLanguage": "There are no lessons in {lang, select, pl {Polish} other {English}} yet",
+    "showOther": "Show lessons in {lang, select, pl {Polish} other {English}}",
+    "none": "No lessons are published yet"
   }
 }

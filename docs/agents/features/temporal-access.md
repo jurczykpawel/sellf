@@ -79,6 +79,61 @@ Grant wrappers preserve the requested unlimited independent grant in a scoped `s
 
 Imported access (`grant_source = 'import'`) keeps its source dates; `zz_mark_imported_expiry_notified` (BEFORE INSERT only) sets `expiry_notified_at` when the end date is already past, so the expiry job never announces a historical expiry. The import RPC only inserts grants, never updates existing ones (`access_exists` conflict). A later purchase and its refund or dispute remove only that purchase's period: an imported 30-day order stays 30 days, an imported access without an end stays without one (`import-access-terms.integration.test.ts`).
 
+## Access renewal after expiry
+
+At `access_expires_at <= now()` access has expired in SQL, `filterActiveAccess` and `decideProductAccessOutcome`.
+The server calls `getAccessRenewalOffer(productId)` in `lib/access/renewal.ts`. It obtains the confirmed user from
+`auth.getUser()` and calls the service-only `access_renewal_offer(p_user_id, p_product_id)`. The result is
+`{access_id, access_version, unit_price, currency, duration_days}` or `{reason}`. A failed read yields no offer.
+The [checkout](order-placement-and-checkout.md#access-renewal-checkout) uses the offer for explicit renewal requests.
+The shared `private.renewal_access` checks the account and period independently of the current product settings.
+For a paid pending order, `_complete_stripe_payment_with_holds` checks that right under lock against the
+saved access ID and version. A missing or changed right puts the payment on the reconciliation list
+(`renewal_access_changed`) without granting a period. Further deliveries keep that decision. Already
+completed orders follow normal deduplication. A full refund of such a held payment abandons its pending order, so
+the buyer can [check out again](order-placement-and-checkout.md#access-renewal-checkout). Only the owner's
+functions call `private.renewal_access` and `private.lock_renewal_access`; `service_role` has no EXECUTE.
+
+`_order_grant_and_record` passes the saved main line duration, including inherited days, to
+`grant_product_and_bundle_components`. The new period starts at grant time. Product edits and the sale
+deadline after payment leave the agreed term intact. License duration follows `license_duration_days`.
+A full refund or lost dispute removes only this source. A win restores its original term.
+
+- Require the account's own expired row and a finite end at or before now from
+  `access_entitled_end(user, product, NULL)` with `live = false`. Revocation removes the row. A component needs
+  its own grant. An open unresolved dispute blocks the grant by ID in the snapshot or the order term, including
+  disputes opened after expiry. A partial refund leaves the period in place.
+- For products with renewal enabled, `revoke_order_product_access` keeps the row when a full refund leaves a
+  valid expired period. Recalculation can set the row's end to the start of the refunded grant. In that case
+  the earlier period must have ended before that start. A zero-length grant alone never qualifies.
+- The active, unarchived product must have reached `available_from`. At and after `available_until` only
+  `renewal_after_sale` allows renewal. The ordinary purchase window and `allow_repeat_purchase` stay independent.
+- `validate_product_renewal` and the product DTO check the merged settings. When enabled, require a fixed-price
+  one-time product with 1–3650 days, a single unit and no participants, event, tip jar or whole bundle.
+  Null price follows the current price including active sales (`is_sale_price_active`, as in `getEffectiveUnitPrice`),
+  so a set `sale_price` must be chargeable too, also after the sale ended or sold out. The trigger fires only for the
+  columns it checks: refunds and sale counter changes never fail on it.
+  Null duration uses `auto_grant_duration_days`. A free product requires an explicit paid renewal price.
+- Refusals besides the ones above: `free_available` (the product is on ordinary sale at 0, so the free claim comes
+  first; after `available_until` the offer works as usual) and `payment_pending` (the only source of the expired access
+  is a transfer still awaiting payment; another paid order or a grant by hand keeps the offer).
+- A deadline the seller moved into the past still allows renewal; removing the access blocks it. A refund made before
+  renewal was enabled deleted the row with its earlier period, so that buyer gets no offer.
+- A refund that keeps the row sends `access.updated` (`statusAfter: "expired"`), no `access.revoked` or `access.expired`.
+- Tests in `tests/unit/access/renewal*.test.ts` and `tests/api/product-renewal.test.ts`.
+
+### Renewal screens
+
+- In the product editor, **What the buyer gets** → **Access renewal** uses the merged product validator.
+  The editor remembers the currency of an explicit amount until it is retyped or cleared.
+- `getExpiredAccess()` reads the signed-in buyer's expired rows separately, newest first. It projects translated
+  names and decisions for `ExpiredAccess`, shared with `ProductExpiredState`. The active count stays independent.
+  An offer, open dispute or unpaid transfer can resolve an expired product before the sale-window 404.
+  The separate `repurchase=1` path remains for an expired key with active access.
+- `/{locale}/checkout/{slug}/renew` is dynamic and noindex. Only a fresh offer opens the shop form.
+  The receipt returns to the product and the granted date, skipping the ordinary post-sale redirect.
+  See [Access renewal](../../../docs-site/src/content/docs/access-renewal.md) and `tests/access-renewal.spec.ts`.
+
 ## Access from a subscription
 
 `subscription_can_open_access(id)` is the only rule for opening access: status `active` or `trialing` and not

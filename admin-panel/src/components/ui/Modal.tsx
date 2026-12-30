@@ -59,15 +59,15 @@ export const ModalHeader: React.FC<ModalHeaderProps> = ({
   return (
     <div className="px-6 py-3 border-b border-sf-border bg-sf-raised">
       <div className="flex items-start justify-between">
-        <div className="flex items-center space-x-3">
+        <div className="flex min-w-0 items-center space-x-3">
           {icon && (
             <div className="flex-shrink-0 p-1.5 bg-sf-base">
               {icon}
             </div>
           )}
-          <div>
-            <div className="flex items-center space-x-3">
-              <h3 className="text-lg font-semibold text-sf-heading">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="min-w-0 break-words text-lg font-semibold text-sf-heading">
                 {title}
               </h3>
               {badge && (

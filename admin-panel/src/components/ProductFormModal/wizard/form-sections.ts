@@ -23,6 +23,7 @@ const FIELD_SECTION: Record<string, FormSectionId> = {
   stripe_tax_code: 'basics',
   content_url: 'delivery',
   bundleItemIds: 'delivery',
+  renewal_price: 'delivery',
   license_tier: 'delivery',
   license_duration_days: 'delivery',
   checkout_profile: 'cart',

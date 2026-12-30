@@ -21,7 +21,6 @@ vi.mock('@/lib/actions/payment', () => ({ processRefund: vi.fn() }));
 vi.mock('@/lib/actions/payment-details', () => ({ getPaymentDetailSections: m.sections }));
 vi.mock('@/components/admin/BankTransferSection', () => ({ default: ({ onRefresh }: { onRefresh: () => Promise<void> }) => createElement('button', { onClick: () => void onRefresh() }, 'accept-late') }));
 vi.mock('@/components/admin/InvoiceSection', () => ({ default: () => null }));
-vi.mock('@/components/admin/OrderDetailsSection', () => ({ default: () => null }));
 afterEach(() => { cleanup(); m.sections.mockReset(); });
 
 const event = (status: string) => ({ success: true, data: { quantity: 1, status, purchased_starts_at: null,
@@ -40,8 +39,14 @@ it('reads every section with one request and again after an order action', async
   expect(screen.getByText('statuses.confirmed')).toBeTruthy();
 });
 
-async function openDetails() {
-  const tx = { id: crypto.randomUUID(), product_id: 'p', amount: 5000, currency: 'PLN', status: 'cancelled', created_at: '2026-12-12', metadata: {} } as PaymentTransaction;
+it('shows the saved tax warning in the payment dialog', async () => {
+  m.sections.mockResolvedValueOnce(sections('confirmed'));
+  await openDetails({ tax_mismatch: 'country' });
+  expect(screen.getByText('taxMismatch').getAttribute('role')).toBe('alert');
+});
+
+async function openDetails(metadata = {}) {
+  const tx = { id: crypto.randomUUID(), product_id: 'p', amount: 5000, currency: 'PLN', status: 'cancelled', created_at: '2026-12-12', metadata } as PaymentTransaction;
   render(createElement(PaymentTransactionsTable, { transactions: [tx], onRefreshData: async () => {} }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'details' })); });
 }

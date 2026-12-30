@@ -46,7 +46,7 @@ export function decideProductAccessOutcome(
   // Existing buyers keep their content even after the sale window closes.
   if (userAccess) {
     const expiresAt = userAccess.access_expires_at ? new Date(userAccess.access_expires_at) : null;
-    if (expiresAt && expiresAt < now) {
+    if (expiresAt && expiresAt <= now) {
       return { kind: 'render-expired', userAccess };
     }
     return { kind: 'render-content', userAccess };

@@ -59,7 +59,7 @@ export async function findReusableCheckoutSession(
     const marker = readStripeInstanceMarker(session);
     if (marker !== null && !await isOwnStripeMarker(marker)) return null;
     const paymentIntent = session.payment_intent;
-    const reusable = session.status === 'open' && session.mode === 'payment' && session.ui_mode === 'elements'
+    const reusable = !metadata.sellf_renewal && session.status === 'open' && session.mode === 'payment' && session.ui_mode === 'elements'
       && (!ctx.currency || !session.currency || session.currency.toUpperCase() === ctx.currency)
       && session.expires_at - Date.now() / 1000 >= MIN_REMAINING_SECONDS
       && metadata.product_id === ctx.productId

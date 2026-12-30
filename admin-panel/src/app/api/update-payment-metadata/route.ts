@@ -15,13 +15,15 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { assertStripeObjectOwnership } from '@/lib/api/ownership';
+import { checkRenewal } from '@/lib/orders/renewal-checkout';
+import { checkoutExpirationProblem, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { prepareBuyerTaxIdentity } from '@/lib/stripe/buyer-tax-check';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
-import { shouldForwardTaxIdentityToStripe } from '@/lib/checkout/invoice-form-logic';
+import { shouldForwardTaxIdentityToStripe, taxCountry } from '@/lib/checkout/invoice-form-logic';
 import {
   validateCustomFieldDefinitions,
 } from '@/lib/validations/custom-checkout-fields';
@@ -32,7 +34,7 @@ import { consentGroups, DELIVERY_CONSENT_CODE, hasConsent } from '@/lib/orders/d
 import { consentRecord, DELIVERY_CONSENT_PRODUCT_COLUMNS, localizedConsentProducts, orderConsentProducts } from '@/lib/orders/delivery-consent-server';
 import { buildBuyerDetails, BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
 import type { BuyerDetails } from '@/lib/payment/buyer-details';
-import { invoiceSectionFromFlatFields, validateInvoiceSection } from '@/lib/checkout/invoice-section';
+import { invoiceSectionFromFlatFields, invoiceSectionSchema, validateInvoiceBuyer, validateInvoiceSection } from '@/lib/checkout/invoice-section';
 import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
 import { saveOrderRecipient, toStoredRecipient } from '@/lib/payment/order-recipient';
 import type { StoredRecipient } from '@/lib/payment/order-recipient';
@@ -83,7 +85,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sourceOk = await checkRateLimit('update_payment_metadata', 5, 1);
+    const preview = new URL(request.url).searchParams.get('taxPreview') === '1';
+    const sourceOk = preview ? await checkRateLimit('checkout_tax_preview', 20, 1)
+      : await checkRateLimit('update_payment_metadata', 5, 1);
     if (!sourceOk) {
       return NextResponse.json(
         { success: false, error: 'Too many requests. Please try again later.' },
@@ -94,6 +98,7 @@ export async function POST(request: NextRequest) {
     // 3. Parse and validate request
     const {
       moduleValues,
+      omitTaxId,
       consent,
       email,
       locale,
@@ -162,7 +167,9 @@ export async function POST(request: NextRequest) {
     // Verify HMAC binding. The token is computed at session-creation time
     // over (stripe_object_id, user_id, product_id) with a server secret;
     // a leaked clientSecret alone is no longer enough to mutate metadata.
+    const renewal = bindingToken.startsWith('r.') ? bindingToken.split('.')[1] : undefined;
     const bindingOk = verifyCheckoutBinding(bindingToken, {
+      renewal,
       stripeObjectId,
       userId: sessionUserId,
       productId,
@@ -175,6 +182,14 @@ export async function POST(request: NextRequest) {
     }
 
     const checkoutConfig = await getCheckoutConfig();
+    const stripeTax = shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode);
+    if (preview) {
+      const parsed = invoiceSectionSchema.safeParse(invoice);
+      if (!stripeTax || !parsed.success || !parsed.data.want) return NextResponse.json({ taxId: null });
+      const { party } = validateInvoiceBuyer(parsed.data.buyer, parsed.data.mode);
+      const tax = await prepareBuyerTaxIdentity(await getStripeServer(), { country: party.country, taxId: party.nip });
+      return NextResponse.json({ taxId: tax.taxId });
+    }
     if (shouldShowTosCheckbox(checkoutConfig.collect_terms_of_service, !sessionUser) && termsAccepted !== true) {
       return NextResponse.json({ success: false, error: 'Terms acceptance required' }, { status: 400 });
     }
@@ -242,7 +257,7 @@ export async function POST(request: NextRequest) {
 
       stripeMetadata = session.metadata ?? {};
       sessionExpiresAt = session.expires_at;
-      // Stripe Tax sessions carry a customer instead, created for the address given at opening.
+      // A subscription can carry a Customer instead of customer_email.
       sessionEmail = session.customer_email || (session.customer && session.metadata?.email) || null;
       stripeTaxCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
     } else {
@@ -308,6 +323,7 @@ export async function POST(request: NextRequest) {
     // a checkout profile validates its modules; every other checkout runs the invoice section,
     // also when an older client sends the flat fields.
     const usesProfile = !isSubscription && profileProduct?.checkout_profile != null;
+    const personCountry = taxCountry(country);
     let standard: { buyer: BuyerDetails; metadata: Record<string, string>; recipientToStore: StoredRecipient | null } | null = null;
     if (!usesProfile) {
       if (typeof fullName === 'string' && fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) {
@@ -322,7 +338,6 @@ export async function POST(request: NextRequest) {
       );
       if (!section.ok) return NextResponse.json({ success: false, errors: section.errors }, { status: 422 });
       const party = section.buyer;
-      const personCountry = typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : 'PL';
       const buyer = buildBuyerDetails(party
         ? { firstName, lastName, fullName, termsAccepted, needsInvoice: true, buyerType: 'organization', nip: party.nip, companyName: party.company_name, address: party.address, city: party.city, postalCode: party.postal_code, country: party.country }
         : { firstName, lastName, fullName, termsAccepted, needsInvoice: false, buyerType: 'person', country: personCountry }, 'checkout');
@@ -346,6 +361,28 @@ export async function POST(request: NextRequest) {
         },
       };
     }
+    const checkBeforePayment = async () => {
+      if (!renewal) return null;
+      const admin = createAdminClient();
+      const { data: line, error } = await admin.from('payment_line_items')
+        .select('unit_price,currency,access_duration_override,payment_transactions!inner(session_id,status,user_id)')
+        .eq('payment_transactions.session_id', stripeObjectId).eq('payment_transactions.status', 'pending')
+        .eq('payment_transactions.user_id', sessionUserId!).eq('item_type', 'main_product').single();
+      if (error || !line?.access_duration_override) return NextResponse.json({ success: false, error: 'Order unavailable' }, { status: 409 });
+      const checked = await checkRenewal(productId, {
+        shown_unit_price: line.unit_price, currency: line.currency, shown_days: line.access_duration_override,
+        access_version: Number(renewal.split(':')[1]),
+      }, renewal);
+      if (!checked.ok) {
+        const closed = await expireBoundCheckoutSession(stripe, admin, { clientSecret, bindingToken });
+        const problem = checkoutExpirationProblem(closed);
+        if (problem) return NextResponse.json({ success: false, ...problem }, { status: problem.status });
+        return NextResponse.json({ success: false, ...checked }, { status: checked.status });
+      }
+      return null;
+    };
+    const refusal = await checkBeforePayment();
+    if (refusal) return refusal;
     // "Pay" holds the limited code and sale units for this session, until the session ends.
     if (!isSubscription && (stripeMetadata.coupon_id || profileProduct!.sale_quantity_limit != null)) {
       let buyerEmail: string | null = null;
@@ -368,7 +405,9 @@ export async function POST(request: NextRequest) {
       let hold;
       try {
         if (lineError) throw new Error(lineError.message);
-        hold = await holdCheckout(admin, {
+        // A renewal holds a unit only when its order was placed on a limited promotion.
+        const skip = renewal && (order?.metadata as { sellf_renewal_sale?: string } | null)?.sellf_renewal_sale !== 'limited';
+        hold = skip ? { ok: true as const } : await holdCheckout(admin, {
           sessionId: isCheckoutSession ? stripeObjectId : null, productId, couponId: stripeMetadata.coupon_id || null,
           quantity: line?.quantity ?? 1, unitPrice: baseUnitPrice ?? line?.unit_price ?? 0, currency: profileProduct!.currency,
           email: buyerEmail ?? (stripeMetadata.email || null), source: await getRateLimitIdentifier(), expiresAt: sessionExpiresAt,
@@ -471,12 +510,12 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    const finish = async () => {
+    const finish = async (taxId?: string | null) => {
       const saved = await refreshCheckoutConsent(createAdminClient(), stripeObjectId, stripeMetadata, request.headers, consent);
       if (!saved || !await saveDeliveryConsent()) {
         return NextResponse.json({ success: false, code: 'details_not_saved' }, { status: 503 });
       }
-      return NextResponse.json({ success: true });
+      return await checkBeforePayment() ?? NextResponse.json({ success: true, taxId });
     };
 
     if (usesProfile) {
@@ -488,12 +527,20 @@ export async function POST(request: NextRequest) {
       if (!result.success) return NextResponse.json({ success: false, errors: result.errors }, { status: result.status });
       await annotateViesStatus(result.details);
       const party = result.details.buyer as Record<string, unknown> | undefined;
+      // A profile asks for the country of a company only; anyone else is taxed by the account's.
+      if (stripeTax && party?.type !== 'organization') {
+        const account = sessionUserId
+          ? (await admin.from('profiles').select('country').eq('id', sessionUserId).maybeSingle().throwOnError()).data : null;
+        if (party) party.country = taxCountry(account?.country);
+        else result.details.stripe_tax_country = taxCountry(account?.country);
+      }
       const text = (key: string) => typeof party?.[key] === 'string' ? party[key] as string : undefined;
-      const tax = stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)
+      const tax = stripeTax
         ? await prepareBuyerTaxIdentity(stripe, {
-          country: text('country'), taxId: text('nip'), address: text('address'), city: text('city'), postalCode: text('postal_code'),
-        }, party?.tax_id_vies as ViesStatus | undefined)
+          country: text('country'), taxId: text('nip'),
+        }, party?.tax_id_vies as ViesStatus | undefined, omitTaxId === true)
         : null;
+      if (tax && party?.nip) party.stripe_tax_id_used = !!tax.taxId;
       if (tax?.vies && party) party.tax_id_vies = tax.vies;
       const rawQuantity = result.quantity;
       const detailsTooLarge = () => NextResponse.json({
@@ -526,27 +573,19 @@ export async function POST(request: NextRequest) {
       };
       if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata: profileMetadata });
       else await stripe.paymentIntents.update(stripeObjectId, { metadata: profileMetadata });
-      if (tax) await tax.apply(stripeTaxCustomerId!);
-      return await finish();
+      return await finish(tax?.taxId);
     }
     const { buyer, metadata, recipientToStore } = standard!;
     const customError = await persistCustomFields();
     if (customError) return customError;
+    const tax = stripeTax ? await prepareBuyerTaxIdentity(stripe, {
+      country: buyer.country, taxId: buyer.nip, address: buyer.address, city: buyer.city, postalCode: buyer.postal_code,
+    }, undefined, omitTaxId === true) : null;
+    if (tax && isSubscription && isCheckoutSession) metadata.stripe_tax_id_used = String(!!tax.taxId);
     if (isCheckoutSession) await stripe.checkout.sessions.update(stripeObjectId, { metadata });
     else await stripe.paymentIntents.update(stripeObjectId, { metadata });
 
-    // stripe_tax: set the buyer's country + EU VAT-ID on the Stripe Customer so automatic_tax
-    // computes the right jurisdiction and applies EU B2B reverse charge. This runs HERE — not at
-    // session creation — because this is where the buyer's NIP/country actually arrive (on submit).
-    // The Customer was attached at create-payment-intent (a session's customer can't be set later).
-    let viesStatus: ViesStatus | undefined;
-    if (stripeTaxCustomerId && shouldForwardTaxIdentityToStripe(checkoutConfig.tax_mode)) {
-      const tax = await prepareBuyerTaxIdentity(stripe, {
-        country: buyer.country || undefined, taxId: buyer.nip || undefined, address: buyer.address || undefined, city: buyer.city || undefined, postalCode: buyer.postal_code || undefined,
-      });
-      await tax.apply(stripeTaxCustomerId);
-      viesStatus = tax.vies;
-    }
+    if (tax && stripeTaxCustomerId && isSubscription) await tax.apply(stripeTaxCustomerId);
 
     // The buyer details must be stored with the order before the payment can be confirmed;
     // the checkout form stops on any failure here.
@@ -557,7 +596,7 @@ export async function POST(request: NextRequest) {
       );
     try {
       const { data: savedRows, error: saveError } = await createAdminClient().rpc('set_payment_order_buyer', {
-        p_buyer: viesStatus ? { ...buyer, tax_id_vies: viesStatus } : buyer,
+        p_buyer: tax && buyer.nip ? { ...buyer, tax_id_vies: tax.vies, stripe_tax_id_used: !!tax.taxId } : buyer,
         ...(isCheckoutSession ? { p_session_id: stripeObjectId } : { p_payment_intent_id: stripeObjectId }),
         p_only_if_missing: false,
       });
@@ -578,7 +617,7 @@ export async function POST(request: NextRequest) {
       return detailsNotSaved(500);
     }
 
-    return await finish();
+    return await finish(tax?.taxId);
   } catch (error: any) {
     if (error instanceof ApiPayloadTooLargeError) {
       return NextResponse.json({ success: false, error: 'Request body too large' }, { status: 413 });

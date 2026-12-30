@@ -13,6 +13,7 @@ interface OrderSummaryProps {
   basePrice: number;
   discountAmount: number;
   totalGross: number;
+  stripeTax?: number;
   totalNet: number;
   vatRate: number | null;
   vatExempt?: boolean;
@@ -36,7 +37,7 @@ export default function OrderSummary({
   currency,
   basePrice,
   discountAmount,
-  totalGross,
+  totalGross, stripeTax,
   totalNet,
   vatRate,
   vatExempt,
@@ -88,6 +89,9 @@ export default function OrderSummary({
         </>
       )}
 
+      {!totalError && stripeTax !== undefined && <div className="flex justify-between text-sm text-sf-muted">
+        <span>{t('vat')}</span><span>{formatPrice(stripeTax, currency, locale)}</span>
+      </div>}
       {/* Total */}
       <div className="flex flex-wrap justify-between items-baseline gap-3">
         <div>

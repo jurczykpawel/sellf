@@ -9,9 +9,11 @@ install=/opt/sellf/admin-panel
 if [ "${1:-}" = trial ]; then
   root=$(mktemp -d)
   export PM2_BIN=/root/.bun/bin/pm2 PM2_NAME=sellf-trial INSTALL_DIR="$root/shop"
+  export RESTORE_CODE=false CODE_ONLY=false DB_UNKNOWN=false DB_MIGRATED=false DB_FILE="" DB_SQL="" RETURN_TO_MIGRATION=unused
+  export BACKUP_DIR="$root/shop/.backup" SWAP_FILE="$root/shop/.sellf-swap"
   export TMP_DIR="$root/work" EXTRACT_DIR="$root/work/release" LOG_FILE="$root/log" PROGRESS_FILE="$root/status"
   trap '"$PM2_BIN" kill; rm -rf "$root"' EXIT
-  mkdir -p "$INSTALL_DIR" "$EXTRACT_DIR/.next/standalone/admin-panel"
+  mkdir -p "$BACKUP_DIR" "$EXTRACT_DIR/.next/standalone/admin-panel"
   printf 'PORT=3333\n' > "$INSTALL_DIR/.env.local"
   cat > "$INSTALL_DIR/server.js" <<'JS'
 const trial = process.env.SELLF_STARTUP_PROBE === '1';
@@ -23,7 +25,8 @@ JS
   cp "$INSTALL_DIR/server.js" "$EXTRACT_DIR/.next/standalone/admin-panel/"
   "$PM2_BIN" start "$INSTALL_DIR/server.js" --name "$PM2_NAME"
   test "$(curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3333/)" = old
-  sed -n '/^# ===== HELPERS =====/,/^# Stage 2 is/p; /^read_env_value() {/,/^# Read Supabase connection info/p; /^# ===== STEP 5b:/,/^# ===== STEP 7:/p' "$install/scripts/upgrade.sh" > "$root/run"
+  sed -n '/^# ===== HELPERS =====/,/^# Stage 2 is/p; /^read_env_value() {/,/^# Read Supabase connection info/p; /^# database-backup:start/,/^# database-backup:end/p; /^# ===== STEP 5b:/,/^# ===== STEP 7:/p' "$install/scripts/upgrade.sh" > "$root/run"
+  echo 'fi; finish_change' >> "$root/run" # step 7 closes the branch of an update
   bash -euo pipefail "$root/run"
   test "$(cat "$INSTALL_DIR/checked")" = /api/health
   test ! -e "$INSTALL_DIR/MAINTENANCE"

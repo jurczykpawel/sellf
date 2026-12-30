@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { databaseReturnSql } from './fixtures/database-return';
+import { databaseReturnSql, pair } from './fixtures/database-return';
 import { describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 
 // Every DDL and permission change including the simulated release is rolled back.
-describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('return permissions on the disposable 12.6 stack', () => {
+describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('return permissions on the disposable stack', () => {
   function run(inject: boolean) {
     const db = getTestDatabaseContainer();
     expect(db).toBe('supabase_db_sellf-kb2');
@@ -30,7 +30,7 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('return permissio
         has_table_privilege('anon','public.categories','select'),
         has_column_privilege('anon','public.categories','id','select with grant option'),
         has_schema_privilege('anon','private','usage'),
-        exists(select from supabase_migrations.schema_migrations where version='20261225090000'),
+        exists(select from supabase_migrations.schema_migrations where version='${pair.toVersion}'),
         to_regnamespace('sellf_backup') is not null,
         (select grants from pg_temp.expected)=(${relationGrants});
       rollback;`,

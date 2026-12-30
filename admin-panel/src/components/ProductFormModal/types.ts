@@ -1,6 +1,7 @@
 import { DEFAULT_LEAD_CONSENT } from '@/lib/leads/config';
 import type { UrlContentType } from '@/lib/content-items';
-import type { Product, ContentItem } from '@/types';
+import type { Product, ContentItem, CourseSection } from '@/types';
+import type { CourseFieldError } from '@/lib/course/editor';
 import type { Category } from '@/lib/actions/categories';
 import type { Tag } from '@/lib/actions/tags';
 import type { ProductMarketingFields } from '@/lib/validations/product-marketing';
@@ -14,7 +15,9 @@ export interface ProductFormModalProps {
   error: string | null;
 }
 
-export interface ProductFormData {
+export interface ProductFormData extends Pick<Product,
+  'renewal_enabled' | 'renewal_price' | 'renewal_duration_days' | 'renewal_after_sale'> {
+  renewalPriceCurrency?: string;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];
@@ -46,6 +49,7 @@ export interface ProductFormData {
   content_config: {
     redirect_url?: string;
     content_items?: ContentItem[];
+    sections?: CourseSection[];
   };
   // Funnel / OTO settings
   success_redirect_url?: string | null;
@@ -196,6 +200,9 @@ export interface ContentDeliverySectionProps extends SectionProps {
   urlValidation: Record<number, UrlValidation>;
   setUrlValidation: React.Dispatch<React.SetStateAction<Record<number, UrlValidation>>>;
   validateContentItemUrl: (url: string, type: UrlContentType) => UrlValidation;
+  /** Refusals of the last save of a course layout. */
+  courseErrors?: CourseFieldError[];
+  setCourseErrors?: React.Dispatch<React.SetStateAction<CourseFieldError[]>>;
 }
 
 export interface PostPurchaseSectionProps extends SectionProps {
@@ -265,6 +272,10 @@ export const initialFormData: ProductFormData = {
   available_from: '',
   available_until: '',
   auto_grant_duration_days: null,
+  renewal_enabled: false,
+  renewal_price: null,
+  renewal_duration_days: null,
+  renewal_after_sale: false,
   content_delivery_type: 'content',
   content_config: {
     content_items: []

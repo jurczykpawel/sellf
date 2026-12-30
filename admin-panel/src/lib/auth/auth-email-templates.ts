@@ -12,8 +12,8 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
-/** Release whose templates and subjects the shop must have (last changed in 2026.12.7). */
-export const AUTH_EMAIL_TEMPLATES_VERSION = '2026.12.7';
+/** Release whose templates and subjects the shop must have (last changed in 2026.12.8). */
+export const AUTH_EMAIL_TEMPLATES_VERSION = '2026.12.8';
 export const AUTH_EMAIL_TEMPLATES_SETTING = 'auth_email_templates_version';
 
 export interface AuthEmailTemplateInfo {
@@ -43,19 +43,19 @@ export const AUTH_EMAIL_TEMPLATES: readonly AuthEmailTemplateInfo[] = [
     key: 'email_change',
     file: 'email-change.html',
     subjectField: 'mailer_subjects_email_change',
-    subject: 'Potwierdź zmianę email - Sellf',
+    subject: '{{ if ne .Data.locale "en" }}Potwierdź zmianę email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }}',
   },
   {
     key: 'recovery',
     file: 'recovery.html',
     subjectField: 'mailer_subjects_recovery',
-    subject: 'Zresetuj hasło - Sellf',
+    subject: '{{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset your password{{ end }}',
   },
   {
     key: 'invite',
     file: 'invite.html',
     subjectField: 'mailer_subjects_invite',
-    subject: 'Zaproszenie do Sellf',
+    subject: '{{ if ne .Data.locale "en" }}Zaproszenie do sklepu{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Invitation to the shop{{ end }}',
   },
 ];
 

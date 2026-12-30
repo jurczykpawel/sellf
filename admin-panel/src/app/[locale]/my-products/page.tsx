@@ -9,6 +9,9 @@ import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
 import { useAuth } from '@/contexts/AuthContext';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { filterActiveAccess } from '@/lib/access/filter-active';
+import ExpiredAccess from '@/components/ExpiredAccess';
+import { getExpiredAccess } from '@/lib/actions/expired-access';
+import type { ExpiredEntry } from '@/lib/access/expired';
 import DashboardLayout from '@/components/DashboardLayout';
 import { getProductLocalizations } from '@/lib/actions/product-localization';
 import { applyLocalized, LOCALIZATION_BATCH_SIZE } from '@/lib/products/localized-metadata';
@@ -104,6 +107,8 @@ export default function MyProductsPage() {
   const tp = useTranslations('admin.products');
   const tv = useTranslations('variants');
   const locale = useLocale();
+  const renewal = useTranslations('accessRenewal');
+  const [expired, setExpired] = useState<ExpiredEntry[] | null>([]);
   const [userProducts, setUserProducts] = useState<UserProductAccess[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,6 +161,7 @@ export default function MyProductsPage() {
         }));
 
       const ownedProducts = transformedUserProducts;
+      setExpired(await getExpiredAccess().catch(() => null));
 
       // "Discover more" products
       const { data: allProductsData } = await supabase
@@ -259,7 +265,7 @@ export default function MyProductsPage() {
     );
   }
 
-  const accessibleProductIds = new Set(userProducts.map(up => up.product.id));
+  const accessibleProductIds = new Set([...userProducts.map(up => up.product.id), ...(expired ?? []).map(e => e.id)]);
   const availableProducts = allProducts.filter(p => !accessibleProductIds.has(p.id));
   // Subscriptions store price in recurring_price; products.price=0 for them.
   const freeProducts = availableProducts.filter(
@@ -442,6 +448,17 @@ export default function MyProductsPage() {
           </section>
         )}
 
+        {!expired && <p role="alert" className="mb-6 text-sf-warning">{renewal('read_error')}</p>}
+        {!!expired?.length && <section className="mb-16">
+          <h2 className="mb-6 text-2xl font-bold">{renewal('expired')}</h2>
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {expired.map(entry => <article key={entry.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-sf-border bg-sf-raised p-5">
+              <h3 className="text-lg font-bold leading-tight wrap-anywhere">{entry.name}</h3>
+              <ExpiredAccess entry={entry} />
+            </article>)}
+          </div>
+        </section>}
+
         {/* Available Products Section */}
         {(freeProducts.length > 0 || paidProducts.length > 0) && (
           <section>
@@ -474,7 +491,7 @@ export default function MyProductsPage() {
         )}
 
         {/* Empty State */}
-        {userProducts.length === 0 && availableProducts.length === 0 && (
+        {userProducts.length === 0 && expired?.length === 0 && availableProducts.length === 0 && (
           <div className="text-center py-20">
             <div className="text-6xl mb-8">📦</div>
             <h3 className="text-3xl font-bold text-sf-heading mb-4">{t('noProductsAvailable')}</h3>

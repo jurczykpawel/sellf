@@ -30,6 +30,7 @@ import {
 } from '@/lib/api';
 import { parseCsvFilter, parseSearchParam, resolveFilterIds, intersectProductIdsByMembership, quoteForPostgrestOr } from '@/lib/api/filters';
 import { z } from 'zod';
+import { flattenCourse } from '@/lib/course/apply';
 import {
   validateCreateProduct,
   escapeIlikePattern,
@@ -40,7 +41,7 @@ import {
 } from '@/lib/validations/product';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { assertManagedProductSellable, productConstraintMessage } from '@/lib/api/managed-product-guard';
-import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
+import { mapApiInputToProductRow, parseProductRelations, productInputErrors, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
 import { accessActor } from '@/lib/services/business-events';
@@ -245,9 +246,7 @@ export async function POST(request: NextRequest) {
       sanitizedData = mapApiInputToProductRow(productDataRaw, 'create');
     } catch (err) {
       if (err instanceof z.ZodError) {
-        throw new ApiValidationError('Validation failed', {
-          _errors: err.issues.map((i) => `${i.path.join('.') || '_'}: ${i.message}`),
-        });
+        throw new ApiValidationError('Validation failed', productInputErrors(err));
       }
       throw err;
     }
@@ -277,6 +276,8 @@ export async function POST(request: NextRequest) {
         });
       }
     }
+
+    if (sanitizedData.content_config) sanitizedData.content_config = flattenCourse(sanitizedData.content_config);
 
     // Check slug uniqueness
     const { data: existingProduct, error: slugCheckError } = await supabase

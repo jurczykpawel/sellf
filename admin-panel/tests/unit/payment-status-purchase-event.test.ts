@@ -71,3 +71,17 @@ it('uses the same invoice for subscription session and intent returns, including
   }
   expect(await paidPurchase(missingOrder, { sessionId }, { ...receipt, purchaseRef: undefined })).toBeUndefined();
 });
+
+it.each(['cs_test_1', 'cs_test_2'])('retires only the payment shown on the receipt when the saved session is %s', session => {
+  const key = 'sellf:checkout-session:course';
+  const managed = 'sellf:managed-session:course';
+  const pair = JSON.stringify({ clientSecret: session + '_secret_value', bindingToken: 'binding', userId: null });
+  window.sessionStorage.setItem(key, pair);
+  window.localStorage.setItem(managed, pair);
+  try {
+    show();
+    const expected = session === 'cs_test_1' ? null : pair;
+    expect(window.sessionStorage.getItem(key)).toBe(expected);
+    expect(window.localStorage.getItem(managed)).toBe(expected);
+  } finally { window.sessionStorage.removeItem(key); window.localStorage.removeItem(managed); }
+});

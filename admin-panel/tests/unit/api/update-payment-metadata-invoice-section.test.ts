@@ -90,7 +90,8 @@ describe('POST /api/update-payment-metadata — invoice section @J620', () => {
     expect(res.status).toBe(200);
     expect(buyerArg()).toMatchObject({ type: 'organization', needs_invoice: true, nip: '1181697228', company_name: ADDRESS.company_name, address: ADDRESS.address, postal_code: '00-001', city: 'Warszawa', country: 'PL' });
     expect(metadataArg()).toMatchObject({ needs_invoice: 'true', nip: '1181697228', company_name: ADDRESS.company_name, country: 'PL' });
-    expect(mocks.applyIdentity).toHaveBeenCalledWith(expect.objectContaining({ identity: expect.objectContaining({ country: 'PL', taxId: '1181697228', address: ADDRESS.address }) }));
+    expect(await res.json()).toMatchObject({ taxId: 'PL1181697228' });
+    expect(mocks.applyIdentity).not.toHaveBeenCalled();
   });
 
   it('an EU company keeps its VAT number with the prefix', async () => {

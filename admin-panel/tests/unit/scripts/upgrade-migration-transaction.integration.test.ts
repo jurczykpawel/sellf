@@ -18,8 +18,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { pair, returnListed } from './fixtures/database-return';
 import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
 
 const execute = promisify(execFile);
@@ -30,7 +31,7 @@ const directories: string[] = [];
 const cleanupSql: string[] = [];
 
 function psql(sql: string): string {
-  return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-X', '-U', 'postgres', '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], {
+  return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-X', '-q', '-U', 'postgres', '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], {
     input: sql, encoding: 'utf8',
   }).trim();
 }
@@ -185,12 +186,26 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
   };
 }
 
-async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, mode: 'normal' | 'manual' | 'startupFailure' | 'delayedCommit' = 'normal') {
-  const source = readFileSync(scriptPath, 'utf8');
+// Where the first run is killed: a copy of this source, or a log line starting with this text.
+const interruptAt = {
+  swap: { cp: '$EXTRACT_DIR/.next', log: '' },
+  swapped: { cp: '', log: 'Files swapped' },
+  migrated: { cp: '', log: 'Migrations applied' },
+  rollback: { cp: '$INSTALL_DIR/.backup/.next', log: '' },
+};
+type InterruptAt = keyof typeof interruptAt;
+type Retry = 'rejectedMigration' | 'failedTrial';
+
+async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_URL, mode: 'normal' | 'manual' | 'startupFailure' | 'delayedCommit' = 'normal',
+  previous: { script: string; upgradeDir: string; from: string; to: string } | { from?: string; interrupt?: 'KILL' | 'TERM'; at?: InterruptAt; retry?: Retry } = {}) {
+  const updater = 'script' in previous ? previous : { script: scriptPath, upgradeDir: '../supabase/upgrade', to: pair.to, from: previous.from ?? pair.from };
+  const source = readFileSync(updater.script, 'utf8');
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-migration-tx-'));
   directories.push(dir);
   const health = createServer((_, response) => response.end('healthy'));
   await new Promise<void>(resolve => health.listen(0, '127.0.0.1', resolve));
+  // A later manual return in the same test checks the restored server too.
+  onTestFinished(() => new Promise<void>(resolve => health.close(() => resolve())));
   const address = health.address();
   if (!address || typeof address === 'string') throw new Error('Missing health address');
   const port = await freePort();
@@ -206,23 +221,32 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
     writeFileSync(path.join(folder, 'version.txt'), code === 'old-code' ? '2026.11.1\n' : '2026.11.2\n');
   }
   if (mode === 'manual' || mode === 'startupFailure') {
-    writeFileSync(path.join(release, 'version.txt'), '2026.12.7\n');
-    cpSync('../supabase/upgrade', path.join(release, 'supabase/upgrade'), { recursive: true });
-    writeFileSync(path.join(install, 'version.txt'), '2026.12.6\n');
+    writeFileSync(path.join(release, 'version.txt'), `${updater.to}\n`);
+    cpSync(updater.upgradeDir, path.join(release, 'supabase/upgrade'), { recursive: true });
+    writeFileSync(path.join(install, 'version.txt'), `${updater.from}\n`);
   }
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
   writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
-  writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n', { mode: 0o755 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n[ "$1" != 1 ] || exec /bin/sleep 1\n', { mode: 0o755 });
+  writeFileSync(path.join(dir, 'pm2-state'), 'online');
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
-if [ "$1" = start ]; then head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started"; fi
-if [ "$1" = jlist ]; then echo '[]'; fi
+state="$FIXTURE_DIR/pm2-state"
+case "$1" in
+  stop|restart) [ -f "$state" ] || exit 1
+    if [ "$1" = stop ]; then echo stopped > "$state"; else echo online > "$state"; fi ;;
+  delete) rm -f "$state" ;;
+  start) echo online > "$state"
+    head -1 "$FIXTURE_DIR/install/.next/standalone/admin-panel/server.js" | sed 's|^//||' | tr -d '\\n' >> "$FIXTURE_DIR/started" ;;
+  jlist) if [ -f "$state" ]; then echo '[{"name":"sellf-fixture","pm2_env":{"status":"'$(cat "$state")'"}}]'
+    else echo '[]'; fi ;;
+esac
 `, { mode: 0o755 });
   writeFileSync(path.join(dir, 'harness.sh'), `#!/bin/bash
 set -euo pipefail
 ${pm2Health(address.port)}
 ${mode === 'startupFailure' ? `curl() {
   if [[ "$*" == *"http://localhost:"* ]]; then
-    grep -q old-code "$FIXTURE_DIR/started"
+    [[ "$(cat "$FIXTURE_DIR/started")" == *old-code ]]
   else command curl "$@"; fi
 }` : ''}
 INSTALL_DIR="$FIXTURE_DIR/install"
@@ -234,17 +258,36 @@ PM2_BIN="$FIXTURE_DIR/bin/pm2"
 PM2_NAME=sellf-fixture
 TAG_NAME=v2026.11.2
 ${between(source, '# ===== HELPERS =====', '# Stage 2 is this same script')}
+cp() {
+  command cp "$@" || return 1
+  if [ -n "\${INTERRUPT:-}" ] && [ "$2" = "${'interrupt' in previous ? interruptAt[previous.at ?? 'swap'].cp : ''}" ]; then kill -"$INTERRUPT" $$; fi
+}
+eval "original_$(declare -f log)"
+log() {
+  original_log "$@"
+  local at="${'interrupt' in previous ? interruptAt[previous.at ?? 'swap'].log : ''}"
+  if [ -n "\${INTERRUPT:-}" ] && [ -n "$at" ] && [[ "$1" == "$at"* ]]; then kill -"$INTERRUPT" $$; fi
+}
 ${between(source, '# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== FIREWALL CHECK =====')}
 `);
-  try {
-    const code = await execute('bash', [path.join(dir, 'harness.sh')], {
-      env: { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' },
-    }).then(() => 0).catch((error: { code: number }) => error.code);
-    const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8') : '';
-    return { dir, code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
-  } finally {
-    await new Promise<void>(resolve => health.close(() => resolve()));
+  const env: NodeJS.ProcessEnv = { ...process.env, FIXTURE_DIR: dir, PATH: `${bin}:${process.env.PATH}`, MIGRATION_RECHECK_SECONDS: mode === 'delayedCommit' ? '' : '0' };
+  const harness = path.join(dir, 'harness.sh');
+  if ('interrupt' in previous && previous.interrupt) {
+    await expect(execute('bash', [harness], { env: { ...env, INTERRUPT: previous.interrupt } }))
+      .rejects.toMatchObject(previous.interrupt === 'KILL' ? { signal: 'SIGKILL' } : { code: 1, signal: null });
+    if ((previous.at ?? 'swap') === 'swap') expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
+    rmSync(path.join(dir, 'health'), { force: true });
+    if (previous.retry === 'rejectedMigration') {
+      for (const name of Object.keys(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), 'select missing_column;');
+    }
+    if (previous.retry === 'failedTrial') env.PROBE_CASE = 'crash';
+    mkdirSync(path.join(dir, 'scratch'), { recursive: true });
   }
+  const code = await execute('bash', [harness], {
+    env,
+  }).then(() => 0).catch((error: { code: number }) => error.code);
+  const read = (name: string) => existsSync(path.join(dir, name)) ? readFileSync(path.join(dir, name), 'utf8') : '';
+  return { dir, code, progress: JSON.parse(read('progress.json')), started: read('started'), log: read('upgrade.log') };
 }
 
 const tableExists = (table: string) => psql(`SELECT to_regclass('${table}') IS NOT NULL;`) === 't';
@@ -376,12 +419,143 @@ DROP SCHEMA IF EXISTS ${foreignSchema};`);
   });
 });
 
-// Opt-in only. Start from the disposable 12.6 stack without seed data.
+// Opt-in only. Start from the disposable stack at the previous release, without seed data.
 describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return on failed startup', () => {
+  const restore = (dir: string) => {
+    mkdirSync(path.join(dir, 'scratch'), { recursive: true });
+    return execute('bash', ['-c', 'bash "$FIXTURE_DIR/harness.sh" <<< RESTORE'], {
+      env: { ...process.env, FIXTURE_DIR: dir, MANUAL_RETURN: 'true', PATH: `${dir}/bin:${process.env.PATH}` },
+    });
+  };
+
+  it('keeps a payment completed after the manual export and requests a fresh backup', async () => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    const token = 'cs_' + randomUUID().replaceAll('-', '');
+    let exported = false;
+    const proxy = await startProxy({ async intercept(rpc, body) {
+      if (rpc === 'sellf_export' && body.tbl === 'finish') exported = true;
+      if (rpc === 'sellf_return' && body.preview === false && exported) {
+        psql(`update public.payment_transactions set status='completed' where status='pending' and session_id='${token}'`);
+      }
+    } });
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, proxy.url, 'manual');
+      expect(run.code, run.log).toBe(0);
+      exported = false;
+      await returnListed(SUPABASE_URL, SERVICE_KEY);
+      psql(`insert into public.payment_transactions(customer_email,amount,currency,session_id,status)
+        values ('${token}@kb2.test',100,'PLN','${token}','pending'), ('other${token}@kb2.test',100,'PLN','${token}_other','pending');
+        update public.payment_transactions set status='completed' where session_id='${token}_other'`);
+      await expect(restore(run.dir)).rejects.toMatchObject({ code: 1, stdout: expect.stringMatching(/changed.*Run the command again/) });
+      expect(psql(`select status from public.payment_transactions where session_id='${token}'`)).toBe('completed');
+      expect(await registry()).toContain(pair.toMigration);
+      expect((await restore(run.dir)).stdout).toContain('Database restored.');
+    } finally {
+      await proxy.close();
+      if ((await registry()).includes(pair.toMigration)) {
+        psql("begin; set local request.jwt.claim.role='service_role'; select public.sellf_return(false,public.sellf_return(true)); commit;");
+      }
+    }
+  }, 120_000);
+
+  const installed = (dir: string, file: string) => readFileSync(path.join(dir, 'install', file), 'utf8').trim();
+  const left = (dir: string) => ['MAINTENANCE', '.sellf-swap'].filter(file => existsSync(path.join(dir, 'install', file)));
+  const server = '.next/standalone/admin-panel/server.js';
+
+  it.each([
+    ['KILL', 'swap', pair.fromMigration], ['TERM', 'swap', pair.fromMigration], ['KILL', 'swapped', pair.fromMigration],
+    ['KILL', 'migrated', pair.toMigration], ['KILL', 'rollback', pair.fromMigration],
+  ] as const)('SIG%s at %s, retry, new version fails: the previous server runs', async (interrupt, at, database) => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure', { interrupt, at });
+      expect((await registry()).at(-1), run.log).toBe(database);
+      expect(run.started.endsWith('new-codeold-code'), run.log).toBe(true);
+      expect(installed(run.dir, server)).toBe('old-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.from);
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      if ((await registry()).includes(pair.toMigration)) await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
+
+  it.each(['rejectedMigration', 'failedTrial'] as const)('keeps the previous server when the retry has a %s', async retry => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    const timeout = () => psql(`select coalesce((select format('set statement_timeout = %L', option_value)
+      from pg_options_to_table(proconfig) where option_name='statement_timeout'), 'reset statement_timeout')
+      from pg_proc where oid='public.apply_migration(text,text,text)'::regprocedure`);
+    const before = timeout();
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure',
+        { interrupt: 'KILL', at: 'swapped', retry });
+      expect(run.code, run.log).toBe(1);
+      expect((await registry()).at(-1)).toBe(pair.fromMigration);
+      expect(run.started, run.log).toBe('old-code');
+      expect(installed(run.dir, server)).toBe('old-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.from);
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      psql(`alter function public.apply_migration(text,text,text) ${before}`);
+      expect(timeout()).toBe(before);
+    }
+  }, 120_000);
+
+  it('runs the new version after a retried swap and keeps the previous one in the backup', async () => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'manual', { interrupt: 'KILL', at: 'swapped' });
+      expect(run.code, run.log).toBe(0);
+      expect(run.started).toBe('new-code');
+      expect(installed(run.dir, 'version.txt')).toBe(pair.to);
+      expect(installed(run.dir, `.backup/${server}`)).toBe('old-code');
+      expect(left(run.dir), run.log).toEqual([]);
+    } finally {
+      if ((await registry()).includes(pair.toMigration)) await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
+
+  it('finishes only the code on retry after a lost manual response and an unavailable registry', async () => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    let lost = false;
+    const proxy = await startProxy({ async intercept(rpc, body) {
+      if (rpc === 'sellf_return' && body.preview === false) { lost = true; return 'drop'; }
+      if (lost && rpc === 'get_migration_status') { lost = false; return { reply: '{}' }; }
+    } });
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, proxy.url, 'manual');
+      expect(run.code, run.log).toBe(0);
+      await expect(restore(run.dir)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('could not be verified') });
+      expect((await registry()).at(-1)).toBe(pair.fromMigration);
+      expect(schemaExists('sellf_backup')).toBe(false);
+      const retry = await restore(run.dir);
+      expect(retry.stdout).toContain('Restoring the matching code');
+      expect(retry.stdout).not.toContain('Verified current backup');
+      expect(readFileSync(path.join(run.dir, 'started'), 'utf8')).toBe('new-codeold-code');
+    } finally { await proxy.close(); }
+  }, 120_000);
+
+  it('leaves the installed release intact when only its registry row is missing', async () => {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'manual');
+    try {
+      expect(run.code, run.log).toBe(0);
+      psql(`delete from supabase_migrations.schema_migrations where version='${pair.toVersion}'`);
+      await expect(restore(run.dir)).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(/could not verify/i) });
+      expect(readFileSync(path.join(run.dir, 'install/version.txt'), 'utf8').trim()).toBe(pair.to);
+      expect(readFileSync(path.join(run.dir, 'started'), 'utf8')).toBe('new-code');
+      expect(psql("select to_regclass('public.shop_logo') is not null, to_regnamespace('sellf_backup') is not null")).toBe('t|t');
+      // Discarding the return point also leaves the new release installed.
+      psql('set client_min_messages=error; drop function public.sellf_return(boolean,jsonb); drop schema sellf_backup cascade;');
+      await expect(restore(run.dir)).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(/could not verify/i) });
+      expect(readFileSync(path.join(run.dir, 'install/version.txt'), 'utf8').trim()).toBe(pair.to);
+      expect(schemaExists('sellf_backup')).toBe(false);
+    } finally { await resetTo(pair.fromMigration); }
+  }, 300_000);
+
   it('restarts on a failed manual export and saves the last payment before return', async () => {
     const db = getTestDatabaseContainer();
     expect(db).toBe('supabase_db_sellf-kb2');
-    const version = '20261225090000_release_2026_12_7';
+    const version = pair.toMigration;
     const token = 'cs_' + randomUUID().replaceAll('-', '');
     const run = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, SUPABASE_URL, 'manual');
     const { dir } = run;
@@ -427,9 +601,9 @@ esac`);
 
   it.each(['before', 'after'] as const)('settles a dropped response %s commit', async fault => {
     expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
-    const version = '20261225090000_release_2026_12_7';
+    const version = pair.toMigration;
     const original = await registry();
-    expect(original.some(row => row.startsWith('20261225090000'))).toBe(false);
+    expect(original.some(row => row.startsWith(pair.toVersion))).toBe(false);
     const token = randomUUID().replaceAll('-', '');
     const email = `${token}@kb2.test`;
     const order = (suffix: string) => `insert into public.payment_transactions(order_number,customer_email,amount,currency,session_id,provider_payment_ref)
@@ -471,6 +645,7 @@ esac`);
     try {
       const result = await runUpgrade({ [version]: readFileSync(`../supabase/migrations/${version}.sql`, 'utf8') }, proxy.url, 'startupFailure');
       if (fault === 'after') expect(result.log).toContain('SQLSTATE 57014');
+      else expect(result.progress.message).toMatch(/running.*2026\.12\.7.*orders are safe.*Run the update again/i);
       expect(result.log).not.toContain('private row contents');
       expect(result.log).toContain(fault === 'before' ? 'Database remains upgraded' : 'Database restored.');
       expect(result.started).toBe('new-codeold-code');
@@ -518,12 +693,12 @@ esac`);
   }, 120_000);
 
   it('sends a migration with a lost answer once and still returns the database', async () => {
-    const version = '20261225090000_release_2026_12_7';
+    const version = pair.toMigration;
     let sends = 0;
     let stale = '';
     const before = JSON.stringify((await registry()).map(version => ({ version })));
     const proxy = await startProxy({ async intercept(rpc, body) {
-      if (rpc === 'apply_migration' && String(body.migration_version).startsWith('20261225090000')) {
+      if (rpc === 'apply_migration' && String(body.migration_version).startsWith(pair.toVersion)) {
         sends++; stale = before; return 'drop';
       }
       // The first reading after the lost answer is taken while the migration still runs.
@@ -539,7 +714,7 @@ esac`);
   }, 120_000);
 
   it('brings the shop back when a manual return is interrupted', async () => {
-    const version = '20261225090000_release_2026_12_7';
+    const version = pair.toMigration;
     const token = 'cs_' + randomUUID().replaceAll('-', '');
     let signal: NodeJS.Signals | 'silence' | 'during return' | undefined;
     let group = 0;
@@ -600,8 +775,6 @@ esac`);
         expect(JSON.parse(read('progress.json'))).toMatchObject({ step: 'failed', message: expect.stringContaining('Interrupted.') });
         await cancelled();
       }
-      signal = 'SIGINT';
-      expect((await restore({ PM2_CASE: 'norestart' })).stderr).toContain('pm2 start sellf-fixture');
       signal = 'silence';
       expect(await restore({ RPC_TIMEOUT_SECONDS: '3' })).toMatchObject({ code: 1, stderr: expect.stringContaining('Restarted sellf-fixture') });
       await cancelled();
@@ -609,15 +782,18 @@ esac`);
       const refused = await restore({ PM2_CASE: 'stopfail' });
       expect(refused.stderr).toContain(JSON.parse(read('progress.json')).message);
       expect(refused.stderr).toContain('PM2 could not stop sellf-fixture');
+      signal = 'SIGINT';
+      expect((await restore({ PM2_CASE: 'norestart' })).stderr).toContain('pm2 start sellf-fixture');
+      expect(read('install/.sellf-swap')).toBe('sellf-fixture');
       signal = 'during return';
       expect(await restore()).toMatchObject({ code: 0 });
       expect(await registry()).not.toContain(version);
-      expect([read('state'), read('install/version.txt')]).toEqual(['online', '2026.12.6']);
+      expect([read('state'), read('install/version.txt')]).toEqual(['online', pair.from]);
       // The database is already back: an interrupt must not leave the newer code on it.
       signal = undefined;
-      writeFileSync(path.join(dir, 'install/version.txt'), '2026.12.7\n');
+      writeFileSync(path.join(dir, 'install/version.txt'), `${pair.to}\n`);
       expect(await restore({ PM2_CASE: 'stopsignal' })).toMatchObject({ code: 0 });
-      expect([read('state'), read('install/version.txt')]).toEqual(['online', '2026.12.6']);
+      expect([read('state'), read('install/version.txt')]).toEqual(['online', pair.from]);
     } finally {
       await proxy.close();
       if ((await registry()).includes(version)) {
@@ -625,4 +801,107 @@ esac`);
       }
     }
   }, 240_000);
+
+  const migrationSql = (name: string) => readFileSync(`../supabase/migrations/${name}.sql`, 'utf8');
+  const order = readFileSync('../supabase/migration-order.txt', 'utf8').split('\n');
+  const olderMigration = order[order.indexOf(`${pair.fromMigration}.sql`) - 1].replace('.sql', '');
+  const olderRelease = olderMigration.split('_release_')[1].replaceAll('_', '.');
+
+  /** Rebuilds the disposable database at one release, never another stack. */
+  async function resetTo(migration: string) {
+    expect(getTestDatabaseContainer()).toBe('supabase_db_sellf-kb2');
+    expect(readFileSync('../supabase/config.toml', 'utf8')).toContain('project_id = "sellf-kb2"');
+    execFileSync('supabase', ['db', 'reset', '--version', migration.split('_')[0], '--no-seed', '--workdir', '..'], { stdio: 'ignore' });
+    for (let i = 0; i < 100; i++) {
+      if (await registry().then(() => true, () => false)) return;
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    throw new Error('API did not come back after the reset');
+  }
+
+  /** A buyer with a paid order, its line and the granted access. */
+  function seedShop() {
+    const token = randomUUID().replaceAll('-', '');
+    const user = randomUUID(), product = randomUUID(), payment = randomUUID();
+    psql(`begin; insert into auth.users(id,email) values('${user}','${token}@kb2.test');
+      insert into public.products(id,name,slug,price,auto_grant_duration_days) values('${product}','Course','${token}',100,30);
+      insert into public.payment_transactions(id,user_id,product_id,customer_email,amount,currency,session_id,status)
+        values('${payment}','${user}','${product}','${token}@kb2.test',10000,'PLN','cs_${token}','completed');
+      insert into public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,product_name)
+        values('${payment}','${product}','main_product',1,100,100,'PLN','Course');
+      insert into public.user_product_access(user_id,product_id) values('${user}','${product}') on conflict do nothing; commit;`);
+    cleanupSql.push(`delete from public.user_product_access where user_id='${user}';
+      delete from public.payment_transactions where id='${payment}';
+      delete from public.products where id='${product}'; delete from auth.users where id='${user}';`);
+    const rows = () => ['products', 'payment_transactions', 'payment_line_items', 'user_product_access']
+      .map(table => psql(`select jsonb_agg(to_jsonb(t) order by t.id) from public.${table} t`));
+    expect(rows()).not.toContain('');
+    return { user, product, rows };
+  }
+
+  /** Catalog fingerprint and every grant, computed by the updater's own functions. */
+  function structure() {
+    const sql = (name: string) => readFileSync(`../supabase/upgrade/${name}.sql`, 'utf8');
+    const acl = sql('guard').split('-- Compare the installed structure')[0];
+    return psql(`begin; set local search_path=''; set local client_min_messages=error; create schema sellf_backup;
+      ${sql('catalog')} ${acl} select sellf_backup.catalog(); select sellf_backup.acl_snapshot(); rollback;`);
+  }
+
+  it('returns a shop that already went through the previous update, rows unchanged', async () => {
+    const tag = `v${pair.from}`;
+    const old = mkdtempSync(path.join(tmpdir(), 'sellf-previous-'));
+    directories.push(old);
+    execFileSync('bash', ['-c', `git -C .. archive ${tag} admin-panel/scripts/upgrade.sh supabase/upgrade | tar -x -C '${old}'`]);
+    await resetTo(olderMigration);
+    const earlier = await runUpgrade({ [pair.fromMigration]: migrationSql(pair.fromMigration) }, SUPABASE_URL, 'manual',
+      { script: path.join(old, 'admin-panel/scripts/upgrade.sh'), upgradeDir: path.join(old, 'supabase/upgrade'), from: olderRelease, to: pair.from });
+    expect(earlier.code, earlier.log).toBe(0);
+    expect(psql(`select to_regnamespace('sellf_backup') is not null, to_regprocedure('public.sellf_return(boolean,jsonb)') is not null`)).toBe('t|t');
+    const { rows } = seedShop();
+    const before = rows();
+    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'startupFailure');
+    expect(run.log).toContain('Database restored.');
+    expect(run.started).toBe('new-codeold-code');
+    expect((await registry()).at(-1)).toContain(pair.fromVersion);
+    expect(rows()).toEqual(before);
+  }, 300_000);
+
+  it('keeps a new logo and renewal from the automatic return, then returns them on request', async () => {
+    const { user, product, rows } = seedShop();
+    const before = { rows: rows(), structure: structure() };
+    const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'manual');
+    try {
+      expect(run.code, run.log).toBe(0);
+      psql(`begin; set local request.jwt.claim.role='service_role';
+        select public.set_shop_logo('${Buffer.from('logo').toString('base64')}','${user}');
+        update public.products set renewal_enabled=true, renewal_duration_days=30 where id='${product}'; commit;`);
+      expect(() => psql(`begin; set local request.jwt.claim.role='service_role'; select public.sellf_return(false); commit;`))
+        .toThrow('Data changed');
+      writeFileSync(path.join(run.dir, 'bin/pm2'), `#!/bin/bash
+case "$1" in
+  stop) echo stopped > "$FIXTURE_DIR/state" ;;
+  restart|start) echo online > "$FIXTURE_DIR/state" ;;
+  jlist) echo '[{"name":"sellf-fixture","pm2_env":{"status":"'$(cat "$FIXTURE_DIR/state")'"}}]' ;;
+esac`);
+      const { stdout } = await restore(run.dir);
+      expect(stdout).toMatch(/Changed tables: .*public\.products.*public\.shop_logo/);
+      expect(stdout).toContain('Database restored.');
+      expect((await registry()).at(-1)).toContain(pair.fromVersion);
+      expect(rows()).toEqual(before.rows);
+      expect(structure()).toBe(before.structure);
+    } finally {
+      if ((await registry()).some(version => version.startsWith(pair.toVersion))) await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
+
+  it('updates a shop two releases behind with the file backup only', async () => {
+    await resetTo(olderMigration);
+    try {
+      const run = await runUpgrade({ [pair.fromMigration]: migrationSql(pair.fromMigration), [pair.toMigration]: migrationSql(pair.toMigration) },
+        SUPABASE_URL, 'startupFailure', { from: olderRelease });
+      expect(run.log).toContain('Automatic database return unavailable. Backup: ');
+      expect(run.log).toContain('Database remains upgraded');
+      expect((await registry()).filter(version => version >= pair.fromVersion && version < '2099')).toHaveLength(2);
+    } finally { await resetTo(pair.fromMigration); }
+  }, 300_000);
 });

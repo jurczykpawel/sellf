@@ -1,3 +1,4 @@
+import { productUrl } from '@/lib/utils/product-urls';
 import { localizeProduct } from '@/lib/products/localized-read';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -237,9 +238,10 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // checkout. The offer checkout itself carries the
   // countdown and the decline button, so the buyer never sees a separate
   // offer page (one fewer click + one fewer URL hop).
-  let finalRedirectUrl: string | undefined = undefined;
+  const renewal = verification?.metadata?.sellf_renewal === 'true';
+  let finalRedirectUrl = renewal && accessGranted ? productUrl(product.slug, resolvedParams.locale) : undefined;
 
-  if (resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {
+  if (!renewal && resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {
     // Skip the funnel entirely if the buyer already owns the upsell product.
     let customerHasOtoAccess = false;
 
@@ -361,7 +363,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Include magic_link_sent as a success scenario (guest purchase)
   const isSuccessfulPayment = (accessGranted && paymentStatus === 'completed') || paymentStatus === 'magic_link_sent';
 
-  if (isSuccessfulPayment && resolvedSearchParams.offer_declined !== '1') {
+  if (isSuccessfulPayment && !renewal && resolvedSearchParams.offer_declined !== '1') {
     // Check if OTO was configured but skipped (user already owns the product)
     const otoWasSkipped = otoInfo?.reason === 'already_owns_oto_product';
 

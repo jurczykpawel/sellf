@@ -22,6 +22,11 @@ function input(overrides: Partial<ProductAccessInput>): ProductAccessInput {
 }
 
 describe('decideProductAccessOutcome', () => {
+  it('shows expired content status at the exact end of access', () => {
+    const userAccess = { access_expires_at: FIXED_NOW.toISOString(), granted_at: '2026-04-14T12:00:00Z', access_duration_days: 30 };
+    expect(decideProductAccessOutcome(input({ userAccess }))).toEqual({ kind: 'render-expired', userAccess });
+  });
+
   describe('inactive product', () => {
     it('returns render-inactive regardless of user', () => {
       expect(

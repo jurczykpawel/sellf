@@ -240,7 +240,7 @@ CREATE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced','delivery_consent','shop_name']
 $$;
 
 
@@ -288,6 +288,26 @@ END $$;
 ALTER FUNCTION private.keep_administrator_password() OWNER TO postgres;
 
 --
+-- Name: lock_renewal_access(uuid, uuid); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.lock_renewal_access(uid uuid, pid uuid) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id=d.transaction_id
+    WHERE NOT d.closed AND (EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item
+      WHERE item->>'user_id'=uid::text AND item->>'product_id'=pid::text)
+      OR t.access_terms ? (uid::text || ':' || pid::text))
+    ORDER BY d.stripe_dispute_id FOR UPDATE OF d;
+  PERFORM 1 FROM public.user_product_access WHERE user_id=uid AND product_id=pid FOR UPDATE;
+END $$;
+
+
+ALTER FUNCTION private.lock_renewal_access(uid uuid, pid uuid) OWNER TO postgres;
+
+--
 -- Name: profile_text(text, integer); Type: FUNCTION; Schema: private; Owner: postgres
 --
 
@@ -300,6 +320,57 @@ $$;
 
 
 ALTER FUNCTION private.profile_text(p_value text, p_max integer) OWNER TO postgres;
+
+--
+-- Name: renewal_access(uuid, uuid); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.renewal_access(p_user_id uuid, p_product_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; e record;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL) THEN
+    RETURN jsonb_build_object('reason','unauthenticated');
+  END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('reason','no_access'); END IF;
+  IF a.access_expires_at IS NULL OR a.access_expires_at > now() THEN
+    RETURN jsonb_build_object('reason','active');
+  END IF;
+  -- A dispute opened after expiry may only identify the grant in the order term.
+  IF EXISTS (
+    SELECT 1 FROM public.payment_disputes d JOIN public.payment_transactions t ON t.id = d.transaction_id
+    WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
+      AND (d.account_access @> jsonb_build_array(jsonb_build_object('id',a.id))
+        OR t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text)
+  ) THEN RETURN jsonb_build_object('reason','disputed'); END IF;
+  SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
+  IF e.live THEN RETURN jsonb_build_object('reason','active'); END IF;
+  IF e.live IS DISTINCT FROM false OR e.ends IS NULL OR NOT isfinite(e.ends) OR e.ends > now()
+    OR NOT isfinite(a.access_granted_at) OR a.access_granted_at >= now()
+    -- A refund can clamp the displayed deadline to the last grant start. Only an earlier
+    -- independently entitled period can then qualify, never a zero-length grant alone.
+    OR (a.access_expires_at <= a.access_granted_at AND e.ends >= a.access_granted_at) THEN
+    RETURN jsonb_build_object('reason','no_source');
+  END IF;
+  -- A transfer still awaiting payment is no source on its own; a paid order or a grant by hand is.
+  IF a.independent_access IS NULL
+    AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components WHERE component_access_id = a.id)
+    AND (SELECT bool_and(status = 'awaiting_payment') FROM public.payment_transactions
+      WHERE id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
+        AND access_terms->(p_user_id::text || ':' || p_product_id::text)->>'accessId' = a.id::text) THEN
+    RETURN jsonb_build_object('reason','payment_pending');
+  END IF;
+  RETURN jsonb_build_object('access_id',a.id, 'access_version',a.version);
+END $$;
+
+
+ALTER FUNCTION private.renewal_access(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
 -- Name: with_event_mail(text, jsonb); Type: FUNCTION; Schema: private; Owner: postgres
@@ -534,6 +605,25 @@ BEGIN
       WHERE pt.id <> tx.id AND (pt.session_id = session_id_param OR pt.stripe_payment_intent_id = pi_param)) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Order records need review', 'error_kind', 'data');
     END IF;
+    IF tx.metadata ? 'sellf_renewal' AND tx.status IN ('pending','abandoned') THEN
+      -- A paid renewal uses its saved price and days. Only the right to this grant can still change.
+      PERFORM 1 FROM public.products WHERE id=tx.product_id FOR UPDATE;
+      PERFORM private.lock_renewal_access(tx.user_id,tx.product_id);
+      IF private.renewal_access(tx.user_id,tx.product_id) IS DISTINCT FROM tx.metadata->'sellf_renewal'
+        OR EXISTS (SELECT 1 FROM public.admin_actions WHERE action='stripe_payment_needs_reconciliation'
+          AND target_id IN (pi_param,session_id_param) AND details->>'reason'='renewal_access_changed') THEN
+        INSERT INTO public.admin_actions(action,target_type,target_id,details)
+        VALUES ('stripe_payment_needs_reconciliation','stripe_payment',coalesce(pi_param,session_id_param),
+          jsonb_build_object('reason','renewal_access_changed','product_id',tx.product_id,'session_id',tx.session_id,
+            'payment_intent_id',pi_param,'amount',amount_total,'currency',upper(currency_param),
+            'customer_email',tx.customer_email,'event_type','completion','severity','WARNING','context','payment_reconciliation'))
+        ON CONFLICT (target_id) WHERE action='stripe_payment_needs_reconciliation' DO NOTHING;
+        RETURN jsonb_build_object('success',false,'error','Paid amount needs review','error_kind','data',
+          'reconciliation_reason','renewal_access_changed');
+      END IF;
+      user_id_param := tx.user_id;
+      customer_email_param := tx.customer_email;
+    END IF;
     -- The cart Stripe charged (no version in the session metadata = the cart the order was placed with).
     IF tx.status IN ('pending', 'abandoned') AND EXISTS (SELECT 1 FROM public.checkout_cart_versions v
       WHERE v.transaction_id = tx.id AND v.version = coalesce(cart_version_param, 1)) THEN
@@ -761,7 +851,8 @@ BEGIN
   -- Only units sold at the sale price count, judged by the saved line price in the product currency; a line whose
   -- price cannot be told counts. What is added is recorded, so a full refund returns exactly that.
   FOR line IN SELECT li.product_id,li.quantity FROM public.payment_line_items li JOIN public.products p ON p.id=li.product_id
-    WHERE li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
+    WHERE (NOT tx.metadata ? 'sellf_renewal' OR tx.metadata ? 'sellf_renewal_sale' OR tx.held_sale_quantity > 0 OR tx.metadata IS NULL)
+      AND li.transaction_id=tx.id AND (tx.pricing_snapshot_version IS NOT NULL OR li.item_type='main_product')
       AND coalesce(CASE WHEN tx.base_currency IS NULL THEN li.unit_price
         WHEN li.item_type='main_product' THEN (tx.metadata->>'base_unit_price')::numeric
         -- The price the add-on was sold at (its countdown may have ended); older orders: today's add-on price.
@@ -781,7 +872,9 @@ BEGIN
       SELECT 1 FROM public.guest_purchases gp WHERE gp.transaction_id=tx.id AND gp.customer_email=u.email AND gp.claimed_by_user_id IS NULL);
   END IF;
   IF p_user_id IS NOT NULL THEN
-    PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,NULL,tx.id);
+    PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,
+      CASE WHEN tx.metadata ? 'sellf_renewal' THEN (SELECT access_duration_override
+        FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product') END,tx.id);
     PERFORM set_config('sellf.paid_order',tx.id::text,true);
     FOR line IN SELECT product_id,access_duration_override FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump' LOOP
       PERFORM public.grant_product_and_bundle_components(p_user_id,line.product_id,line.access_duration_override,tx.id);
@@ -881,7 +974,9 @@ BEGIN
   ELSE
     -- A retry may recover the same managed session, never replace its original cart.
     SELECT * INTO tx FROM public.payment_transactions t
-    WHERE sale_mode = 'managed' AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
+    WHERE (sale_mode = 'managed' OR t.metadata ? 'sellf_renewal')
+      AND t.metadata->'sellf_renewal' IS NOT DISTINCT FROM p_order->'metadata'->'sellf_renewal'
+      AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
       AND t.product_id = main_id AND t.currency = currency_code AND t.amount = (priced->>'charge')::numeric
       AND t.user_id IS NOT DISTINCT FROM (p_order->>'user_id')::uuid
       AND t.customer_email = lower(trim(p_order->>'customer_email'))
@@ -1960,6 +2055,40 @@ END $$;
 
 
 ALTER FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) OWNER TO postgres;
+
+--
+-- Name: access_renewal_offer(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE p public.products; grant_ref jsonb; amount numeric;
+BEGIN
+  grant_ref := private.renewal_access(p_user_id,p_product_id);
+  IF grant_ref ? 'reason' THEN RETURN grant_ref; END IF;
+  SELECT * INTO p FROM public.products WHERE id = p_product_id;
+  IF NOT FOUND OR NOT p.is_active OR p.archived_at IS NOT NULL OR p.available_from > now() THEN
+    RETURN jsonb_build_object('reason','unavailable');
+  END IF;
+  IF NOT p.renewal_enabled THEN RETURN jsonb_build_object('reason','disabled'); END IF;
+  IF p.available_until <= now() AND NOT p.renewal_after_sale THEN
+    RETURN jsonb_build_object('reason','sale_ended');
+  END IF;
+  -- While anyone can still claim it for free, nothing is sold.
+  IF p.price = 0 AND (p.available_until IS NULL OR p.available_until > now()) AND NOT public.is_sale_price_active(
+    p.sale_price, p.sale_price_until, p.sale_quantity_limit, p.sale_quantity_sold) THEN
+    RETURN jsonb_build_object('reason','free_available');
+  END IF;
+  amount := coalesce(p.renewal_price, CASE WHEN public.is_sale_price_active(p.sale_price, p.sale_price_until,
+    p.sale_quantity_limit, p.sale_quantity_sold) THEN p.sale_price ELSE p.price END);
+  RETURN grant_ref || jsonb_build_object('currency',upper(p.currency),
+    'unit_price',amount, 'duration_days',coalesce(p.renewal_duration_days, p.auto_grant_duration_days));
+END $$;
+
+
+ALTER FUNCTION public.access_renewal_offer(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
 -- Name: add_access_grant_source_to_event(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4686,6 +4815,7 @@ BEGIN
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
   IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe' OR tx.sales_mode = 'managed'
+    OR tx.metadata ? 'sellf_renewal' OR p_order->'metadata' ? 'sellf_renewal'
     OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
@@ -11259,6 +11389,10 @@ CREATE TABLE public.products (
     delivery_consent_required boolean DEFAULT false NOT NULL,
     delivery_consent_text_pl text,
     delivery_consent_text_en text,
+    renewal_enabled boolean DEFAULT false NOT NULL,
+    renewal_price numeric,
+    renewal_duration_days integer,
+    renewal_after_sale boolean DEFAULT false NOT NULL,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -13643,6 +13777,7 @@ DECLARE
   sessions jsonb := product_data->'sessions';
   session_json jsonb; tier_json jsonb; sid uuid; tid uuid;
   kept_sessions uuid[] := '{}'; kept_tiers uuid[]; before_sessions jsonb;
+  expected_version text := product_data->>'expected_updated_at';
 
 BEGIN
   -- Only the server supplies the actor, after session or API-key authentication.
@@ -13654,7 +13789,8 @@ BEGIN
      OR product_data IS NULL OR jsonb_typeof(product_data) <> 'object' THEN
     RAISE EXCEPTION 'Invalid product mutation' USING ERRCODE = '22023';
   END IF;
-  product_data := product_data - 'sessions';
+  -- expected_updated_at is a write condition, not a column.
+  product_data := product_data - 'sessions' - 'expected_updated_at';
   IF EXISTS (
     SELECT 1 FROM jsonb_object_keys(product_data) AS k(name)
     WHERE name IN ('id', 'created_at', 'updated_at') OR NOT EXISTS (
@@ -13670,6 +13806,17 @@ BEGIN
     SELECT * INTO before_row FROM public.products WHERE id = product_id FOR NO KEY UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+    END IF;
+    -- Compared under the row lock, before any write. Content of a course (sections) changes only with a version.
+    IF expected_version IS NOT NULL THEN
+      IF before_row.updated_at IS DISTINCT FROM expected_version::timestamptz THEN
+        RAISE EXCEPTION 'Product changed' USING ERRCODE = '55000', DETAIL = 'stale_product';
+      END IF;
+    ELSIF product_data ?| ARRAY['renewal_enabled','renewal_price','renewal_duration_days','renewal_after_sale']
+       OR product_data ? 'content_config'
+        AND coalesce(before_row.content_config->'sections', '[]') NOT IN ('[]', 'null')
+        AND product_data->'content_config' IS DISTINCT FROM before_row.content_config THEN
+      RAISE EXCEPTION 'Product version required' USING ERRCODE = '55000', DETAIL = 'version_required';
     END IF;
   END IF;
 
@@ -14280,8 +14427,45 @@ CREATE FUNCTION public.place_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
 DECLARE
   event boolean; sid uuid; selected jsonb; tier jsonb; main jsonb; result jsonb;
   deadline timestamptz; q integer; txid uuid;
+  renewal jsonb := p_order->'metadata'->'sellf_renewal';
+  offer jsonb; conflict_name text; sale_kind text;
 BEGIN
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
+  IF renewal IS NOT NULL THEN
+    main := p_lines->0;
+    IF jsonb_array_length(p_lines) IS DISTINCT FROM 1 OR main->>'item_type' IS DISTINCT FROM 'main_product'
+      OR (main->>'quantity')::integer IS DISTINCT FROM 1 OR p_order->>'payment_provider' IS DISTINCT FROM 'stripe'
+      OR p_order->>'coupon_id' IS NOT NULL OR p_order->>'fx' IS NOT NULL OR p_order->>'session_id' IS NULL
+      OR p_order->'metadata'->>'repurchase' = 'true' THEN
+      RAISE EXCEPTION 'Invalid renewal order' USING ERRCODE='22023';
+    END IF;
+    PERFORM private.lock_renewal_access((p_order->>'user_id')::uuid,(p_order->>'product_id')::uuid);
+    offer := public.access_renewal_offer((p_order->>'user_id')::uuid,(p_order->>'product_id')::uuid);
+    IF offer ? 'reason' THEN
+      RETURN jsonb_build_object('success',false,'error','renewal_unavailable','reason',offer->>'reason');
+    END IF;
+    IF renewal IS DISTINCT FROM (offer - 'currency' - 'unit_price' - 'duration_days')
+      OR p_order->>'currency' IS DISTINCT FROM offer->>'currency'
+      OR main->'unit_price' IS DISTINCT FROM offer->'unit_price'
+      OR main->'discounted_total' IS DISTINCT FROM offer->'unit_price'
+      OR main->'access_duration_override' IS DISTINCT FROM offer->'duration_days' THEN
+      RETURN jsonb_build_object('success',false,'error','renewal_changed','offer',offer);
+    END IF;
+    -- Only a price inherited from a running promotion takes a unit; a later promotion cannot claim or block this order.
+    SELECT CASE WHEN sale_quantity_limit IS NULL THEN 'open' ELSE 'limited' END INTO sale_kind
+      FROM public.products WHERE id=(p_order->>'product_id')::uuid AND renewal_price IS NULL
+        AND public.is_sale_price_active(sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold);
+    IF sale_kind IS NOT NULL THEN
+      p_order := jsonb_set(p_order,'{metadata,sellf_renewal_sale}',to_jsonb(sale_kind));
+    END IF;
+    BEGIN
+      RETURN public._place_order_without_event(p_order,p_lines);
+    EXCEPTION WHEN unique_violation THEN
+      GET STACKED DIAGNOSTICS conflict_name = CONSTRAINT_NAME;
+      IF conflict_name <> 'one_pending_renewal' THEN RAISE; END IF;
+      RETURN jsonb_build_object('success',false,'error','renewal_pending');
+    END;
+  END IF;
   IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
   -- Event sessions are sold in the product currency only.
   IF jsonb_exists(p_order, 'fx') AND jsonb_typeof(p_order->'fx') <> 'null' THEN
@@ -14342,7 +14526,7 @@ BEGIN
     OR length(p_data->>'participants_url')>2048
     OR (p_data->>'participants_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/participants\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
     OR (p_data ? 'access_on_placement' AND p_data->>'access_on_placement' NOT IN ('true','false'))
-    OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
+    OR length(p_data->>'shop_name')>200 OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
     OR length(p_data->>'cancel_reason_text')>2000 OR length(p_data->>'license_expires_text')>100
     OR length(p_data->>'license_expires_at')>50
     OR (p_data ? 'license_keys' AND (jsonb_typeof(p_data->'license_keys') <> 'object'
@@ -14523,6 +14707,7 @@ BEGIN
     SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
     SELECT * INTO product FROM public.products WHERE id=line.product_id;
     IF product.sale_price=(CASE WHEN tx.base_currency IS NOT NULL THEN (tx.metadata->>'base_unit_price')::numeric ELSE line.unit_price END) AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+      AND (NOT tx.metadata ? 'sellf_renewal' OR tx.metadata->>'sellf_renewal_sale' = 'limited')
       AND tx.held_sale_quantity < line.quantity THEN
       PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
       -- Sold out leaves no active sale price, so sold units are compared here as well.
@@ -16439,7 +16624,11 @@ BEGIN
     ||coalesce(nullif(saved_context,'')::jsonb,'{}')
     ||jsonb_build_object('sourceOrder',jsonb_build_object('id',t.id,'orderNumber',t.order_number)))::text,true);
   SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, NULL);
-  IF NOT e.live AND NOT e.manual_set AND NOT EXISTS (SELECT 1 FROM public.payment_disputes d
+  -- Keep a valid earlier period on the same row for a later renewal.
+  IF NOT e.live AND NOT e.manual_set
+    AND NOT (e.ends IS NOT NULL AND isfinite(e.ends) AND EXISTS (
+      SELECT 1 FROM public.products WHERE id = p_product_id AND renewal_enabled))
+    AND NOT EXISTS (SELECT 1 FROM public.payment_disputes d
     WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = current_access.id::text)) THEN
     DELETE FROM public.user_product_access WHERE id = current_access.id;
@@ -17161,6 +17350,32 @@ END $$;
 ALTER FUNCTION public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) OWNER TO postgres;
 
 --
+-- Name: set_product_updated_at(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_product_updated_at() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  purchase_columns constant text[] := ARRAY['sale_quantity_sold', 'stripe_price_id', 'stripe_product_id'];
+  -- Set by triggers, not by the writer.
+  derived constant text[] := ARRAY['updated_at', 'webhook_revision'];
+BEGIN
+  IF (NEW.sale_quantity_sold, NEW.stripe_price_id, NEW.stripe_product_id)
+       IS DISTINCT FROM (OLD.sale_quantity_sold, OLD.stripe_price_id, OLD.stripe_product_id)
+     AND to_jsonb(NEW) - purchase_columns - derived = to_jsonb(OLD) - purchase_columns - derived THEN
+    NEW.updated_at := OLD.updated_at;
+  ELSE
+    NEW.updated_at := greatest(clock_timestamp(), OLD.updated_at + interval '1 microsecond');
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.set_product_updated_at() OWNER TO postgres;
+
+--
 -- Name: set_product_webhook_revision(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -17223,6 +17438,45 @@ ALTER FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timest
 
 COMMENT ON FUNCTION public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) IS '@graphql({"include": false})';
 
+
+--
+-- Name: set_shop_logo(text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_shop_logo(p_png_base64 text, p_performed_by uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_png bytea := decode(p_png_base64, 'base64');
+  v_hash text := encode(sha256(v_png), 'hex');
+  v_url text := '/auth-email-logo.png?v=' || left(v_hash, 16);
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_performed_by IS NULL OR octet_length(v_png) > 1048576 THEN
+    RAISE EXCEPTION 'Invalid logo' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_png IS NULL THEN
+    DELETE FROM public.shop_logo WHERE only_row;
+  ELSE
+    INSERT INTO public.shop_logo (png_base64, hash) VALUES (p_png_base64, v_hash)
+    ON CONFLICT (only_row) DO UPDATE SET png_base64 = EXCLUDED.png_base64, hash = EXCLUDED.hash, updated_at = now();
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  UPDATE public.shop_config SET logo_url = v_url, updated_at = now() WHERE id IS NOT NULL;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, new_values)
+  VALUES ('shop_logo', CASE WHEN v_png IS NULL THEN 'DELETE' ELSE 'UPDATE' END, p_performed_by, p_performed_by,
+    CASE WHEN v_png IS NOT NULL THEN jsonb_build_object('hash', v_hash, 'bytes', octet_length(v_png)) END);
+  RETURN v_url;
+END;
+$$;
+
+
+ALTER FUNCTION public.set_shop_logo(p_png_base64 text, p_performed_by uuid) OWNER TO postgres;
 
 --
 -- Name: set_webhook_endpoint_scoping(uuid, text, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -18505,6 +18759,44 @@ ALTER FUNCTION public.validate_payment_transaction(transaction_id uuid) OWNER TO
 
 COMMENT ON FUNCTION public.validate_payment_transaction(transaction_id uuid) IS '@graphql({"include": false})';
 
+
+--
+-- Name: validate_product_renewal(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.validate_product_renewal() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE amount numeric; factor integer;
+BEGIN
+  IF NOT NEW.renewal_enabled THEN RETURN NEW; END IF;
+  IF NEW.product_type <> 'one_time' OR NEW.event_mode OR NEW.allow_custom_price OR NEW.is_bundle
+    OR NEW.checkout_template = 'tip-jar'
+    OR NEW.checkout_profile @? '$.modules[*] ? (@.id == "participants" || (@.id == "quantity" && (@.min != 1 || @.max != 1)))' THEN
+    RAISE EXCEPTION 'renewal_enabled' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.auto_grant_duration_days IS NULL OR NEW.auto_grant_duration_days NOT BETWEEN 1 AND 3650 THEN
+    RAISE EXCEPTION 'renewal_enabled requires auto_grant_duration_days' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.renewal_duration_days NOT BETWEEN 1 AND 3650 THEN
+    RAISE EXCEPTION 'renewal_duration_days' USING ERRCODE = '23514';
+  END IF;
+  factor := public.currency_minor_factor(NEW.currency);
+  -- An inherited sale price must work even while the sale is over: a refund or a counter reset reopens it.
+  FOREACH amount IN ARRAY ARRAY[coalesce(NEW.renewal_price, NEW.price),
+    CASE WHEN NEW.renewal_price IS NULL AND NEW.sale_price > 0 THEN NEW.sale_price END]
+  LOOP
+    IF amount NOT BETWEEN public.currency_minimum_charge(NEW.currency) AND 99999999
+       OR trunc(amount * factor) <> amount * factor THEN
+      RAISE EXCEPTION 'renewal_price' USING ERRCODE = '23514';
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $_$;
+
+
+ALTER FUNCTION public.validate_product_renewal() OWNER TO postgres;
 
 --
 -- Name: validate_seller_embed_origins(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20931,6 +21223,22 @@ COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to t
 
 
 --
+-- Name: shop_logo; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.shop_logo (
+    only_row boolean DEFAULT true NOT NULL,
+    png_base64 text NOT NULL,
+    hash text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT shop_logo_only_row_check CHECK (only_row),
+    CONSTRAINT shop_logo_png_base64_check CHECK ((length(png_base64) <= 1398104))
+);
+
+
+ALTER TABLE public.shop_logo OWNER TO postgres;
+
+--
 -- Name: storefront_config; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -22350,6 +22658,14 @@ ALTER TABLE ONLY public.seller_license_keys
 
 ALTER TABLE ONLY public.shop_config
     ADD CONSTRAINT shop_config_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: shop_logo shop_logo_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.shop_logo
+    ADD CONSTRAINT shop_logo_pkey PRIMARY KEY (only_row);
 
 
 --
@@ -24027,6 +24343,13 @@ CREATE INDEX maintenance_mode_changed_by_idx ON public.maintenance_mode USING bt
 
 
 --
+-- Name: one_pending_renewal; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX one_pending_renewal ON public.payment_transactions USING btree ((((metadata -> 'sellf_renewal'::text) ->> 'access_id'::text)), (((metadata -> 'sellf_renewal'::text) ->> 'access_version'::text))) WHERE ((status = 'pending'::text) AND (metadata ? 'sellf_renewal'::text));
+
+
+--
 -- Name: order_bundle_components_component_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -25299,7 +25622,7 @@ CREATE TRIGGER update_categories_updated_at BEFORE UPDATE ON public.categories F
 -- Name: products update_products_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.set_product_updated_at();
 
 
 --
@@ -25321,6 +25644,13 @@ CREATE TRIGGER validate_bundle_item_trigger BEFORE INSERT OR UPDATE ON public.bu
 --
 
 CREATE TRIGGER validate_lead_consent_version BEFORE UPDATE OF lead_consent_version, lead_consent_text_pl, lead_consent_text_en ON public.products FOR EACH ROW EXECUTE FUNCTION public.validate_lead_consent_version();
+
+
+--
+-- Name: products validate_product_renewal; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER validate_product_renewal BEFORE INSERT OR UPDATE OF renewal_enabled, renewal_price, renewal_duration_days, product_type, event_mode, allow_custom_price, is_bundle, checkout_template, checkout_profile, auto_grant_duration_days, currency, price, sale_price ON public.products FOR EACH ROW EXECUTE FUNCTION public.validate_product_renewal();
 
 
 --
@@ -27171,6 +27501,13 @@ CREATE POLICY "Service role full access" ON public.seller_license_keys TO servic
 
 
 --
+-- Name: shop_logo Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.shop_logo TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: stripe_configurations Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -28190,6 +28527,12 @@ ALTER TABLE public.seller_license_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shop_config ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: shop_logo; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.shop_logo ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: storefront_config; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -29184,7 +29527,9 @@ function | private.end_account_sign_ins() | postgres | EXECUTE | postgres | -
 function | private.event_mail_keys() | postgres | EXECUTE | postgres | -
 function | private.keep_account_mail_content() | postgres | EXECUTE | postgres | -
 function | private.keep_administrator_password() | postgres | EXECUTE | postgres | -
+function | private.lock_renewal_access(uid uuid, pid uuid) | postgres | EXECUTE | postgres | -
 function | private.profile_text(p_value text, p_max integer) | postgres | EXECUTE | postgres | -
+function | private.renewal_access(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
@@ -29230,6 +29575,8 @@ function | public.access_independent_grant(p_kind text, p_granted timestamp with
 function | public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) | service_role | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | postgres | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | service_role | EXECUTE | postgres | -
+function | public.access_renewal_offer(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.access_renewal_offer(p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | service_role | EXECUTE | postgres | -
 function | public.add_event_contract_fields() | postgres | EXECUTE | postgres | -
@@ -29976,10 +30323,14 @@ function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_pa
 function | public.set_payment_order_buyer(p_buyer jsonb, p_session_id text, p_payment_intent_id text, p_only_if_missing boolean) | service_role | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | postgres | EXECUTE | postgres | -
 function | public.set_payment_order_details(p_details jsonb, p_product_id uuid, p_quantity integer, p_session_id text, p_payment_intent_id text, p_custom_field_values jsonb) | service_role | EXECUTE | postgres | -
+function | public.set_product_updated_at() | postgres | EXECUTE | postgres | -
+function | public.set_product_updated_at() | service_role | EXECUTE | postgres | -
 function | public.set_product_webhook_revision() | postgres | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_currency text, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.set_shop_logo(p_png_base64 text, p_performed_by uuid) | postgres | EXECUTE | postgres | -
+function | public.set_shop_logo(p_png_base64 text, p_performed_by uuid) | service_role | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | postgres | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.settle_subscription_state() | postgres | EXECUTE | postgres | -
@@ -30066,6 +30417,8 @@ function | public.validate_lead_consent_version() | postgres | EXECUTE | postgre
 function | public.validate_lead_consent_version() | service_role | EXECUTE | postgres | -
 function | public.validate_payment_transaction(transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public.validate_payment_transaction(transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public.validate_product_renewal() | postgres | EXECUTE | postgres | -
+function | public.validate_product_renewal() | service_role | EXECUTE | postgres | -
 function | public.validate_seller_embed_origins() | postgres | EXECUTE | postgres | -
 function | public.validate_seller_embed_origins() | service_role | EXECUTE | postgres | -
 function | public.verify_api_key(p_key_hash text) | postgres | EXECUTE | postgres | -
@@ -31778,6 +32131,20 @@ table | public.shop_config | service_role | SELECT | postgres | -
 table | public.shop_config | service_role | TRIGGER | postgres | -
 table | public.shop_config | service_role | TRUNCATE | postgres | -
 table | public.shop_config | service_role | UPDATE | postgres | -
+table | public.shop_logo | postgres | DELETE | postgres | -
+table | public.shop_logo | postgres | INSERT | postgres | -
+table | public.shop_logo | postgres | REFERENCES | postgres | -
+table | public.shop_logo | postgres | SELECT | postgres | -
+table | public.shop_logo | postgres | TRIGGER | postgres | -
+table | public.shop_logo | postgres | TRUNCATE | postgres | -
+table | public.shop_logo | postgres | UPDATE | postgres | -
+table | public.shop_logo | service_role | DELETE | postgres | -
+table | public.shop_logo | service_role | INSERT | postgres | -
+table | public.shop_logo | service_role | REFERENCES | postgres | -
+table | public.shop_logo | service_role | SELECT | postgres | -
+table | public.shop_logo | service_role | TRIGGER | postgres | -
+table | public.shop_logo | service_role | TRUNCATE | postgres | -
+table | public.shop_logo | service_role | UPDATE | postgres | -
 table | public.storefront_config | authenticated | SELECT | postgres | -
 table | public.storefront_config | postgres | DELETE | postgres | -
 table | public.storefront_config | postgres | INSERT | postgres | -
@@ -32450,6 +32817,7 @@ seat_reservations | 0
 seller_embed_settings | 0
 seller_license_keys | 0
 shop_config | 0
+shop_logo | 0
 storefront_config | 1
 storefront_config_history | 1
 stripe_configurations | 0

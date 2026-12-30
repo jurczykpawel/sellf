@@ -46,9 +46,9 @@ function input(token?: string) {
 }
 
 describe('checkout expiration', () => {
-  it.each(['processing', 'requires_capture', 'requires_action', 'succeeded'] as const)('retains a session whose PaymentIntent is %s', async status => {
+  it.each(['processing', 'requires_capture', 'succeeded'] as const)('retains a session whose PaymentIntent is %s', async status => {
     const f = fixtures('open', 'pending', status);
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: status === 'succeeded' ? 'paid' : 'pending' });
     expect(f.intents.retrieve).toHaveBeenCalledWith('pi_test_first');
     expect(f.sessions.expire).not.toHaveBeenCalled();
     expect(f.update).not.toHaveBeenCalled();
@@ -56,11 +56,33 @@ describe('checkout expiration', () => {
   });
   it.each(['requires_payment_method', 'requires_confirmation', 'canceled'] as const)('closes an unpaid session whose PaymentIntent is %s', async status => {
     const f = fixtures('open', 'pending', status);
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
     expect(f.intents.retrieve).toHaveBeenCalledWith('pi_test_first');
     expect(f.sessions.expire).toHaveBeenCalledWith('cs_test_first');
     expect(f.row.status).toBe('abandoned');
   });
+  it('retires a missing Checkout Session without changing local records', async () => {
+    const f = fixtures();
+    f.sessions.retrieve.mockRejectedValueOnce(Object.assign(new Error('No such checkout.session'), { code: 'resource_missing', statusCode: 404 }));
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
+    expect(f.from).not.toHaveBeenCalled();
+    expect(f.sessions.expire).not.toHaveBeenCalled();
+  });
+
+  it('does not reconcile a session that went missing during expiration', async () => {
+    const f = fixtures();
+    f.sessions.expire.mockRejectedValueOnce(Object.assign(new Error('No such checkout.session'), { code: 'resource_missing', statusCode: 404 }));
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
+    expect(f.from).not.toHaveBeenCalled();
+  });
+
+  it('keeps a session when only its payment is missing', async () => {
+    const f = fixtures('open', 'pending', 'processing');
+    f.intents.retrieve.mockRejectedValueOnce(Object.assign(new Error('No such payment_intent'), { code: 'resource_missing' }));
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toMatchObject({ success: false, status: 503 });
+    expect(f.from).not.toHaveBeenCalled();
+  });
+
   it('leaves a pending session intact when the PaymentIntent cannot be read', async () => {
     const f = fixtures('open', 'pending', 'processing');
     f.intents.retrieve.mockRejectedValueOnce(new Error('temporary'));
@@ -70,7 +92,7 @@ describe('checkout expiration', () => {
   });
   it('expires a bound open session and abandons its pending transaction', async () => {
     const f = fixtures();
-    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true });
+    expect(await expireBoundCheckoutSession(f.stripe, f.db, input())).toEqual({ success: true, outcome: 'closed' });
     expect(f.sessions.expire).toHaveBeenCalledWith('cs_test_first');
     expect(f.row.status).toBe('abandoned');
   });
