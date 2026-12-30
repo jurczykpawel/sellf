@@ -139,6 +139,12 @@ apply the helper SQL through db push. A new release pair needs explicit review
 of the registry entry, data loading, grants and external dependencies before
 enabling automatic return.
 
+The pair lives in one place, the `RETURN_FROM`, `RETURN_TO` and two
+`RETURN_*_MIGRATION` lines of `admin-panel/scripts/upgrade.sh`. At a release
+change those lines: the template names, `return.sql`, `export.sql` and the tests
+follow them. Delete the template that is no longer named, review every file in
+`supabase/upgrade/` for the new schema and run the return tests.
+
 Generate both return manifests from clean migrations. The catalog fingerprints
 functions, policies, triggers, constraints, indexes and views and lists dependent
 objects from pg_depend, including auth triggers and publication membership.

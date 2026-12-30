@@ -2783,5 +2783,11 @@
   "ba829ce8275e7e955f81e23db37a4edd20442429": ["taxes.md", "webhooks.md"],
   "dca120bf04a456d3c43c81fc35af5b04bb3b3a56": ["taxes.md", "webhooks.md"],
   "6f5f77a482cb58c1813f455690abac6e17651eb6": ["taxes.md"],
-  "ada4ab88024fb058678abeb771346a9e7eaf0dad": ["email-setup.md"]
+  "ada4ab88024fb058678abeb771346a9e7eaf0dad": ["email-setup.md"],
+  "306ad02eca09bd8dc7c27f731fafd0273f484fa6": ["ui-upgrades.md"],
+  "9988e51fccfd5fd3274045f6d1cc3b50dbb710ce": ["ui-upgrades.md"],
+  "f32c2ffcbb96e56af3222c7b71b6f398e647d453": ["ui-upgrades.md"],
+  "81d8e08f51be7ad6b2b9f6fa7256cd997c0a936f": ["ui-upgrades.md"],
+  "6fe63d651426c670a375c5b1fa5e58a388069315": ["ui-upgrades.md"],
+  "a7377878fa4b57894a05e37aa846a3099d4544eb": ["ui-upgrades.md"]
 }

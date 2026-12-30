@@ -122,11 +122,17 @@ PM2_BIN=pm2; PM2_NAME=test
 pm2() { if [ "$1" = save ]; then return ${save}; fi; }
 ${source.slice(source.indexOf('# ===== HELPERS ====='), source.indexOf('# Stage 2 is this same script'))}
 ${source.slice(source.indexOf('# app-start:start'), source.indexOf('# app-start:end'))}
-${source.match(/rollback_code\(\) \{[\s\S]*?\n\}/)?.[0]}
+${source.slice(source.indexOf('rollback_code() {'), source.indexOf('# ===== STEP 6: STOP PM2'))}
+START_ERROR="health check timeout"
+RESTORE_CODE=true SWAP_FILE="$INSTALL_DIR/.sellf-swap" MAINTENANCE_FILE="$INSTALL_DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
+maintenance_on_exit() { :; }
 load_pm2_environment() { :; }
 read_env_value() { echo 3333; }
 start_app() { :; }
 return_database() { DB_MESSAGE=""; }
+${source.slice(source.indexOf('PROBE_PID=""'), source.indexOf('CHANGE=Update'))}
+drop_partial_backup() { :; }
+FAILURE=(update_stopped stopped); DB_UNKNOWN=false DB_MIGRATED=true; touch "$SWAP_FILE"; trap end_change EXIT
 DB_EXPORT_STATE="${backup}"
 HEALTH_OK=${!rollback}
 ${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`, 'test', dir]);
