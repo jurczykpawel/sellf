@@ -41,6 +41,20 @@ exit 0
 const listen = (server: http.Server, host: string) =>
   new Promise<number>((done) => server.listen(0, host, () => done((server.address() as { port: number }).port)));
 
+/** macOS offers a port on :: that another program already holds on 127.0.0.1, so every address is tried. */
+async function freePort(): Promise<number> {
+  const spare = http.createServer();
+  const port = await listen(spare, '::');
+  await new Promise((done) => spare.close(done));
+  for (const host of ['127.0.0.1', '::1']) {
+    const probe = http.createServer();
+    const free = await new Promise<boolean>((done) => probe.once('error', () => done(false)).listen(port, host, () => done(true)));
+    if (!free) return freePort();
+    await new Promise((done) => probe.close(done));
+  }
+  return port;
+}
+
 /**
  * upstream: where the fake proxy connects, null when the public address is down.
  * shell: HOSTNAME the updater inherits; {} is a terminal, where bash fills in the machine name.
@@ -52,9 +66,7 @@ async function update(
   shell: { HOSTNAME?: string } = { HOSTNAME: '::' },
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-bind-'));
-  const spare = http.createServer();
-  const port = await listen(spare, '::');
-  await new Promise((done) => spare.close(done));
+  const port = await freePort();
   const proxy = http.createServer((_q, res) => {
     if (!upstream) return void res.writeHead(502).end();
     http.get({ host: upstream, port, path: '/api/health', agent: false }, (r) => res.writeHead(r.statusCode!).end())
