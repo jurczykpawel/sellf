@@ -1,0 +1,114 @@
+/** Film and pictures of the terms post: in PL the shop generates the documents, in EN the seller links her own; then the consent box. */
+import { editProduct, saveProduct, section } from './alternatywa-dla-kajabi.mjs';
+import { prepareGuest } from './alternatywa-dla-payhip.mjs';
+
+const link = (locale, data) => `/${locale}/p/${data.slug}`;
+const settings = (locale, tab) => `/${locale}/dashboard/settings?tab=${tab}`;
+
+export default {
+  data: {
+    pl: { shop: 'Pracownia Alicji', slug: 'ebook-o-ziolach', name: 'E-book o ziołach', currency: 'PLN', price: 39, buyer: 'ola@example.com' },
+    en: { shop: 'Alice’s Studio', slug: 'herb-ebook', name: 'Herb e-book', currency: 'USD', price: 12, buyer: 'olivia@example.com' },
+  },
+
+  async seed(db, data) {
+    const { shop, slug, name, currency, price } = data;
+    await db.from('shop_config').update({
+      shop_name: shop, default_currency: currency, country: currency === 'USD' ? 'US' : 'PL', contact_email: 'kontakt@example.com',
+      legal_form: 'jdg', company_legal_name: 'Alicja Przykład Studio', company_street: 'Przykładowa', company_building_no: '5', company_city: 'Poznań', company_postal: '60-001',
+    }).not('id', 'is', null).throwOnError();
+    await db.from('products').insert({
+      slug, name, currency, price, description: `${shop}. PDF.`, is_active: true, content_delivery_type: 'content',
+      content_config: { content_items: [{ id: 'lesson', title: name, order: 0, is_active: true, type: 'download_link', config: { download_url: 'https://example.com/book.pdf', file_name: 'book.pdf' } }] },
+    }).throwOnError();
+  },
+
+  steps: [
+    {
+      say: {
+        pl: 'Alicja jutro zaczyna sprzedawać e-booka i nie ma regulaminu. Dane firmy ma już wpisane, więc klika Wygeneruj i opublikuj.',
+        en: 'Alice starts selling her e-book tomorrow. Her lawyer wrote the terms, and they live on her own website. She pastes the links into Terms of Service URL and Privacy Policy URL and clicks Save Documents.',
+      },
+      shot: { name: 'dokumenty', alt: { pl: 'Ustawienia, zakładka Prawne: przycisk Wygeneruj ponownie i adresy opublikowanych dokumentów', en: 'Legal Documents with the terms and privacy addresses filled in' } },
+      async run(r, { locale, m }) {
+        if (locale === 'pl') {
+          const generate = r.page.getByRole('button', { name: m('settings.legal.generateButton'), exact: true });
+          await r.go(settings(locale, 'legal'), generate);
+          await r.click(generate, { wide: true, act: async () => {
+            await generate.click();
+            await r.page.getByText(m('settings.legal.generatedDocsTitle')).waitFor({ timeout: 60_000 });
+          } });
+          const panel = r.page.getByRole('heading', { name: m('settings.legal.generateSection') }).locator('..');
+          await r.look(panel);
+          await r.shot(this.shot.name, [panel]);
+          return;
+        }
+        const terms = r.page.locator('#legal-terms-url');
+        await r.go(settings(locale, 'legal'), terms);
+        await r.type(terms, 'https://example.com/terms.pdf');
+        await r.type(r.page.locator('#legal-privacy-url'), 'https://example.com/privacy.pdf');
+        const save = r.page.getByRole('button', { name: m('settings.legal.saveButton') });
+        await r.click(save, { act: async () => { await save.click(); await r.page.getByText(m('settings.legal.saveSuccess')).waitFor(); } });
+        const panel = r.page.getByRole('heading', { name: m('settings.legal.title') }).locator('..');
+        await r.shot(this.shot.name, [panel.locator('form > div').first(), panel.locator('form > div').nth(1)]);
+      },
+    },
+    {
+      say: {
+        pl: 'Po chwili otwiera regulamin. To wzór z danymi jej firmy. Czyta go, zanim zaprosi klientów, bo to nie jest porada prawna.',
+        en: 'She also asks buyers to agree to them, so in Payments she switches on Terms of Service Consent.',
+      },
+      async run(r, { locale, m }) {
+        if (locale === 'pl') {
+          const heading = r.page.getByRole('heading', { name: /Regulamin sklepu/ }).first();
+          await r.go('/pl/terms', heading);
+          await r.look(heading);
+          await r.look(r.page.getByText('Alicja Przykład Studio').first());
+          return;
+        }
+        const toggle = r.page.getByRole('switch', { name: m('settings.stripeTax.toggles.collectTerms') });
+        await r.go(settings(locale, 'payments'), toggle);
+        await r.click(toggle);
+      },
+    },
+    {
+      say: {
+        pl: 'W Płatnościach włącza przełącznik Zgoda na regulamin. Przy e-booku zaznacza jeszcze Wymagaj zgody na natychmiastową dostawę i zapisuje.',
+        en: 'On the e-book she ticks Require consent to immediate delivery and saves.',
+      },
+      async run(r, ctx) {
+        const { locale, data, m } = ctx;
+        if (locale === 'pl') {
+          const toggle = r.page.getByRole('switch', { name: m('settings.stripeTax.toggles.collectTerms') });
+          await r.go(settings(locale, 'payments'), toggle);
+          await r.click(toggle);
+        }
+        await editProduct(r, ctx);
+        await section(r, m, 'cart');
+        const box = r.page.getByRole('checkbox', { name: m('admin.products.form.deliveryConsent.label') });
+        await r.click(box);
+        await saveProduct(r, m);
+      },
+    },
+    {
+      say: {
+        pl: 'Klient w kasie widzi link do regulaminu, a pod nim pole zgody na natychmiastową dostawę. Dopiero gdy je zaznaczy, może zapłacić.',
+        en: 'A buyer sees the link to her terms at checkout, and the consent box below it. The buyer cannot pay without ticking it.',
+      },
+      shot: { name: 'kasa', alt: { pl: 'Kasa z polem zgody na regulamin i polem zgody na natychmiastową dostawę', en: 'Checkout with the terms agreement and the consent box for immediate delivery' } },
+      async run(r, { locale, data }) {
+        await prepareGuest(r.page, data);
+        const email = r.page.getByPlaceholder('you@example.com').first();
+        await r.go(link(locale, data), email);
+        await r.type(email, data.buyer);
+        const consent = r.page.getByTestId('delivery-consent').first();
+        await consent.waitFor({ timeout: 120_000 });
+        const terms = r.page.locator('a[href="/terms"]').last();
+        await r.look(terms);
+        await r.look(consent);
+        await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), consent], 40, 440);
+      },
+    },
+  ],
+};
