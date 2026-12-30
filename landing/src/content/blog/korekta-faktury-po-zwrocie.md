@@ -32,15 +32,15 @@ Przykład: Tomek prowadzi szkolenia. Firma zamawia miejsce za 400 zł z przelewe
 
 Oznaczenie faktury robi się przed wpłatą:
 
-<!-- shot: krok-1-faktura -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/pl/krok-1-faktura.webp" alt="Pole „Zaksięgowana kwota” i przycisk „Faktura wystawiona poza Sellf” przy zamówieniu na przelew" width="898" height="1070" loading="lazy" class="phone"></figure>
 
 Po pełnym zwrocie w tych samych szczegółach pojawia się przycisk korekty:
 
-<!-- shot: krok-2-korekta -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/pl/krok-2-korekta.webp" alt="Sekcja faktur po pełnym zwrocie z przyciskiem „Oznacz jako skorygowaną”" width="816" height="523" loading="lazy" class="phone"></figure>
 
 Po kliknięciu zostaje ślad:
 
-<!-- shot: krok-3-odnotowana -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/pl/krok-3-odnotowana.webp" alt="Sekcja faktur z napisem „Korekta odnotowana”" width="816" height="211" loading="lazy" class="phone"></figure>
 
 Z fakturą z podłączonej Fakturowni jest prościej: oznaczać jej nie musisz. Po zwrocie wystawiasz korektę w Fakturowni i klikasz ten sam przycisk. Kliknięcie tylko zapisuje informację, dokumentu nie tworzy.
 

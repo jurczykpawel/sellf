@@ -30,15 +30,15 @@ Iga chce przyjmować zapisy na warsztaty z ceramiki. Klika **Dodaj produkt** i n
 
 **Ty** nie szukasz ustawień po całym formularzu. **Klient** widzi przy zakupie termin, który wybiera. Dla prostego pliku przejdź przez [pierwszy produkt krok po kroku](/blog/pierwszy-produkt-z-podpowiedziami/).
 
-<!-- shot: krok-1-wybor -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/pl/krok-1-wybor.webp" alt="Pytanie „Co sprzedajesz?” i sześć wyborów w formularzu nowego produktu" width="859" height="1315" loading="lazy" class="phone"></figure>
 
 Po wyborze wydarzenia w formularzu są terminy i miejsca.
 
-<!-- shot: krok-2-termin -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/pl/krok-2-termin.webp" alt="Termin warsztatów: początek, koniec, strefa czasowa, tytuł, miejsce i 12 miejsc" width="850" height="1382" loading="lazy" class="phone"></figure>
 
 Po publikacji klient widzi stronę z terminem.
 
-<!-- shot: krok-3-strona -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/pl/krok-3-strona.webp" alt="Strona warsztatów ceramicznych z terminem do wyboru" width="931" height="1022" loading="lazy" class="phone"></figure>
 
 ### Stary produkt idzie do archiwum
 

@@ -28,13 +28,12 @@ export default {
         pl: 'Tomek sprzedał firmie miejsce na szkoleniu za czterysta złotych, na przelew. Fakturę wystawił w swoim programie, więc klika Faktura wystawiona poza Sellf, trzymaj bez wygasania.',
         en: 'Tom sold a company a training seat for four hundred złoty, by bank transfer. He invoiced it in his own program, so he clicks Invoice issued outside Sellf, hold without expiry.',
       },
-      shot: { name: 'krok-1-faktura', alt: { pl: 'Szczegóły zamówienia na przelew z przyciskiem „Faktura wystawiona poza Sellf”', en: 'Bank transfer order details with the “Invoice issued outside Sellf” button' } },
+      shot: { name: 'krok-1-faktura', alt: { pl: 'Pole „Zaksięgowana kwota” i przycisk „Faktura wystawiona poza Sellf” przy zamówieniu na przelew', en: 'The amount field and the “Invoice issued outside Sellf” button on a bank transfer order' } },
       async run(r, { locale, data, m }) {
         await openDetails(r, locale, data.email);
         const mark = r.page.getByRole('button', { name: m('bankTransfer.markInvoiceIssued'), exact: true });
         await r.look(mark);
-        const transfer = r.page.locator('[data-tour="unpaid-instructions"]').locator('xpath=..');
-        await r.shot(this.shot.name, [transfer], 8, 440);
+        await r.shot(this.shot.name, [r.page.locator('[data-tour="unpaid-mark-paid"]'), mark], 8, 440);
         await r.click(mark, { act: async () => { await mark.click(); await mark.waitFor({ state: 'detached' }); }, wide: true });
       },
     },

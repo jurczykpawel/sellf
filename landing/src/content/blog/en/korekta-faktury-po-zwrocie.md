@@ -31,15 +31,15 @@ Example: Tom runs training courses in Poland. A company orders a seat for 400 z�
 
 You mark the invoice before the payment:
 
-<!-- shot: krok-1-faktura -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/en/krok-1-faktura.webp" alt="The amount field and the “Invoice issued outside Sellf” button on a bank transfer order" width="898" height="936" loading="lazy" class="phone"></figure>
 
 After a full refund, the same details show the correction button:
 
-<!-- shot: krok-2-korekta -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/en/krok-2-korekta.webp" alt="The invoicing section after a full refund with the “Mark as corrected” button" width="816" height="466" loading="lazy" class="phone"></figure>
 
 The click leaves a trace:
 
-<!-- shot: krok-3-odnotowana -->
+<figure><img src="/assets/blog/korekta-faktury-po-zwrocie/en/krok-3-odnotowana.webp" alt="The invoicing section showing “Correction recorded”" width="816" height="211" loading="lazy" class="phone"></figure>
 
 An invoice from a connected Fakturownia account needs no marking. After the refund you create the correction in Fakturownia and click the same button. The click only records the fact and creates no document.
 

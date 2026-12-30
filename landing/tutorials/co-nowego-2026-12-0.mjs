@@ -91,7 +91,7 @@ export default {
     {
       say: {
         pl: 'To jedna z nowości Sellfa dwa tysiące dwadzieścia sześć, dwanaście: dodając produkt, zaczynasz od pytania, co sprzedajesz.',
-        en: 'That is one of the changes in Sellf 2026.12: you start a new product by saying what you sell.',
+        en: 'That is one of the changes in Sellf 2026.12: you start a new product by saying what you sell. Then she shares the link.',
       },
       async run(r) {
         await r.page.waitForTimeout(500);

@@ -29,15 +29,15 @@ Isla wants sign-ups for a pottery workshop. She clicks **Add Product** and answe
 
 **You** do not hunt for settings across the whole form. **Your buyer** sees the date they are choosing. For a simple file, follow [your first product step by step](/en/blog/pierwszy-produkt-z-podpowiedziami/).
 
-<!-- shot: krok-1-wybor -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/en/krok-1-wybor.webp" alt="The question “What are you selling?” with six choices in the new product form" width="859" height="1267" loading="lazy" class="phone"></figure>
 
 After you pick an event, the form holds dates and seats.
 
-<!-- shot: krok-2-termin -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/en/krok-2-termin.webp" alt="Workshop date: start, end, time zone, title, venue and 12 seats" width="850" height="1382" loading="lazy" class="phone"></figure>
 
 Once published, the buyer sees a page with the date.
 
-<!-- shot: krok-3-strona -->
+<figure><img src="/assets/blog/co-nowego-2026-12-0/en/krok-3-strona.webp" alt="The pottery workshop page with a date to choose" width="931" height="1022" loading="lazy" class="phone"></figure>
 
 ### An old product goes to the archive
 
