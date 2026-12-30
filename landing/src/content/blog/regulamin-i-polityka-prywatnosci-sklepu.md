@@ -29,7 +29,7 @@ Przykład: Alicja prowadzi jednoosobową firmę i jutro zaczyna sprzedawać e-bo
 3. Kliknij **Wygeneruj i opublikuj**. Oba dokumenty od razu mają adresy w Twoim sklepie.
 4. W **Ustawienia → Płatności** włącz **Zgoda na regulamin**. Klient bez konta zaznaczy w kasie, że się z nimi zgadza.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/dokumenty.webp" alt="Ustawienia, zakładka Prawne: przycisk Wygeneruj ponownie i adresy opublikowanych dokumentów" width="1212" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/dokumenty.webp" alt="Ustawienia, sekcja Wygeneruj i opublikuj: przycisk Wygeneruj ponownie i adresy opublikowanych dokumentów" width="1440" height="797" loading="lazy"></figure>
 
 Tu widać, że oba dokumenty są opublikowane. Po zmianie w sklepie, na przykład po dodaniu abonamentu albo zwolnieniu z VAT, klikasz **Wygeneruj ponownie**. Treści nie poprawisz w panelu. Własna wersja to dokument pod Twoim adresem, a link wpisujesz w **URL Regulaminu** i **URL Polityki Prywatności**.
 
@@ -37,7 +37,7 @@ Tu widać, że oba dokumenty są opublikowane. Po zmianie w sklepie, na przykła
 
 Przy pliku klient ma 14 dni na odstąpienie, chyba że przed dostawą wyraźnie się na nią zgodzi, wie, że traci to prawo, i dostanie potwierdzenie. Opisuje to [UOKiK](https://prawakonsumenta.uokik.gov.pl/prawo-odstapienia-od-umowy/wylaczenia-prawa-do-odstapienia/) (sprawdzone 30.12.2026). W edycji produktu, w części **Dane w koszyku**, zaznacz **Wymagaj zgody na natychmiastową dostawę**.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/kasa.webp" alt="Kasa z zaznaczoną zgodą na regulamin i na natychmiastową dostawę" width="1440" height="2000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/kasa.webp" alt="Kasa z zaznaczoną zgodą na regulamin i na natychmiastową dostawę" width="1008" height="1898" loading="lazy" class="phone"></figure>
 
 Klient płaci dopiero, gdy zaznaczy oba pola: regulamin i natychmiastową dostawę. Potem sklep wysyła potwierdzenie mailem. Taki produkt sprzedajesz przez stronę produktu, bo okienko na cudzej stronie tego pola nie pokazuje. Jak oddać pieniądze, przeczytasz w [przyjmowaniu zwrotów](/blog/przyjmowanie-zwrotow/).
 

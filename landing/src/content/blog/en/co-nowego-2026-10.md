@@ -28,9 +28,9 @@ Six changes, each shown with one situation. The full list is in the release note
 
 Emma writes to Laura: “I bought the watercolor guide, but I don’t remember with which email.” Laura opens **Payments**, picks **Last 90 days** under **Date Range** and types the start of the address into **Search**. The list searches the whole history of the shop, by order number, email or product name.
 
-<figure><img src="/assets/blog/co-nowego-2026-10/en/szukaj.webp" alt="Payments filtered to the last 90 days, an address in the Search field and one order" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-10/en/szukaj.webp" alt="Payments filtered to the last 90 days, an address in the Search field and one order" width="1440" height="916" loading="lazy"></figure>
 
-Only Emma’s order stays on the list, with the product, the amount and the date.
+Only Emma’s order stays on the list, with the amount, the status and the date.
 
 **You** answer in a minute. **Your buyer** learns which address she used. To get such a list into a spreadsheet, see [the sales report for your accountant](/en/blog/zestawienie-dla-ksiegowej/).
 

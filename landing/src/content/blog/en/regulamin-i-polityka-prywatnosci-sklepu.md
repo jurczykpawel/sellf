@@ -28,7 +28,7 @@ Example: Alice runs a one-person business and starts selling an e-book tomorrow.
 2. In **Settings → Legal**, under **Legal Documents**, paste them into **Terms of Service URL** and **Privacy Policy URL**, then click **Save Documents**.
 3. In **Settings → Payments**, switch on **Terms of Service Consent**. A buyer without an account ticks the agreement at checkout.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/dokumenty.webp" alt="Legal Documents with the terms and privacy addresses filled in" width="1212" height="600" loading="lazy"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/dokumenty.webp" alt="Legal Documents with the terms and privacy addresses filled in" width="1440" height="472" loading="lazy"></figure>
 
 The addresses are saved, and your shop pages /terms and /privacy now lead to them.
 
@@ -38,7 +38,7 @@ The addresses are saved, and your shop pages /terms and /privacy now lead to the
 
 In Poland a buyer of a file has 14 days to withdraw unless they expressly agree to delivery before that, know they lose the right, and get a confirmation. The consumer office [UOKiK](https://prawakonsumenta.uokik.gov.pl/prawo-odstapienia-od-umowy/wylaczenia-prawa-do-odstapienia/) describes it (checked December 30, 2026). Elsewhere, ask your lawyer. In the product editor, under the cart data, tick **Require consent to immediate delivery**.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/kasa.webp" alt="Checkout with both boxes ticked: the terms and immediate delivery" width="1440" height="2000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/kasa.webp" alt="Checkout with both boxes ticked: the terms and immediate delivery" width="1008" height="1850" loading="lazy" class="phone"></figure>
 
 The buyer can pay only after ticking both boxes, the terms and immediate delivery. Then the shop emails a confirmation. Sell this product through the product page, because the embedded checkout cannot show the box. When money has to go back, read [handling refunds](/en/blog/przyjmowanie-zwrotow/).
 

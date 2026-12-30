@@ -28,9 +28,9 @@ Sześć zmian, każda na jednej sytuacji. Pełna lista jest w notatkach kolejnyc
 
 Marta pisze do Leny: „Kupiłam akwarele, ale nie pamiętam, z jakiego maila”. Lena otwiera **Płatności**, wybiera w polu **Zakres dat** pozycję **Ostatnie 90 dni** i wpisuje w **Szukaj** początek adresu. Lista przeszukuje całą historię sklepu, a szukać możesz po numerze zamówienia, e-mailu i nazwie produktu.
 
-<figure><img src="/assets/blog/co-nowego-2026-10/pl/szukaj.webp" alt="Płatności z filtrem Ostatnie 90 dni, adresem w polu Szukaj i jednym zamówieniem" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-10/pl/szukaj.webp" alt="Płatności z filtrem Ostatnie 90 dni, adresem w polu Szukaj i jednym zamówieniem" width="1440" height="947" loading="lazy"></figure>
 
-Na liście zostaje zamówienie Marty z produktem, kwotą i datą.
+Na liście zostaje samo zamówienie Marty z kwotą, statusem i datą.
 
 **Ty** odpisujesz w minutę. **Klientka** dowiaduje się, na który adres kupiła. Jak pobrać taką listę do arkusza, pokazuje [zestawienie dla księgowej](/blog/zestawienie-dla-ksiegowej/).
 
