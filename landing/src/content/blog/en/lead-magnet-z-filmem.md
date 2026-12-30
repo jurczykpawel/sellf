@@ -62,6 +62,6 @@ By default the form appears after the video. Whoever runs your site can choose a
 
 Before you share the lesson, walk the whole path on your own address. Watch until the form appears, type your email and open the message from the shop. Check that the link opens the right material and that the consent says what you mean. Look in the spam folder too, because the first messages from a new shop sometimes land there.
 
-Prepare the video as well. The form only accepts signups from a video at an address that starts with `https`, so a file on your computer is not enough. PlayerStack is free and open source. Pick a material that fits the lesson: a paint list after a watercolour lesson makes sense right away, a general guide does not.
+Prepare the video as well. The form only accepts signups from a video at an address that starts with `https`, so a file on your computer is not enough. [PlayerStack is free and open source](https://github.com/jurczykpawel/playerstack). Pick a material that fits the lesson: a paint list after a watercolour lesson makes sense right away, a general guide does not.
 
 Need a signup without a video? See the [form on your own page](/en/blog/formularz-zapisu-na-wlasnej-stronie/). Giving away a free chapter before you sell? Read about [emails before a launch](/en/blog/maile-przed-premiera/). You can also check [what Sellf gives you for free](/en/#feature-leads).

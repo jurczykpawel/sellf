@@ -2,7 +2,7 @@
 title: "KSeF e-invoice for online sales from your shop"
 keyword: "KSeF e-invoice for online sales"
 description: "KSeF e-invoice for online sales from a Polish company: Sellf does not send it itself. Compare Fakturownia with an n8n template and see what to set up."
-topic: payments
+topic: integrations
 draft: true
 cover:
   product: "Contract templates"
@@ -21,7 +21,7 @@ KSeF is Poland’s national invoice system and concerns sales by a Polish compan
 
 ## When does an invoice go to KSeF?
 
-According to the [official KSeF dates page](https://ksef.podatki.gov.pl/od-kiedy-trzeba-wystawiac-faktury-w-ksef/) (in Polish, checked 30 December 2026), the duty started on 1 February 2026 for firms that sold over 200 million zł in 2024, and on 1 April 2026 for everyone else. Until 31 December 2026 you may still invoice outside KSeF if those invoices total no more than 10,000 zł a month. KSeF invoices to private individuals are [voluntary](https://ksef.podatki.gov.pl/konsumenci-i-osoby-fizyczne/). Ask your accountant when in doubt.
+You issue invoices for Polish companies in KSeF, also when your sales are small or VAT exempt: [from 1 January 2027 KSeF applies to everyone](https://ksef.podatki.gov.pl/etapy-wdrozenia-ksef/), [VAT payers and exempt businesses alike](https://ksef.podatki.gov.pl/jdg-i-msp/) (pages in Polish, checked 30 December 2026). The exception up to 10,000 zł a month applied until 31 December 2026. Invoices to private individuals are [voluntary](https://ksef.podatki.gov.pl/konsumenci-i-osoby-fizyczne/). Ask your accountant when in doubt.
 
 ## How does a KSeF e-invoice for online sales work?
 
@@ -43,18 +43,18 @@ From these details the n8n template builds the invoice by itself: 200 zł net, 4
 |---|---|---|
 | What you need | A Fakturownia account and API token | n8n, [KSeF Gateway](https://github.com/jurczykpawel/ksef-gateway) and a free store registration |
 | Who sets it up | You | A technical person |
-| What it handles | Invoices for orders in your shop | One product bought by a company, paid through Stripe, with one VAT rate |
+| What it handles | Invoices for orders in your shop, including bank transfers and orders with add-ons | One product bought by a company, paid through Stripe, with one VAT rate |
 | What you do by hand | Corrections after refunds | Bank transfers, orders with add-ons, corrections |
 
 We recommend Fakturownia to start. Open **Settings**, **Store**, **Invoicing**, pick Fakturownia, enter your account domain and token, then click **Check connection**. You switch on KSeF authorisation and automatic sending in Fakturownia itself.
 
-For the second way, hand a technical person the [template and its notes](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-polish-e-invoicing). The template skips purchases without a valid tax ID.
+For the second way, hand a technical person the [template and its notes](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-polish-e-invoicing). The template skips purchases without a valid tax ID. Have your company name, tax ID and address ready, because they go into the template.
 
 ## What should you set up before the first sale?
 
 First enter the seller’s company name, tax ID and address in your shop. Then pick how invoices are issued. **Automatic** issues an invoice after payment, while with **Manual** you press a button in the order details. Automatic mode covers orders placed from the moment you switch it on, so older ones stay untouched.
 
-A failed invoice does not stop the order, and the buyer gets what they paid for. After a failed attempt you see **Retry invoice** in the order details. Automatic retries need a background job that whoever runs your shop sets up. After a refund you issue the correction in Fakturownia and only record in your shop that it is done. You can search payments by the buyer’s email, so you quickly find the order a customer asks about.
+A failed invoice does not stop the order, and the buyer gets what they paid for. After a failed attempt you see **Retry invoice** in the order details. Automatic retries need a background job that whoever runs your shop sets up. After a refund you issue the correction in Fakturownia and only record in your shop that it is done.
 
 ## What should you watch out for?
 

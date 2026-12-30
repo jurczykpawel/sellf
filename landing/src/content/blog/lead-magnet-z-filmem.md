@@ -63,6 +63,6 @@ Domyślnie formularz pojawia się po filmie. Inny moment ustawia osoba od strony
 
 Zanim roześlesz link do lekcji, przejdź całą drogę na własnym adresie. Obejrzyj film do momentu, w którym pojawia się formularz, wpisz e-mail i otwórz wiadomość ze sklepu. Sprawdź, czy link prowadzi do właściwego materiału i czy zgoda brzmi tak, jak chcesz. Zajrzyj też do spamu, bo tam czasem lądują pierwsze wiadomości z nowego sklepu.
 
-Przygotuj też sam film. Formularz przyjmuje zgłoszenia tylko z filmu pod adresem zaczynającym się od `https`, więc plik z dysku nie wystarczy. PlayerStack jest darmowy i ma otwarty kod. Warto też wybrać materiał, który pasuje do lekcji: lista farb po lekcji akwareli ma dla widza sens od razu, a ogólny poradnik mniej.
+Przygotuj też sam film. Formularz przyjmuje zgłoszenia tylko z filmu pod adresem zaczynającym się od `https`, więc plik z dysku nie wystarczy. [PlayerStack jest darmowy i ma otwarty kod](https://github.com/jurczykpawel/playerstack). Warto też wybrać materiał, który pasuje do lekcji: lista farb po lekcji akwareli ma dla widza sens od razu, a ogólny poradnik mniej.
 
 Potrzebujesz zapisu bez filmu? Zobacz [formularz na własnej stronie](/blog/formularz-zapisu-na-wlasnej-stronie/). Chcesz rozdać darmowy rozdział przed sprzedażą? Pomoże [mail przed premierą](/blog/maile-przed-premiera/). A [co jest w Sellfie za darmo](/#feature-leads), sprawdzisz na stronie.

@@ -96,8 +96,8 @@ export default {
     },
     {
       say: {
-        pl: 'Z tych danych gotowy szablon sam składa fakturę: netto dwieście złotych, VAT czterdzieści sześć, brutto dwieście czterdzieści sześć. Sellf do KSeF jej nie wysyła, i w tym filmie też nic tam nie idzie.',
-        en: 'From these details the ready template builds the invoice: two hundred net, forty-six VAT, two hundred and forty-six gross. Sellf does not send it to KSeF, and nothing goes there in this film.',
+        pl: 'Z tych danych gotowy szablon sam składa fakturę: netto dwieście złotych, VAT czterdzieści sześć, brutto dwieście czterdzieści sześć. Do KSeF wysyła ją Fakturownia albo Twój szablon. W tym filmie nic tam nie idzie.',
+        en: 'From these details the ready template builds the invoice: two hundred net, forty-six VAT, two hundred and forty-six gross. Fakturownia or your own template sends it to KSeF. Nothing is sent in this film.',
       },
       shot: { name: 'dane', alt: { pl: 'Dane faktury: sprzedawca, nabywca, netto 200 zł, VAT 46 zł, brutto 246 zł', en: 'Invoice data: seller, buyer, 200 zł net, 46 zł VAT, 246 zł gross' } },
       async run(r, { data }) {

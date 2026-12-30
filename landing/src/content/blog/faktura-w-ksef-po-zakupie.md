@@ -3,7 +3,7 @@ title: "Faktura KSeF ze sklepu internetowego po zakupie"
 keyword: "faktura KSeF ze sklepu internetowego"
 description: "Faktura KSeF ze sklepu internetowego: Sellf sam jej nie wysyła. Porównaj Fakturownię i szablon n8n i zobacz, co ustawić przed pierwszym zakupem."
 date: 2026-12-30
-topic: payments
+topic: integrations
 draft: true
 cover:
   product: "Szablony umów"
@@ -22,7 +22,7 @@ Faktura KSeF ze sklepu internetowego wymaga dodatkowego narzędzia, bo Sellf sam
 
 ## Kiedy faktura idzie do KSeF?
 
-Według [strony KSeF o terminach](https://ksef.podatki.gov.pl/od-kiedy-trzeba-wystawiac-faktury-w-ksef/) (sprawdzone 30.12.2026) obowiązek ruszył 1 lutego 2026 r. dla firm, które w 2024 r. sprzedały za ponad 200 mln zł, a 1 kwietnia 2026 r. dla pozostałych. Do 31 grudnia 2026 r. można jeszcze wystawiać faktury poza KSeF, jeśli ich suma w miesiącu nie przekroczy 10 000 zł. Faktury dla osób prywatnych w KSeF są [dobrowolne](https://ksef.podatki.gov.pl/konsumenci-i-osoby-fizyczne/). Wątpliwości rozstrzyga Twoja księgowa.
+Faktury dla polskich firm wystawiasz w KSeF, także przy małej sprzedaży i przy zwolnieniu z VAT: [od 1 stycznia 2027 r. KSeF obowiązuje wszystkich](https://ksef.podatki.gov.pl/etapy-wdrozenia-ksef/), [czynnych i zwolnionych z VAT](https://ksef.podatki.gov.pl/jdg-i-msp/) (sprawdzone 30.12.2026). Wyjątek do 10 000 zł miesięcznie obowiązywał do 31 grudnia 2026 r. Faktury dla osób prywatnych są [dobrowolne](https://ksef.podatki.gov.pl/konsumenci-i-osoby-fizyczne/). Wątpliwości rozstrzyga Twoja księgowa.
 
 ## Jak działa faktura KSeF ze sklepu internetowego?
 
@@ -44,18 +44,18 @@ Z tych danych szablon n8n sam składa fakturę: 200 zł netto, 46 zł VAT i 246 
 |---|---|---|
 | Co musisz mieć | Konto w Fakturowni i token API | n8n, [KSeF Gateway](https://github.com/jurczykpawel/ksef-gateway) i darmową rejestrację sklepu |
 | Kto to ustawia | Ty | Osoba techniczna |
-| Co obsłuży | Faktury z zamówień w sklepie | Jeden produkt kupiony przez firmę, opłacony przez Stripe, z jedną stawką VAT |
+| Co obsłuży | Faktury z zamówień w sklepie, także przelewy i zamówienia z dodatkami | Jeden produkt kupiony przez firmę, opłacony przez Stripe, z jedną stawką VAT |
 | Co robisz ręcznie | Korekty po zwrocie | Przelewy, zamówienia z dodatkami, korekty |
 
 W pierwszej drodze otwórz **Ustawienia**, **Sklep**, **Faktury**, wybierz Fakturownię, wpisz domenę konta i token, potem kliknij **Sprawdź połączenie**. Autoryzację KSeF i automatyczną wysyłkę włączasz w samej Fakturowni.
 
-W drugiej drodze [szablon z instrukcją](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-polish-e-invoicing) dostaje osoba techniczna. Zakup bez poprawnego NIP szablon pomija.
+W drugiej drodze [szablon z instrukcją](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-polish-e-invoicing) dostaje osoba techniczna. Zakup bez poprawnego NIP szablon pomija. Przygotuj dla tej osoby nazwę, NIP i adres swojej firmy, bo wpisuje je w szablonie.
 
 ## Co ustawić przed pierwszym zakupem?
 
 Najpierw wpisz w sklepie nazwę firmy, NIP i adres sprzedawcy. Potem wybierz tryb wystawiania. **Automatyczny** wystawia fakturę po płatności, a przy **Ręczny** robisz to przyciskiem w szczegółach zamówienia. Automat obejmuje zamówienia złożone od chwili włączenia, więc wcześniejszych nie dotyka.
 
-Błąd faktury nie zatrzymuje zamówienia i klient dostaje to, za co zapłacił. Przy nieudanej próbie zobaczysz w szczegółach przycisk **Wystaw ponownie**. Automatyczne ponawianie wymaga zadania w tle, które ustawia osoba od sklepu. Po zwrocie korektę wystawiasz w Fakturowni, a w sklepie tylko odnotowujesz, że jest zrobiona. Listę płatności możesz przeszukać po adresie e-mail kupującego, więc szybko znajdziesz zamówienie, o które pyta klient.
+Błąd faktury nie zatrzymuje zamówienia i klient dostaje to, za co zapłacił. Przy nieudanej próbie zobaczysz w szczegółach przycisk **Wystaw ponownie**. Automatyczne ponawianie wymaga zadania w tle, które ustawia osoba od sklepu. Po zwrocie korektę wystawiasz w Fakturowni, a w sklepie tylko odnotowujesz, że jest zrobiona.
 
 ## Na co uważać?
 
