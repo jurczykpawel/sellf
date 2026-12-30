@@ -38,7 +38,7 @@ Anna otwiera link na telefonie. Od razu widzi 90 zł, jeszcze zanim wpisze e-mai
 
 ## Co zobaczy ktoś, komu klientka przekaże link?
 
-Po zakupie Anny koleżanka zobaczy kurs za **120 zł**. W polu zostanie DLA-ANNY, a pod nim pojawi się komunikat **Nieprawidłowy kod kuponu**. Koleżanka może kupić kurs za zwykłą cenę.
+Po zakupie Anny koleżanka zobaczy kurs za **120 zł**. W polu zostanie DLA-ANNY, a pod nim pojawi się komunikat **Nieprawidłowy kod dla tego zakupu**. Koleżanka może kupić kurs za zwykłą cenę.
 
 <figure><img src="/assets/blog/jednorazowy-kod-rabatowy/pl/used.webp" alt="Cena 120 zł i komunikat o nieprawidłowym kodzie pod polem kuponu" width="1056" height="1431" class="phone" loading="lazy"></figure>
 

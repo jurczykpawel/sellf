@@ -37,7 +37,7 @@ Anna opens the link on her phone. She sees $24 before she even enters her email 
 
 ## What if Anna forwards the link to a friend?
 
-After Anna buys, her friend sees the regular **$32** price. The box still says FOR-ANNA, with **Invalid coupon code** underneath. She can still buy the course at full price.
+After Anna buys, her friend sees the regular **$32** price. The box still says FOR-ANNA, with **Invalid code for this purchase** underneath. She can still buy the course at full price.
 
 <figure><img src="/assets/blog/jednorazowy-kod-rabatowy/en/used.webp" alt="The $32 price and the invalid code message below the coupon field" width="1056" height="1328" class="phone" loading="lazy"></figure>
 

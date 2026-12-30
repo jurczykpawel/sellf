@@ -4,7 +4,7 @@ import { prepareGuest, seedShop } from './alternatywa-dla-payhip.mjs';
 const link = (locale, data) => `/${locale}/p/${data.slug}?coupon=${data.code}`;
 
 async function checkout(r, { locale, data, m }, used, shot) {
-  const message = r.page.getByText(used ? m('checkout.invalidCoupon') : m('checkout.discountApplied').replace('{discount}', '25%'), { exact: true }).first();
+  const message = r.page.getByText(used ? m('checkout.linkCouponRejected') : m('checkout.discountApplied').replace('{discount}', '25%'), { exact: true }).first();
   await r.go(link(locale, data), message);
   const title = r.page.getByRole('heading', { name: data.name, exact: true }).first();
   const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
