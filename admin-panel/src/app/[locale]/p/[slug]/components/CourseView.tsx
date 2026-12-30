@@ -205,6 +205,10 @@ export default function CourseView({ data, licenseValid, previewMode }: CourseVi
       onClick: event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
+        if (href === window.location.pathname + window.location.search) {
+          if (focus) heading.current?.focus();
+          return;
+        }
         focusHeading.current = focus;
         window.history.pushState(null, '', href);
       },
@@ -249,7 +253,9 @@ export default function CourseView({ data, licenseValid, previewMode }: CourseVi
               <>
                 <details key={`toc ${shown}`} className="mb-6 rounded-lg border border-sf-border bg-sf-float min-[760px]:hidden">
                   <summary className="min-h-12 cursor-pointer px-4 py-3 text-sm font-semibold text-sf-heading">{t('contents')}</summary>
-                  <nav aria-label={t('contents')} className="p-2">{contents}</nav>
+                  {/* The open lesson re-renders nothing when chosen again, so the list closes here. */}
+                  <nav aria-label={t('contents')} className="p-2"
+                    onClick={event => { if (event.defaultPrevented) event.currentTarget.closest('details')!.open = false; }}>{contents}</nav>
                 </details>
                 <Lesson key={shown} view={view} lesson={view.current} lang={lang} to={to} heading={heading} />
               </>

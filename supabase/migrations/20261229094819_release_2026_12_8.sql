@@ -320,6 +320,46 @@ BEGIN
   RETURN coalesce(removed, 0) > 0;
 END $$;
 
+-- An end moved to the past is already announced by access.updated, also when an earlier end was notified before.
+CREATE OR REPLACE FUNCTION public.recompute_product_access(p_user_id uuid, p_product_id uuid, p_dispute_id text DEFAULT NULL::text, p_release_order uuid DEFAULT NULL::uuid) RETURNS TABLE(access_id uuid, expires_before timestamp with time zone, expires_after timestamp with time zone, live boolean, manual_set boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; e record; target timestamptz; paused timestamptz; released public.payment_transactions;
+  previous text := current_setting('sellf.access_recompute', true);
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  PERFORM 1 FROM public.payment_disputes d
+  WHERE NOT d.closed AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item
+    WHERE item->>'user_id' = p_user_id::text AND item->>'product_id' = p_product_id::text)
+  ORDER BY d.stripe_dispute_id FOR UPDATE;
+  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO released FROM public.payment_transactions WHERE id = p_release_order;
+  SELECT * INTO e FROM public.access_entitled_end(p_user_id, p_product_id, p_dispute_id);
+  SELECT max(d.suspended_at) INTO paused FROM public.payment_disputes d
+  WHERE NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = a.id::text);
+  target := CASE WHEN e.live THEN e.ends
+    WHEN a.access_expires_at IS NOT NULL AND a.access_expires_at <= now() THEN a.access_expires_at
+    WHEN paused IS NOT NULL THEN greatest(paused, a.access_granted_at)
+    ELSE greatest(least(coalesce(e.ends, now()), now()), a.access_granted_at) END;
+  IF target IS DISTINCT FROM a.access_expires_at OR a.subscription_id = released.subscription_id
+    OR a.transfer_transaction_id = released.id THEN
+    PERFORM set_config('sellf.access_recompute', 'on', true);
+    UPDATE public.user_product_access SET access_expires_at = target,
+      expiry_notified_at = CASE WHEN target IS NOT DISTINCT FROM a.access_expires_at THEN expiry_notified_at
+        WHEN target IS NULL OR target > now() THEN NULL ELSE now() END,
+      subscription_id = CASE WHEN subscription_id = released.subscription_id THEN NULL ELSE subscription_id END,
+      transfer_transaction_id = CASE WHEN transfer_transaction_id = released.id THEN NULL ELSE transfer_transaction_id END
+    WHERE id = a.id;
+    PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+  END IF;
+  RETURN QUERY SELECT a.id, a.access_expires_at, target, e.live, e.manual_set;
+END $$;
+
 -- Access renewal checkout
 CREATE UNIQUE INDEX one_pending_renewal ON public.payment_transactions
   ((metadata->'sellf_renewal'->>'access_id'), (metadata->'sellf_renewal'->>'access_version'))

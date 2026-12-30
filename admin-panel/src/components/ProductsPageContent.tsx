@@ -252,7 +252,9 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       announceSaved(saved, t('updateSuccess', { name: formData.name }), formData.name);
     } catch (err) {
       const refusal = refusalMessageKey(err);
-      toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
+      // Unsaved work is at stake, and the text says how to keep it: longer than the usual 4 seconds.
+      if (refusal === 'staleProductError') toast.error(t(refusal), { duration: 20_000 });
+      else toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);

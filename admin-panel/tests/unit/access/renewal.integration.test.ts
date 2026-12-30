@@ -195,11 +195,12 @@ it.each([
   expect(decisions(earlier + transfer + lapse + quote())).toMatchObject([{ unit_price: 79 }]);
 });
 
-it('reports a refunded current period with an earlier expired one as access.updated only', () => {
+it.each(['null', "now()-interval '20 days'"])('reports a refunded current period with an earlier expired one as access.updated only (expiry notified at %s)', notified => {
   const events = `select coalesce(json_agg(json_build_array(event_type, payload->'access'->>'statusAfter') order by event_type),'[]')
     from public.business_events where product_id='${product}' and event_type like 'access.%'`;
   const mark = `create temp table seen on commit drop as select id from public.business_events;`;
   expect(decisions(grant('purchase', "now()+interval '14 days'", 16) + purchase(order) + purchase(renewal, product, 16, -14)
+    + `update public.user_product_access set expiry_notified_at=${notified} where id='${access}';`
     + mark + refund(renewal) + `do $$ begin perform public.capture_expired_access(); end $$;`
     + events + ' and id not in (select id from seen);'))
     .toEqual([[['access.updated', 'expired']]]);

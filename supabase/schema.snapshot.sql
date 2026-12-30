@@ -15095,7 +15095,7 @@ BEGIN
     PERFORM set_config('sellf.access_recompute', 'on', true);
     UPDATE public.user_product_access SET access_expires_at = target,
       expiry_notified_at = CASE WHEN target IS NOT DISTINCT FROM a.access_expires_at THEN expiry_notified_at
-        WHEN target IS NULL OR target > now() THEN NULL ELSE coalesce(a.expiry_notified_at, now()) END,
+        WHEN target IS NULL OR target > now() THEN NULL ELSE now() END,
       subscription_id = CASE WHEN subscription_id = released.subscription_id THEN NULL ELSE subscription_id END,
       transfer_transaction_id = CASE WHEN transfer_transaction_id = released.id THEN NULL ELSE transfer_transaction_id END
     WHERE id = a.id;

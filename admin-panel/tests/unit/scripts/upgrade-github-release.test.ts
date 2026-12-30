@@ -43,6 +43,7 @@ interface Scenario {
   latest?: Route;
   assets?: Record<string, Route>;
   networkDown?: boolean;
+  interrupted?: boolean;
 }
 
 function v2Assets(): Record<string, Route> {
@@ -73,6 +74,7 @@ async function runUpdater(scenario: Scenario) {
   const bin = path.join(dir, 'bin');
   for (const folder of [path.join(install, '.next/standalone'), runtime, bin, path.join(install, 'scripts')]) mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(install, 'version.txt'), '2026.10.6\n');
+  if (scenario.interrupted) writeFileSync(path.join(install, '.sellf-swap'), 'sellf-fixture\n');
   writeFileSync(path.join(bin, 'pm2'), '#!/bin/bash\n[ "$1" != describe ] || exit 1\nexit 0\n', { mode: 0o755 });
   writeFileSync(path.join(bin, 'flock'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
   const realCurl = execFileSync('/bin/sh', ['-c', 'command -v curl'], { encoding: 'utf8' }).trim();
@@ -182,6 +184,13 @@ describe('updater release lookup without api.github.com', () => {
     expect(run.progress).toMatchObject({ step: 'failed', code: 'github_unreachable', details: { installed_version: '2026.10.6' } });
     expect(run.progress.message).toContain('Could not connect to GitHub');
     expect(run.progress.message).toContain('Nothing was changed; the shop is still running version 2026.10.6.');
+  });
+
+  it('does not claim a running shop while an interrupted update is unfinished', async () => {
+    const run = await runUpdater({ networkDown: true, interrupted: true });
+    expect(run.progress).toMatchObject({ step: 'failed', code: 'github_unreachable' });
+    expect(run.progress.message).toContain('An interrupted update or database return is not finished, so the shop may be stopped. Run the same command or update again to finish it.');
+    expect(run.progress.message).not.toContain('still running');
   });
 
   it('reports a wrong signature separately', async () => {

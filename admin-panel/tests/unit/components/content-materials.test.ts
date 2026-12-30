@@ -39,6 +39,17 @@ describe('external_link', () => {
   });
 });
 
+describe('video in a lesson of the same name', () => {
+  const lesson = (description: string) => render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(DigitalContentRenderer, { contentItems: [{ ...item('video_embed', { embed_url: 'https://vimeo.com/1' }), description }], productName: 'P', course: { lessonTitle: 'Meeting' } })));
+
+  it('has no empty header, and keeps the header for a description', () => {
+    expect(lesson('').queryByText('Vimeo')).toBeNull();
+    cleanup();
+    expect(lesson('Weekly call').getByText('Vimeo')).toBeTruthy();
+  });
+});
+
 describe('markdown_text', () => {
   it('formats the text and opens its links in a new tab', () => {
     const view = show(item('markdown_text', { markdown: '## Notes\n\n**bold** and [docs](https://example.com/d)' }));
