@@ -1896,6 +1896,7 @@
     "paymentSuccessful": "Payment Successful!",
     "accessGranted": "Access Granted",
     "paymentFailed": "Payment Failed",
+    "paymentDeclined": "The payment did not go through and you have not been charged. Try again or choose another payment method.",
     "paymentExpired": "Payment Expired",
     "paymentCompleteAccountRequired": "Payment Complete - Account Required",
     "processingPayment": "Processing Payment",

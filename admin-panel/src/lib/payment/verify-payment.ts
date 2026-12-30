@@ -188,6 +188,7 @@ export interface OtoInfo {
 
 export interface PaymentIntentVerificationResult {
   purchaseRef?: string;
+  declined?: true;
   payment_intent_id: string;
   payment_status?: string | null;
   status: string;
@@ -207,8 +208,15 @@ export interface PaymentIntentVerificationResult {
   reconciliation_error?: 'transient' | 'data';
 }
 
+/** The bank or the buyer ended the last attempt; the order still waits for another payment. */
+function declinedPayment(intent: Stripe.Checkout.Session['payment_intent']): { declined?: true } {
+  return intent && typeof intent === 'object' && intent.status === 'requires_payment_method' && intent.last_payment_error
+    ? { declined: true } : {};
+}
+
 export interface PaymentVerificationResult {
   purchaseRef?: string;
+  declined?: true;
   session_id: string;
   status: string;
   payment_status: string | null;
@@ -578,6 +586,7 @@ export async function verifyPaymentSession(
       metadata: session.metadata || undefined,
       created: session.created,
       expires_at: session.expires_at,
+      ...declinedPayment(session.payment_intent),
     };
 
     // Subscription mode: customer.subscription.* webhooks handle persistence + access.
@@ -901,6 +910,7 @@ export async function verifyPaymentIntent(
       currency: paymentIntent.currency,
       metadata: paymentIntent.metadata || undefined,
       created: paymentIntent.created,
+      ...declinedPayment(paymentIntent),
     };
 
     // If payment is successful, process it

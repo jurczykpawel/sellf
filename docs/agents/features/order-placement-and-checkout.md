@@ -193,6 +193,10 @@ Both answers (new and updated session) carry `currency`, `amount`, `items`, `dis
 converted, `fxRate`, `fxRateAt`, `fxRounding`. The page shows these amounts, not its own, once the order is open.
 After `CURRENCY_UNAVAILABLE`, `PRODUCT_CURRENCY_REQUIRED` or `AMOUNT_BELOW_MINIMUM` it returns to the product currency
 with one sentence and a new session; after `INVALID_CUSTOM_AMOUNT` it reads the rates again and asks for the amount.
+The payment status page shows an unpaid order whose intent is `requires_payment_method` with a `last_payment_error`
+(refused or canceled on the bank's page; the session stays `open`) as failed with a way back; every other undecided
+payment is `processing` and refreshes itself (`declined` in `lib/payment/verify-payment.ts`).
+
 The browser purchase event of the status page reports what the server event reports: the paid amount and currency of
 the stored order as one item of the main product (quantity 1), with the event ID of the order session
 (`lib/payment/paid-purchase.ts`). Before an order is stored (subscriptions) it takes the amount Stripe reported; free

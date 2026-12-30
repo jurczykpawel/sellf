@@ -1896,6 +1896,7 @@
     "paymentSuccessful": "Płatność zakończona sukcesem!",
     "accessGranted": "Dostęp przyznany",
     "paymentFailed": "Płatność nieudana",
+    "paymentDeclined": "Płatność nie doszła do skutku i pieniądze nie zostały pobrane. Spróbuj ponownie albo wybierz inną metodę płatności.",
     "paymentExpired": "Płatność wygasła",
     "paymentCompleteAccountRequired": "Płatność zakończona - wymagane konto",
     "processingPayment": "Przetwarzanie płatności",

@@ -139,6 +139,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       } else if (result.error) {
         errorMessage = t(result.error_code === 'INVALID_SESSION' ? 'invalidSession' : 'verificationFailed');
         paymentStatus = 'failed';
+      } else if (result.declined) {
+        errorMessage = t('paymentDeclined');
+        paymentStatus = 'failed';
       } else {
         paymentStatus = 'processing';
       }
@@ -160,6 +163,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         errorMessage = mapped.errorMessage;
       } else if (result.error) {
         errorMessage = t(result.error_code === 'INVALID_SESSION' ? 'invalidSession' : 'verificationFailed');
+        paymentStatus = 'failed';
+      } else if (result.declined) {
+        errorMessage = t('paymentDeclined');
         paymentStatus = 'failed';
       } else {
         paymentStatus = 'processing';
@@ -407,6 +413,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       customerEmailMasked={maskShownEmail}
       managedSale={paid?.sales_mode === 'managed'}
       autoSendMagicLink={autoSend}
+      autoRefresh={paymentStatus === 'processing'}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}
