@@ -70,7 +70,7 @@ export default {
     {
       say: {
         pl: 'Klika Publikuj i otwiera stronę, którą zobaczy klient. Jest termin warsztatów, cena i można się od razu zapisać.',
-        en: 'She clicks Publish and opens the page her buyers will see. The workshop date and the price are there, ready for sign-ups.',
+        en: 'She clicks Publish and opens the page her buyers will see. The workshop date and the price are there, ready for sign-ups. All that is left is to share the link.',
       },
       shot: { name: 'krok-3-strona', alt: { pl: 'Strona warsztatów ceramicznych z terminem do wyboru', en: 'The pottery workshop page with a date to choose' } },
       async run(r, { locale, data }) {
@@ -91,7 +91,7 @@ export default {
     {
       say: {
         pl: 'To jedna z nowości Sellfa dwa tysiące dwadzieścia sześć, dwanaście: dodając produkt, zaczynasz od pytania, co sprzedajesz.',
-        en: 'That is one of the changes in Sellf 2026.12: you start a new product by saying what you sell. Then she shares the link.',
+        en: 'That is one of the changes in Sellf 2026.12: you start a new product by saying what you sell.',
       },
       async run(r) {
         await r.page.waitForTimeout(500);
