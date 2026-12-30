@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
+import { AUTH_EMAIL_TEMPLATES } from '@/lib/auth/auth-email-templates';
 
 it.each(['confirmation', 'magic-link'])('%s includes conditional purchase details in both languages', name => {
   const html = readFileSync(path.resolve(__dirname, `../../../../supabase/templates/${name}.html`), 'utf8');
@@ -44,4 +45,33 @@ it.each(['confirmation', 'email-change', 'invite', 'magic-link', 'recovery'])('%
   expect(html).not.toContain('<svg');
   expect(html).toContain('<img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt=""');
   expect(html).toBe(readFileSync(path.resolve(__dirname, `../../../public/auth-email-templates/${name}.html`), 'utf8'));
+});
+
+// Supabase sends these three on its own. The account language decides; an account without one (a new invite) gets both.
+const localize = (text: string, locale?: string) => {
+  let out = text;
+  for (let previous = ''; previous !== out;) {
+    previous = out;
+    out = out.replace(/\{\{ if (eq|ne) \.Data\.locale "(\w+)" \}\}((?:(?!\{\{ (?:if|end|else)).)*)(?:\{\{ else \}\}((?:(?!\{\{ (?:if|end)).)*))?\{\{ end \}\}/gs,
+      (_, op, language, yes, no = '') => ((locale === language) === (op === 'eq') ? yes : no));
+  }
+  expect(out).not.toMatch(/\{\{ (?:if|else|end)/);
+  return out;
+};
+it.each([
+  ['email_change', 'Potwierdź zmianę email', 'Confirm your email change', 'Potwierdź nowy email', 'Confirm new email'],
+  ['recovery', 'Zresetuj hasło', 'Reset your password', 'Otrzymaliśmy prośbę', 'We received a request'],
+  ['invite', 'Zaproszenie do sklepu', 'Invitation to the shop', 'Aktywuj konto', 'Activate account'],
+])('%s follows the account language in the subject and the body', (key, plSubject, enSubject, plText, enText) => {
+  const { subject, file } = AUTH_EMAIL_TEMPLATES.find(template => template.key === key)!;
+  const html = readFileSync(path.resolve(__dirname, `../../../../supabase/templates/${file}`), 'utf8');
+  expect(localize(subject, 'pl')).toBe(plSubject);
+  expect(localize(subject, 'en')).toBe(enSubject);
+  expect(localize(subject)).toBe(`${plSubject} / ${enSubject}`);
+  expect(localize(html, 'pl')).toContain(plText);
+  expect(localize(html, 'pl')).not.toContain(enText);
+  expect(localize(html, 'en')).toContain(enText);
+  expect(localize(html, 'en')).not.toMatch(/[ąćęłńóśźż]/i);
+  expect(localize(html)).toContain(plText);
+  expect(localize(html)).toContain(enText);
 });

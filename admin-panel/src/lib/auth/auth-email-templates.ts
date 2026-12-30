@@ -43,19 +43,19 @@ export const AUTH_EMAIL_TEMPLATES: readonly AuthEmailTemplateInfo[] = [
     key: 'email_change',
     file: 'email-change.html',
     subjectField: 'mailer_subjects_email_change',
-    subject: 'Potwierdź zmianę email',
+    subject: '{{ if ne .Data.locale "en" }}Potwierdź zmianę email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }}',
   },
   {
     key: 'recovery',
     file: 'recovery.html',
     subjectField: 'mailer_subjects_recovery',
-    subject: 'Zresetuj hasło',
+    subject: '{{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset your password{{ end }}',
   },
   {
     key: 'invite',
     file: 'invite.html',
     subjectField: 'mailer_subjects_invite',
-    subject: 'Zaproszenie do sklepu',
+    subject: '{{ if ne .Data.locale "en" }}Zaproszenie do sklepu{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Invitation to the shop{{ end }}',
   },
 ];
 

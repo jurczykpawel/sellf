@@ -102,7 +102,7 @@ Wait for DNS propagation, then use your provider's domain verification button. A
 
 ## 5. Upload Sellf's templates
 
-Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) from your Sellf checkout. `magic-link.html` and `confirmation.html` contain Polish and English text, the other three only Polish; you can translate the visible text for your shop.
+Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) from your Sellf checkout. All five contain Polish and English text and follow the language saved with the account. The password reset, invitation and e-mail change mails show both languages when the account has none yet, for example right after an invitation. You can adapt the visible text for your shop.
 
 ### Dashboard
 
