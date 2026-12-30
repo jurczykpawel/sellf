@@ -23,7 +23,7 @@ import { prepareBuyerTaxIdentity } from '@/lib/stripe/buyer-tax-check';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
-import { shouldForwardTaxIdentityToStripe } from '@/lib/checkout/invoice-form-logic';
+import { shouldForwardTaxIdentityToStripe, taxCountry } from '@/lib/checkout/invoice-form-logic';
 import {
   validateCustomFieldDefinitions,
 } from '@/lib/validations/custom-checkout-fields';
@@ -323,7 +323,7 @@ export async function POST(request: NextRequest) {
     // a checkout profile validates its modules; every other checkout runs the invoice section,
     // also when an older client sends the flat fields.
     const usesProfile = !isSubscription && profileProduct?.checkout_profile != null;
-    const personCountry = typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : 'PL';
+    const personCountry = taxCountry(country);
     let standard: { buyer: BuyerDetails; metadata: Record<string, string>; recipientToStore: StoredRecipient | null } | null = null;
     if (!usesProfile) {
       if (typeof fullName === 'string' && fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) {
@@ -527,13 +527,19 @@ export async function POST(request: NextRequest) {
       if (!result.success) return NextResponse.json({ success: false, errors: result.errors }, { status: result.status });
       await annotateViesStatus(result.details);
       const party = result.details.buyer as Record<string, unknown> | undefined;
+      // A profile asks for the country of a company only; anyone else is taxed by the account's.
+      if (stripeTax && party?.type !== 'organization') {
+        const account = sessionUserId
+          ? (await admin.from('profiles').select('country').eq('id', sessionUserId).maybeSingle().throwOnError()).data : null;
+        if (party) party.country = taxCountry(account?.country);
+        else result.details.stripe_tax_country = taxCountry(account?.country);
+      }
       const text = (key: string) => typeof party?.[key] === 'string' ? party[key] as string : undefined;
       const tax = stripeTax
         ? await prepareBuyerTaxIdentity(stripe, {
-          country: text('country') ?? personCountry, taxId: text('nip'),
+          country: text('country'), taxId: text('nip'),
         }, party?.tax_id_vies as ViesStatus | undefined, omitTaxId === true)
         : null;
-      if (tax && !party) result.details.stripe_tax_country = personCountry;
       if (tax && party?.nip) party.stripe_tax_id_used = !!tax.taxId;
       if (tax?.vies && party) party.tax_id_vies = tax.vies;
       const rawQuantity = result.quantity;

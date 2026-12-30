@@ -259,7 +259,7 @@ it('keeps Pay stopped when the VAT update loses its connection', async () => {
   expect(checkout.confirm).not.toHaveBeenCalled();
 });
 
-it('saves the same personal country for a profile buyer and Stripe', async () => {
+it('prices a person buyer of a profile for the account country and leaves saving it to the server', async () => {
   const person = { first_name: 'Jan', last_name: 'Kowalski', email: 'buyer@example.com' };
   const buyer = { type: 'person', ...person };
   render(tree('DE', false, false, {
@@ -269,7 +269,7 @@ it('saves the same personal country for a profile buyer and Stripe', async () =>
   await ready(246);
   fireEvent.click(button());
   await waitFor(() => expect(checkout.confirm).toHaveBeenCalledOnce());
-  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body)).moduleValues.buyer.country).toBe('DE');
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body)).moduleValues.buyer).not.toHaveProperty('country');
 });
 
 it.each(['updateEmail', 'updateBillingAddress'] as const)('stops Pay on an error from %s', async method => {
@@ -281,7 +281,7 @@ it.each(['updateEmail', 'updateBillingAddress'] as const)('stops Pay on an error
   expect(checkout.confirm).not.toHaveBeenCalled();
 });
 
-it.each(['PL', 'DE'])('sends %s for a profile without a buyer or country selector', async country => {
+it.each(['PL', 'DE'])('prices %s for a profile without a buyer or country selector', async country => {
   const profile = { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] };
   const view = render(tree(country, false, false, {
     product: { id: 'course', currency: 'PLN', checkout_profile: profile },
@@ -294,7 +294,7 @@ it.each(['PL', 'DE'])('sends %s for a profile without a buyer or country selecto
   fireEvent.click(button());
   await waitFor(() => expect(checkout.confirm).toHaveBeenCalledOnce());
   const saved = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
-  expect(saved.country).toBe(country);
+  expect(saved).not.toHaveProperty('country');
   expect(saved.moduleValues).toEqual({ quantity: 1 });
   expect(saved.invoice).toBeUndefined();
 });

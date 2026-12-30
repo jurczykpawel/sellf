@@ -49,3 +49,17 @@ it.each([['PL', 'country'], ['DE', undefined]])('keeps the tax country %s separa
   expect(tx.order_details).toMatchObject({ buyer: { country: 'DE', source: 'stripe_metadata' } });
   expect((tx.metadata as Record<string, unknown>).tax_mismatch).toBe(expected);
 });
+
+it('compares the country the buyer chose in the checkout, not the one saved for tax', async () => {
+  const order = await paidOrder();
+  order.session.ui_mode = 'elements';
+  order.session.automatic_tax.enabled = true;
+  order.session.customer_details.address.country = 'DE';
+  order.session.customer_details.tax_ids = [];
+  await db.from('payment_transactions').update({ order_details: {
+    buyer: { v: 1, source: 'checkout', country: 'DE', needs_invoice: false }, stripe_tax_country: 'PL',
+  } }).eq('id', order.id).throwOnError();
+  expect(await order.webhook()).toBe(200);
+  const tx = (await db.from('payment_transactions').select('metadata').eq('id', order.id).single().throwOnError()).data;
+  expect((tx.metadata as Record<string, unknown>).tax_mismatch).toBeUndefined();
+});

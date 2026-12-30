@@ -20,3 +20,8 @@ import type { TaxMode } from '@/lib/actions/shop-config';
 export function shouldForwardTaxIdentityToStripe(taxMode: TaxMode | null | undefined): boolean {
   return taxMode === 'stripe_tax';
 }
+
+/** A country saved as free text on an account counts only as a two-letter code; everything else is Poland. */
+export function taxCountry(value: unknown): string {
+  return typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : 'PL';
+}

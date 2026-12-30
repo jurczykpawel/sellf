@@ -1,6 +1,6 @@
 /** Run separately on a PL + EU registered sandbox with the server preload tax-vies.cjs. */
 import { randomUUID } from 'node:crypto';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
@@ -18,6 +18,33 @@ const buyers = [
   { id: 'ie', nip: 'IE1+23456W', netCharge: 24600, vies: 'valid' },
 ] as const;
 
+/** Pay the open session from a separate page that names the US to the shop and to Stripe. */
+async function paySeparately(page: Page, body: Record<string, unknown>, email: string) {
+  await page.route('**/separate-checkout', route => route.fulfill({ contentType: 'text/html',
+    body: '<script src="https://js.stripe.com/dahlia/stripe.js"></script><div id="card"></div>' }));
+  await page.goto('/separate-checkout');
+  await page.waitForFunction(() => 'Stripe' in window);
+  await page.evaluate(async ([key, secret]) => {
+    const scope = window as unknown as { Stripe: (key: string) => any; sdk: any };
+    scope.sdk = scope.Stripe(key!).initCheckoutElementsSdk({ clientSecret: secret });
+    scope.sdk.createPaymentElement({ fields: { billingDetails: { name: 'never', email: 'never', address: 'never' } } }).mount('#card');
+  }, [process.env.STRIPE_PUBLISHABLE_KEY, body.clientSecret as string]);
+  const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
+  await card.locator('input[name=number]').fill('4242424242424242');
+  await card.locator('input[name=expiry]').fill('1234');
+  await card.locator('input[name=cvc]').fill('123');
+  await declineLinkSignup(card);
+  const result = await page.evaluate(async ([request, address]) => {
+    const saved = await fetch('/api/update-payment-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: request });
+    const { actions } = await (window as unknown as { sdk: any }).sdk.loadActions();
+    if (address) await actions.updateEmail(address);
+    await actions.updateBillingAddress({ name: 'Jan Kowalski', address: { country: 'US', postal_code: '94105', state: 'CA', city: 'San Francisco', line1: '1 Market St' } });
+    const paid = await actions.confirm({ redirect: 'if_required' });
+    return { saved: saved.status, paid: paid.type, error: paid.error?.message };
+  }, [JSON.stringify(body), email]);
+  expect(result).toEqual({ saved: 200, paid: 'success', error: undefined });
+}
+
 if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
   test.beforeAll(async () => {
     expect((await testStripe().accounts.retrieve(null)).id).toBe(process.env.STRIPE_TAX_TEST_ACCOUNT);
@@ -30,6 +57,9 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
   for (const entry of ['subscription-vat', 'subscription-mismatch', 'clover-vat', 'clover-mismatch']) {
     matrix.push({ included: false, entry, buyer: buyers[1] });
   }
+  for (const entry of ['profile-separate-country', 'profile-person-separate-country', 'profile-earlier', 'profile-person-earlier']) {
+    matrix.push({ included: false, entry, buyer: buyers[3] });
+  }
   for (const entry of ['subscription-pl', 'subscription-country', 'clover-country', 'clover-pl', 'profile-country', 'profile-pl', 'profile-de']) {
     matrix.push({ included: false, entry, buyer: buyers[3] });
   }
@@ -41,19 +71,26 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
     const known = entry === 'known' || subscription;
     const expected = entry.endsWith('mismatch') ? 'tax_id' : entry.endsWith('country') ? 'country' : undefined;
     const profile = entry.startsWith('profile');
+    const separate = entry.includes('separate');
+    const person = entry.startsWith('profile-person');
+    // A checkout loaded before the update sends no country.
+    const earlier = entry.endsWith('earlier');
     const webhookFirst = entry.startsWith('clover') || profile || subscription;
     const eventType = subscription ? 'invoice.paid' : 'purchase.completed';
     const country = entry.endsWith('-pl') ? 'PL' : webhookFirst && expected === 'country' ? 'US' : 'DE';
     const name = [buyer.nip ? buyer.id : country.toLowerCase() + '-person', included ? 'gross' : 'net', entry].join('-');
     test(name, async ({ page, request }) => {
       const slug = 'tax-' + randomUUID();
-      const user = country === 'US' || ['account', 'mapped', 'profile-de'].includes(entry) ? await createTestUser('tax') : null;
+      const account = separate ? (person ? 'DE' : null) : country;
+      const user = account && (country === 'US' && !separate || earlier || (separate && person) || ['account', 'mapped', 'profile-de'].includes(entry))
+        ? await createTestUser('tax') : null;
       const member = subscription ? user ?? await createTestUser('subscription-tax') : null;
       const email = user?.email ?? member?.email ?? (slug + '@example.com');
       const stripe = testStripe();
       let mapped: string | undefined;
       const product = (await db.from('products').insert({ slug, name: 'Szablony umów', price: 200, currency: 'PLN',
-        ...(profile && { checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } }),
+        ...(profile && { checkout_profile: { v: 1, modules: [person ? { id: 'buyer', types: ['person'] }
+          : { id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } }),
         ...(subscription && { product_type: 'subscription', recurring_price: 200, billing_interval: 'month', billing_interval_count: 1 }),
         is_active: true, price_includes_vat: included, vat_rate: 23, vat_exempt: false }).select('id').single().throwOnError()).data;
       let id: string | null = null;
@@ -66,7 +103,7 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         if (webhookFirst) await page.route(url => url.pathname === '/payment/success', route => route.fulfill({ contentType: 'text/html', body: 'Paid' }));
         if (user) {
           if (profile || country === 'US') await db.from('profiles').upsert({
-            id: user.userId, country, ...(country === 'US' && { zip_code: '94105', address_line1: '1 Market St', city: 'San Francisco' }),
+            id: user.userId, country: account!, ...(account === 'US' && { zip_code: '94105', address_line1: '1 Market St', city: 'San Francisco' }),
           }).throwOnError();
           if (entry === 'mapped') {
             const customer = await stripe.customers.create({ email, metadata: { sellf_user_id: user.userId } });
@@ -79,7 +116,17 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         // A preview without a number, followed by a positive VIES answer on Pay.
         if (entry === 'revised') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.fulfill({ json: { taxId: null } }));
         if (entry === 'retry') await page.route('**/api/update-payment-metadata?taxPreview=1', route => route.abort());
-        if (expected && !subscription) await page.route('**/api/update-payment-metadata', async route => {
+        if (earlier) await page.route('**/api/update-payment-metadata', async route => {
+          const sent = route.request().postDataJSON();
+          delete sent.country;
+          delete sent.moduleValues?.buyer?.country;
+          await route.continue({ postData: JSON.stringify(sent) });
+        });
+        let binding = '';
+        page.on('response', async response => {
+          if (response.url().endsWith('/api/create-payment-intent') && response.ok()) binding = (await response.json()).bindingToken ?? binding;
+        });
+        if (expected && !subscription && !separate) await page.route('**/api/update-payment-metadata', async route => {
           const response = await route.fetch();
           const saved = await db.from('payment_transactions').select('order_details').eq('session_id', id!).single().throwOnError();
           const details = saved.data.order_details as { buyer: Record<string, string | boolean> };
@@ -97,8 +144,9 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         await waitForHydration(user ? page.locator('[id="buyer.email"]') : mail);
         if (profile) await expect(page.locator('#personCountry')).toHaveCount(0);
         if (profile || country === 'US') {
+          const priced = separate ? account ?? 'PL' : country;
           await expect(page.getByTestId('order-summary-total')).toContainText(
-            country === 'DE' ? '238,00' : country === 'PL' ? '246,00' : '200,00', { timeout: 30000 });
+            priced === 'DE' ? '238,00' : priced === 'PL' ? '246,00' : '200,00', { timeout: 30000 });
         }
         await waitForNativeCheckoutReady(page);
         const container = page.locator('[data-checkout-session-id]');
@@ -111,6 +159,10 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         }
         if (!known && !user) await mail.fill(email);
         if (!profile) await page.locator('#fullName').fill('Jan Kowalski');
+        if (person) {
+          await page.locator('[id="buyer.first_name"]').fill('Jan');
+          await page.locator('[id="buyer.last_name"]').fill('Kowalski');
+        }
         if (buyer.nip) {
           await page.locator('#wantInvoice').check();
           await page.locator('#nip').fill(buyer.nip);
@@ -126,30 +178,40 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
           await expect(page.getByTestId('order-summary-total')).toContainText(included ? '200,00' : '246,00');
           await page.locator('#personCountry').selectOption(country);
         }
-        const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
-        await card.locator('input[name=number]').fill('4242424242424242');
-        await card.locator('input[name=expiry]').fill('1234');
-        await card.locator('input[name=cvc]').fill('123');
-        await declineLinkSignup(card);
-        const terms = container.locator('input[type=checkbox][required]');
-        if (await terms.count()) await terms.first().check();
-        await waitForNativeCheckoutReady(page);
-        expect(await container.getAttribute('data-checkout-session-id')).toBe(id);
-        const button = container.locator('button[type=submit]');
-        if (entry === 'revised' || entry === 'retry') {
-          await expect(button).toContainText(entry === 'retry' ? '200,00' : '238,00');
-          await clickNativeCheckoutPay(page);
-          await expect(page.locator('#checkout-payment-error')).toContainText('kwota', { timeout: 15000 });
-          expect((await stripe.checkout.sessions.retrieve(id!)).payment_status).toBe('unpaid');
-        }
-        if (buyer.id === 'ie') await expect(button).toContainText('246,00');
-        const shownTax = Number((await page.getByText('VAT', { exact: true }).locator('..').innerText()).replace(/\D/g, ''));
-        const shown = Number((await button.innerText()).replace(/\D/g, ''));
-        expect((await page.getByTestId('order-summary-total').innerText()).replace(/\D/g, '')).toBe(String(shown));
-        if (process.env.STRIPE_TAX_SHOTS) await page.screenshot({ fullPage: true, path: process.env.STRIPE_TAX_SHOTS + '/' + name + '.png' });
+        let shownTax = 0;
+        let shown = 20000;
         const since = Math.floor(Date.now() / 1000) - 5;
-        await clickNativeCheckoutPay(page);
-        await page.waitForURL(url => webhookFirst ? url.pathname === '/payment/success' : url.pathname.endsWith('/payment-status'), { timeout: 90000 });
+        if (separate) {
+          await expect.poll(() => binding).toBeTruthy();
+          // Leaving the shop page would end the session, so this is a second tab.
+          await paySeparately(await page.context().newPage(), { clientSecret: (await stripe.checkout.sessions.retrieve(id!)).client_secret, bindingToken: binding,
+            productId: product.id, email, locale: 'pl', termsAccepted: true, country: 'US',
+            moduleValues: person ? { buyer: { type: 'person', first_name: 'Jan', last_name: 'Kowalski', email, country: 'US' } } : { quantity: 1 } }, user ? '' : email);
+        } else {
+          const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
+          await card.locator('input[name=number]').fill('4242424242424242');
+          await card.locator('input[name=expiry]').fill('1234');
+          await card.locator('input[name=cvc]').fill('123');
+          await declineLinkSignup(card);
+          const terms = container.locator('input[type=checkbox][required]');
+          if (await terms.count()) await terms.first().check();
+          await waitForNativeCheckoutReady(page);
+          expect(await container.getAttribute('data-checkout-session-id')).toBe(id);
+          const button = container.locator('button[type=submit]');
+          if (entry === 'revised' || entry === 'retry') {
+            await expect(button).toContainText(entry === 'retry' ? '200,00' : '238,00');
+            await clickNativeCheckoutPay(page);
+            await expect(page.locator('#checkout-payment-error')).toContainText('kwota', { timeout: 15000 });
+            expect((await stripe.checkout.sessions.retrieve(id!)).payment_status).toBe('unpaid');
+          }
+          if (buyer.id === 'ie') await expect(button).toContainText('246,00');
+          shownTax = Number((await page.getByText('VAT', { exact: true }).locator('..').innerText()).replace(/\D/g, ''));
+          shown = Number((await button.innerText()).replace(/\D/g, ''));
+          expect((await page.getByTestId('order-summary-total').innerText()).replace(/\D/g, '')).toBe(String(shown));
+          if (process.env.STRIPE_TAX_SHOTS) await page.screenshot({ fullPage: true, path: process.env.STRIPE_TAX_SHOTS + '/' + name + '.png' });
+          await clickNativeCheckoutPay(page);
+          await page.waitForURL(url => webhookFirst ? url.pathname === '/payment/success' : url.pathname.endsWith('/payment-status'), { timeout: 90000 });
+        }
         const session = await stripe.checkout.sessions.retrieve(id!, { expand: ['payment_intent'] });
         const payment = session.payment_intent;
         const charge = subscription ? (await stripe.invoices.retrieve(String(session.invoice))).amount_paid
@@ -183,7 +245,8 @@ if (process.env.STRIPE_TAX_TEST_ACCOUNT) {
         await expect.poll(async () => (await db.from('payment_transactions').select('amount,status,tax_total,order_details,fulfillment_pending')
           .eq('session_id', orderKey).eq('customer_email', email).single()).data, { timeout: 60000 }).toMatchObject({
           amount: shown, status: 'completed', tax_total: shownTax, fulfillment_pending: false,
-          ...(profile && { order_details: { buyer: { country }, stripe_tax_country: expected ? 'PL' : country } }),
+          ...(profile && { order_details: person ? { buyer: { country: account ?? country } }
+            : { buyer: { country }, stripe_tax_country: expected ? 'PL' : country } }),
           ...(!subscription && buyer.vies && { order_details: { buyer: { tax_id_vies: expected === 'tax_id' ? 'invalid' : buyer.vies,
             ...(buyer.id === 'ie' && { stripe_tax_id_used: false }) } } }),
         });

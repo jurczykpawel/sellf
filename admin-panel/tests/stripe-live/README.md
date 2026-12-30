@@ -130,7 +130,8 @@ Set `STRIPE_TAX_TEST_ACCOUNT` to the expected sandbox account ID. The test verif
 the account before creating payments. The three
 numbers in `tax-vies.cjs` receive fixture VIES answers. Two cases pair real Stripe
 payments with a different country or VAT decision in the pending test order,
-then check the warning in the dashboard and the stored webhook. The Irish retry case simulates a lost preview. The revised quote case also simulates a preview without a
+then check the warning in the dashboard and the stored webhook. Two profile cases pay from a separate page with a US address, and two send the
+Pay request without a country, as a checkout loaded before the update does. The Irish retry case simulates a lost preview. The revised quote case also simulates a preview without a
 number, followed by the normal server check at payment. Set `STRIPE_TAX_SHOTS` to a
 directory for screenshots.
 

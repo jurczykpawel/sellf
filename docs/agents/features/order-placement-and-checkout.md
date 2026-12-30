@@ -98,8 +98,14 @@ Each Stripe billing update has 15 seconds to respond. A timeout releases the
 preview queue and Pay retries before confirmation. Only `invalidTaxId` triggers
 a second update with `null`. After Stripe accepts the removal, the next save
 uses `omitTaxId` to decline the number for that quote. The server still checks
-the invoice number and saves `buyer.stripe_tax_id_used` with it. A profile
-person sends the billing country used in Elements.
+the invoice number and saves `buyer.stripe_tax_id_used` with it.
+
+In `stripe_tax` mode the tax country has one source. A checkout that asks for it
+(standard checkout, or a profile company) uses the buyer's choice. A profile
+without a buyer module or with a person buyer asks nothing: the server takes
+`profiles.country` of the signed-in buyer through `taxCountry` (two-letter code,
+otherwise PL; a guest is PL) and ignores any country in the request. The browser
+prices Elements with the same `taxCountry` of the account.
 
 For automatic tax on the product page, `taxMismatch` compares the paid Elements
 session (`elements` or `custom` depending on webhook API version) with the server
@@ -107,9 +113,9 @@ decision. Compare countries only when both are known and VAT numbers only with
 `tax_id_collection.enabled`. Keep access and the paid total unchanged.
 
 - One-time verification and Stripe events pass the session to `deliverClaimedOrder`.
-  A profile without a buyer module uses the country from
-  `useInvoiceData` (account country or PL) without a selector. Save it as
-  `order_details.stripe_tax_country` before confirmation. Use it when Stripe
+  A profile without a buyer module saves the server's tax country as
+  `order_details.stripe_tax_country` before confirmation; a person buyer keeps it
+  in `buyer.country`, which wins over the saved `stripe_tax_country`. Use it when Stripe
   fills missing buyer details, leaving the invoice address untouched.
 - Subscriptions save `stripe_tax_id_used` as a string alongside the country and
   VAT number in Checkout Session metadata. On `subscription_create`,

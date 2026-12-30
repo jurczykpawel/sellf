@@ -38,6 +38,7 @@ import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 
 import { needsPaymentCheck } from './PaymentCheck';
+import { taxCountry } from '@/lib/checkout/invoice-form-logic';
 
 const TAX_TIMEOUT_MS = 15_000;
 
@@ -267,7 +268,7 @@ export default function CustomPaymentForm({
         ? (profileCompany ? profileCompany.companyName : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
         : invoice.fullName,
       address: {
-        country: company?.country || invoice.country || 'PL',
+        country: company?.country || taxCountry(invoice.country),
         line1: (company ? company.address : invoice.address) || null,
         line2: null,
         city: (company ? company.city : invoice.city) || null,
@@ -438,15 +439,13 @@ export default function CustomPaymentForm({
             productId: product.id,
             email: finalEmail,
             locale,
-            moduleValues: taxKey && values?.buyer && profileForm.buyerType === 'person'
-              ? { ...values, buyer: { ...profileForm.person, type: 'person', country: invoice.country || 'PL' } } : values,
+            moduleValues: values,
             fullName: invoice.fullName,
             showSupporterName: isTipJar ? showSupporterName : undefined,
             termsAccepted: showTos ? termsAccepted : undefined,
             deliveryConsent: consent?.accepted,
             // A profile sends its company in moduleValues; every other checkout sends the invoice section.
-            ...(!profile && { invoice: invoiceSection.toSubmit() }),
-            ...((!profile || taxKey) && { country: invoice.country || 'PL' }),
+            ...(!profile && { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
             customFieldValues:
               customFieldDefs.length > 0 ? customFieldValues : undefined,
           }),
@@ -722,7 +721,7 @@ export default function CustomPaymentForm({
           <InvoiceSection
             section={invoiceSection}
             disabled={isProcessing}
-            personCountry={taxMode === 'stripe_tax' ? { value: invoice.country || 'PL', onChange: invoice.setCountry } : null}
+            personCountry={taxMode === 'stripe_tax' ? { value: taxCountry(invoice.country), onChange: invoice.setCountry } : null}
           />
         )}
 

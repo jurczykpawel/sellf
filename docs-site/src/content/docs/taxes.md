@@ -66,9 +66,11 @@ can retry with **Pay** or by changing the billing details.
 On the product page, Sellf checks one-time purchases and the first invoice
 of a new subscription. A warning means the country, VAT number or both in
 the paid Stripe session differ from the details Sellf accepted for tax
-calculation. If the checkout profile has no buyer section, Sellf uses the
-country saved on the buyer's account or defaults to Poland. This does not
-replace the invoice address.
+calculation. If the checkout does not ask for a country (a checkout profile
+with no buyer section, or with a buyer who is a person), Sellf uses the
+country saved on the signed-in buyer's account as a two-letter code, such as
+`DE`. It uses Poland for a guest, an account with no country, or a country
+written any other way. This does not replace the invoice address.
 
 Check the billing details, tax charged, any reverse charge and the invoice
 in Stripe. The order stays paid and the buyer keeps access. The warning also

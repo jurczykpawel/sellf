@@ -66,9 +66,11 @@ może ponowić próbę przyciskiem „Zapłać” lub zmienić dane rozliczeniow
 Przy zakupie na stronie produktu Sellf sprawdza zamówienia jednorazowe
 i pierwszą fakturę nowego abonamentu. Ostrzeżenie oznacza, że w opłaconej
 sesji Stripe kraj nabywcy, numer VAT lub oba te pola różnią się od danych
-przyjętych do obliczenia podatku. W profilu kasy bez modułu „Nabywca”
-Sellf korzysta z kraju zapisanego na koncie kupującego. Jeśli go nie ma,
-przyjmuje Polskę. Ta reguła nie zmienia adresu do faktury.
+przyjętych do obliczenia podatku. Gdy kasa nie pyta o kraj (profil bez
+modułu „Nabywca” albo z nabywcą będącym osobą), Sellf korzysta z kraju
+zapisanego na koncie zalogowanego kupującego jako dwuliterowy kod, np. `DE`.
+Dla gościa, konta bez kraju i kraju zapisanego inaczej przyjmuje Polskę. Ta
+reguła nie zmienia adresu do faktury.
 
 Sprawdź w Stripe dane rozliczeniowe, naliczony podatek, ewentualne odwrotne
 obciążenie i fakturę. Zamówienie pozostaje opłacone, a kupujący zachowuje
