@@ -29,7 +29,13 @@ export default {
       shot: { name: 'szukaj', alt: { pl: 'Lista licencji znaleziona po adresie Ewy, z przyciskiem cofania', en: 'The license list found by Emma’s email, with the revoke button' } },
       async run(r, { locale, data, m, signIn }) {
         await r.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-        // Off camera: the shop's signing key, then Emma's purchase and her account.
+        // Without the domain, tier and issue date the revoke button fits in the frame.
+        await r.page.addInitScript(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync('th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4),th:nth-child(6),td:nth-child(6){display:none!important}');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        });
+        // Off camera: the shop's signing key, then Emma's purchase.
         await r.page.goto(`/${locale}/dashboard/settings?tab=license`, { timeout: 180_000 });
         const generate = r.page.getByRole('button', { name: m('settings.licenseKeys.generate'), exact: true });
         await waitForHydration(generate);
@@ -37,7 +43,6 @@ export default {
         await r.page.getByText(m('settings.licenseKeys.kid'), { exact: true }).waitFor({ timeout: 60_000 });
         await r.page.context().clearCookies({ name: /^sb-/ });
         await buy(r.page, `/${locale}/p/${data.slug}`, m, ...data.buyer);
-        await asBuyer(r, data.buyer[0], `/${locale}/p/${data.slug}`, m);
         await signIn();
         const search = r.page.getByLabel(m('settings.issuedLicenses.search'));
         await r.go(`/${locale}/dashboard/licenses`, search);
@@ -53,13 +58,12 @@ export default {
         pl: 'Klika Cofnij licencję i potwierdza. Stara licencja ma teraz stan Cofnięta, a zakup Ewy zostaje bez zmian.',
         en: 'He clicks Revoke license and confirms. The old license now shows Revoked, and Emma’s purchase stays as it was.',
       },
-      async run(r, { locale, data, m, signIn }) {
+      async run(r, { m }) {
         const revoke = r.page.getByRole('button', { name: m('settings.issuedLicenses.revoke'), exact: true });
         const revoked = r.page.locator('tbody').getByText(m('settings.issuedLicenses.revokedStatus'), { exact: true });
         r.page.once('dialog', (dialog) => dialog.accept());
         await r.click(revoke, { act: async () => { await revoke.click(); await revoked.waitFor({ timeout: 60_000 }); }, wide: true });
         await r.look(revoked);
-        console.log('MEASURE after revoke:', await asBuyer(r, data.buyer[0], `/${locale}/p/${data.slug}`, m));
       },
     },
     {
@@ -83,8 +87,8 @@ export default {
     },
     {
       say: {
-        pl: 'Ewa otwiera na telefonie mail z nowym kluczem. Kopiuje go i wkleja we wtyczce. Nie kupuje niczego drugi raz i o nic nie musi pytać.',
-        en: 'Emma opens the email with the new key on her phone, copies it and pastes it into the plugin. She buys nothing twice and has nothing to ask.',
+        pl: 'Ewa otwiera na telefonie mail. Nowy klucz jest w środku, wystarczy wkleić go we wtyczce. Nie kupuje niczego drugi raz.',
+        en: 'Emma opens the email on her phone. The new key is inside, so she only has to paste it into the plugin. She buys nothing twice.',
       },
       shot: { name: 'mail', alt: { pl: 'Mail z nowym kluczem licencyjnym na telefonie Ewy', en: 'The email with the new license key on Emma’s phone' } },
       async run(r, { locale, data }) {
@@ -96,12 +100,16 @@ export default {
         // Only the start of the key is shown, and the footer of a local stack carries its own address.
         await r.page.evaluate(() => {
           [...document.querySelectorAll('p')].find((p) => p.textContent.includes('©'))?.closest('tr').remove();
+          // The mail logo lives on the recording stack and would show as a broken picture.
+          document.querySelectorAll('img').forEach((img) => img.remove());
           const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           for (let node; (node = walk.nextNode()); ) node.data = node.data.replace(/([A-Za-z0-9_-]{24})[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]+/g, '$1…');
         });
-        const main = r.page.locator('main');
+        const header = r.page.locator('main > div').first();
+        const button = r.page.locator('a[href*="token"]').first();
+        await r.look(header);
         await r.look(r.page.getByText(/[A-Za-z0-9_-]{24}…/).first());
-        await r.shot(this.shot.name, [main], 0, 390);
+        await r.shot(this.shot.name, [header, button], 0, 390);
       },
     },
     {
@@ -111,7 +119,6 @@ export default {
       },
       shot: { name: 'dwa-klucze', alt: { pl: 'Dwie licencje Ewy: stara cofnięta i nowa aktywna', en: 'Emma’s two licenses: the old one revoked and the new one active' } },
       async run(r, { locale, data, m, signIn }) {
-        console.log('MEASURE after new key:', await asBuyer(r, data.buyer[0], `/${locale}/p/${data.slug}`, m));
         await signIn();
         const search = r.page.getByLabel(m('settings.issuedLicenses.search'));
         await r.go(`/${locale}/dashboard/licenses?q=${encodeURIComponent(data.buyer[0])}`, search);
@@ -127,22 +134,4 @@ export default {
 async function mailbox() {
   process.env.MAILPIT_URL = 'http://127.0.0.1:45624';
   return import('../../admin-panel/tests/helpers/mailpit.ts');
-}
-
-/** What the signed-in buyer finds on the product page, read in a window of their own so the film does not move. */
-async function asBuyer(r, email, path, m) {
-  const { supabaseAdmin: db, setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
-  const { data: id, error } = await db.rpc('find_user_id_by_email', { p_email: email });
-  if (error || !id) throw error ?? new Error(`no account for ${email}`);
-  const password = 'example-password-2';
-  await db.auth.admin.updateUserById(id, { password, email_confirm: true });
-  const window = await r.page.context().browser().newContext({ baseURL: new URL(r.page.url()).origin });
-  const page = await window.newPage();
-  await setAuthSession(page, email, password);
-  await page.goto(path, { timeout: 180_000 });
-  const badge = page.locator('[data-license-status]');
-  await badge.waitFor({ timeout: 120_000 });
-  const seen = { status: await badge.getAttribute('data-license-status'), download: await page.getByText('plugin.zip').count(), keyShown: await page.getByRole('button', { name: m('productView.licenseCopy'), exact: true }).count() };
-  await window.close();
-  return JSON.stringify(seen);
 }

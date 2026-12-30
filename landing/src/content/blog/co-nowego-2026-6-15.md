@@ -36,21 +36,21 @@ Marek oddaje klientowi całą kwotę, a Sellf sam cofa klucz z tego zamówienia.
 
 ### Inna treść dla kupującego i dla gościa
 
-Kasia ma na blogu przycisk do kursu. Z menu produktu bierze **Generuj kod blokowania elementów** i oznacza, co ma widzieć kto. **Ty** trzymasz wszystko na jednej stronie. **Kupujący** widzi przycisk do kursu, a gość przycisk zakupu. Całą stronę dla kupujących opisuje [osobny wpis](/blog/blokada-tresci-na-stronie/).
+Kasia ma na blogu przycisk do kursu. Z menu produktu bierze **Generuj kod blokowania elementów** i oznacza, co widzi kupujący, a co gość. **Ty** trzymasz wszystko na jednej stronie. **Kupujący** widzi przycisk do kursu, a gość przycisk zakupu. Całą stronę dla kupujących opisuje [osobny wpis](/blog/blokada-tresci-na-stronie/).
 
 ### Druga wpłata i ponowny zakup
 
 Zosia wsparła Basię w maju. Dziś otwiera ten sam link i wpłaca drugi raz. Kto ma wygasły dostęp, klika **Kup ponownie**. **Ty** nie zakładasz nowego produktu. **Klientka** wraca tą samą drogą. Więcej: [postaw kawę](/blog/zbieranie-wplat-od-czytelnikow/) i [dostęp na czas](/blog/dostep-na-czas/).
 
-<figure><img src="/assets/blog/co-nowego-2026-6-15/pl/druga-wplata.webp" alt="Strona wpłat na telefonie z wybraną kwotą 20 zł i adresem Zosi" width="936" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-15/pl/druga-wplata.webp" alt="Strona wpłat na telefonie z wybraną kwotą 20 zł i adresem Zosi" width="974" height="1118" loading="lazy" class="phone"></figure>
 
 Po płatności Basia ma w **Płatnościach** obie wpłaty, majową i dzisiejszą.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-15/pl/dwie-wplaty.webp" alt="Lista płatności z dwiema wpłatami od Zosi" width="936" height="400" loading="lazy"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-15/pl/dwie-wplaty.webp" alt="Lista płatności z dwiema wpłatami od Zosi" width="1008" height="293" loading="lazy" class="phone"></figure>
 
 ### Jeden zakup, jedno zgłoszenie do narzędzi
 
-Ola wysyła informację o zakupie do narzędzia od maili. Sellf kończy każdy zakup raz, więc o jednej płatności nie dostaje dwóch osobnych zgłoszeń. W planie **Pro** dodasz własny nagłówek i własne pola, na przykład imię kupującego. **Klientka** nie dostaje dwóch takich samych maili. Przykład: [klient na liście mailingowej](/blog/po-zakupie-klient-na-liscie-mailowej/).
+Ola wysyła informację o zakupie do narzędzia od maili. Sellf kończy każdy zakup raz, więc o jednej płatności nie dostaje dwóch osobnych zgłoszeń. W planie **Pro** dodasz własny nagłówek i własne pola, na przykład imię kupującego. **Ty** nie sprawdzasz, które zgłoszenie jest prawdziwe. Gdy narzędzie nie odpowie, Sellf może wysłać to samo zgłoszenie jeszcze raz, z tym samym numerem. Przykład: [klient na liście mailingowej](/blog/po-zakupie-klient-na-liscie-mailowej/).
 
 ### Jedna zgoda na regulamin w każdej kasie
 

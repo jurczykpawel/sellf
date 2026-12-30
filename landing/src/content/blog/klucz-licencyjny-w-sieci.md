@@ -17,7 +17,7 @@ Udostępniony klucz licencyjny wyłączasz tak: w **Licencje** szukasz klientki 
 <figure class="film">
 <player-stack src="/assets/blog/klucz-licencyjny-w-sieci/film-pl.mp4" poster="/assets/blog/klucz-licencyjny-w-sieci/film-pl.webp" title="Nowy klucz dla klientki, której klucz trafił na forum"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/klucz-licencyjny-w-sieci/film-pl.webp" src="/assets/blog/klucz-licencyjny-w-sieci/film-pl.mp4"></video></noscript>
-<figcaption>Marcin cofa klucz Ewy, wystawia nowy, a Ewa otwiera go w mailu. Dane są przykładowe, klucz z filmu jest już cofnięty.</figcaption>
+<figcaption>Marcin cofa klucz Ewy, wystawia nowy, a Ewa otwiera go w mailu. Dane są przykładowe, a klucz w mailu jest skrócony.</figcaption>
 </figure>
 
 ## Jak wyłączyć udostępniony klucz licencyjny?
@@ -30,7 +30,7 @@ Marcin sprzedaje wtyczkę do rezerwacji za 199 zł, jak we wpisie o [sprzedaży 
 <figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/szukaj.webp" alt="Lista licencji znaleziona po adresie Ewy, z przyciskiem cofania" width="936" height="500" loading="lazy"></figure>
 
 3. W **Wystaw licencję ręcznie** wybiera wtyczkę, wpisuje adres Ewy i zostawia zaznaczone **Wyślij mailem klucz i link do konta. Sam klucz nie daje dostępu do produktu.**
-4. Klika **Wystaw licencję**. Na liście nowy klucz ma źródło **Ręczna**.
+4. Klika **Wystaw licencję** i potwierdza. Na liście nowy klucz ma źródło **Ręczna**.
 
 <figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/nowy-klucz.webp" alt="Formularz ręcznej licencji z wybraną wtyczką i adresem Ewy" width="936" height="500" loading="lazy"></figure>
 
@@ -66,6 +66,6 @@ Gdy maile do kupujących są wyłączone, klucz i tak jest w Twoim schowku po kl
 - Program musi pobierać listę cofniętych kluczy, inaczej cofnięcie nic nie zmieni. Pokazuje to [dokumentacja licencji](https://docs.sellf.app/pl/license-integration/).
 - Gdy zamówienie ma kilka programów, cofnięcie wyłącza wszystkie jego klucze. Panel wymienia je przed potwierdzeniem, a Ty wystawiasz nowy do każdego.
 - Ręczny klucz nie należy do zamówienia. Po zwrocie pieniędzy cofnij go sam. Zwroty opisuje [osobny wpis](/blog/przyjmowanie-zwrotow/).
-- Klucz przypisany do domeny jest dla innych bezużyteczny, więc kłopot się nie powtórzy.
+- Klucz przypisany do domeny działa tylko na stronie klienta, o ile program sprawdza domenę. Wtedy klucz z forum nikomu innemu się nie przyda.
 
 Gdy wyciekł Twój klucz do podpisywania licencji, to inna sprawa i opisuje ją [ta sama dokumentacja](https://docs.sellf.app/pl/license-integration/). Więcej o kluczach w Sellfie znajdziesz w [funkcjach](/#feature-licenses).

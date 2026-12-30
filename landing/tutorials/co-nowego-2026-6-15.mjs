@@ -30,8 +30,11 @@ export default {
         const { error } = await r.db.from('payment_transactions').update({ created_at: '2026-05-14T10:00:00Z' }).eq('customer_email', data.email).eq('status', 'completed');
         if (error) throw error;
         await r.page.context().clearCookies({ name: /^sb-/ });
-        const block = r.page.getByRole('heading', { name: m('checkout.customPrice.title') }).locator('..');
-        await r.go(`/${locale}/p/${data.slug}`, block);
+        const title = r.page.getByRole('heading', { name: data.name }).first();
+        await r.go(`/${locale}/p/${data.slug}`, title);
+        await r.look(title);
+        await r.look(r.page.getByRole('heading', { name: m('checkout.customPrice.title') }).locator('..'));
+        await r.look(r.page.getByPlaceholder('you@example.com').first());
       },
     },
     {
@@ -66,6 +69,12 @@ export default {
         if (paid.error || paid.data.length !== 2) throw paid.error ?? new Error(`two tips expected, got ${paid.data.length}`);
         for (const { id, session_id } of paid.data) await r.db.from('payment_transactions').update({ session_id: session_id.replace('cs_test_', 'cs_live_') }).eq('id', id);
         await signIn();
+        // Without the transaction number and the status the date fits beside the amount.
+        await r.page.addInitScript(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync('th:nth-child(1),td:nth-child(1),th:nth-child(4),td:nth-child(4){display:none!important}table{min-width:0!important}');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        });
         const row = await showPayment(r, locale, data.email);
         await r.look(row);
         await r.look(r.page.locator('tbody'));
@@ -77,7 +86,7 @@ export default {
         const rows = tab.locator('tbody');
         await rows.getByText('pending@').first().waitFor({ state: 'detached', timeout: 60_000 });
         await rows.getByText(data.email).first().waitFor({ timeout: 60_000 });
-        await tab.addStyleTag({ content: 'nextjs-portal,[data-sonner-toaster]{display:none!important}table{width:420px!important;min-width:0!important}td:nth-child(n+5),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}' });
+        await tab.addStyleTag({ content: 'nextjs-portal,[data-sonner-toaster]{display:none!important}table{width:420px!important;min-width:0!important}td:nth-child(1),td:nth-child(4),td:nth-child(n+6),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}tr:last-child td{padding-bottom:18px!important}' });
         const png = await rows.screenshot({ animations: 'disabled' });
         await sharp(png).webp({ quality: 86 }).toFile(resolve(import.meta.dirname, `../public/assets/blog/co-nowego-2026-6-15/${locale}/${this.shot.name}.webp`));
         await tab.close();

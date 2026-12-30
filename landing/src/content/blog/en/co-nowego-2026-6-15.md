@@ -35,21 +35,21 @@ Mark gives a buyer the full amount back, and Sellf revokes the key of that order
 
 ### Other content for a buyer and for a guest
 
-Kate has a course button on her blog. From the product menu she takes **Generate gating snippet** and marks who sees what. **You** keep everything on one page. **A buyer** sees the button to the course, and a guest sees the buy button. A whole page for buyers is covered in [a separate post](/en/blog/blokada-tresci-na-stronie/).
+Kate has a course button on her blog. From the product menu she takes **Generate gating snippet** and marks what a buyer sees and what a guest sees. **You** keep everything on one page. **A buyer** sees the button to the course, and a guest sees the buy button. A whole page for buyers is covered in [a separate post](/en/blog/blokada-tresci-na-stronie/).
 
 ### A second tip and buying again
 
 Sophie supported Beth in May. Today she opens the same link and pays again. A buyer whose access has ended clicks **Purchase Again**. **You** do not create a new product. **Your buyer** comes back the same way. More: [buy me a coffee](/en/blog/zbieranie-wplat-od-czytelnikow/) and [access for a set time](/en/blog/dostep-na-czas/).
 
-<figure><img src="/assets/blog/co-nowego-2026-6-15/en/druga-wplata.webp" alt="The tip page on a phone with the amount chosen and Sophie’s address" width="936" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-15/en/druga-wplata.webp" alt="The tip page on a phone with the amount chosen and Sophie’s address" width="974" height="1118" loading="lazy" class="phone"></figure>
 
 After the payment Beth has both tips in **Payments**, the one from May and today’s.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-15/en/dwie-wplaty.webp" alt="The payments list with two tips from Sophie" width="936" height="400" loading="lazy"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-15/en/dwie-wplaty.webp" alt="The payments list with two tips from Sophie" width="1008" height="293" loading="lazy" class="phone"></figure>
 
 ### One purchase, one notice to your tools
 
-Olivia sends purchase news to her email tool. Sellf completes each purchase once, so one payment does not arrive as two separate notices. On the **Pro** plan you add your own header and your own fields, such as the buyer’s name. **Your buyer** does not get the same email twice. An example: [a buyer on your mailing list](/en/blog/po-zakupie-klient-na-liscie-mailowej/).
+Olivia sends purchase news to her email tool. Sellf completes each purchase once, so one payment does not arrive as two separate notices. On the **Pro** plan you add your own header and your own fields, such as the buyer’s name. **You** do not work out which notice is the real one. If the tool does not answer, Sellf may send the same notice again, with the same number. An example: [a buyer on your mailing list](/en/blog/po-zakupie-klient-na-liscie-mailowej/).
 
 ### One terms consent for every checkout
 

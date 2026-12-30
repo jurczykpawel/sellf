@@ -16,7 +16,7 @@ To turn off a shared license key, search for the buyer by email in **Licenses**,
 <figure class="film">
 <player-stack src="/assets/blog/klucz-licencyjny-w-sieci/film-en.mp4" poster="/assets/blog/klucz-licencyjny-w-sieci/film-en.webp" title="A new key for a buyer whose key ended up on a forum"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/klucz-licencyjny-w-sieci/film-en.webp" src="/assets/blog/klucz-licencyjny-w-sieci/film-en.mp4"></video></noscript>
-<figcaption>Martin revokes Emma’s key, issues a new one, and Emma opens it in her email. The data is made up, and the key in the film is already revoked.</figcaption>
+<figcaption>Martin revokes Emma’s key, issues a new one, and Emma opens it in her email. The data is made up, and the key in the email is shortened.</figcaption>
 </figure>
 
 ## How do you turn off a shared license key?
@@ -29,7 +29,7 @@ Martin sells a booking plugin for $49, as in the post on [selling app licenses](
 <figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/szukaj.webp" alt="The license list found by Emma’s email, with the revoke button" width="936" height="500" loading="lazy"></figure>
 
 3. In **Issue a license manually** he picks the plugin, types Emma’s address and leaves **Email the key and a link to the account. The key alone does not give access to the product.** ticked.
-4. He clicks **Issue license**. In the list the new key has the source **Manual**.
+4. He clicks **Issue license** and confirms. In the list the new key has the source **Manual**.
 
 <figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/nowy-klucz.webp" alt="The manual license form with the plugin and Emma’s address" width="936" height="500" loading="lazy"></figure>
 
@@ -65,6 +65,6 @@ If buyer emails are off, the key is still in your clipboard after you click **Is
 - The program has to download the list of revoked keys, or revoking changes nothing. See the [license documentation](https://docs.sellf.app/license-integration/).
 - When an order holds several programs, revoking turns off all its keys. The panel names them before you confirm, and you issue a new one for each.
 - A key issued by hand belongs to no order. After a refund, revoke it yourself. Refunds are covered in [a separate post](/en/blog/przyjmowanie-zwrotow/).
-- A key bound to a domain is useless to anyone else, so the problem does not come back.
+- A key bound to a domain works only on the buyer’s site, as long as the program checks the domain. Then a key posted on a forum is no use to anyone else.
 
 A leak of your own signing key is a different matter, covered in the [same documentation](https://docs.sellf.app/license-integration/). More about keys in Sellf is in the [features](/en/#feature-licenses).
