@@ -6,6 +6,8 @@ import { acceptAllCookies } from './helpers/consent';
 import en from '../src/messages/en.json';
 import pl from '../src/messages/pl.json';
 
+// Sections load through server actions that run one after another, some of them to Stripe.
+const SECTION_LOADED = { timeout: 20000 };
 const slug = `locale-amount-${crypto.randomUUID()}`;
 let productId: string;
 let admin: Awaited<ReturnType<typeof createTestAdmin>>;
@@ -35,10 +37,10 @@ for (const locale of ['pl', 'en'] as const) {
     for (const [id, tab] of Object.entries(messages.settings.tabs)) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       const headings: Record<string, string> = { shop: messages.settings.shop.title, payments: messages.settings.paymentMethods.title, legal: messages.settings.legal.title, license: messages.settings.license.title, system: messages.systemUpdate.settings.title };
-      await expect(page.getByRole('heading', { name: headings[id], exact: true })).toBeVisible();
-      if (id === 'payments') await expect(page.getByRole('button', { name: messages.settings.paymentMethods.recommended.reset, exact: true })).toBeVisible();
-      if (id === 'system') await expect(page.getByText(messages.securityAudit.lastRun, { exact: false })).toBeVisible();
-      await expect(page.locator('main .animate-spin')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: headings[id], exact: true })).toBeVisible(SECTION_LOADED);
+      if (id === 'payments') await expect(page.getByRole('button', { name: messages.settings.paymentMethods.recommended.reset, exact: true })).toBeVisible(SECTION_LOADED);
+      if (id === 'system') await expect(page.getByText(messages.securityAudit.lastRun, { exact: false })).toBeVisible(SECTION_LOADED);
+      await expect(page.locator('main .animate-spin')).toHaveCount(0, SECTION_LOADED);
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) console.log('Overflow tab', id, await page.evaluate(() => [...document.querySelectorAll('main *')].map(el => ({ tag: el.tagName, text: el.textContent?.slice(0, 70), right: el.getBoundingClientRect().right })).filter(el => el.right > innerWidth).slice(-15)));
       await expect.poll(() => page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }))).toEqual({ document: 390, viewport: 390 });
     }
