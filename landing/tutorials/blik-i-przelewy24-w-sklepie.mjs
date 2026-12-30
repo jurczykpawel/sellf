@@ -113,7 +113,14 @@ export async function maskStripeAccount(page, shop) {
   await page.addInitScript((name) => {
     const clean = () => {
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim())) node.data = name;
+      for (let node; (node = walk.nextNode()); ) {
+        if (!/\ssandbox/i.test(node.data)) continue;
+        // On its own, or inside a sentence of Link: "Pay securely at <account> sandbox and everywhere …".
+        const text = node.data.replace(/(\s(?:w|at)\s|autoryzujesz firmę\s|you authori[sz]e\s).+?\ssandbox/i, (_, lead) => lead + name);
+        if (text !== node.data) node.data = text;
+        else if (/\ssandbox$/i.test(text.trim())) node.data = name;
+        else node.parentElement.style.visibility = 'hidden';
+      }
     };
     new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
   }, shop);
