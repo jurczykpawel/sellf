@@ -26,7 +26,7 @@ Sześć zmian, każda na jednej sytuacji. Opis pokazuje, jak działają dziś. P
 
 ### Firma płaci przelewem
 
-Firma zamawia miejsce i nie chce płacić kartą. Włączasz **Przelew tradycyjny**, a ona dostaje dane do przelewu i termin. Na wydarzeniu, gdy nie zapłaci na czas, miejsce samo wraca do sprzedaży. Możesz też przyjąć spóźniony przelew.
+Firma zamawia miejsce i nie chce płacić kartą. Włączasz **Przelew tradycyjny**, a ona dostaje dane do przelewu i termin. Gdy to miejsce na wydarzeniu, a przelew nie przyjdzie na czas, miejsce samo wraca do sprzedaży. Możesz też przyjąć spóźniony przelew.
 
 **Ty** nie trzymasz miejsc dla kogoś, kto nie płaci. **Klient** może zamiast przelewu kliknąć **Zapłać online**. Zobacz [przelew i fakturę dla firmy](/blog/przelew-i-faktura-dla-firmy/) i [płatność online zamiast przelewu](/blog/przelew-zaplac-online/).
 
@@ -56,7 +56,7 @@ Wrzucasz link w newsletterze i pod filmem. Przy zamówieniu i w raporcie **Źró
 
 ### Zwrot części kwoty
 
-Firma kupiła trzy miejsca na warsztat, a jedna osoba rezygnuje. Ola otwiera **Płatności**, klika **Zwrot** i wpisuje jedną trzecią kwoty. Zamówienie pokazuje, ile oddano i ile zostało.
+Firma kupiła trzy miejsca na warsztat, a jedna osoba rezygnuje. Ola otwiera **Płatności**, klika **Zwrot** i wpisuje 150 zł, czyli jedną trzecią. Zamówienie pokazuje, ile oddano i ile zostało.
 
 **Ty** nie zapisujesz zwrotów na boku. **Klient** dostaje zwrot na kartę, a reszta zamówienia zostaje. Uwaga: częściowy zwrot nie zwalnia miejsca. Wszystkie trzy miejsca i dostęp zostają.
 

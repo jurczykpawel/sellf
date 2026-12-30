@@ -55,7 +55,7 @@ You share a link in your newsletter and under a video. The order and the **Sales
 
 ### Refunding part of the amount
 
-A company bought three workshop seats and one person drops out. Olivia opens **Payments**, clicks **Refund** and enters a third of the amount. The order shows how much went back and how much is left.
+A company bought three workshop seats and one person drops out. Olivia opens **Payments**, clicks **Refund** and enters $50, one third of the amount. The order shows how much went back and how much is left.
 
 **You** keep no side notes about refunds. **Your buyer** gets the money back to the card, and the rest of the order stays. Note that a partial refund does not free a seat. All three seats and the access stay.
 

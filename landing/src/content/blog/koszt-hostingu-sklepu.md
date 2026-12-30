@@ -17,7 +17,7 @@ Ile kosztuje hosting sklepu w Sellfie? Próbujesz za 0 zł, a gdy sklep bierze p
 <figure class="film">
 <player-stack src="/assets/blog/koszt-hostingu-sklepu/film-pl.mp4" poster="/assets/blog/koszt-hostingu-sklepu/film-pl.webp" title="Pierwsza sprzedaż w sklepie Niny"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/koszt-hostingu-sklepu/film-pl.webp" src="/assets/blog/koszt-hostingu-sklepu/film-pl.mp4"></video></noscript>
-<figcaption>Nina kupuje na próbę własny e-book i sprawdza pulpit. Dane są przykładowe, płatność w trybie testowym Stripe.</figcaption>
+<figcaption>Ewa kupuje pierwszy e-book Niny, a Nina widzi przychód na pulpicie. Dane są przykładowe, płatność w trybie testowym Stripe.</figcaption>
 </figure>
 
 ## Ile kosztuje hosting sklepu w miesiącu?
@@ -56,6 +56,8 @@ Gdy kończy się miejsce albo potrzebujesz codziennej kopii u dostawcy. Na włas
 ## Ile sztuk pokrywa rachunek?
 
 Opłata Stripe za standardową kartę z Europejskiego Obszaru Gospodarczego to [1,5% i 1 zł](https://stripe.com/en-pl/pricing). Od e-booka za 59 zł to 1,89 zł, więc zostaje 57,11 zł, bez liczenia podatków. Przy rachunku 31 zł wystarczy jedna sprzedaż w miesiącu, przy 135 zł potrzebne są trzy, a przy 193 zł cztery.
+
+Tak wygląda strona e-booka, z której przychodzi ta sprzedaż.
 
 <figure><img src="/assets/blog/koszt-hostingu-sklepu/pl/krok-1-produkt.webp" alt="Strona e-booka Niny z ceną 59 zł i polem na e-mail" width="800" height="600" loading="lazy" class="phone"></figure>
 

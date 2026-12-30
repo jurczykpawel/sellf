@@ -2,7 +2,7 @@
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 // Always ahead of the day of recording.
-const starts = new Date(Date.now() + 60 * 86_400_000).toISOString();
+const starts = `${new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)}T17:00:00+01:00`;
 
 export default {
   data: {

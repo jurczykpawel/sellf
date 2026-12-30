@@ -1,10 +1,10 @@
-/** Film and pictures of the hosting cost post: a trial purchase of the first e-book and the first revenue on the dashboard. */
+/** Film and pictures of the hosting cost post: the first purchase of the first e-book and the first revenue on the dashboard. */
 import { buy } from './skad-przychodza-kupujacy.mjs';
 
 export default {
   data: {
-    pl: { slug: 'ebook-ziola', name: 'E-book o ziołach na balkonie', currency: 'PLN', price: 59, shop: 'Sklep Niny', buyer: 'nina@example.com', person: 'Nina Nowak' },
-    en: { slug: 'herb-ebook', name: 'Balcony herbs e-book', currency: 'USD', price: 15, shop: 'Nina’s Shop', buyer: 'nina@example.com', person: 'Nina Smith' },
+    pl: { slug: 'ebook-ziola', name: 'E-book o ziołach na balkonie', currency: 'PLN', price: 59, shop: 'Sklep Niny', buyer: 'ewa@example.com', person: 'Ewa Kowal' },
+    en: { slug: 'herb-ebook', name: 'Balcony herbs e-book', currency: 'USD', price: 15, shop: 'Nina’s Shop', buyer: 'emma@example.com', person: 'Emma Cole' },
   },
 
   async seed(db, { slug, name, currency, price, shop }) {
@@ -44,8 +44,8 @@ export default {
     },
     {
       say: {
-        pl: 'Kupuje go na próbę: wpisuje e-mail i płaci testową kartą, bez zakładania konta. Prawdziwe pieniądze tu nie płyną.',
-        en: 'Nina buys it as a test, typing an email and paying with a test card, with no account. No real money moves here.',
+        pl: 'Pierwsza klientka, Ewa, wpisuje e-mail i płaci kartą, bez zakładania konta.',
+        en: 'The first buyer, Emma, types an email and pays by card, with no account.',
       },
       async run(r, { locale, data, m }) {
         const sent = await buy(r.page, `/${locale}/p/${data.slug}`, m, data.buyer, data.person);
@@ -55,8 +55,8 @@ export default {
     },
     {
       say: {
-        pl: 'Na pulpicie widać pierwszy przychód. Teraz stały rachunek. Mały serwer i domena to około trzydziestu jeden złotych miesięcznie.',
-        en: 'The dashboard shows the first revenue. Now the fixed bill. A small server and a domain cost about seven dollars a month.',
+        pl: 'Nina widzi na pulpicie pierwszy przychód. Teraz stały rachunek. Mały serwer i domena to około trzydziestu jeden złotych miesięcznie.',
+        en: 'Nina sees the first revenue on the dashboard. Now the fixed bill. A small server and a domain cost about seven dollars a month.',
       },
       shot: { name: 'krok-2-pulpit', alt: { pl: 'Pierwszy przychód na pulpicie Sellfa', en: 'The first revenue on the Sellf dashboard' } },
       async run(r, { locale, data, m, signIn }) {

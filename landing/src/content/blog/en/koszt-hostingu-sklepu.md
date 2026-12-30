@@ -16,7 +16,7 @@ The self hosted store hosting cost with Sellf is $0 while you try it and about $
 <figure class="film">
 <player-stack src="/assets/blog/koszt-hostingu-sklepu/film-en.mp4" poster="/assets/blog/koszt-hostingu-sklepu/film-en.webp" title="The first sale in Nina’s shop"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/koszt-hostingu-sklepu/film-en.webp" src="/assets/blog/koszt-hostingu-sklepu/film-en.mp4"></video></noscript>
-<figcaption>Nina buys their own e-book as a test and checks the dashboard. The data is made up, and the payment runs in Stripe test mode.</figcaption>
+<figcaption>Emma buys Nina’s first e-book, and Nina sees the revenue on the dashboard. The data is made up, and the payment runs in Stripe test mode.</figcaption>
 </figure>
 
 ## What does self hosted store hosting cost each month?
@@ -55,6 +55,8 @@ When you run out of room or want daily backups kept by the provider. On your own
 ## How many sales cover the bill?
 
 Stripe’s fee for a US card is [2.9% plus 30¢](https://stripe.com/pricing). On a $15 e-book that is 74¢, so $14.26 stays, before any tax. One sale a month covers a $7 bill, a $32 bill needs three, and a $46 bill needs four.
+
+This is the e-book page that sale comes from.
 
 <figure><img src="/assets/blog/koszt-hostingu-sklepu/en/krok-1-produkt.webp" alt="Nina’s e-book page with the $15 price and an email field" width="800" height="600" loading="lazy" class="phone"></figure>
 
