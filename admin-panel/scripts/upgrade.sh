@@ -1124,6 +1124,9 @@ matching_backup() {
     { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
 }
 
+registry_returned() {
+  jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null
+}
 # Probe the previous release under the migration lock. Both outcomes roll back
 # everything here, including the removal of what an interrupted export left.
 # PostgREST maps PT200 to HTTP 200.
@@ -1169,11 +1172,12 @@ if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
 fi
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$APPLIED_STATE" != ok ] || ! matching_backup ||
-    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?(${RETURN_TO//./\\.}(-rc\\.[0-9]+)?|${RETURN_FROM//./\\.})$" "$INSTALL_DIR/version.txt"; }; then
+    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt" &&
+      ! registry_returned; }; then
     echo "Missing matching database or $RETURN_FROM code backup." >&2
     exit 1
   fi
-  if jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null; then
+  if registry_returned; then
     if ! database_returned; then
       echo "Could not verify database version $RETURN_FROM. Code unchanged. Check the schema and migration registry before retrying." >&2
       exit 1
