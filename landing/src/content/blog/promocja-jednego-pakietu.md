@@ -35,11 +35,11 @@ Pola początku promocji nie ma, więc nowa cena działa od zapisania. Dlatego w�
 
 ## Co widzi klient?
 
-Pod tym samym linkiem przy środkowym pakiecie jest przekreślone 349 zł, cena 279 zł i napis **Promocja kończy się** z datą i godziną. Po kliknięciu **Wybierz** kasa pokazuje te same 279 zł.
+Pod tym samym linkiem przy środkowym pakiecie jest przekreślone 349 zł, cena 279 zł i napis **Promocja kończy się** z datą i godziną.
 
 <figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-2-wybor.webp" alt="Strona wyboru na telefonie z przekreśloną ceną 349 zł, ceną 279 zł i terminem" width="1" height="1" loading="lazy" class="phone"></figure>
 
-Kasa ma tę samą kwotę co strona wyboru.
+Po kliknięciu **Wybierz** kasa pokazuje te same 279 zł.
 
 <figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-3-kasa.webp" alt="Kasa z kwotą 279 zł do zapłaty" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -51,7 +51,7 @@ Po terminie wraca 349 zł bez Twojego udziału. Strona otwarta wcześniej pokazu
 |---|---|---|
 | Weekend z terminem | **Cena promocyjna** i **Koniec promocji** | przekreśloną cenę i datę końca |
 | Pierwsze 20 osób | **Cena promocyjna** i **Limit ilości** 20 | przekreśloną cenę i napis „Tylko … szt. w tej cenie!” |
-| Weekend i limit naraz | oba pola | datę i licznik, decyduje to, co nastąpi pierwsze |
+| Weekend i limit naraz | **Cena promocyjna**, **Koniec promocji** i **Limit ilości** | datę i licznik, decyduje to, co nastąpi pierwsze |
 | Taniej tylko dla newslettera | [kod rabatowy z terminem](/blog/kody-rabatowe-na-premiere/) | rabat w kasie po wejściu z linku z kodem |
 
 Kod obniża też cenę promocyjną, więc gdy nie chcesz łączyć rabatów, na weekend wstrzymaj kody. Sam limit sztuk przy jednym produkcie opisuje [promocja dla pierwszych 50 osób](/blog/pierwsze-50-sztuk-taniej/).
@@ -62,7 +62,7 @@ Przykład: na każdej sprzedaży po 279 zł Kuba bierze 70 zł mniej. Jeśli w z
 
 ## Na co uważać
 
-- Pakiet za 279 zł stoi 80 zł od taniego za 199 zł. Gdyby kosztował prawie tyle co tani, ten tańszy przestałby się sprzedawać.
+- Pakiet za 279 zł jest o 80 zł droższy od najtańszego za 199 zł. Gdyby kosztował prawie tyle co tani, ten tańszy przestałby się sprzedawać.
 - Ktoś, kto kupił w zeszłym tygodniu za 349 zł, może zapytać o różnicę. Zaplanuj odpowiedź wcześniej.
 - Termin w ogłoszeniu ma być ten sam co w produkcie, na przykład: „Do niedzieli do 20:00 kurs z ćwiczeniami kosztuje 279 zł zamiast 349 zł. Link ten sam co zawsze”.
 - Przed ogłoszeniem sprawdź po swojej stronie najniższą cenę z ostatnich 30 dni.

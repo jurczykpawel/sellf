@@ -15,8 +15,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Jak nie wpisywać stawki VAT przy każdym nowym produkcie? Zosia sprzedaje wzory na szydełko. W Ustawieniach otwiera Płatności i wpisuje Domyślna stawka VAT, dwadzieścia trzy procent.',
-        en: 'How do you stop typing the VAT rate on every new product? Sophie sells crochet patterns. In Settings she opens Payments and types the Default VAT Rate, twenty percent.',
+        pl: 'Jak nie wpisywać stawki VAT przy każdym nowym produkcie? Zosia sprzedaje wzory na szydełko. W Ustawieniach otwiera Płatności i w polu Domyślna stawka VAT wpisuje dwadzieścia trzy procent.',
+        en: 'How do you stop typing the VAT rate on every new product? Sophie sells crochet patterns. In Settings she opens Payments and in Default VAT Rate she types twenty percent.',
       },
       shot: { name: 'krok-1-stawka', alt: { pl: 'Ustawienia płatności z polem Domyślna stawka VAT ustawionym na 23', en: 'Payment settings with the Default VAT Rate field set to 20' } },
       async run(r, { locale, data, m }) {

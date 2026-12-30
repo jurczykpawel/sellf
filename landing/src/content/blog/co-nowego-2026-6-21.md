@@ -1,7 +1,7 @@
 ---
 title: "Nowości w Sellfie czerwiec 2026: co z tego masz?"
 keyword: "nowości w Sellfie czerwiec 2026"
-description: "Nowości w Sellfie czerwiec 2026: zestaw produktów w jednej cenie, stawka VAT wpisywana raz, podatek przy sprzedaży za granicę i promocja widoczna od razu."
+description: "Nowości w Sellfie czerwiec 2026: zestaw produktów w jednej cenie, stawka VAT wpisywana raz, dane firmy z GUS i promocja widoczna od razu przy wyborze."
 date: 2026-12-30
 topic: news
 draft: true
@@ -24,7 +24,7 @@ Te zmiany ma też każdy [nowszy Sellf](/blog/co-nowego-2026-12-7/).
 
 ## Co przynoszą nowości w Sellfie czerwiec 2026?
 
-Sześć zmian, każda na jednej sytuacji, opisanych tak, jak działają dziś.
+Pięć zmian, każda na jednej sytuacji, opisanych tak, jak działają dziś.
 
 ### Kilka produktów w jednej cenie
 
@@ -34,9 +34,9 @@ Zosia ma trzy wzory na szydełko. Klika **Nowy zestaw**, wybiera wzory i wpisuje
 
 ### Stawka VAT wpisana raz
 
-W **Ustawieniach**, w zakładce **Płatności**, Zosia wpisuje **Domyślna stawka VAT**, na przykład 23. Następny produkt ma już tę stawkę.
+W **Ustawieniach**, w zakładce **Płatności**, w polu **Domyślna stawka VAT** Zosia wpisuje na przykład 23. Następny produkt ma już tę stawkę.
 
-**Ty** nie wpisujesz jej przy każdej nowości. **Klientka** widzi w kasie tę samą zasadę w każdym nowym produkcie. Starsze produkty uzupełniasz osobno.
+**Ty** nie wpisujesz jej przy każdej nowości. **Klientka** widzi w kasie VAT policzony według tej stawki. Starsze produkty uzupełniasz osobno.
 
 <figure><img src="/assets/blog/co-nowego-2026-6-21/pl/krok-1-stawka.webp" alt="Ustawienia płatności z polem Domyślna stawka VAT ustawionym na 23" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -49,12 +49,6 @@ Potem tworzy nowy produkt i stawka już tam jest.
 Sellf zapisuje przy zamówieniu kwotę netto i kwotę podatku. Księgowa dostaje je w pliku CSV.
 
 **Ty** nie liczysz VAT w arkuszu. Jak pobrać taki plik, pokazuje [zestawienie dla księgowej](/blog/zestawienie-dla-ksiegowej/).
-
-### Sprzedaż za granicę bez tabeli stawek
-
-Klientka z Niemiec kupuje wzór od Zosi. Po wybraniu trybu **Stripe Tax** podatek liczy Stripe według kraju kupującego.
-
-**Ty** nie pilnujesz stawek w każdym kraju. To dodatkowo płatna usługa Stripe, a w Stripe trzeba najpierw dodać rejestracje podatkowe. **Klientka** widzi w kasie podatek dla swojego kraju.
 
 ### Dane firmy do dokumentów z GUS
 
@@ -72,7 +66,7 @@ Kuba sprzedaje trzy wersje kursu pod jednym linkiem. Gdy obniży środkową, kli
 
 Od 2026.6.18 Sellf ma licencję Elastic License 2.0, a używanie go we własnym sklepie zostaje darmowe. Od 2026.6.19 sklep raz dziennie wysyła anonimowe dane o wersji, włączonych funkcjach i przybliżonej liczbie produktów, bez danych klientów i kwot. Możesz to [wyłączyć](https://docs.sellf.app/pl/telemetry/) (instrukcja po angielsku).
 
-Zestawy, tryb Stripe Tax i promocje włączasz dopiero wtedy, gdy są Ci potrzebne. Dotychczasowe produkty sprzedają się jak wcześniej.
+Zestawy i promocje włączasz dopiero wtedy, gdy są Ci potrzebne. Dotychczasowe produkty sprzedają się jak wcześniej.
 
 ## Jak zaktualizować?
 

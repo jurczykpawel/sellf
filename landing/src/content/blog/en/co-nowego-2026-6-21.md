@@ -1,7 +1,7 @@
 ---
 title: "What’s new in Sellf June 2026 for your shop"
 keyword: "what’s new in Sellf June 2026"
-description: "What’s new in Sellf June 2026: product bundles at one price, a VAT rate you enter once, tax for buyers abroad and a sale price shown on the choice page."
+description: "What’s new in Sellf June 2026: product bundles at one price, a VAT rate you enter once, company details from the register and a visible sale price."
 topic: news
 draft: true
 cover:
@@ -23,7 +23,7 @@ Every [newer Sellf](/en/blog/co-nowego-2026-12-7/) has these changes too.
 
 ## What’s new in Sellf June 2026, and what do you get?
 
-Six changes, each shown with one situation, described as they work today.
+Five changes, each shown with one situation, described as they work today.
 
 ### Several products at one price
 
@@ -33,9 +33,9 @@ Sophie has three crochet patterns. She clicks **New bundle**, picks the patterns
 
 ### A VAT rate you enter once
 
-In **Settings**, on the **Payments** tab, Sophie types the **Default VAT Rate**, for example 20. The next product already has it.
+In **Settings**, on the **Payments** tab, Sophie types for example 20 in **Default VAT Rate**. The next product already has it.
 
-**You** do not type it for every new product. **Your buyer** gets the same rule on each one. Older products you update yourself.
+**You** do not type it for every new product. **Your buyer** sees VAT worked out at that rate. Older products you update yourself.
 
 <figure><img src="/assets/blog/co-nowego-2026-6-21/en/krok-1-stawka.webp" alt="Payment settings with the Default VAT Rate field set to 20" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -48,12 +48,6 @@ Then she creates a new product and the rate is already there.
 Sellf saves the net amount and the tax amount with each order. Your accountant gets both in the CSV file.
 
 **You** do not work out VAT in a spreadsheet. See how to download it in [a sales report for your accountant](/en/blog/zestawienie-dla-ksiegowej/).
-
-### Selling abroad without a rate table
-
-A buyer in Germany gets one of Sophie’s patterns. With the **Stripe Tax** mode chosen, Stripe works out the tax from the buyer’s country.
-
-**You** do not track the rates of every country. It is a paid Stripe service, and you add your tax registrations in Stripe first. **Your buyer** sees the tax for their country at checkout.
 
 ### Company details for your documents
 
@@ -71,7 +65,7 @@ Jake sells three versions of a course under one link. When he lowers the middle 
 
 From 2026.6.18 Sellf uses the Elastic License 2.0, and running it in your own shop stays free. From 2026.6.19 the shop sends anonymous data once a day about its version, enabled features and a rough product count, with no customer data or amounts. You can [switch it off](https://docs.sellf.app/telemetry/).
 
-Bundles, the Stripe Tax mode and sales are switched on only when you need them. Your existing products keep selling as before.
+Bundles and sales are switched on only when you need them. Your existing products keep selling as before.
 
 ## How do you update?
 

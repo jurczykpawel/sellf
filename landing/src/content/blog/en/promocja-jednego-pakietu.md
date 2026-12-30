@@ -34,11 +34,11 @@ There is no start field, so the new price works as soon as you save. Switch it o
 
 ## What does the buyer see?
 
-On the same link the middle option shows $89 crossed out, $69 and **Sale ends** with a date and time. After **Select**, checkout shows the same $69.
+On the same link the middle option shows $89 crossed out, $69 and **Sale ends** with a date and time.
 
 <figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-2-wybor.webp" alt="Choice page on a phone with $89 crossed out, $69 and the end time" width="1" height="1" loading="lazy" class="phone"></figure>
 
-Checkout asks for the same amount as the choice page.
+After **Select**, checkout shows the same $69.
 
 <figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-3-kasa.webp" alt="Checkout asking for $69" width="1" height="1" loading="lazy" class="phone"></figure>
 
@@ -50,7 +50,7 @@ After the end time the $89 price is back without your help. A page opened earlie
 |---|---|---|
 | A weekend with an end | **Sale Price** and **Sale Ends** | the old price crossed out and the end date |
 | The first 20 buyers | **Sale Price** and **Quantity Limit** 20 | the old price crossed out and “Only … left at this price!” |
-| A weekend and a limit | both fields | date and counter, whichever comes first wins |
+| A weekend and a limit | **Sale Price**, **Sale Ends** and **Quantity Limit** | date and counter, whichever comes first wins |
 | Cheaper only for newsletter readers | [a coupon with an end date](/en/blog/kody-rabatowe-na-premiere/) | the discount at checkout after the link with the code |
 
 A coupon lowers the sale price too, so pause your codes for the weekend if you do not want both. A unit limit on a single product is covered in [a lower price for the first 50 buyers](/en/blog/pierwsze-50-sztuk-taniej/).
