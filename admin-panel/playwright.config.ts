@@ -96,6 +96,8 @@ const HEAVY_SPECS = [
 
 export default defineConfig({
   testDir: './tests',
+  // Specs may import server modules; `server-only` resolves to the stub Vitest uses. Absolute: other configs spread this one.
+  tsconfig: path.resolve(__dirname, 'tests/tsconfig.playwright.json'),
   /* Only run .spec.ts files (exclude .test.ts which are for Vitest) */
   testMatch: '**/*.spec.ts',
   /* Safety net: puts known seed products back to their seeded active state even if a

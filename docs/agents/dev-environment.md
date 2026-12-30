@@ -33,6 +33,7 @@ Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged.
 - **Magic Links:** Use `Mailpit` API to capture emails and extract tokens programmatically
 - **Consent Banners (vanilla-cookieconsent):** Banners block UI interactions in tests. Use a helper (e.g., `acceptAllCookies`) to inject the consent cookie *before* navigation to bypass the banner
 - **Race Conditions:** When testing high-concurrency scenarios (like multiple signups), ensuring DB triggers use transaction-level locks (`pg_advisory_xact_lock`) prevents "tuple concurrently updated" errors
+- **Server modules in specs:** `playwright.config.ts` loads specs with `tests/tsconfig.playwright.json`, which maps `server-only` to the stub Vitest uses. Without it one spec importing such a module stops the collection of every test (`Total: 0 tests`). Check with `bunx playwright test --list`.
 - **Currency conversion (`currency-conversion.spec.ts`, `currency-config.spec.ts`):** the E2E dev server never calls the real frankfurter.dev host. `playwright.config.ts` starts a tiny local fixed-rate server (`scripts/fx-rate-stub-server.mjs`) as an extra `webServer` entry and points the dev server's `ECBProvider` at it via `CURRENCY_ECB_BASE_URL` (see `.env.example`). This keeps the suite deterministic and independent of network/third-party uptime. The override is a test-only seam — `assertCurrencyProviderBaseUrl` (`src/lib/security/startup-assertions.ts`) refuses to boot in production if `CURRENCY_ECB_BASE_URL` is set to anything other than the real host.
 
 ## Environment Variables
