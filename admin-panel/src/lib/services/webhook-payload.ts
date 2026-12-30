@@ -80,6 +80,7 @@ export interface PurchaseWebhookData {
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    taxMismatch?: 'country' | 'tax_id' | 'both';
     taxSnapshotStatus: OrderTaxSnapshot['status'];
   };
   orderDetails?: WebhookOrderDetails;

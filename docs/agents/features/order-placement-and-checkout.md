@@ -77,6 +77,62 @@ line's list amount divided by quantity replaces an outdated unit price and remov
 Converted orders also return `baseUnitPrice` so the product currency equivalent follows the same change.
 For transfers the form sends `shownUnitPrice`. A changed non-event price returns 409 and the new price before placement.
 
+### Stripe Tax on the product page
+
+In direct `stripe_tax` checkout, `CustomPaymentForm` serializes billing updates for the current
+session, cart and buyer. On VAT field blur, the bound, separately rate-limited
+`update-payment-metadata?taxPreview=1` validates the buyer number without writing the order
+or taking a hold. Pay repeats the server decision with the full validated buyer. Both paths use
+`prepareBuyerTaxIdentity`. Store the VIES result with the one-time buyer even when Stripe receives
+no tax ID. Never use a recipient or a previous order as the tax identity.
+
+One-time Elements sessions enable tax ID collection and pass `customer_email` when known.
+They need no Customer. Use the approved number in `updateTaxIdInfo` and clear any previous
+number on a personal purchase or a negative decision. Elements subscriptions enable tax ID
+collection for automatic tax even when the shop's embedded checkout has it turned off. With
+a Customer, update the address automatically for automatic tax and update the
+name only when collecting tax IDs. Apply the checked identity on Pay. The public
+embed route accepts one-time products only.
+
+Each Stripe billing update has 15 seconds to respond. A timeout releases the
+preview queue and Pay retries before confirmation. Only `invalidTaxId` triggers
+a second update with `null`. After Stripe accepts the removal, the next save
+uses `omitTaxId` to decline the number for that quote. The server still checks
+the invoice number and saves `buyer.stripe_tax_id_used` with it.
+
+In `stripe_tax` mode the tax country has one source. A checkout that asks for it
+(standard checkout, or a profile company) uses the buyer's choice. A profile
+without a buyer module or with a person buyer asks nothing: the server takes
+`profiles.country` of the signed-in buyer through `taxCountry` (two-letter code,
+otherwise PL; a guest is PL) and ignores any country in the request. The browser
+prices Elements with the same `taxCountry` of the account.
+
+For automatic tax on the product page, `taxMismatch` compares the paid Elements
+session (`elements` or `custom` depending on webhook API version) with the server
+decision. Compare countries only when both are known and VAT numbers only with
+`tax_id_collection.enabled`. Keep access and the paid total unchanged.
+
+- One-time verification and Stripe events pass the session to `deliverClaimedOrder`.
+  A profile without a buyer module saves the server's tax country as
+  `order_details.stripe_tax_country` before confirmation; a person buyer keeps it
+  in `buyer.country`, which wins over the saved `stripe_tax_country`. Use it when Stripe
+  fills missing buyer details, leaving the invoice address untouched.
+- Subscriptions save `stripe_tax_id_used` as a string alongside the country and
+  VAT number in Checkout Session metadata. On `subscription_create`,
+  `handleInvoicePaid` uses that session alone for comparison and inserts
+  `metadata.tax_mismatch` with the order. Skip the check for older sessions
+  without the decision, unavailable sessions and renewals. Session lookup
+  failure still allows invoice booking, access and mail.
+
+See `payment/stripe-tax-buyer.integration.test.ts` and `payment/buyer-save.integration.test.ts`.
+
+The button waits for the latest preview. Its amount and both summaries use the last Stripe
+response, with inclusive and exclusive tax added together for the tax row. Before `confirm()`,
+compare the session currency and minor units against the clicked price. A changed price needs
+a second click. Trials require zero due now and compare `recurring.dueNext.total` when present,
+otherwise display the plan price. Settlement still uses Stripe's paid total and the saved cart subtotal.
+Tests in `checkout/stripe-tax-total.test.ts`, `holds/stripe-tax.integration.test.ts` and `stripe-live/tax-total.spec.ts`.
+
 ### Access renewal checkout
 
 Only the shop's `POST /api/create-payment-intent` accepts `renewal` with `shown_unit_price` (major units),
@@ -314,7 +370,7 @@ access and payment completion continue normally.
 
 This pattern allows purchasing before account creation, critical for conversion optimization. Buyer details of a guest order are unverified (anyone can order for any address), so they never reach `profiles` on their own: `migrate_guest_payment_data_to_profile` (before the claim attaches the transactions) stores one proposal per account in `guest_detail_proposals` (latest completed guest order; company, tax ID and address only with `needs_invoice`; nothing for an empty order or an account that ever had a proposal). The signed-in owner reads and decides it through `get_guest_details` / `decide_guest_details` (account from `auth.uid()`; confirm writes the proposed fields over the profile, a decision drops the data and keeps the state). `finishSignIn` sends the buyer to `/auth/guest-details?next=` once (`take_guest_details_screen`); the profile page shows the card while it waits. Checkout prefill reads `profiles` only. Tests: `tests/unit/auth/guest-details.integration.test.ts`, `tests/unit/auth/callback-guest-details.test.ts`, `tests/guest-details.spec.ts`. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
 
-**Stripe customer:** `getOrCreateStripeCustomer` gives every guest a new Stripe customer. A signed-in buyer without a mapping gets the customer found by e-mail only when its `metadata.sellf_user_id` is their account, otherwise a new one. An account is linked to a Stripe customer only by a purchase that account made: the subscription webhook writes `stripe_customers` only when `metadata.user_id` is the subscription's account, and only when the account has none. A saved customer without `metadata.sellf_user_id` of the account is replaced by a new one. A subscription with `metadata.user_id` belongs to that account and uses its address; a value that is not a UUID counts as a guest, and for guests the Stripe e-mail decides.
+**Stripe customer:** `getOrCreateStripeCustomer` gives a guest a new Stripe customer when a subscription needs one. A signed-in buyer without a mapping gets the customer found by e-mail only when its `metadata.sellf_user_id` is their account, otherwise a new one. An account is linked to a Stripe customer only by a purchase that account made: the subscription webhook writes `stripe_customers` only when `metadata.user_id` is the subscription's account, and only when the account has none. A saved customer without `metadata.sellf_user_id` of the account is replaced by a new one. A subscription with `metadata.user_id` belongs to that account and uses its address; a value that is not a UUID counts as a guest, and for guests the Stripe e-mail decides.
 
 # Participants added after payment ("add later")
 

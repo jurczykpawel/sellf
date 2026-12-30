@@ -35,13 +35,14 @@ interface ProductShowcaseProps {
   bundleContents?: BundleContents;
   /** The buyer's trial as the checkout answered; the product's setting when not given. */
   trialDays?: number | null;
+  trialAmount?: number;
   /** A coupon covers the whole cart: the price is struck and zero stands next to it. */
   freeWithCoupon?: boolean;
   /** The units at the sale price ran out while the page was open. */
   saleSoldOut?: boolean;
 }
 
-export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, freeWithCoupon, saleSoldOut }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, baseProduct = product, buyer, disabled, taxMode, bundleContents, trialDays: buyerTrialDays, trialAmount, freeWithCoupon, saleSoldOut }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
   const tCurrency = useTranslations('buyerCurrency');
@@ -160,7 +161,7 @@ export default function ProductShowcase({ product, baseProduct = product, buyer,
           {(!ready || (buyer && buyer.options.length > 1)) && <div className="min-h-5 text-sm text-sf-muted">
             {quote && tCurrency('equivalent', { amount: formatPrice(getEffectiveUnitPrice(baseProduct), quote.base, locale) })}
           </div>}
-          {trialDays && <TrialTerms days={trialDays} amount={product.recurring_price ?? 0} currency={product.currency} intervalLabel={formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)} />}
+          {trialDays && <TrialTerms days={trialDays} amount={trialAmount ?? product.recurring_price ?? 0} currency={product.currency} intervalLabel={formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)} />}
 
           {vatDisplay.kind === 'rate' && (
             <div className="text-sm text-sf-muted">

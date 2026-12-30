@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHmac, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import type { APIRequestContext } from '@playwright/test';
-import type { Event } from 'stripe';
+
+type Event = Stripe.Event;
 
 export function testStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;

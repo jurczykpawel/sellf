@@ -4,6 +4,8 @@
  * @see supabase/migrations/20261002000000_payment_order_reconciliation.sql
  */
 import { revalidateTag } from 'next/cache';
+import { readOrderDetails } from '@/lib/checkout-modules/order-details';
+import { taxMismatch } from '@/lib/stripe/buyer-tax-identity';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers';
 import { recordedHeldPaymentDisputes } from '@/lib/stripe/payment-reconciliation';
@@ -42,7 +44,7 @@ interface FulfillmentInput {
   amount: number;
   currency: string;
   metadata?: Record<string, string | undefined> | null;
-  customerDetails?: Stripe.Checkout.Session.CustomerDetails | null;
+  checkoutSession?: Stripe.Checkout.Session | null;
   isGuest?: boolean;
   couponId?: string | null;
 }
@@ -100,7 +102,11 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
     for (const component of await resolveComponentProductIds(args.supabase, bumpId)) productIds.add(component);
   }
   const customFieldValues = (tx.custom_field_values ?? {}) as Record<string, string>;
-  const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}) };
+  const { buyer, stripe_tax_country } = readOrderDetails(tx.order_details);
+  const allowed = buyer?.stripe_tax_id_used ?? (buyer?.tax_id_vies !== 'invalid' && buyer?.source !== 'stripe_metadata');
+  const mismatch = tx.sales_mode !== 'managed' && taxMismatch(args.checkoutSession,
+    buyer?.source === 'checkout' ? buyer.country : stripe_tax_country ?? buyer?.country, allowed ? buyer?.nip : undefined);
+  const metadata = { ...(tx.metadata ?? {}), ...(args.metadata ?? {}), ...(mismatch && { tax_mismatch: mismatch }) };
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
   const orderKey = provider.kind !== 'stripe' ? tx.id : provider.paymentIntentId || tx.session_id;
@@ -135,12 +141,13 @@ async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProv
   const payload = await buildPurchaseWebhookPayload({
     salesMode: tx.sales_mode, exchange: tx, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
     userId: tx.user_id, productId: args.productId, bumpProductIds,
-    componentProductIds, metadata, stripeCustomerDetails: args.customerDetails,
+    componentProductIds, metadata, stripeCustomerDetails: args.checkoutSession?.customer_details,
     amount: args.amount, currency: args.currency, sessionId: provider.kind === 'stripe' ? tx.session_id : undefined,
     // A transfer order paid online carries the payment intent it was settled with (W147-10).
     paymentIntentId: provider.kind === 'stripe' ? provider.paymentIntentId ?? null : tx.stripe_payment_intent_id ?? null, taxSnapshot, couponId: args.couponId ?? null,
     isGuest: args.isGuest, customFieldValues, orderDetails: tx.order_details, source: args.source,
   });
+  if (mismatch) payload.order.taxMismatch = mismatch;
   payload.order.orderId = tx.id;
   payload.order.orderNumber = tx.order_number;
   payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : provider.kind);

@@ -770,16 +770,6 @@ export async function POST(request: NextRequest) {
     const released = await releasePreviousSession();
     if (released) return released;
 
-    // stripe_tax + on-site (Elements): the session is otherwise a guest-by-email checkout with
-    // no Customer. Attach a Customer NOW so that update-payment-metadata can later set the
-    // buyer's country + EU VAT-ID on it (the buyer hasn't typed them yet at this point — they
-    // arrive on submit). A Checkout Session's customer can't be set after creation, so it must
-    // be attached here. Gated on stripe_tax → the local guest path is byte-identical.
-    if (salesMode(product) === 'direct' && orderInput.checkoutConfig.tax_mode === 'stripe_tax' && finalEmail) {
-      session.params.customer = await getOrCreateStripeCustomer({ email: finalEmail, userId: user?.id }, stripe);
-      delete session.params.customer_email; // Stripe rejects customer + customer_email together
-    }
-
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
       sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx),

@@ -681,13 +681,20 @@ describe('event checkout', () => {
 });
 
 
-it('attaches a customer and enables automatic tax for a profile in Stripe Tax mode', async () => {
-  mocks.getUser.mockResolvedValue({ data: { user: null } });
+it.each([null, SIGNED_IN])('opens a Stripe Tax session with an email and no saved address for %j', async user => {
+  mocks.getUser.mockResolvedValue({ data: { user } });
   mocks.getOrCreateStripeCustomer.mockResolvedValue('cus_profile');
+  mocks.sessionsCreate.mockImplementationOnce(async (params: { customer?: string }) => {
+    if (params.customer) throw Object.assign(new Error('Automatic tax calculation in Checkout requires a valid address on the Customer.'), { type: 'StripeInvalidRequestError' });
+    return { id: 'cs_test_1', client_secret: 'cs_test_1_secret_x' };
+  });
   mocks.productOverride = { checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'] }] } };
   vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ tax_mode: 'stripe_tax', automatic_tax: { enabled: true }, tax_id_collection: { enabled: false }, billing_address_collection: 'auto', expires_hours: 24 } as Awaited<ReturnType<typeof getCheckoutConfig>>);
   expect((await POST(makeRequest({ email: 'company@example.com' }))).status).toBe(200);
-  expect(mocks.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_profile', automatic_tax: { enabled: true } }));
+  expect(mocks.getOrCreateStripeCustomer).not.toHaveBeenCalled();
+  expect(mocks.sessionsCreate.mock.calls[0][0]).toMatchObject({
+    customer_email: user?.email ?? 'company@example.com', automatic_tax: { enabled: true }, tax_id_collection: { enabled: true },
+  });
 });
 
 it.each(['pl', 'en'])('saves checkout language %s on the session and intent', async locale => {

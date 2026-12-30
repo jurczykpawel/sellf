@@ -182,6 +182,16 @@ describe('POST /api/update-payment-metadata — buyer details on the pending row
 });
 
 describe('subscription buyer details', () => {
+  it.each([true, false])('stores the subscription VAT decision on the session (omit %s)', async omitTaxId => {
+    vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ tax_mode: 'stripe_tax' } as Awaited<ReturnType<typeof getCheckoutConfig>>);
+    mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'subscription', metadata: { product_id: PRODUCT_ID } });
+    mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
+    expect((await POST(makeRequest(SESSION_ID, { omitTaxId }))).status).toBe(200);
+    expect(mocks.sessionsUpdate).toHaveBeenCalledWith(SESSION_ID, { metadata: expect.objectContaining({
+      country: 'PL', nip: '5252248481', stripe_tax_id_used: String(!omitTaxId),
+    }) });
+  });
+
   it('accepts a subscription session without a pending payment row', async () => {
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'subscription', metadata: { product_id: PRODUCT_ID }, customer: null });
     mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
@@ -409,8 +419,9 @@ describe('profile tax identity routing', () => {
     } }));
     expect(res.status).toBe(200);
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789' }), recipient: expect.objectContaining({ nip: '5260250995', country: 'PL' }) }) }));
-    if (tax_mode === 'stripe_tax') expect(applyBuyerTaxIdentityToCustomer).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'cus_profile', identity: { country: 'DE', taxId: 'DE123456789', address: 'Street 1', city: 'Berlin', postalCode: '10115' } }));
-    else expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
+    const answer = await res.json();
+    expect(answer.taxId).toBe(tax_mode === 'stripe_tax' ? 'DE123456789' : undefined);
+    expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
   });
 });
 

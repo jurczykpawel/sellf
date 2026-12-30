@@ -31,6 +31,21 @@ export function toEuVatValue(country: string, rawTaxId: string): string {
   return `${cc === 'GR' ? 'EL' : cc}${v}`;
 }
 
+export function taxMismatch(session: Stripe.Checkout.Session | null | undefined, buyerCountry?: string, approvedId?: string) {
+  const paid = session?.customer_details;
+  if (!session?.automatic_tax?.enabled || !['elements', 'custom'].includes(session.ui_mode ?? '') || !paid) return;
+  const country = buyerCountry?.trim().toUpperCase();
+  const paidCountry = paid.address?.country?.trim().toUpperCase();
+  const differentCountry = country && paidCountry && country !== paidCountry;
+  if (session.tax_id_collection?.enabled) {
+    const expected = approvedId && country && EU_COUNTRY_CODES.has(country) ? toEuVatValue(country, approvedId) : null;
+    const ids = paid.tax_ids ?? [];
+    const actual = ids[0]?.value ? toEuVatValue(paidCountry || country || '', ids[0].value) : null;
+    if (ids.length > 1 || expected !== actual) return differentCountry ? 'both' : 'tax_id';
+  }
+  if (differentCountry) return 'country';
+}
+
 /**
  * stripe_tax ONLY: push the buyer's tax location + EU VAT-ID onto the Stripe Customer so
  * `automatic_tax` computes the correct jurisdiction (from the buyer's country) and applies

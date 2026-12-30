@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
 import pl from '@/messages/pl.json';
 
+const tax = vi.hoisted(() => ({ publish: undefined as ((quote: { amount: number; tax: number }) => void) | undefined }));
 const track = vi.hoisted(() => vi.fn());
 const bumps = vi.hoisted(() => [{ bump_id: 'b', bump_product_id: 'extra', bump_product_name: 'Szablony', bump_title: 'Szablony', bump_price: 30, original_price: 30, bump_currency: 'PLN' }]);
 const state = vi.hoisted(() => ({ ready: true, verifying: false, coupon: null as null | { code: string; discount_type: string; discount_value: number }, mounts: 0, updates: 0, process: null as null | ((value: boolean) => void), deadline: undefined as number | undefined, delayRefresh: false, finishRefresh: null as null | (() => void), confirm: null as null | ((value: boolean) => void), restart: null as null | (() => Promise<void>) }));
@@ -29,7 +30,8 @@ vi.mock('@/components/OmnibusPrice', () => ({ default: () => null }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
 } }));
-vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => { const Form = ({ pricing, product, quantityInvalid, onRegisterServerUpdate }: { onRegisterServerUpdate(run: (update: () => Promise<unknown>) => Promise<void>): void; pricing: { totalPayable: number }; product: { currency: string }; quantityInvalid: boolean }) => {
+vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => { const Form = ({ pricing, product, quantityInvalid, onTaxQuote, onRegisterServerUpdate }: { onTaxQuote: typeof tax.publish; onRegisterServerUpdate(run: (update: () => Promise<unknown>) => Promise<void>): void; pricing: { totalPayable: number }; product: { currency: string }; quantityInvalid: boolean }) => {
+  React.useEffect(() => { tax.publish = onTaxQuote; return () => { tax.publish = undefined; }; }, [onTaxQuote]);
   React.useEffect(() => { onRegisterServerUpdate(async update => { await update(); }); }, [onRegisterServerUpdate]);
   return React.createElement('button', { disabled: quantityInvalid }, `Zapłać ${pricing.totalPayable} ${product.currency}`);
 }; return { default: Form }; });
@@ -279,4 +281,25 @@ it('keeps the order amount without a notice when the sale ends by date while the
     expect(screen.getByRole('button', { name: 'Zapłać 50 PLN' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+it('replaces the pre-tax quote with the session amount in both summaries', async () => {
+  show({ price_includes_vat: false, vat_rate: 23 }, true, 'stripe_tax');
+  await pay('Zapłać 22.99 EUR');
+  act(() => tax.publish!({ amount: 28.28, tax: 5.29 }));
+  expect(screen.getByTestId('order-summary-total').textContent).toContain('28,28');
+  const summary = screen.getByTestId('buyer-currency-summary').textContent!.replace(/\u00a0/g, ' ');
+  expect(summary).toContain('Kwota 28,28 € jest ostateczna');
+  expect(summary).toContain('VAT 5,29 €');
+  expect(summary).not.toContain('doliczy');
+});
+
+it('uses the same Stripe amount after the trial in the product and summary', async () => {
+  session = body => opened(body, { trialDays: 7 });
+  show({ product_type: 'subscription', recurring_price: 200, price: 200, sale_price: null,
+    billing_interval: 'month', billing_interval_count: 1, trial_days: 7, price_includes_vat: false }, false, 'stripe_tax');
+  await waitFor(() => expect(tax.publish).toBeDefined());
+  act(() => tax.publish!({ amount: 238, tax: 38 }));
+  expect(screen.getByTestId('trial-terms').textContent).toContain('238,00');
+  expect(screen.getByTestId('trial-later-total').textContent).toContain('238,00');
 });

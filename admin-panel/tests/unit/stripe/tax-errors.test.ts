@@ -11,9 +11,10 @@ describe('isStripeTaxNotConfiguredError', () => {
     expect(isStripeTaxNotConfiguredError(err)).toBe(true);
   });
 
-  it('detects origin-address / automatic-tax phrasings', () => {
+  it('only reports the shop address when Stripe identifies it', () => {
     expect(isStripeTaxNotConfiguredError({ type: 'StripeInvalidRequestError', message: 'Missing origin address for automatic tax' })).toBe(true);
-    expect(isStripeTaxNotConfiguredError({ type: 'StripeInvalidRequestError', message: 'automatic tax cannot be enabled' })).toBe(true);
+    expect(isStripeTaxNotConfiguredError({ type: 'StripeInvalidRequestError', message: 'automatic tax cannot be enabled' })).toBe(false);
+    expect(isStripeTaxNotConfiguredError({ type: 'StripeInvalidRequestError', message: 'Automatic tax calculation in Checkout requires a valid address on the Customer.' })).toBe(false);
   });
 
   it('ignores unrelated Stripe errors', () => {

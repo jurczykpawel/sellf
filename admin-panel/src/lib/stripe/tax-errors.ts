@@ -14,9 +14,5 @@ export function isStripeTaxNotConfiguredError(error: unknown): boolean {
   const e = error as { type?: string; message?: unknown };
   if (e.type !== 'StripeInvalidRequestError') return false;
   const msg = typeof e.message === 'string' ? e.message.toLowerCase() : '';
-  return (
-    msg.includes('head office address') ||
-    msg.includes('origin address') ||
-    msg.includes('automatic tax')
-  );
+  return msg.includes('head office address') || msg.includes('origin address');
 }
