@@ -67,7 +67,7 @@ it.each([
     log() { :; }
     sleep() { echo "wait $1"; }
     restore_rpc() { return 1; }
-    rollback_code() { :; }
+    cancel_change() { exit 1; }
     pending_registry_state() { echo registry >&3; echo all; }
     exec 3>&1
     echo '${status}' >"$TMP_DIR/migration-response.status"
@@ -132,8 +132,7 @@ it.each([0, 1])('after a lost return answer, an empty registry counts only with 
     restore_rpc() { return 1; }
     pending_registry_state() { echo none; }
     database_returned() { return ${check}; }
-    maintenance_keep() { echo kept; }
-    write_failure() { echo "$1"; }
+    cancel_change() { echo "$1 unknown=$DB_UNKNOWN"; exit 1; }
     echo '52 000' >"$TMP_DIR/migration-response.status"
     : >"$TMP_DIR/migration-response.json"
     ${block}
@@ -141,7 +140,7 @@ it.each([0, 1])('after a lost return answer, an empty registry counts only with 
     return_database
   `], { encoding: 'utf8' });
   const restored = check === 0;
-  expect(result.stdout).toContain(restored ? 'Database restored.' : 'migration_state_unknown');
+  expect(result.stdout).toContain(restored ? 'Database restored.' : 'migration_state_unknown unknown=true');
   expect(result.status).toBe(restored ? 0 : 1);
 });
 
@@ -204,6 +203,7 @@ it('keeps the backup marked when a code rollback stops halfway', () => {
     cp() { echo copying; return 1; }
     ${rollback}
     }
+    ${source.match(/^replace_files\(\) \{[\s\S]*?^\}/m)![0]}
     rollback_code || [ ! "$SWAP_FILE" -ef "$BACKUP_DIR/.complete" ] || echo marked
   `], { encoding: 'utf8' });
   expect(result.stdout.trim()).toBe('copying\nmarked');
@@ -221,6 +221,7 @@ it('leaves the shop running and unchanged when the swap marker cannot be linked'
     fail_unchanged() { echo "refused: $2"; exit 1; }
     ${pair.shell}
     ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
+    ${source.slice(source.indexOf('# Both operations pin'), source.indexOf('if [ "${MANUAL_RETURN:-false}" != true ] &&'))}
     echo continued
   `], { encoding: 'utf8' });
   expect(result.stdout).toMatch(/refused: .*same filesystem/);
@@ -243,9 +244,8 @@ it('prints an unknown outcome and can then finish a committed manual return with
     restore_rpc() { return 1; }
     pm2_status() { echo stopped; }
     pending_registry_state() { echo unreadable; }
-    maintenance_keep() { :; }
-    write_failure() { :; }
-    rollback_code() { echo code-only; }
+    cancel_change() { echo "$2"; exit 1; }
+    end_change() { [ "$?" != 0 ] || [ "$RESTORE_CODE" != true ] || echo code-only; }
     migration_rpc() {
       [ "$1" = apply_migration ] || exit 7
       echo '{"code":"PT200","message":"Release matches"}'
@@ -253,6 +253,7 @@ it('prints an unknown outcome and can then finish a committed manual return with
     ${source.split('# database-backup:start')[1].split('# database-backup:end')[0]}
     database_backup() { exit 8; }
     ( ${block} ) || :
+    trap 'end_change; rm -rf "$INSTALL_DIR"' EXIT
     APPLIED='[{"version":"${pair.fromMigration}"}]'
     ${source.slice(source.indexOf('BACKUP_DIR="$INSTALL_DIR/.backup"'), source.indexOf('# ===== STEP 5b:'))}
     ${block}

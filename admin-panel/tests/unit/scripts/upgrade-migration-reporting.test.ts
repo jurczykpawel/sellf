@@ -103,6 +103,8 @@ start_app() { :; } # covered by upgrade-app-address.test.ts
 RESTORE_CODE=true SWAP_FILE="$INSTALL_DIR/.sellf-swap" MAINTENANCE_FILE="$INSTALL_DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
 maintenance_on_exit() { :; }
 ${block('rollback_code() {', '# ===== STEP 6: STOP PM2')}
+${block('PROBE_PID=""', 'CHANGE=Update')}
+FAILURE=(update_stopped stopped); DB_UNKNOWN=false; touch "$SWAP_FILE"; trap end_change EXIT
 ${block('# ===== STEP 8: RUN MIGRATIONS =====', '# ===== STEP 9: START PM2 =====')}
 ${block('if [ "$HEALTH_OK" = "true" ]; then', '# ===== FIREWALL CHECK =====')}
 ${block('# ===== CLEANUP =====', '\n}\nmain "$@"')}
