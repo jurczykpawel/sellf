@@ -7,7 +7,13 @@ export default {
     en: { currency: 'USD', shop: 'Sophie’s Shop', rate: '20', old: 'Hat crochet pattern', name: 'Scarf crochet pattern', price: '8' },
   },
 
-  async seed(db, { currency, old, price }) {
+  async seed(db, { currency, shop, old, price }) {
+    const named = await db.from('shop_config').update({ shop_name: shop }).not('id', 'is', null).select('id');
+    if (named.error) throw named.error;
+    if (!named.data.length) {
+      const added = await db.from('shop_config').insert({ default_currency: currency, shop_name: shop });
+      if (added.error) throw added.error;
+    }
     const { error } = await db.from('products').insert({ slug: currency === 'PLN' ? 'wzor-na-czapke' : 'hat-pattern', name: old, price: Number(price), currency, is_active: true, description: old });
     if (error) throw error;
   },
@@ -25,6 +31,9 @@ export default {
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
         const rate = r.page.locator('#default-vat-rate');
+        // The test Stripe account has Stripe Tax on, which adds a warning a new shop does not show.
+        // A style rule survives the re-render the narrow picture window causes.
+        await r.page.addStyleTag({ content: 'div.bg-amber-50:has(> svg + p) { display: none !important }' });
         await r.look(rate);
         await rate.fill('');
         await r.type(rate, data.rate);
@@ -35,11 +44,11 @@ export default {
     },
     {
       say: {
-        pl: 'Potem w Produktach klika Utwórz produkt. Wpisuje nazwę nowego wzoru i cenę, dwadzieścia dziewięć złotych.',
-        en: 'Then in Products she clicks Create Product and types the name of a new pattern and its price, eight dollars.',
+        pl: 'Potem w Produktach klika Dodaj produkt. Wpisuje nazwę nowego wzoru i cenę, dwadzieścia dziewięć złotych.',
+        en: 'Then in Products she clicks Add Product and types the name of a new pattern and its price, eight dollars.',
       },
       async run(r, { locale, data, m }) {
-        const create = r.page.getByRole('button', { name: m('admin.products.createProduct') }).first();
+        const create = r.page.getByRole('button', { name: m('admin.products.add') }).first();
         await r.go(`/${locale}/dashboard/products`, create);
         await r.click(create, { wide: true });
         const group = r.page.getByRole('dialog').getByRole('group', { name: m('admin.products.form.scenario.title') });
@@ -54,12 +63,12 @@ export default {
         en: 'The twenty percent rate is already there. Sophie does not type it again, and the next patterns get it too.',
       },
       shot: { name: 'krok-2-produkt', alt: { pl: 'Formularz nowego produktu ze stawką VAT 23 procent', en: 'New product form with a 20 percent VAT rate' } },
-      async run(r, { data }) {
+      async run(r, { data, m }) {
         const rate = r.page.locator('#vat_rate');
         await r.look(rate);
         if ((await rate.inputValue()) !== data.rate) throw new Error(`VAT rate on the new product: ${await rate.inputValue()}`);
         const price = r.page.locator('#price');
-        await r.shot(this.shot.name, [price, rate], 40, 440);
+        await r.shot(this.shot.name, [price, rate, r.page.getByText(m('admin.products.form.vatIncluded'), { exact: true })], 40, 440);
       },
     },
     {

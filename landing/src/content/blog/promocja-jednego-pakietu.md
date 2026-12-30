@@ -29,7 +29,7 @@ Przykład: Kuba sprzedaje [trzy wersje kursu pod jednym linkiem](/blog/trzy-wari
 3. W polu **Koniec promocji** wybiera niedzielę, godzinę 20:00.
 4. Klika **Aktualizuj produkt**.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-1-pola.webp" alt="Pola Cena promocyjna 279 i Koniec promocji w produkcie" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-1-pola.webp" alt="Pola Cena promocyjna 279 i Koniec promocji w produkcie" width="922" height="557" loading="lazy" class="phone"></figure>
 
 Pola początku promocji nie ma, więc nowa cena działa od zapisania. Dlatego włącz ją w piątek. Godzinę końca wpisujesz w swoim czasie. Na stronie wyboru klient widzi ją przeliczoną na swoją strefę, a w kasie z dopiskiem UTC.
 
@@ -37,11 +37,11 @@ Pola początku promocji nie ma, więc nowa cena działa od zapisania. Dlatego w�
 
 Pod tym samym linkiem przy środkowym pakiecie jest przekreślone 349 zł, cena 279 zł i napis **Promocja kończy się** z datą i godziną.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-2-wybor.webp" alt="Strona wyboru na telefonie z przekreśloną ceną 349 zł, ceną 279 zł i terminem" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-2-wybor.webp" alt="Strona wyboru na telefonie z przekreśloną ceną 349 zł, ceną 279 zł i terminem" width="926" height="2875" loading="lazy" class="phone"></figure>
 
 Po kliknięciu **Wybierz** kasa pokazuje te same 279 zł.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-3-kasa.webp" alt="Kasa z kwotą 279 zł do zapłaty" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/pl/krok-3-kasa.webp" alt="Kasa z kwotą 279 zł do zapłaty" width="1006" height="1332" loading="lazy" class="phone"></figure>
 
 Po terminie wraca 349 zł bez Twojego udziału. Strona otwarta wcześniej pokazuje promocję aż do odświeżenia, ale kto po terminie kliknie **Wybierz**, widzi w kasie 349 zł.
 

@@ -103,7 +103,7 @@ export default {
         const paid = await total.innerText();
         if (!paid.includes(data.sale)) throw new Error(`checkout total ${paid}`);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [r.page.getByRole('heading', { level: 1 }).first(), total], 28, phone.width);
+        await r.shot(this.shot.name, [r.page.getByRole('heading', { level: 1 }).first(), total], 60, 440);
       },
     },
   ],

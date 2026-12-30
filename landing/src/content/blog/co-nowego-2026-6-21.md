@@ -38,11 +38,11 @@ W **Ustawieniach**, w zakładce **Płatności**, w polu **Domyślna stawka VAT**
 
 **Ty** nie wpisujesz jej przy każdej nowości. **Klientka** widzi w kasie VAT policzony według tej stawki. Starsze produkty uzupełniasz osobno.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-21/pl/krok-1-stawka.webp" alt="Ustawienia płatności z polem Domyślna stawka VAT ustawionym na 23" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-21/pl/krok-1-stawka.webp" alt="Ustawienia płatności z polem Domyślna stawka VAT ustawionym na 23" width="912" height="571" loading="lazy" class="phone"></figure>
 
 Potem tworzy nowy produkt i stawka już tam jest.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-21/pl/krok-2-produkt.webp" alt="Formularz nowego produktu ze stawką VAT 23 procent" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-21/pl/krok-2-produkt.webp" alt="Formularz nowego produktu ze stawką VAT 23 procent" width="929" height="494" loading="lazy" class="phone"></figure>
 
 ### Netto i VAT przy zamówieniu
 

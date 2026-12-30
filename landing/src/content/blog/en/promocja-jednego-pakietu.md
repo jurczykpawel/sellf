@@ -28,7 +28,7 @@ Example: Jake sells [three versions of a course under one link](/en/blog/trzy-wa
 3. In **Sale Ends** he picks Sunday, 8 PM.
 4. He clicks **Update Product**.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-1-pola.webp" alt="The Sale Price 69 and Sale Ends fields on the product" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-1-pola.webp" alt="The Sale Price 69 and Sale Ends fields on the product" width="922" height="557" loading="lazy" class="phone"></figure>
 
 There is no start field, so the new price works as soon as you save. Switch it on on Friday. You type the end time in your own time. The choice page shows it in the buyer’s time zone, and checkout shows it marked UTC.
 
@@ -36,11 +36,11 @@ There is no start field, so the new price works as soon as you save. Switch it o
 
 On the same link the middle option shows $89 crossed out, $69 and **Sale ends** with a date and time.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-2-wybor.webp" alt="Choice page on a phone with $89 crossed out, $69 and the end time" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-2-wybor.webp" alt="Choice page on a phone with $89 crossed out, $69 and the end time" width="926" height="2808" loading="lazy" class="phone"></figure>
 
 After **Select**, checkout shows the same $69.
 
-<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-3-kasa.webp" alt="Checkout asking for $69" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/promocja-jednego-pakietu/en/krok-3-kasa.webp" alt="Checkout asking for $69" width="1006" height="1392" loading="lazy" class="phone"></figure>
 
 After the end time the $89 price is back without your help. A page opened earlier keeps showing the sale until it is reloaded, but a buyer who clicks **Select** after the end sees $89 at checkout.
 

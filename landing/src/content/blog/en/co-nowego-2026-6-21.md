@@ -37,11 +37,11 @@ In **Settings**, on the **Payments** tab, Sophie types for example 20 in **Defau
 
 **You** do not type it for every new product. **Your buyer** sees VAT worked out at that rate. Older products you update yourself.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-21/en/krok-1-stawka.webp" alt="Payment settings with the Default VAT Rate field set to 20" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-21/en/krok-1-stawka.webp" alt="Payment settings with the Default VAT Rate field set to 20" width="912" height="533" loading="lazy" class="phone"></figure>
 
 Then she creates a new product and the rate is already there.
 
-<figure><img src="/assets/blog/co-nowego-2026-6-21/en/krok-2-produkt.webp" alt="New product form with a 20 percent VAT rate" width="1" height="1" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-6-21/en/krok-2-produkt.webp" alt="New product form with a 20 percent VAT rate" width="876" height="494" loading="lazy" class="phone"></figure>
 
 ### Net and VAT on every order
 
