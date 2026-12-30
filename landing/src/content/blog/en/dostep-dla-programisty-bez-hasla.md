@@ -28,7 +28,7 @@ As an example: Megan sells bread baking courses. Jake is going to put a list of 
 3. Under **Permissions**, untick **Full Access** and tick only **Products (Read)**. Jake will see the products but change nothing. He will also see the links to the materials a buyer gets after paying, so give the key to someone you trust.
 4. Click **Show Advanced Options** and set the **Expiration Date**. After that day the key stops working by itself.
 
-   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/en/klucz.webp" alt="A new Jake, course list key with the single Products (Read) permission" width="931" height="850" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/en/klucz.webp" alt="A new Jake, course list key with the single Products (Read) permission" width="931" height="907" loading="lazy" class="phone"></figure>
 
    <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/en/data.webp" alt="The expiration date of the key set under the advanced options" width="845" height="278" loading="lazy" class="phone"></figure>
 
@@ -59,7 +59,7 @@ In the key table, **Last Used** shows when the key was last used.
 
 Click the bin icon next to the key, then **Revoke Key** in the window. It works at once and you cannot undo it.
 
-<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/en/uniewazniony.webp" alt="The Jake, course list key with the Revoked status" width="1440" height="319" loading="lazy"></figure>
+<figure><img class="phone" src="/assets/blog/dostep-dla-programisty-bez-hasla/en/uniewazniony.webp" alt="The Jake, course list key with the Revoked status" width="734" height="278" loading="lazy"></figure>
 
 Need a new key in place of the old one? **Rotate Key** gives you a new one, and the old one keeps working for another day so the page does not break. If the key has leaked, choose revoke, not rotate.
 

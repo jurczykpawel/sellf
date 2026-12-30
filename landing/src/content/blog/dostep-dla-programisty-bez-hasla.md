@@ -29,7 +29,7 @@ To przykład: Magda sprzedaje kursy pieczenia chleba. Kuba ma wstawić listę je
 3. W **Uprawnienia** odznacz **Pełny dostęp** i zaznacz tylko **Produkty (odczyt)**. Kuba zobaczy produkty, ale niczego nie zmieni. Zobaczy też linki do materiałów, które kupujący dostaje po zapłacie, więc dawaj klucz osobie, której ufasz.
 4. Kliknij **Pokaż opcje zaawansowane** i ustaw **Data wygaśnięcia**. Po tym dniu klucz sam przestaje działać.
 
-   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/klucz.webp" alt="Nowy klucz Kuba, lista kursów z jednym uprawnieniem Produkty (odczyt)" width="931" height="850" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/klucz.webp" alt="Nowy klucz Kuba, lista kursów z jednym uprawnieniem Produkty (odczyt)" width="931" height="907" loading="lazy" class="phone"></figure>
 
    <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/data.webp" alt="Ustawiona data wygaśnięcia klucza w opcjach zaawansowanych" width="845" height="278" loading="lazy" class="phone"></figure>
 
@@ -60,7 +60,7 @@ W tabeli kluczy **Ostatnio użyty** pokazuje, kiedy ktoś ostatnio z klucza skor
 
 Przy kluczu kliknij ikonę kosza, a w okienku **Unieważnij klucz**. Działa od razu i nie da się tego cofnąć.
 
-<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/uniewazniony.webp" alt="Klucz Kuba, lista kursów ze statusem Unieważniony" width="1440" height="348" loading="lazy"></figure>
+<figure><img class="phone" src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/uniewazniony.webp" alt="Klucz Kuba, lista kursów ze statusem Unieważniony" width="821" height="278" loading="lazy"></figure>
 
 Potrzebujesz nowego klucza w miejsce starego? **Rotuj klucz** daje nowy, a stary działa jeszcze dobę, żeby strona nie stanęła. Gdy klucz wyciekł, wybierz unieważnienie, a nie rotację.
 
