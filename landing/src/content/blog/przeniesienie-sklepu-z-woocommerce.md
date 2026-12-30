@@ -2,14 +2,13 @@
 title: "Jak przenieść sklep z WooCommerce z klientami"
 keyword: "jak przenieść sklep z WooCommerce"
 description: "Jak przenieść sklep z WooCommerce bez utraty klientów: dawne zamówienia i dostępy trafiają do Sellfa przez agenta AI, a kupujący logują się e-mailem."
-date: 2026-12-29
+date: 2026-12-30
 topic: integrations
 cover:
   product: "Akwarela od podstaw"
   price: "149 zł"
   button: "Otwórz kurs"
   result: "Klienci idą z Tobą"
-draft: true
 ---
 
 Jak przenieść sklep z WooCommerce i nikogo po drodze nie zgubić? Dawne zamówienia, klientów i ich dostępy przenosisz do Sellfa, a klient loguje się tym samym e-mailem co w starym sklepie.

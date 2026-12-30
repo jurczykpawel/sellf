@@ -8,7 +8,6 @@ cover:
   price: "$39"
   button: "Open course"
   result: "Buyers come with you"
-draft: true
 ---
 
 How do you migrate from WooCommerce digital downloads without losing anyone? You move past orders, customers and their access to Sellf, and each customer signs in with the same email as before.

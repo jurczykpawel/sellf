@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import sharp from 'sharp';
 import { adminPanel, baseUrl, resetData, startApp, startStack, stopStack, work } from './tutorial/env.mjs';
 import { film, speak } from './tutorial/film.mjs';
+import { pion } from './tutorial/pion.mjs';
 import { recorder, scale, viewport } from './tutorial/record.mjs';
 
 const slug = process.argv[2];
@@ -13,6 +14,9 @@ if (!slug) throw new Error('Usage: bun run tutorial -- <post slug> [pl|en]');
 const locales = process.argv[3] ? [process.argv[3]] : ['pl', 'en'];
 const { default: scenario } = await import(`../tutorials/${slug}.mjs`);
 const assets = resolve(import.meta.dirname, `../public/assets/blog/${slug}`);
+// The vertical cut is for social apps, not for the site: it stays among the ignored artifacts.
+const target = (locale) =>
+  pion ? { video: `${work}/pion/${slug}-${locale}.mp4`, poster: `${work}/pion/${slug}-${locale}.webp` } : { video: `${assets}/film-${locale}.mp4`, poster: `${assets}/film-${locale}.webp` };
 
 // The voice comes first: a missing key should not cost a whole recording.
 const voices = {};
@@ -81,28 +85,28 @@ try {
       }
     }
     const shotsDir = `${assets}/${locale}`;
-    mkdirSync(shotsDir, { recursive: true });
+    mkdirSync(pion ? `${work}/pion` : shotsDir, { recursive: true });
     const r = recorder(page, { shotsDir, db });
     const messages = JSON.parse(readFileSync(`${adminPanel}/src/messages/${locale}.json`, 'utf8'));
     const m = (key) => key.split('.').reduce((node, part) => node[part], messages);
     const steps = [];
     for (const [i, step] of scenario.steps.entries()) {
       const signIn = () => setAuthSession(page, owner.email, owner.password);
-      await step.run(r, { locale, data, m, signIn }).catch(async (error) => {
+      await step.run(r, { locale, data, m, signIn, pion }).catch(async (error) => {
         await page.screenshot({ path: `${work}/failure-${locale}.png`, fullPage: true });
         console.error('frames:', page.frames().map((frame) => frame.url().split(/[?#]/)[0]));
         throw new Error(`Step ${i + 1} failed, see ${work}/failure-${locale}.png`, { cause: error });
       });
-      steps.push({ events: r.take(), pcm: voices[locale][i] });
+      steps.push({ events: r.take(), pcm: voices[locale][i], text: step.say[locale], captionsHigh: step.captionsHigh });
     }
     await context.close();
     region('delete');
     filmed = Date.now();
 
-    const video = `${assets}/film-${locale}.mp4`;
-    const seconds = await film(steps, { video, poster: `${assets}/film-${locale}.webp`, wav: `${work}/voice-${locale}.pcm` });
-    console.log(`${locale}: film-${locale}.mp4 ${Math.round(seconds)} s, ${(statSync(video).size / 1e6).toFixed(1)} MB`);
-    for (const { shot } of scenario.steps.filter((s) => s.shot)) {
+    const { video, poster } = target(locale);
+    const seconds = await film(steps, { video, poster, wav: `${work}/voice-${locale}.pcm` });
+    console.log(`${locale}: ${video} ${Math.round(seconds)} s, ${(statSync(video).size / 1e6).toFixed(1)} MB`);
+    for (const { shot } of pion ? [] : scenario.steps.filter((s) => s.shot)) {
       const { width, height } = await sharp(`${shotsDir}/${shot.name}.webp`).metadata();
       console.log(`<img src="/assets/blog/${slug}/${locale}/${shot.name}.webp" alt="${shot.alt[locale]}" width="${width}" height="${height}" loading="lazy">`);
     }
