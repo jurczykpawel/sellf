@@ -27,7 +27,6 @@ export default {
         en: 'Do you have to give your store the key to your whole Stripe account? No. Olivia opens Settings, then Payments, and clicks Configure Stripe.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -109,15 +108,4 @@ async function reopen(page, locale, m, ready) {
   await page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
   await configure(page, m).click({ timeout: 120_000 });
   await ready.waitFor({ timeout: 60_000 });
-}
-
-/** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
-async function maskStripeAccount(page, shop) {
-  await page.addInitScript((name) => {
-    const clean = () => {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim())) node.data = name;
-    };
-    new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
-  }, shop);
 }

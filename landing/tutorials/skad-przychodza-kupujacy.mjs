@@ -102,8 +102,19 @@ export default {
   ],
 };
 
+/** A purchase made in the film is a test one and carries a "Test" badge; make it look like any other order. */
+export async function asLiveOrders(db) {
+  const { data, error } = await db.from('payment_transactions').select('id, session_id').like('session_id', 'cs_test_%');
+  if (error) throw error;
+  for (const row of data) {
+    const saved = await db.from('payment_transactions').update({ session_id: row.session_id.replace('cs_test_', 'cs_live_') }).eq('id', row.id);
+    if (saved.error) throw saved.error;
+  }
+}
+
 /** Payments narrowed by its own search to one buyer, which also leaves out the unfinished checkout attempts. */
-export async function showPayment(r, locale, email) {
+export async function showPayment(r, locale, email, { asTest = false } = {}) {
+  if (!asTest) await asLiveOrders(r.db);
   await r.page.goto(`/${locale}/dashboard/payments`, { timeout: 180_000 });
   const search = r.page.locator('#payment-search-filter');
   await waitForHydration(search);

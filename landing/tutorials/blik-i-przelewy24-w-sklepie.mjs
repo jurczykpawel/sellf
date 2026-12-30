@@ -23,7 +23,6 @@ export default {
         en: 'A buyer asks Hannah if she can pay with BLIK. Hannah opens Settings, then Payments and Payment Method Configuration. Her checkout offers card, BLIK and Klarna today.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -52,6 +51,9 @@ export default {
           await r.page.getByText(m('settings.paymentMethods.messages.saveSuccess')).first().waitFor({ state: 'attached' });
         };
         await r.click(save, { act, wide: true });
+        const saved = await r.db.from('payment_method_config').select('config_mode, custom_payment_methods').eq('id', 1).single().throwOnError();
+        console.log('payment methods after saving:', JSON.stringify(saved.data));
+        if (saved.data.config_mode !== 'custom') throw new Error('The panel reported a save, but the shop still uses the automatic methods');
         if (pion) return; // the pictures come from the wide recording only
         // A fresh narrow page after saving: resizing the open panel reloads it at a moment of its own.
         await r.page.setViewportSize({ width: 440, height: 1800 });
@@ -82,6 +84,8 @@ export default {
         const frame = page.frameLocator('iframe[src*="elements-inner-payment"]');
         const tab = frame.getByText('BLIK', { exact: true }).first();
         await tab.waitFor({ timeout: 120_000 });
+        // The voice has just said that two choices are left.
+        if (await frame.getByText('Klarna', { exact: true }).count()) throw new Error('Klarna is still at the checkout');
         await r.click(tab);
         const code = frame.locator('input:visible').first();
         await r.type(code, '777123');
@@ -110,23 +114,6 @@ async function setAutomatic(db) {
   if (error) throw error;
 }
 
-/** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
-export async function maskStripeAccount(page, shop) {
-  await page.addInitScript((name) => {
-    const clean = () => {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) {
-        if (!/\ssandbox/i.test(node.data)) continue;
-        // On its own, or inside a sentence of Link: "Pay securely at <account> sandbox and everywhere …".
-        const text = node.data.replace(/(\s(?:w|at)\s|autoryzujesz firmę\s|you authori[sz]e\s).+?\ssandbox/i, (_, lead) => lead + name);
-        if (text !== node.data) node.data = text;
-        else if (/\ssandbox$/i.test(text.trim())) node.data = name;
-        else node.parentElement.style.visibility = 'hidden';
-      }
-    };
-    new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
-  }, shop);
-}
 
 /** A product without a picture would fill half of the screen with its empty frame. */
 async function hideEmptyFrame(page) {
