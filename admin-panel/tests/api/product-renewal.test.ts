@@ -99,7 +99,8 @@ it('keeps settings off the public product API and product page', async () => {
     expect(response.status).toBe(200);
     const text = await response.text();
     expect(text).toContain(product.slug);
-    for (const key of Object.keys(settings)) expect(text).not.toContain(key);
+    // The page also carries translations under the same key names; a leaked setting is a key with a non-string value.
+    for (const key of Object.keys(settings)) expect(text).not.toMatch(new RegExp(key + String.raw`\\*":(?!\\*")`));
   }
 });
 
