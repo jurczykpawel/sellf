@@ -27,20 +27,20 @@ export default {
       async run(r, { locale, data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await preparePage(r.page, data.shop);
-        const send = r.page.getByRole('button', { name: m('checkout.sendMagicLink') });
+        const send = r.page.getByRole('button', { name: m('productView.sendMagicLink') });
         await r.go(`/${locale}/p/${data.slug}`, send);
-        await r.type(r.page.getByPlaceholder(m('checkout.emailAddress'), { exact: true }), data.email);
-        const sent = r.page.getByText(m('checkout.checkEmailForMagicLink')).or(r.page.getByText(data.email)).first();
-        await r.click(send, { act: async () => { await send.click(); await send.waitFor({ state: 'hidden', timeout: 120_000 }); }, wide: true });
+        await r.type(r.page.locator('input[type="email"]'), data.email);
+        const sent = r.page.getByText(m('productView.checkEmailForMagicLink'));
+        await r.click(send, { act: async () => { await send.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
         await r.look(sent);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [r.page.getByRole('heading').first(), sent], 40, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('heading').first(), send], 60, 440);
       },
     },
     {
       say: {
-        pl: 'Następnego dnia Anna wchodzi na stronę logowania, podaje ten sam adres i prosi o nowy link. Nie potrzebuje hasła.',
-        en: 'The next day Emma opens the login page, enters the same address and asks for a new link. She needs no password.',
+        pl: 'Następnego dnia Anna wchodzi na stronę logowania, podaje ten sam adres, akceptuje regulamin i prosi o nowy link. Nie potrzebuje hasła.',
+        en: 'The next day Emma opens the login page, enters the same address, accepts the terms and asks for a new link. She needs no password.',
       },
       shot: { name: 'logowanie', alt: { pl: 'Strona logowania z adresem Anny i przyciskiem Wyślij magiczny link', en: 'Login page with Emma’s address and the Send Magic Link button' } },
       async run(r, { locale, data, m }) {
@@ -48,12 +48,19 @@ export default {
         const { deleteAllMessages, waitForEmail } = await import('../../admin-panel/tests/helpers/mailpit.ts');
         await waitForEmail(data.email, { timeout: 60_000 });
         await deleteAllMessages(); // Isolated film mailbox: the first mail counts as lost.
-        await r.page.context().clearCookies();
+        await r.page.context().clearCookies({ name: /^sb-/ });
         await preparePage(r.page, data.shop);
         const send = r.page.getByRole('button', { name: m('auth.sendMagicLink') });
-        await r.go(`/${locale}/login`, send);
+        await r.page.goto(`/${locale}/login`, { timeout: 180_000 });
+        await r.page.waitForLoadState('networkidle');
+        await r.page.locator('#password').waitFor({ timeout: 120_000 });
+        // Before the first frame, so the password field of the film's stack is never filmed.
+        await shopSignInForm(r.page, m);
+        await r.arrive(r.page.locator('input[type="email"]'));
         const field = r.page.locator('input[type="email"]');
         await r.type(field, data.email);
+        // The real checkbox is hidden under the drawn one, so the click goes to the drawn one.
+        await r.click(r.page.locator('#terms-checkbox').locator('xpath=..'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [field, send], 60, 440);
         await r.click(send, { act: async () => { await send.click(); await waitForEmail(data.email, { timeout: 60_000 }); }, wide: true });
@@ -79,7 +86,7 @@ export default {
         await r.click(button, { act: async () => { await button.click(); await card.waitFor({ timeout: 180_000 }); }, wide: true });
         await r.arrive(card);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await r.shot(this.shot.name, [r.page.getByRole('heading').first(), card], 60, 440);
+        await r.shot(this.shot.name, [r.page.getByRole('heading').first(), card.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]')], 24, 440);
       },
     },
     {
@@ -106,3 +113,18 @@ export default {
     },
   ],
 };
+
+/** The film's stack also allows password sign-in, for tests. Show the form as a real shop does: the link button alone, with its own wording. */
+async function shopSignInForm(page, m) {
+  await page.addStyleTag({ content: 'div:has(> #password), form button[type="submit"] { display: none !important }' });
+  await page.evaluate(([hint, ownHint, link, ownLink]) => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node; (node = texts.nextNode()); ) {
+      if (node.nodeValue === hint) node.nodeValue = ownHint;
+      if (node.nodeValue === link) {
+        node.nodeValue = ownLink;
+        node.parentElement.className = node.parentElement.closest('form').querySelector('button[type="submit"]').className;
+      }
+    }
+  }, [m('auth.buyerPasswordLoginHint'), m('auth.magicLinkLoginHint'), m('auth.emailSignInLink'), m('auth.sendMagicLink')]);
+}

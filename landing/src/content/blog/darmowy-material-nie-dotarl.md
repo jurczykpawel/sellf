@@ -50,7 +50,7 @@ Skopiuj i podmień adres sklepu:
 | „Mail nie przyszedł” | Trafił do spamu albo zginął po drodze | „Zaloguj się na stronie sklepu tym samym adresem, wyślemy nowy link” |
 | „Link wygasł” | Link działa raz i przez ograniczony czas, a nowy zastępuje poprzedni | „Poproś o nowy i otwórz najnowszy mail” |
 | „Loguję się i nic nie ma” (inny adres) | Zapis był na inny adres niż logowanie | „Zaloguj się adresem z zapisu albo zapisz się jeszcze raz tym, którego używasz” |
-| „Zalogowałam się i nic nie widzę” | Zapis nie przeszedł albo minęło 30 dni | „Zaraz sprawdzę i dodam Ci dostęp” |
+| „Zalogowałam się i nic nie widzę” | Zapis nie przeszedł, minęło 30 dni albo produkt jest wyłączony lub już płatny | „Zaraz sprawdzę i dodam Ci dostęp” |
 
 Z jednej sieci sklep wyśle na tę samą skrzynkę do 5 maili logowania na dobę, więc wystarczy jedna prośba i chwila cierpliwości.
 

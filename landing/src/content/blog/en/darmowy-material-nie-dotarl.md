@@ -49,7 +49,7 @@ Swap in your shop’s address:
 | “The email never came” | It landed in spam or got lost on the way | “Sign in on the shop page with the same address and we will send a new link” |
 | “The link expired” | A link works once and for a limited time, and a new one replaces the old | “Ask for a new one and open the newest email” |
 | “I sign in and see nothing” (other address) | They signed up with a different address than the one they use now | “Sign in with the address you signed up with, or sign up again with this one” |
-| “I signed in and it is not there” | The sign-up did not go through or 30 days passed | “Let me check and add it for you” |
+| “I signed in and it is not there” | The sign-up did not go through, 30 days passed, or the product is switched off or no longer free | “Let me check and add it for you” |
 
 From one network the shop sends up to 5 login emails a day to the same mailbox, so one request and a little patience are enough.
 
