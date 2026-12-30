@@ -24,15 +24,15 @@ Free download email not received? Ask your reader to open the shop’s login pag
 
 Example: Olivia gives away a free “Launch checklist”. Emma signed up yesterday, never clicked the link and writes today: “I signed up and got nothing”.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/zapis.webp" alt="After signing up Emma is asked to check her inbox" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/zapis.webp" alt="After signing up Emma is asked to check her inbox" width="1042" height="1481" loading="lazy" class="phone"></figure>
 
 The shop remembered what Emma asked for before it sent the email. All she needs to do is sign in with that address, by link or with Google if you have it switched on.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/logowanie.webp" alt="Login page with Emma’s address and the Send Magic Link button" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/logowanie.webp" alt="Login page with Emma’s address and the Send Magic Link button" width="1056" height="727" loading="lazy" class="phone"></figure>
 
 Once she opens the link she is in her account, and the checklist is already there.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/moje-produkty.webp" alt="Emma’s My Products page with the free checklist" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/moje-produkty.webp" alt="Emma’s My Products page with the free checklist" width="1056" height="1502" loading="lazy" class="phone"></figure>
 
 This works for every product priced at $0 and for “pay what you want” starting at $0. The request waits for 30 days, as long as the product is still switched on and free. After that, signing up again is enough.
 
@@ -60,7 +60,7 @@ From one network the shop sends up to 5 login emails a day to the same mailbox, 
 3. Click the gear icon next to the person (**Manage Access**).
 4. Choose **Add New Access**, then the product and **Grant Access**.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/panel-dostep.webp" alt="Manage User Access window with Emma’s checklist and the Add New Access button" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/en/panel-dostep.webp" alt="Manage User Access window with Emma’s checklist and the Add New Access button" width="941" height="900" loading="lazy" class="phone"></figure>
 
 ## How do you get fewer of these messages?
 

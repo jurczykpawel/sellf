@@ -48,11 +48,11 @@ Laura collects sign-ups for a candle workshop before sales open. Kate visits the
 
 **You** do not lose sign-ups to squeezed text. **Your buyer** reads and joins without zooming. To check demand before you record anything, read about [a waitlist before your course](/en/blog/lista-oczekujacych-przed-kursem/).
 
-<figure><img src="/assets/blog/co-nowego-2026-9/en/telefon-strona.webp" alt="Workshop page with the description and the sign-up form in one column" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-9/en/telefon-strona.webp" alt="Workshop page with the description and the sign-up form in one column" width="936" height="1370" loading="lazy" class="phone"></figure>
 
 One click later Kate sees the confirmation.
 
-<figure><img src="/assets/blog/co-nowego-2026-9/en/telefon-zapis.webp" alt="Waitlist confirmation on the workshop page" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-9/en/telefon-zapis.webp" alt="Waitlist confirmation on the workshop page" width="936" height="1130" loading="lazy" class="phone"></figure>
 
 ### Ready n8n workflows in two languages
 

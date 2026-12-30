@@ -49,11 +49,11 @@ Lena zbiera zapisy na warsztat świec, zanim ruszy sprzedaż. Kasia wchodzi na s
 
 **Ty** nie tracisz zapisów przez ściśnięty tekst. **Klientka** czyta i zapisuje się bez powiększania ekranu. Jak sprawdzić popyt przed nagraniem, opisuje [lista oczekujących na kurs](/blog/lista-oczekujacych-przed-kursem/).
 
-<figure><img src="/assets/blog/co-nowego-2026-9/pl/telefon-strona.webp" alt="Strona warsztatu z opisem i formularzem zapisu ułożonymi w jednej kolumnie" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-9/pl/telefon-strona.webp" alt="Strona warsztatu z opisem i formularzem zapisu ułożonymi w jednej kolumnie" width="936" height="1370" loading="lazy" class="phone"></figure>
 
 Po kliknięciu Kasia od razu widzi potwierdzenie.
 
-<figure><img src="/assets/blog/co-nowego-2026-9/pl/telefon-zapis.webp" alt="Potwierdzenie zapisu na listę oczekujących na stronie warsztatu" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-9/pl/telefon-zapis.webp" alt="Potwierdzenie zapisu na listę oczekujących na stronie warsztatu" width="936" height="1130" loading="lazy" class="phone"></figure>
 
 ### Gotowe automatyzacje n8n po polsku
 

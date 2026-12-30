@@ -25,15 +25,15 @@ Darmowy ebook nie przyszedł? Poproś klientkę, żeby weszła na stronę logowa
 
 Przykład: Ola rozdaje darmową „Checklistę startu”. Anna zapisała się wczoraj, nie kliknęła linku i dziś pisze: „Zapisałam się i nic nie mam”.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/zapis.webp" alt="Po zapisie Anna widzi prośbę o sprawdzenie skrzynki" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/zapis.webp" alt="Po zapisie Anna widzi prośbę o sprawdzenie skrzynki" width="1042" height="1548" loading="lazy" class="phone"></figure>
 
 Sklep zapamiętał, o co Anna prosiła, zanim wysłał maila. Wystarczy, że się zaloguje tym adresem, linkiem albo przez Google, jeśli masz je włączone.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/logowanie.webp" alt="Strona logowania z adresem Anny i przyciskiem Wyślij magiczny link" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/logowanie.webp" alt="Strona logowania z adresem Anny i przyciskiem Wyślij magiczny link" width="1056" height="727" loading="lazy" class="phone"></figure>
 
 Po otwarciu linku Anna trafia na swoje konto, a checklista już tam jest.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/moje-produkty.webp" alt="Moje produkty Anny z darmową checklistą" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/moje-produkty.webp" alt="Moje produkty Anny z darmową checklistą" width="1056" height="1502" loading="lazy" class="phone"></figure>
 
 Tak samo działa każdy produkt za 0 zł i „zapłać, ile chcesz” od 0 zł. Prośba czeka 30 dni, o ile produkt jest nadal włączony i darmowy. Później wystarczy zapisać się jeszcze raz.
 
@@ -61,7 +61,7 @@ Z jednej sieci sklep wyśle na tę samą skrzynkę do 5 maili logowania na dobę
 3. Kliknij ikonę zębatki przy tej osobie (**Zarządzaj dostępem**).
 4. Wybierz **Dodaj nowy dostęp**, potem produkt i **Przyznaj dostęp**.
 
-<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/panel-dostep.webp" alt="Okno Zarządzaj dostępem użytkownika z checklistą Anny i przyciskiem Dodaj nowy dostęp" width="1056" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/darmowy-material-nie-dotarl/pl/panel-dostep.webp" alt="Okno Zarządzaj dostępem użytkownika z checklistą Anny i przyciskiem Dodaj nowy dostęp" width="941" height="900" loading="lazy" class="phone"></figure>
 
 ## Jak mieć mniej takich wiadomości?
 
