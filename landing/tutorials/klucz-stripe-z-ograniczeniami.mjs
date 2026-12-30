@@ -1,5 +1,7 @@
 /** Film and pictures of the post: the seller opens the Stripe key wizard, sees what the key may do and ticks what it can write. */
 
+import { pion } from '../scripts/tutorial/pion.mjs';
+
 // A made-up test key in the right format, joined here so that a secret scanner does not stop at it.
 const exampleKey = ['rk_', 'test_', 'ExampleSellfKey', '000000000000'].join('');
 
@@ -94,6 +96,7 @@ const configure = (page, m) => button(page, m('settings.stripe.configureButton')
 
 /** A fresh narrow page for a picture: the wizard comes back on the step it was left at. */
 async function narrowWizard(page, locale, m, ready, width = 440) {
+  if (pion) return; // the pictures come from the wide recording only
   await page.setViewportSize({ width, height: 1800 });
   await reopen(page, locale, m, ready);
   // The wizard scrolls inside a dialog, so for a picture the dialog grows to show the whole step,

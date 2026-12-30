@@ -1,4 +1,5 @@
 /** Film and pictures of the post: the seller keeps BLIK and cards at checkout, then a buyer pays with a BLIK code. */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 export default {
@@ -51,6 +52,7 @@ export default {
           await r.page.getByText(m('settings.paymentMethods.messages.saveSuccess')).first().waitFor({ state: 'attached' });
         };
         await r.click(save, { act, wide: true });
+        if (pion) return; // the pictures come from the wide recording only
         // A fresh narrow page after saving: resizing the open panel reloads it at a moment of its own.
         await r.page.setViewportSize({ width: 440, height: 1800 });
         await r.page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
