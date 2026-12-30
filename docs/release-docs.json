@@ -2789,5 +2789,6 @@
   "f32c2ffcbb96e56af3222c7b71b6f398e647d453": ["ui-upgrades.md"],
   "81d8e08f51be7ad6b2b9f6fa7256cd997c0a936f": ["ui-upgrades.md"],
   "6fe63d651426c670a375c5b1fa5e58a388069315": ["ui-upgrades.md"],
-  "a7377878fa4b57894a05e37aa846a3099d4544eb": ["ui-upgrades.md"]
+  "a7377878fa4b57894a05e37aa846a3099d4544eb": ["ui-upgrades.md"],
+  "05a4ad69023ea9c452c28e230581a4ecbc614cc0": ["none — rare failures while the updater itself fails to write or remove a file; the documented steps already describe the result"]
 }
