@@ -27,12 +27,12 @@ Marcin sprzedaje wtyczkę do rezerwacji za 199 zł, jak we wpisie o [sprzedaży 
 1. Otwiera **Licencje** i w polu **Szukaj po emailu** wpisuje adres Ewy.
 2. Klika **Cofnij licencję** i potwierdza.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/szukaj.webp" alt="Lista licencji znaleziona po adresie Ewy, z przyciskiem cofania" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/szukaj.webp" alt="Lista licencji znaleziona po adresie Ewy, z przyciskiem cofania" width="1440" height="339" loading="lazy"></figure>
 
 3. W **Wystaw licencję ręcznie** wybiera wtyczkę, wpisuje adres Ewy i zostawia zaznaczone **Wyślij mailem klucz i link do konta. Sam klucz nie daje dostępu do produktu.**
 4. Klika **Wystaw licencję** i potwierdza. Na liście nowy klucz ma źródło **Ręczna**.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/nowy-klucz.webp" alt="Formularz ręcznej licencji z wybraną wtyczką i adresem Ewy" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/nowy-klucz.webp" alt="Formularz ręcznej licencji z wybraną wtyczką i adresem Ewy" width="1440" height="433" loading="lazy"></figure>
 
 Wystawianie kluczy wymaga planu **Pro**.
 
@@ -40,13 +40,13 @@ Wystawianie kluczy wymaga planu **Pro**.
 
 Na stronie produktu Ewa widzi najpierw stan **Cofnięta** i nie widzi starego klucza. Po wystawieniu nowego widzi go tam, gdy loguje się tym samym adresem. Dostaje też mail. Zakup zostaje, więc wtyczkę pobiera tak jak wcześniej i nie musi niczego kupować drugi raz.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/mail.webp" alt="Mail z nowym kluczem licencyjnym na telefonie Ewy" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/mail.webp" alt="Mail z nowym kluczem licencyjnym na telefonie Ewy" width="936" height="1634" loading="lazy" class="phone"></figure>
 
 Ważność nowego klucza liczy się od dziś, z ustawienia produktu. Przy kluczu na 365 dni Ewa może więc dostać dłuższy termin niż miała.
 
 Gdy maile do kupujących są wyłączone, klucz i tak jest w Twoim schowku po kliknięciu **Wystaw licencję**. Wyślij go sam.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/dwa-klucze.webp" alt="Dwie licencje Ewy: stara cofnięta i nowa aktywna" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/pl/dwa-klucze.webp" alt="Dwie licencje Ewy: stara cofnięta i nowa aktywna" width="1440" height="253" loading="lazy"></figure>
 
 ## Co zrobić w innych sytuacjach?
 

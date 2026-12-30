@@ -26,12 +26,12 @@ Martin sells a booking plugin for $49, as in the post on [selling app licenses](
 1. He opens **Licenses** and types Emma’s address into **Search email**.
 2. He clicks **Revoke license** and confirms.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/szukaj.webp" alt="The license list found by Emma’s email, with the revoke button" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/szukaj.webp" alt="The license list found by Emma’s email, with the revoke button" width="1440" height="339" loading="lazy"></figure>
 
 3. In **Issue a license manually** he picks the plugin, types Emma’s address and leaves **Email the key and a link to the account. The key alone does not give access to the product.** ticked.
 4. He clicks **Issue license** and confirms. In the list the new key has the source **Manual**.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/nowy-klucz.webp" alt="The manual license form with the plugin and Emma’s address" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/nowy-klucz.webp" alt="The manual license form with the plugin and Emma’s address" width="1440" height="433" loading="lazy"></figure>
 
 Issuing keys needs the **Pro** plan.
 
@@ -39,13 +39,13 @@ Issuing keys needs the **Pro** plan.
 
 On the product page Emma first sees the status **Revoked** and no old key. After the new one is issued, she sees it there when she signs in with the same address. She also gets an email. The purchase stays, so she downloads the plugin as before and buys nothing twice.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/mail.webp" alt="The email with the new license key on Emma’s phone" width="936" height="1200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/mail.webp" alt="The email with the new license key on Emma’s phone" width="936" height="1591" loading="lazy" class="phone"></figure>
 
 The validity of the new key counts from today, using the product setting. With a 365-day key Emma may get a later end date than she had.
 
 If buyer emails are off, the key is still in your clipboard after you click **Issue license**. Send it yourself.
 
-<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/dwa-klucze.webp" alt="Emma’s two licenses: the old one revoked and the new one active" width="936" height="500" loading="lazy"></figure>
+<figure><img src="/assets/blog/klucz-licencyjny-w-sieci/en/dwa-klucze.webp" alt="Emma’s two licenses: the old one revoked and the new one active" width="1440" height="253" loading="lazy"></figure>
 
 ## What about other situations?
 
