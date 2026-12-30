@@ -158,7 +158,7 @@ describe('shop name in the mail', () => {
     expect((await customer.client.auth.updateUser({ email: next, data: { shop_name: text } })).error).toBeNull();
     for (const address of [customer.email, next]) {
       const { subject, html } = await read(address);
-      expect(subject).toBe('Potwierdź zmianę email');
+      expect(subject).toBe('Potwierdź zmianę email / Confirm your email change');
       expect(html).not.toContain('Your account is blocked');
       expect(html).toMatch(/<h1[^>]*>http:\/\/localhost:3000<\/h1>/);
     }
