@@ -1,9 +1,10 @@
-/** Film and pictures of the post: a read-only key with an end date, the developer's page that uses it, and the revoke. */
+/** Film and pictures of the post: a products-read key with an end date, the developer's page that uses it, and the revoke. */
 import { createServer } from 'node:http';
 import { nameShop } from './alternatywa-dla-kajabi.mjs';
 
 const port = 3957;
 const shopUrl = 'http://localhost:3955';
+const material = 'https://files.example.com/lessons';
 const day = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
 let server;
 let key;
@@ -23,7 +24,9 @@ export default {
 
   async seed(db, data) {
     await nameShop(db, data.shop);
-    await db.from('products').insert(data.products.map(([slug, name, price]) => ({ slug, name, price, currency: data.currency, description: `${data.shop}. ${name}.`, is_active: true }))).throwOnError();
+    await db.from('products').insert(data.products.map(([slug, name, price]) => ({ slug, name, price, currency: data.currency, description: `${data.shop}. ${name}.`, is_active: true,
+      content_delivery_type: 'content', content_config: { content_items: [{ id: 'lesson', type: 'download_link', title: name, is_active: true, config: { download_url: `${material}/${slug}` } }] },
+    }))).throwOnError();
     page = data;
     serve();
   },
@@ -44,10 +47,10 @@ export default {
     },
     {
       say: {
-        pl: 'Magda otwiera Klucze API i klika Utwórz klucz API. Wpisuje nazwę i wybiera Tylko odczyt.',
-        en: 'Megan opens API Keys and clicks Create API Key. She types a name and picks Read Only.',
+        pl: 'Magda otwiera Klucze API i klika Utwórz klucz API. Wpisuje nazwę, odznacza Pełny dostęp i zaznacza tylko Produkty (odczyt).',
+        en: 'Megan opens API Keys and clicks Create API Key. She types a name, unticks Full Access and ticks only Products (Read).',
       },
-      shot: { name: 'klucz', alt: { pl: 'Nowy klucz Kuba, lista kursów z wybranym zestawem Tylko odczyt', en: 'A new Jake, course list key with Read Only selected' } },
+      shot: { name: 'klucz', alt: { pl: 'Nowy klucz Kuba, lista kursów z jednym uprawnieniem Produkty (odczyt)', en: 'A new Jake, course list key with the single Products (Read) permission' } },
       async run(r, { locale, data, m }) {
         const create = r.page.getByRole('button', { name: m('admin.apiKeys.createKey'), exact: true }).first();
         await r.go(`/${locale}/dashboard/api-keys`, create);
@@ -55,10 +58,10 @@ export default {
         await r.click(create, { wide: true });
         const name = r.page.getByPlaceholder(m('admin.apiKeys.keyNamePlaceholder'));
         await r.type(name, data.label);
-        const preset = r.page.getByRole('button', { name: m('admin.apiKeys.presets.readOnly'), exact: true });
-        await r.click(preset);
-        await toTop(preset);
-        await r.shot(this.shot.name, [name, preset.locator('..')], 14, 440);
+        const scope = (key) => r.page.locator('#api-key-form label').filter({ has: r.page.getByText(m(`admin.apiKeys.scopes.${key}`), { exact: true }) });
+        for (const item of [scope('fullAccess'), scope('productsRead')]) await r.click(item, { act: () => item.locator('input').click() });
+        await toTop(scope('productsRead'));
+        await r.shot(this.shot.name, [name.locator('..'), scope('productsRead')], 14, 440);
       },
     },
     {
@@ -85,6 +88,14 @@ export default {
         const response = await created;
         if (!response.ok()) throw new Error('Could not create the recording key');
         key = (await response.json()).data.key;
+        // What this one permission shows, on the list and on a single product.
+        // Plain fetch: the browser of the film is signed in as the owner, and its session would answer for the key.
+        const read = async (path) => (await withKey(path)).text();
+        const all = await read('/api/v1/products');
+        const one = await read(`/api/v1/products/${JSON.parse(all).data[0].id}`);
+        console.log(`products:read shows material links: list ${all.includes(material)}, single ${one.includes(material)}`);
+        if (!all.includes(material) || !one.includes(material)) throw new Error('The post says a products key shows material links');
+        await r.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
         await r.click(r.page.getByTitle(m('admin.apiKeys.copy'), { exact: true }));
         await r.click(r.page.getByRole('button', { name: m('admin.apiKeys.done'), exact: true }), { wide: true });
       },
@@ -116,13 +127,17 @@ export default {
         await r.click(r.page.getByRole('button', { name: m('admin.apiKeys.revokeKey'), exact: true }), { wide: true });
         const status = row.getByText(m('admin.apiKeys.statusRevoked'), { exact: true });
         await r.look(status);
-        const refused = await r.page.request.get(`${shopUrl}/api/v1/products`, { headers: { Authorization: `Bearer ${key}` } });
-        if (refused.status() !== 401) throw new Error(`A revoked key still answers HTTP ${refused.status()}`);
-        await r.shot(this.shot.name, [row.locator('td').first(), status], 14, 1000);
+        const refused = await withKey('/api/v1/products');
+        if (refused.status !== 401) throw new Error(`A revoked key still answers HTTP ${refused.status}`);
+        // Without the key and permission columns the name and the status stay readable on a phone.
+        await r.page.addStyleTag({ content: 'table tr > :nth-child(2), table tr > :nth-child(3) { display: none }' });
+        await r.shot(this.shot.name, [row.locator('td').first(), status], 14, 800);
       },
     },
   ],
 };
+
+const withKey = (path) => fetch(`${shopUrl}${path}`, { headers: { Authorization: `Bearer ${key}` } });
 
 /** A click leaves the dialog scrolled, with the field label under its sticky header. */
 async function toTop(target) {
@@ -135,7 +150,7 @@ async function toTop(target) {
 function serve() {
   if (server) return;
   server = createServer(async (_, response) => {
-    const answer = await fetch(`${shopUrl}/api/v1/products?status=active&sort_by=price&sort_order=desc`, { headers: { Authorization: `Bearer ${key}` } });
+    const answer = await withKey('/api/v1/products?status=active&sort_by=price&sort_order=desc');
     const { data = [] } = await answer.json();
     const money = new Intl.NumberFormat(page.lang === 'pl' ? 'pl-PL' : 'en-US', { style: 'currency', currency: page.currency, maximumFractionDigits: 0 });
     const rows = data.map((p) => `<li><span>${p.name}</span><b>${money.format(p.price)}</b></li>`).join('');

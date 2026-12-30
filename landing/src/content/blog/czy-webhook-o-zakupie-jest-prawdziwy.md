@@ -12,7 +12,7 @@ cover:
   result: "Na liście tylko kupujący"
 ---
 
-Podpis webhooka to sposób, w jaki sklep dowodzi Twojemu systemowi, że wiadomość o zakupie przyszła od niego. Jak sprawdzić go u siebie? System porównuje podpis z sekretem, który znasz tylko Ty i on, a wiadomość bez dobrego podpisu odrzuca.
+Podpis webhooka to dowód, że wiadomość o zakupie przyszła ze sklepu, a niżej pokazujemy, jak sprawdzić ten dowód. Twój system porównuje podpis z sekretem, który znasz tylko Ty i on. Wiadomość bez dobrego podpisu odrzuca.
 
 <figure class="film">
 <player-stack src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/film-pl.mp4" poster="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/film-pl.webp" title="Czy to prawdziwy zakup?"></player-stack>

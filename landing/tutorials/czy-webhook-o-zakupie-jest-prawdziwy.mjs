@@ -80,6 +80,8 @@ export default {
         await r.click(dialog.getByRole('button', { name: m('admin.webhooks.create'), exact: true }), { wide: true });
         secret = (await (await created).json()).data.secret;
         if (!secret) throw new Error('No signing secret in the answer');
+        await r.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await r.click(dialog.getByRole('button', { name: m('admin.webhooks.copy'), exact: true }));
         await r.click(r.page.getByRole('button', { name: m('admin.webhooks.createdSecretDone') }), { wide: true });
       },
     },

@@ -26,25 +26,25 @@ To przykład: Magda sprzedaje kursy pieczenia chleba. Kuba ma wstawić listę je
 
 1. Otwórz **Klucze API** i kliknij **Utwórz klucz API**.
 2. W polu **Nazwa klucza** wpisz, dla kogo i do czego jest, na przykład „Kuba, lista kursów”.
-3. W **Szybkie ustawienia** wybierz **Tylko odczyt**. Kuba zobaczy produkty, ale niczego nie zmieni.
+3. W **Uprawnienia** odznacz **Pełny dostęp** i zaznacz tylko **Produkty (odczyt)**. Kuba zobaczy produkty, ale niczego nie zmieni. Zobaczy też linki do materiałów, które kupujący dostaje po zapłacie, więc dawaj klucz osobie, której ufasz.
 4. Kliknij **Pokaż opcje zaawansowane** i ustaw **Data wygaśnięcia**. Po tym dniu klucz sam przestaje działać.
 
-   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/klucz.webp" alt="Nowy klucz Kuba, lista kursów z wybranym zestawem Tylko odczyt" width="931" height="480" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/klucz.webp" alt="Nowy klucz Kuba, lista kursów z jednym uprawnieniem Produkty (odczyt)" width="931" height="850" loading="lazy" class="phone"></figure>
 
-   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/data.webp" alt="Ustawiona data wygaśnięcia klucza w opcjach zaawansowanych" width="931" height="300" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/data.webp" alt="Ustawiona data wygaśnięcia klucza w opcjach zaawansowanych" width="845" height="278" loading="lazy" class="phone"></figure>
 
 5. Kliknij **Utwórz klucz API** i od razu skopiuj klucz. Zobaczysz go tylko raz.
 
 Klucz utworzysz po [darmowej rejestracji sklepu](/#pricing). Wybór uprawnień wymaga **Pro**. Darmowe klucze mają pełny dostęp, także do zwrotów pieniędzy, więc bez Pro dawaj klucz tylko komuś, komu ufasz, i na krótko.
 
-**Tylko odczyt** pokazuje też dane klientów, na przykład adresy e-mail, płatności i to, co kupujący dostaje po zapłacie. Jeśli programista potrzebuje samych produktów, w **Uprawnienia** zaznacz tylko **Produkty (odczyt)**.
+W **Szybkie ustawienia** jest też **Tylko odczyt**. To szerszy zestaw: pokazuje także dane klientów, na przykład adresy e-mail i płatności.
 
 ## Jaki klucz do czego i na jak długo?
 
 | Co robi ta osoba | Jaki klucz | Do kiedy |
 |---|---|---|
-| Wstawia listę kursów na stronę | **Tylko odczyt** | do dnia oddania strony |
-| Robi raport sprzedaży | **Tylko odczyt** | do końca pracy nad raportem |
+| Wstawia listę kursów na stronę | **Produkty (odczyt)** | do dnia oddania strony |
+| Robi raport sprzedaży | **Tylko odczyt** (widać też dane klientów) | do końca pracy nad raportem |
 | Dodaje produkty | **Tylko produkty** (może też je zmieniać, publikować i usuwać) | na czas dodawania |
 | Łączy sklep na stałe z narzędziem | osobny klucz dla każdego narzędzia | rok, potem sprawdź, czy nadal jest potrzebny |
 
@@ -52,7 +52,7 @@ Klucz utworzysz po [darmowej rejestracji sklepu](/#pricing). Wybór uprawnień w
 
 Program Kuby pyta sklep z serwera jego strony i pokazuje nazwy i ceny kursów. Klucz nie może siedzieć w kodzie strony, bo wtedy widziałby go każdy, kto ją otworzy.
 
-<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/strona.webp" alt="Strona Kuby z listą kursów Magdy i cenami" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/strona.webp" alt="Strona Kuby z listą kursów Magdy i cenami" width="936" height="763" loading="lazy" class="phone"></figure>
 
 W tabeli kluczy **Ostatnio użyty** pokazuje, kiedy ktoś ostatnio z klucza skorzystał.
 
@@ -60,7 +60,7 @@ W tabeli kluczy **Ostatnio użyty** pokazuje, kiedy ktoś ostatnio z klucza skor
 
 Przy kluczu kliknij ikonę kosza, a w okienku **Unieważnij klucz**. Działa od razu i nie da się tego cofnąć.
 
-<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/uniewazniony.webp" alt="Klucz Kuba, lista kursów ze statusem Unieważniony" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/dostep-dla-programisty-bez-hasla/pl/uniewazniony.webp" alt="Klucz Kuba, lista kursów ze statusem Unieważniony" width="1440" height="348" loading="lazy"></figure>
 
 Potrzebujesz nowego klucza w miejsce starego? **Rotuj klucz** daje nowy, a stary działa jeszcze dobę, żeby strona nie stanęła. Gdy klucz wyciekł, wybierz unieważnienie, a nie rotację.
 
@@ -73,6 +73,6 @@ Na co uważać:
 
 Gotowa wiadomość:
 
-> Kuba, wstaw proszę na moją stronę listę kursów ze sklepu, z nazwami i cenami. Klucz wysyłam Ci w menedżerze haseł, działa do 13 stycznia i ma tylko odczyt. Trzymaj go na serwerze, nie w kodzie strony. Instrukcja jest tu: https://docs.sellf.app/pl/api/
+> Kuba, wstaw proszę na moją stronę listę kursów ze sklepu, z nazwami i cenami. Klucz wysyłam Ci w menedżerze haseł, działa do 13 stycznia i ma tylko odczyt produktów. Trzymaj go na serwerze, nie w kodzie strony. Instrukcja jest tu: https://docs.sellf.app/pl/api/
 
 Klucz do sklepu to co innego niż [klucz Stripe z ograniczeniami](/blog/klucz-stripe-z-ograniczeniami/), który dotyczy płatności. Gdy klucz ma dostać program, a nie człowiek, zajrzyj do wpisu o [agencie AI w sklepie](/blog/agent-ai-w-sklepie/). A jeśli sklep ma sam dawać znać o zakupach, czytaj [skąd wiedzieć, że informacja o zakupie jest prawdziwa](/blog/czy-webhook-o-zakupie-jest-prawdziwy/).
