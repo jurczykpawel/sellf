@@ -2794,5 +2794,6 @@
   "502a968d318896e548aef97bfdf146e5fb3bdf9a": ["none — a marker the updater cannot remove; the documented steps already describe the maintenance page"],
   "626cdc492cde57cb8bff77b20dbd3020de930c8f": ["ui-upgrades.md"],
   "ce26377400c123c6ca2a58a0ea507c1b51b6543a": ["ui-upgrades.md"],
-  "8530f2382e5ad0b04ae665de20e791be4342de84": ["ui-upgrades.md"]
+  "8530f2382e5ad0b04ae665de20e791be4342de84": ["ui-upgrades.md"],
+  "53ed98e336a32f02c7cb8c2653d223e9b99b30f0": ["none — the updater keeps its own script with a link instead of a copy; the seller sees no difference"]
 }
