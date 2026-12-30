@@ -126,10 +126,10 @@ Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
 Once the marker exists, `end_change` (the `EXIT` trap) is the only way out:
-refusals (`cancel_change`), HUP/INT/TERM and failed commands all reach it. A
+refusals (`cancel_change()`), HUP/INT/TERM and failed commands all reach it. A
 committed migration (`DB_MIGRATED`) calls `return_database` first. An unknown
 database result (`DB_UNKNOWN`) leaves the shop stopped in maintenance;
-otherwise it calls `rollback_code`, writes the failure for the panel and removes
+otherwise it calls `rollback_code()`, writes the failure for the panel and removes
 the marker. From step 8 on signals are ignored, so the run settles the database
 result itself. Functions called there need `return 0`, not a bare `return`,
 which in a trap repeats the status from before it.
@@ -139,7 +139,7 @@ maintenance or PM2 stop. Failure to link leaves the shop online. Both paths
 validate the link on retry and reuse the backup and process name. A missing
 PM2 entry confirmed by `jlist` after an interrupted delete counts as stopped.
 Only a fresh attempt before file replacement can restart the installed entry.
-After a swap, a verified database return or an interruption, `rollback_code`
+After a swap, a verified database return or an interruption, `rollback_code()`
 restores the backup, loading the environment before deleting the PM2 entry
 and copying `version.txt` last among the application files (`replace_files`, also
 used by the update). `supabase/` is copied aside and renamed, so an interrupted run
@@ -196,7 +196,7 @@ leaves the installed code in place and asks the operator to check the database.
 When the registry still shows 12.8, the manual command displays new orders,
 accounts and changed tables.
 After RESTORE, enable maintenance and confirm the PM2 stop before exporting.
-If verification fails, recover the shop through `rollback_code` and remove
+If verification fails, recover the shop through `rollback_code()` and remove
 this run's maintenance marker without calling the restore RPC. Send the original
 counts and table list with the public/private row version digest taken after
 PM2 stopped, just before export. The return checks the digest under the same
