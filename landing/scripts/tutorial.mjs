@@ -73,6 +73,12 @@ try {
     await context.route('**/api/v1/system/update-check*', (route) => route.fulfill({ status: 503 }));
     // A shop mail is shown on a blank page, and Chromium keeps such a page away from pictures on localhost.
     await context.route('**/auth-email-logo.png', (route) => route.fulfill({ path: `${import.meta.dirname}/../../admin-panel/public/auth-email-logo.png` }));
+    // Upright, the empty frame of a product without a picture and icon fills a third of the checkout.
+    if (pion) await context.addInitScript(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('div.aspect-video.bg-sf-accent-soft:has(> span:empty) { display: none }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
     const page = await context.newPage();
     page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
     await acceptAllCookies(page);
