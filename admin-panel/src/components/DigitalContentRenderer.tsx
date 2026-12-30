@@ -66,11 +66,12 @@ export default function DigitalContentRenderer({ contentItems, course }: Digital
         const platformLabel = parsed?.platform ? PLATFORM_LABELS[parsed.platform] : null;
         const canRenderPlayerstack = Boolean(parsed?.isValid && isPlayerstackPlatform(parsed.platform));
         const validationMessage = url ? getVideoValidationMessage(url) : 'invalidVideoUrl';
+        const hasHeader = titled || Boolean(item.config.duration || item.description);
 
         return (
           <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float overflow-hidden">
-            {/* Card header */}
-            <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
+            {/* Card header, left out when only its icon would remain */}
+            {hasHeader && <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="mt-0.5 shrink-0 w-7 h-7 rounded-lg bg-sf-accent-soft flex items-center justify-center">
                   <svg className="w-4 h-4 text-sf-accent" fill="currentColor" viewBox="0 0 24 24">
@@ -97,11 +98,11 @@ export default function DigitalContentRenderer({ contentItems, course }: Digital
                   {platformLabel}
                 </span>
               )}
-            </div>
+            </div>}
 
             {/* Video embed */}
             {url && (
-              <div className="px-5 pb-5">
+              <div className={`px-5 pb-5${hasHeader ? '' : ' pt-5'}`}>
                 <div className="aspect-video bg-black rounded-lg overflow-hidden">
                   {canRenderPlayerstack ? (
                     <PlayerstackEmbed

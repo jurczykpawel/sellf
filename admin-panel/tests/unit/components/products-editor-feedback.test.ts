@@ -107,6 +107,16 @@ it.each([
   expect(view.queryByRole('dialog')).not.toBeNull();
 });
 
+it('a save refused because of another tab stays long enough to read what to do', async () => {
+  mocks.get.mockResolvedValue(product);
+  mocks.update.mockRejectedValue(new ApiError('CONFLICT', 'Stale', 409, { reason: ['stale_product'] }));
+  mocks.params = new URLSearchParams(`open=${ID}`);
+  const view = show('pl');
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
+  expect(mocks.toastError).toHaveBeenCalledWith(pl.admin.products.staleProductError, { duration: 20_000 });
+});
+
 it('closing an editor opened from a link removes ?open= from the URL and focuses that product row', async () => {
   mocks.get.mockResolvedValue(product);
   mocks.params = new URLSearchParams(`open=${ID}&page=2`);

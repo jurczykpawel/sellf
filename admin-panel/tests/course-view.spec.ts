@@ -198,6 +198,10 @@ for (const theme of ['light', 'dark'] as const) {
           if (width === 390) {
             await expect(toc(page)).toHaveCount(0);
             await page.locator('summary', { hasText: 'Spis lekcji' }).click();
+            await toc(page).locator('a[aria-current=page]').click();
+            await expect(toc(page)).toHaveCount(0);
+            await expect(h1(page)).toBeFocused();
+            await page.locator('summary', { hasText: 'Spis lekcji' }).click();
             await toc(page).getByRole('link', { name: /Ustawienia/ }).click();
             await expect(h1(page)).toHaveText('Ustawienia przed pierwszą rolką');
             await expect(toc(page)).toHaveCount(0);
