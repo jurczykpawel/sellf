@@ -53,7 +53,7 @@ export default {
     {
       say: {
         pl: 'Widzi zamówienie Marty: kwotę, datę i pełny adres. Odpisuje Marcie, na który adres kupiła, i sprawa jest załatwiona. To jedna z nowości październikowych wydań. Resztę opisujemy w tym wpisie.',
-        en: 'She sees Emma’s order: the amount, the date and the full address. She writes back which address Emma used. It is one of the new things in the October releases. The rest is in this post.',
+        en: 'She sees Emma’s order: the amount, the date and the full address. She writes back which address Emma used. It is one of the new things in the October releases. You will find the other changes further down in this post.',
       },
       shot: { name: 'szukaj', alt: { pl: 'Płatności z filtrem Ostatnie 90 dni, adresem w polu Szukaj i jednym zamówieniem', en: 'Payments filtered to the last 90 days, an address in the Search field and one order' } },
       async run(r, { data, m }) {
