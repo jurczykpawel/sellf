@@ -1302,7 +1302,7 @@ maintenance_keep() {
 }
 maintenance_on_exit() {
   local current
-  [ "$MAINTENANCE_KEEP" != true ] && [ "${RESTORE_CODE:-false}" != true ] && [ ! -e "${SWAP_FILE:-}" ] || return 0
+  [ "$MAINTENANCE_KEEP" != true ] && [ "${RESTORE_CODE:-false}" != true ] || return 0
   current=$(maintenance_current || true)
   if [ -n "$current" ] && [ "$current" = "$MAINTENANCE_OURS" ]; then
     rm -f "$MAINTENANCE_FILE" && log "Maintenance mode off: removed $MAINTENANCE_FILE"
@@ -1403,7 +1403,8 @@ install_runner() {
 
 # The marker goes first: once it is gone the installed files are certain.
 finish_change() {
-  rm -f "$SWAP_FILE"
+  # With the marker left the next run restores the backup, so maintenance stays too.
+  rm -f "$SWAP_FILE" || { RESTORE_CODE=true; return 1; }
   RESTORE_CODE=false
   if [ "${1:-}" = success ] || [[ "$MAINTENANCE_EARLIER" == *'"reason":"upgrade"'* ]]; then
     MAINTENANCE_SUCCEEDED=true
