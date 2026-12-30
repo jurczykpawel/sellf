@@ -1302,7 +1302,7 @@ maintenance_keep() {
 }
 maintenance_on_exit() {
   local current
-  [ "$MAINTENANCE_KEEP" != true ] && [ "${RESTORE_CODE:-false}" != true ] || return 0
+  [ "$MAINTENANCE_KEEP" != true ] && [ "${RESTORE_CODE:-false}" != true ] && [ ! -e "${SWAP_FILE:-}" ] || return 0
   current=$(maintenance_current || true)
   if [ -n "$current" ] && [ "$current" = "$MAINTENANCE_OURS" ]; then
     rm -f "$MAINTENANCE_FILE" && log "Maintenance mode off: removed $MAINTENANCE_FILE"
@@ -1379,7 +1379,7 @@ rollback_code() {
 # Replaces the application files with those in $1. supabase/ changes by rename, so an interrupted
 # run leaves it whole or missing, never cut. version.txt goes last.
 replace_files() {
-  local artifact new="$INSTALL_DIR/supabase.next" old="$INSTALL_DIR/supabase.old"
+  local artifact new="$INSTALL_DIR/.sellf-supabase.next" old="$INSTALL_DIR/.sellf-supabase.old"
   rm -rf "$new" "$old" || return 1
   for artifact in .next public package.json bun.lock; do
     rm -rf "$INSTALL_DIR/$artifact" || return 1
@@ -1812,7 +1812,7 @@ return_database() {
       DB_UNKNOWN=false
     fi
   fi
-  log "$DB_MESSAGE"
+  log "$DB_MESSAGE" || true # a full disk must not stop a return the database has finished
 }
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then

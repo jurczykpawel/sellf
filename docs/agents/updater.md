@@ -99,7 +99,7 @@ the release, within 10 s of a launch whose progress has not failed, or while
 
 Since 2026.12.0 the runner applies only the files listed in the release's
 `supabase/migrations/` and replaces the installed `supabase/` directory as a
-whole (`supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
+whole (`.sellf-supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
 stops with a plain error when a timestamp repeats in the release, or when the
 database registry records a release timestamp under a different name. The panel
 reports success only for the script's `step:"done"`. Stackpilot follows the same

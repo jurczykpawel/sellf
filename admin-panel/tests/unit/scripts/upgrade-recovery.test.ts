@@ -67,7 +67,7 @@ cp() {
   command cp "$@" || return 1
   if [ $cut != copying ] || [ "$AT" != copying ] || [ -e "$root/cut" ]; then cut_at $cut; return $?; fi
   # Half of supabase/: the files a database return needs are not there yet.
-  find "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase" -name catalog.sql -newer "$root/started" -delete 2>/dev/null || true
+  find "$INSTALL_DIR/".*supabase.next "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase" -name catalog.sql -newer "$root/started" -delete 2>/dev/null || true
   cut_at copying
 }
 mv() {
@@ -75,6 +75,7 @@ mv() {
   command mv "$@"
 }
 rm() {
+  if [ "\${!#}" = "$SWAP_FILE" ]; then cut_at unmarking || return 1; fi
   command rm "$@" || return 1
   if [ "\${!#}" = "$SWAP_FILE" ]; then cut_at unmarked; fi
 }
@@ -313,4 +314,35 @@ it.concurrent('tells the seller that the shop is stopped when a repeated return 
   expect(declined.stderr).toMatch(/shop is stopped.*type RESTORE, or run the update/);
   expect(await s.run('restore')).toMatchObject({ status: 0 });
   expectSettled(test, s, pair.from);
+});
+
+it.concurrent('finishes a return whose result cannot be logged', async test => {
+  const s = shop(test), { expect } = test;
+  await s.run('success');
+  const result = await s.run('restore', 'returned', 'FAIL');
+  expect(result, result.stderr + s.read('log')).toMatchObject({ status: 0 });
+  expectSettled(test, s, pair.from);
+  expect(s.read('db')).toBe(pair.from);
+});
+
+it.concurrent('keeps the maintenance page while the marker of the change cannot be removed', async test => {
+  const s = shop(test), { expect } = test;
+  expect((await s.run('rejectedMigration', 'unmarking', 'FAIL')).status).toBe(1);
+  expect(s.has('install/.sellf-swap')).toBe(true);
+  expect(s.has('install/MAINTENANCE')).toBe(true);
+  expect(await s.run('success')).toMatchObject({ status: 0 });
+  expectSettled(test, s, pair.to);
+  expect(s.has('install/MAINTENANCE')).toBe(false);
+});
+
+it.concurrent('leaves the folders the seller keeps next to supabase/', async test => {
+  const s = shop(test), { expect } = test;
+  for (const folder of ['supabase.old', 'supabase.next']) {
+    mkdirSync(join(s.dir, 'install', folder));
+    s.write(`install/${folder}/mine`, 'kept');
+  }
+  expect(await s.run('success')).toMatchObject({ status: 0 });
+  expect(await s.run('restore')).toMatchObject({ status: 0 });
+  expectSettled(test, s, pair.from);
+  for (const folder of ['supabase.old', 'supabase.next']) expect(s.read(`install/${folder}/mine`)).toBe('kept');
 });

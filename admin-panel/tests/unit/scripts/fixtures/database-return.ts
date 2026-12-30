@@ -22,6 +22,18 @@ export const pair = (() => {
   };
 })();
 
+/** PostgREST lists a function shortly after its transaction commits; until then it answers PGRST202. */
+export async function returnListed(url: string, key: string) {
+  for (let i = 0; i < 100; i++) {
+    const answer = await fetch(`${url}/rest/v1/rpc/sellf_return`, {
+      method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{"preview":true}',
+    }).then(response => response.json());
+    if (answer?.code !== 'PGRST202') return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('sellf_return is not listed by the API');
+}
+
 export function databaseReturnSql(inject = false) {
   const [old, ...ddl] = template(pair.fromVersion).split('\n');
   const target = template(pair.toVersion).split('\n')[0];

@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { pair } from './fixtures/database-return';
+import { pair, returnListed } from './fixtures/database-return';
 
 const source = readFileSync('scripts/upgrade.sh', 'utf8');
 const fn = (name: string) => source.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}`, 'm'))![0];
@@ -121,6 +121,7 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than
     expect(out).not.toMatch(/Retrying|failed/);
     expect(definition()).toBe(before);
     const headers = { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' };
+    await returnListed(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
     const returned = await fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/sellf_return`, { method: 'POST', headers, body: '{"preview":false}' });
     expect(await returned.json()).toEqual({ restored: true });
     expect(psql(`select max(version) from supabase_migrations.schema_migrations`)).toBe(pair.fromVersion);

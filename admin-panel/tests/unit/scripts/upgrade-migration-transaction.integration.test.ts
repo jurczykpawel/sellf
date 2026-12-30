@@ -20,7 +20,7 @@ import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { pair } from './fixtures/database-return';
+import { pair, returnListed } from './fixtures/database-return';
 import { freePort, pm2Health, probeServer, quickSleep } from './fixtures/startup-probe';
 
 const execute = promisify(execFile);
@@ -227,7 +227,7 @@ async function runUpgrade(migrations: Record<string, string>, apiUrl = SUPABASE_
   }
   for (const [name, sql] of Object.entries(migrations)) writeFileSync(path.join(release, `supabase/migrations/${name}.sql`), sql);
   writeFileSync(path.join(install, '.env.local'), `SUPABASE_URL=${apiUrl}\nSUPABASE_SERVICE_ROLE_KEY=${SERVICE_KEY}\nPORT=${port}\n`, { mode: 0o600 });
-  writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n', { mode: 0o755 });
+  writeFileSync(path.join(bin, 'sleep'), quickSleep + '\n[ "$1" != 70 ] || exec /bin/sleep 3\n[ "$1" != 1 ] || exec /bin/sleep 1\n', { mode: 0o755 });
   writeFileSync(path.join(dir, 'pm2-state'), 'online');
   writeFileSync(path.join(bin, 'pm2'), `#!/bin/bash
 state="$FIXTURE_DIR/pm2-state"
@@ -442,6 +442,7 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('database return 
       const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, proxy.url, 'manual');
       expect(run.code, run.log).toBe(0);
       exported = false;
+      await returnListed(SUPABASE_URL, SERVICE_KEY);
       psql(`insert into public.payment_transactions(customer_email,amount,currency,session_id,status)
         values ('${token}@kb2.test',100,'PLN','${token}','pending'), ('other${token}@kb2.test',100,'PLN','${token}_other','pending');
         update public.payment_transactions set status='completed' where session_id='${token}_other'`);
