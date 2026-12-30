@@ -288,7 +288,7 @@ try {
   for (const name of ['sellf-build.tar.gz', 'sellf-build.v2.manifest', 'sellf-build.v2.manifest.sig']) {
     const asset = release.assets.find(item => item.name === name);
     assert(asset, `Missing ${name}`);
-    await run('curl', ['-fSL', '--max-time', '180', '-o', resolve(assetsDir, name), asset.browser_download_url]);
+    await run('curl', ['-fSL', '--retry', '4', '--retry-all-errors', '--max-time', '180', '-o', resolve(assetsDir, name), asset.browser_download_url]);
   }
   await run('bash', ['admin-panel/scripts/ci/sign-manifest.sh', 'verify', resolve(assetsDir, 'sellf-build.v2.manifest'), resolve(assetsDir, 'sellf-build.v2.manifest.sig')]);
   const manifest = await readFile(resolve(assetsDir, 'sellf-build.v2.manifest'), 'utf8');
