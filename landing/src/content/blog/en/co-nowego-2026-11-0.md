@@ -59,15 +59,15 @@ A company bought three workshop seats and one person drops out. Olivia opens **P
 
 **You** keep no side notes about refunds. **Your buyer** gets the money back to the card, and the rest of the order stays. Note that a partial refund does not free a seat. All three seats and the access stay.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-1-zwrot.webp" alt="Refund window with Customer Request and $50 entered" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-1-zwrot.webp" alt="Refund window with Customer Request and $50 entered" width="936" height="1123" loading="lazy" class="phone"></figure>
 
-After the refund the order gets a new status.
+The order details show how much went back and how much is left.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-2-zamowienie.webp" alt="Details of the partially refunded order with the refunded and remaining amounts" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-2-zamowienie.webp" alt="Details of the partially refunded order with the refunded and remaining amounts" width="936" height="259" loading="lazy" class="phone"></figure>
 
 After the refund the session still has three seats sold.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-3-miejsca.webp" alt="The workshop session after the refund: three seats still sold" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/en/krok-3-miejsca.webp" alt="The workshop session after the refund: three seats still sold" width="859" height="365" loading="lazy" class="phone"></figure>
 
 More on refunds: [handling refunds](/en/blog/przyjmowanie-zwrotow/).
 

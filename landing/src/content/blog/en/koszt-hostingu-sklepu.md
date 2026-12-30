@@ -58,11 +58,11 @@ Stripe’s fee for a US card is [2.9% plus 30¢](https://stripe.com/pricing). On
 
 This is the e-book page that sale comes from.
 
-<figure><img src="/assets/blog/koszt-hostingu-sklepu/en/krok-1-produkt.webp" alt="Nina’s e-book page with the $15 price and an email field" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/koszt-hostingu-sklepu/en/krok-1-produkt.webp" alt="Nina’s e-book page with the $15 price and an email field" width="1056" height="1258" loading="lazy" class="phone"></figure>
 
 After the purchase the dashboard shows the first revenue.
 
-<figure><img src="/assets/blog/koszt-hostingu-sklepu/en/krok-2-pulpit.webp" alt="The first revenue on the Sellf dashboard" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/koszt-hostingu-sklepu/en/krok-2-pulpit.webp" alt="The first revenue on the Sellf dashboard" width="898" height="506" loading="lazy" class="phone"></figure>
 
 ## When is your own shop not worth it?
 

@@ -60,15 +60,15 @@ Firma kupiła trzy miejsca na warsztat, a jedna osoba rezygnuje. Ola otwiera **P
 
 **Ty** nie zapisujesz zwrotów na boku. **Klient** dostaje zwrot na kartę, a reszta zamówienia zostaje. Uwaga: częściowy zwrot nie zwalnia miejsca. Wszystkie trzy miejsca i dostęp zostają.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-1-zwrot.webp" alt="Okno zwrotu z powodem Prośba klienta i wpisaną kwotą 150 zł" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-1-zwrot.webp" alt="Okno zwrotu z powodem Prośba klienta i wpisaną kwotą 150 zł" width="936" height="1123" loading="lazy" class="phone"></figure>
 
-Po zwrocie zamówienie dostaje nowy stan.
+Szczegóły zamówienia pokazują, ile oddano i ile zostało.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-2-zamowienie.webp" alt="Szczegóły częściowo zwróconego zamówienia z kwotą zwrotu i kwotą, która została" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-2-zamowienie.webp" alt="Szczegóły częściowo zwróconego zamówienia z kwotą zwrotu i kwotą, która została" width="936" height="259" loading="lazy" class="phone"></figure>
 
 Termin po zwrocie nadal ma trzy sprzedane miejsca.
 
-<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-3-miejsca.webp" alt="Termin warsztatu po zwrocie: trzy miejsca nadal sprzedane" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/co-nowego-2026-11-0/pl/krok-3-miejsca.webp" alt="Termin warsztatu po zwrocie: trzy miejsca nadal sprzedane" width="859" height="365" loading="lazy" class="phone"></figure>
 
 Więcej o zwrotach: [przyjmowanie zwrotów](/blog/przyjmowanie-zwrotow/).
 

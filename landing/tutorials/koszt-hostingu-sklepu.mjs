@@ -1,5 +1,5 @@
 /** Film and pictures of the hosting cost post: the first purchase of the first e-book and the first revenue on the dashboard. */
-import { buy } from './skad-przychodza-kupujacy.mjs';
+import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 export default {
   data: {
@@ -36,8 +36,9 @@ export default {
         });
         await r.page.context().clearCookies({ name: /^sb-/ });
         const email = r.page.getByPlaceholder('you@example.com').first();
-        await r.go(`/${locale}/p/${data.slug}`, email);
-        await r.look(email);
+        const title = r.page.getByRole('heading', { name: data.name }).first();
+        await r.go(`/${locale}/p/${data.slug}`, title);
+        await r.look(title);
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), email], 60, 440);
       },
@@ -47,9 +48,18 @@ export default {
         pl: 'Pierwsza klientka, Ewa, wpisuje e-mail i płaci kartą, bez zakładania konta.',
         en: 'The first buyer, Emma, types an email and pays by card, with no account.',
       },
-      async run(r, { locale, data, m }) {
-        const sent = await buy(r.page, `/${locale}/p/${data.slug}`, m, data.buyer, data.person);
-        await r.arrive(sent);
+      async run(r, { data, m }) {
+        const email = r.page.getByPlaceholder('you@example.com').first();
+        await waitForHydration(email);
+        await r.type(email, data.buyer);
+        await r.type(r.page.getByPlaceholder(/Kowalski|Doe|Smith/), data.person);
+        const card = r.page.frameLocator('iframe[src*="elements-inner-payment"]');
+        await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
+        await card.locator('input[name="expiry"]').fill('12/34');
+        await card.locator('input[name="cvc"]').fill('123');
+        const pay = r.page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) });
+        const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
+        await r.click(pay, { act: async () => { await pay.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
         await r.look(sent);
       },
     },

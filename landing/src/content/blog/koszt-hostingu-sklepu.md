@@ -59,11 +59,11 @@ Opłata Stripe za standardową kartę z Europejskiego Obszaru Gospodarczego to [
 
 Tak wygląda strona e-booka, z której przychodzi ta sprzedaż.
 
-<figure><img src="/assets/blog/koszt-hostingu-sklepu/pl/krok-1-produkt.webp" alt="Strona e-booka Niny z ceną 59 zł i polem na e-mail" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/koszt-hostingu-sklepu/pl/krok-1-produkt.webp" alt="Strona e-booka Niny z ceną 59 zł i polem na e-mail" width="1056" height="1342" loading="lazy" class="phone"></figure>
 
 Po zakupie na pulpicie widać pierwszy przychód.
 
-<figure><img src="/assets/blog/koszt-hostingu-sklepu/pl/krok-2-pulpit.webp" alt="Pierwszy przychód na pulpicie Sellfa" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/koszt-hostingu-sklepu/pl/krok-2-pulpit.webp" alt="Pierwszy przychód na pulpicie Sellfa" width="898" height="506" loading="lazy" class="phone"></figure>
 
 ## Kiedy własny sklep się nie opłaca?
 

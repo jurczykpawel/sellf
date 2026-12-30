@@ -78,9 +78,10 @@ export default {
         await r.go(`/${locale}/dashboard/payments`, row);
         await r.look(row);
         await r.click(row.getByRole('button', { name: m('admin.payments.transactions.details'), exact: true }), { wide: true });
-        const total = r.page.getByRole('dialog').getByText(m('admin.payments.transactions.refundedTotal'), { exact: false }).first();
-        await r.look(total);
-        await r.shot(this.shot.name, [total.locator('xpath=ancestor::div[2]')], 16, 440);
+        const total = r.page.getByRole('dialog').getByText(m('admin.payments.transactions.refundedTotal'), { exact: true }).first();
+        const sums = total.locator('xpath=ancestor::div[2]');
+        await r.look(sums);
+        await r.shot(this.shot.name, [sums], 16, 440);
       },
     },
     {
@@ -97,7 +98,7 @@ export default {
         await r.click(r.page.getByRole('button', { name: m('events.preview') }).first(), { wide: true });
         const sold = r.page.getByText(new RegExp(`${m('events.sold')}`)).last();
         await r.look(sold);
-        await r.shot(this.shot.name, [sold.locator('xpath=ancestor::div[1]')], 16, 440);
+        await r.shot(this.shot.name, [r.page.getByText(m('events.preview'), { exact: true }).last(), sold], 16, 440);
       },
     },
   ],
@@ -110,7 +111,9 @@ async function buyThree(r, locale, data, m) {
   await waitForHydration(quantity);
   await quantity.fill('3');
   await quantity.blur();
-  await page.getByLabel('Email', { exact: true }).fill(data.buyer);
+  const email = page.locator('[id="buyer.email"]');
+  await email.fill(data.buyer);
+  await email.press('Tab');
   const name = page.getByPlaceholder(/Kowalski|Doe|Smith/);
   if (await name.count()) await name.fill(data.person);
   const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
