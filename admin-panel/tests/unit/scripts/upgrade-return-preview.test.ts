@@ -304,15 +304,15 @@ it.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('never reuses an order 
   expect(output.trim().split('\n').at(-1)).toBe('700001');
 },30000);
 
-it.each([[pair.to, false, 0], [`${pair.to}-rc.2`, false, 0], [`v${pair.to}-rc.12`, false, 0], [pair.from, false, 1], [pair.from, true, 0], [`${pair.to}-beta`, false, 1]])(
-  'manual return from installed version %s (database already back: %s) exits %i', (version, returned, status) => {
+it.each([[pair.to, 0], [`${pair.to}-rc.2`, 0], [`v${pair.to}-rc.12`, 0], [pair.from, 1], [`${pair.to}-beta`, 1]])(
+  'manual return from installed version %s exits %i', (version, status) => {
     const start = source.indexOf('  if [ "$APPLIED_STATE" != ok ] || ! matching_backup');
-    const guard = source.slice(start, source.indexOf('  if registry_returned', start));
+    const guard = source.slice(start, source.indexOf('  if jq -e', start));
     const result = spawnSync('bash', ['-c', `
       ${pair.shell}
       INSTALL_DIR=$(mktemp -d); trap 'rm -rf "$INSTALL_DIR"' EXIT
       echo ${version} >"$INSTALL_DIR/version.txt"
-      APPLIED_STATE=ok; matching_backup() { :; }; registry_returned() { ${returned}; }
+      APPLIED_STATE=ok; matching_backup() { :; }
       if true; then
       ${guard}
       fi`]);

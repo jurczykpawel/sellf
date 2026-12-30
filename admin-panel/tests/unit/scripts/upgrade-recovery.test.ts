@@ -19,7 +19,7 @@ for (const retry of ['failedStop', 'failedTrial', 'failedExport', 'missingServer
   cases.push({ at: 'swapped', manual: false, retry });
 }
 for (const manual of [false, true]) for (const retry of ['success', 'restore']) {
-  cases.push({ at: 'unmarked', manual, retry });
+  if (!manual || retry === 'success') cases.push({ at: 'unmarked', manual, retry });
 }
 const interrupts = ['TERM', 'HUP'].flatMap(how => points.map(point => ({ ...point, how })));
 
@@ -207,7 +207,7 @@ it.concurrent.for(cases)('recovers after SIGKILL at $at (return: $manual) with $
   expect(killed.signal, killed.stderr).toBe('SIGKILL');
   expect(versions('install/.backup')).toEqual([pair.from]);
   expect.soft(has('install/.sellf-swap')).toBe(at !== 'unmarked');
-  if (manual) expect.soft(read('install/scripts/upgrade.sh')).toBe(pair.to);
+  if (manual && at !== 'unmarked') expect.soft(read('install/scripts/upgrade.sh')).toBe(pair.to);
   const applied = manual ? ['linked', 'export', 'stopped'].includes(at) : ['committed', 'deleted', 'healthy', 'unmarked'].includes(at);
   expect(read('db')).toBe(applied ? pair.to : pair.from);
   // The 12.7 runner does not know this return. The seller repeats the update there.
@@ -346,6 +346,10 @@ it.concurrent('a return whose marker cannot be removed keeps the command that fi
   expect(await s.run('restore')).toMatchObject({ status: 0 });
   expectSettled(test, s, pair.from);
   expect(s.has('install/MAINTENANCE')).toBe(false);
+  // The return is over: repeating it is refused, so files added since stay.
+  s.write('install/public/logo', 'mine');
+  await s.run('restore');
+  expect(s.read('install/public/logo')).toBe('mine');
 });
 
 it.concurrent('leaves the folders the seller keeps next to supabase/', async test => {

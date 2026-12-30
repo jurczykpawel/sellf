@@ -1124,9 +1124,6 @@ matching_backup() {
     { [ -f "$BACKUP_DIR/.next/standalone/admin-panel/server.js" ] || [ -f "$BACKUP_DIR/.next/standalone/server.js" ]; }
 }
 
-registry_returned() {
-  jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null
-}
 # Probe the previous release under the migration lock. Both outcomes roll back
 # everything here, including the removal of what an interrupted export left.
 # PostgREST maps PT200 to HTTP 200.
@@ -1172,12 +1169,11 @@ if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
 fi
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$APPLIED_STATE" != ok ] || ! matching_backup ||
-    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt" &&
-      ! registry_returned; }; then
+    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt"; }; then
     echo "Missing matching database or $RETURN_FROM code backup." >&2
     exit 1
   fi
-  if registry_returned; then
+  if jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'map(.version | split("_")[0]) | max==$v' <<<"$APPLIED" >/dev/null; then
     if ! database_returned; then
       echo "Could not verify database version $RETURN_FROM. Code unchanged. Check the schema and migration registry before retrying." >&2
       exit 1
@@ -1376,9 +1372,10 @@ rollback_code() {
     DB_MESSAGE=" Database remains upgraded. The shop is running $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
   fi
   log "Previous code restored.${DB_MESSAGE:-}"
-  # Until the marker is gone only the current runner can finish the change.
-  finish_change "$@" || return 1
-  install_runner "$BACKUP_DIR"
+  # While the marker is left, only the current runner can finish the change: keep it at hand.
+  mkdir -p "$TMP_DIR/current/scripts" && cp "$INSTALL_DIR/scripts/upgrade.sh" "$TMP_DIR/current/scripts/" || true
+  install_runner "$BACKUP_DIR" || return 1
+  finish_change "$@" || { [ ! -e "$SWAP_FILE" ] || install_runner "$TMP_DIR/current"; return 1; }
 }
 
 # Replaces the application files with those in $1. supabase/ changes by rename, so an interrupted
