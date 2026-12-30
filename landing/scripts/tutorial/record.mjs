@@ -1,9 +1,10 @@
 /** Drives the real panel and keeps what the film is made of: the screen before and after every action. */
 import sharp from 'sharp';
 import { waitForHydration } from '../../../admin-panel/tests/helpers/hydration.ts';
+import { pion } from './pion.mjs';
 
 // Narrow enough to stay readable when the film is played on a phone.
-export const viewport = { width: 800, height: 450 };
+export const viewport = pion ? { width: 450, height: 800 } : { width: 800, height: 450 };
 export const scale = 2.4;
 // The dev badge, toasts and the narrow-screen tab bar would cover what the step is about;
 // the conversion badge quotes a figure that has no source.
@@ -131,6 +132,7 @@ export function recorder(page, { shotsDir, db }) {
     /** A picture for the text: the rectangle around all `targets` with a margin of `pad`, on a screen tall enough for a whole dialog.
      *  A narrow `width` stacks the fields, so the text stays readable on a phone. */
     async shot(name, targets, pad = 16, width = viewport.width) {
+      if (pion) return; // the pictures of the post come from the wide recording only
       await page.setViewportSize({ width, height: 1800 });
       await targets[0].first().scrollIntoViewIfNeeded();
       await page.waitForTimeout(500);
