@@ -27,6 +27,8 @@ export default {
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
         await r.page.locator('label').filter({ hasText: m('settings.paymentMethods.mode.customDescription') }).waitFor({ timeout: 60_000 });
+        // The development build loads the settings twice, and the second answer would undo a choice made before it.
+        await r.page.waitForLoadState('networkidle');
         await r.look(r.page.getByRole('heading', { name: m('settings.paymentMethods.title') }));
       },
     },
