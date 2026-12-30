@@ -148,7 +148,7 @@ async function lesson() {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><filter id="soft"><feGaussianBlur stdDeviation="9"/></filter><rect width="640" height="360" fill="#fbf7ee"/>${circles}</svg>`;
     await sharp(Buffer.from(svg)).png().toFile(`${dir}/${i}.png`);
   }
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '1', '-i', `${dir}/%d.png`, '-r', '25', '-c:v', 'libvpx-vp9', '-b:v', '300k', `${dir}/lesson.webm`]);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '1', '-i', `${dir}/%d.png`, '-r', '25', '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-b:v', '300k', `${dir}/lesson.webm`]);
   return readFileSync(`${dir}/lesson.webm`);
 }
 
