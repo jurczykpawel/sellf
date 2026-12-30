@@ -125,6 +125,14 @@ The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
+Once the marker exists, `end_change` (the `EXIT` trap) is the only way out:
+refusals (`cancel_change`), HUP/INT/TERM and failed commands all reach it. A
+committed migration (`DB_MIGRATED`) calls `return_database` first. An unknown
+database result (`DB_UNKNOWN`) leaves the shop stopped in maintenance;
+otherwise it calls `rollback_code`, writes the failure for the panel and removes
+the marker. From step 8 on signals are ignored, so the run settles the database
+result itself. Functions called there need `return 0`, not a bare `return`,
+which in a trap repeats the status from before it.
 After tar finishes (or the seller confirms a manual return), the runner saves
 the PM2 name in `.backup/.complete` and hard-links it to `.sellf-swap` before
 maintenance or PM2 stop. Failure to link leaves the shop online. Both paths
@@ -133,10 +141,14 @@ PM2 entry confirmed by `jlist` after an interrupted delete counts as stopped.
 Only a fresh attempt before file replacement can restart the installed entry.
 After a swap, a verified database return or an interruption, `rollback_code`
 restores the backup, loading the environment before deleting the PM2 entry
-and copying `version.txt` last among the application files. The only managed
+and copying `version.txt` last among the application files (`replace_files`, also
+used by the update). `supabase/` is copied aside and renamed, so an interrupted run
+leaves it whole or missing; a manual return then reads it from `.backup`. The only managed
 script, `scripts/upgrade.sh`, is replaced atomically once the restored server
 answers. A matching backup and marker allow a code-only retry even after
-`version.txt` changed. Only a confirmed start clears the link and earlier upgrade maintenance. A failed health check leaves
+`version.txt` changed. Only a confirmed start clears the link, then the maintenance file. The
+run's own maintenance file also stays while the installed files are uncertain, so a PM2
+resurrect cannot sell on a mismatched pair. A failed health check leaves
 the link for another try. Operator files stay, and an earlier unknown migration
 marker requires a successful update or verified manual return.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
@@ -175,7 +187,8 @@ sales still depend on the seller’s maintenance settings. Retry the upgrade to 
 and retain those orders. An unreadable outcome keeps maintenance on.
 After a lost response, a registry ending at 12.7 also requires a catalog check
 against the 12.7 manifest before the runner restores just the code. The probe
-uses the migration lock and always rolls back. Creating sellf_backup requires
+uses the migration lock and always rolls back. Within it `copy.sql` in the manual stage
+and the limit reset first remove what an interrupted export left. Creating sellf_backup requires
 that the schema be absent, and the catalog must exclude sellf_return.
 Only a match returns PT200 through PostgREST. On a mismatch the command
 leaves the installed code in place and asks the operator to check the database.

@@ -133,7 +133,8 @@ that the database is unchanged.
 
 The updater enables maintenance mode before stopping the application and removes
 its own `<stack>/admin-panel/MAINTENANCE` file when the attempt ends.
-It keeps the file if the migration outcome is unknown (`migration_state_unknown`).
+It keeps the file if the migration outcome is unknown (`migration_state_unknown`)
+or if it could not restore the application files.
 It also leaves any file created by the seller in place.
 See [Maintenance mode](/maintenance/).
 
@@ -145,7 +146,12 @@ migration may finish after the second check.
 
 Before replacing files, the updater checks with PM2 that the application has stopped.
 If the stop fails, the updater tries to bring the shop back.
-After an interrupted update or database return, retry the command.
+If you interrupt the update before the migration, or the disk fills up while files
+are being replaced, the updater restores the previous version and the panel shows
+the error. Once the migration has started, an interrupt has no effect and the
+update runs to the end.
+If the process was killed or the server lost power, retry the update or the database
+return.
 Leave `.sellf-swap` and `.backup` in place. If the updater cannot confirm startup,
 check `pm2 status` and the update log.
 

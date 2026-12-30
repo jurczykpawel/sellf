@@ -135,7 +135,8 @@ zmieniła.
 
 Przed zatrzymaniem aplikacji aktualizator włącza przerwę techniczną.
 Usuwa swój plik `<stack>/admin-panel/MAINTENANCE` po zakończeniu próby.
-Jeśli wynik migracji jest nieznany (`migration_state_unknown`), plik zostaje.
+Plik zostaje, jeśli wynik migracji jest nieznany (`migration_state_unknown`)
+albo nie udało się przywrócić plików aplikacji.
 Aktualizator pozostawia też plik utworzony przez sprzedawcę.
 Zobacz [Przerwa w działaniu](/pl/maintenance/).
 
@@ -146,8 +147,11 @@ jeszcze zatwierdzić zmiany. Przy niestandardowych, dłuższych limitach czasu
 migracja może zakończyć się po drugim odczycie.
 
 Przed podmianą plików aktualizator sprawdza w PM2, czy aplikacja się zatrzymała.
-Jeśli zatrzymanie się nie uda, próbuje przywrócić sklep. Po przerwaniu aktualizacji
-lub powrotu bazy ponów polecenie. Zostaw plik `.sellf-swap` i katalog `.backup`
+Jeśli zatrzymanie się nie uda, próbuje przywrócić sklep. Gdy przerwiesz aktualizację
+przed migracją albo podczas podmiany plików zabraknie miejsca na dysku, aktualizator
+przywraca poprzednią wersję, a panel pokazuje błąd. Po rozpoczęciu migracji przerwanie
+nie działa i aktualizacja dochodzi do końca. Jeśli proces został zabity albo serwer
+stracił zasilanie, ponów aktualizację lub powrót bazy. Zostaw plik `.sellf-swap` i katalog `.backup`
 na miejscu. Jeśli aktualizator nie potwierdzi startu, sprawdź `pm2 status`
 i dziennik aktualizacji.
 
