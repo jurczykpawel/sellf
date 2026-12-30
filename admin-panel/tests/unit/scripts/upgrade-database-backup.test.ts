@@ -27,7 +27,9 @@ it('verifies database pages before accepting the export', () => {
 it('backs up before maintenance and attempts database return before code rollback', () => {
   expect(source.indexOf('! database_backup')).toBeGreaterThan(source.indexOf('# ===== STEP 5:'));
   expect(source.indexOf('! database_backup')).toBeLessThan(source.indexOf('\nmaintenance_begin\n'));
-  expect(source.split('# ===== STEP 9:')[1].match(/return_database\s+cancel_change start_failed/g)).toHaveLength(1);
+  const end = source.match(/^end_change\(\) \{[\s\S]*?^\}/m)![0];
+  expect(end.indexOf('|| return_database')).toBeGreaterThan(0);
+  expect(end.indexOf('|| return_database')).toBeLessThan(end.indexOf('rollback_code'));
 });
 
 it('stops before starting the export when disk space is exhausted', () => {

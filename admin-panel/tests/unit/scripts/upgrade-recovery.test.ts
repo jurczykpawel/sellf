@@ -115,6 +115,7 @@ with_return_point() { :; }
 migration_rpc() {
   case "$1" in
     get_migration_status)
+      if [ -e "$root/lost" ] && [ "$MODE" = lostReturn ]; then echo unavailable; return 0; fi
       if database_at "$RETURN_FROM"; then echo '[{"version":"${pair.fromVersion}"}]'
       else echo '[{"version":"${pair.fromVersion}"},{"version":"${pair.toVersion}"}]'; fi ;;
     apply_migration)
@@ -132,6 +133,8 @@ migration_rpc() {
       echo "$RETURN_TO" > "$root/db"; command rm -f "$root/residue"; cut_at committed; echo '{"success":true}' ;;
     sellf_return)
       if [[ "$2" == *'"preview":true'* ]]; then echo '{"orders":0,"accounts":0,"tables":[],"shop_version":"a"}'
+      elif [ "$MODE" = lostReturn ]; then
+        touch "$root/lost"; echo '0 502' > "$TMP_DIR/migration-response.status"; echo null > "$TMP_DIR/migration-response.json"; return 1
       else echo "$RETURN_FROM" > "$root/db"; command rm -f "$root/residue"; cut_at returning; echo '{"restored":true}'; fi ;;
   esac
 }
@@ -144,6 +147,7 @@ ${block('DB_SQL="$EXTRACT_DIR/supabase/upgrade"', '# firewall-check:start')
   .replace('if [ "$HEALTH_OK" = "true" ]; then', 'if [ "$HEALTH_OK" = "true" ]; then cut_at healthy')
   .replace('log "Previous code restored.', 'cut_at restoredHealthy; log "Previous code restored.')
   .replace('trial_start || probe_failed', '[ "$MODE" != failedTrial ] || probe_failed')
+  .replace('log "Starting PM2 process..."', 'log "Starting PM2 process..."; cut_at prestart')
   .replace('log "Files swapped"', 'log "Files swapped"; cut_at swapped')
   .replace('log "$DB_MESSAGE"', 'log "$DB_MESSAGE"; cut_at returned')}
 `;
@@ -262,6 +266,23 @@ it.concurrent.for([['swap', false], ['copying', false], ['renaming', false], ['r
     expect(s.has('install/MAINTENANCE')).toBe(false);
   });
 
+it.concurrent.for([false, true])('a failed command after the migration returns the database first (result unknown: %s)', async (unknown, test) => {
+  const s = shop(test), { expect } = test;
+  const result = await s.run(unknown ? 'lostReturn' : 'success', 'prestart', 'FAIL');
+  expect(result.status).toBe(1);
+  expect(s.read('progress')).not.toContain('Nothing was changed');
+  if (unknown) {
+    expect(s.read('progress')).toContain('migration_state_unknown');
+    expect(s.read('state')).toBe('stopped');
+    expect(s.read('install/MAINTENANCE')).toContain('migration_state_unknown');
+    expect(s.has('install/.sellf-swap')).toBe(true);
+    expect(await s.run('restore')).toMatchObject({ status: 0 });
+  } else expect(s.read('progress')).toMatch(/Rolled back to previous version\. Database restored\./);
+  expectSettled(test, s, pair.from, result.stderr + s.read('log'));
+  expect(s.read('db')).toBe(pair.from);
+  expect(s.has('install/MAINTENANCE')).toBe(false);
+});
+
 it.concurrent('brings the shop back when the settings cannot be saved or name no database', async test => {
   const { expect } = test;
   for (const mode of ['success', 'unconfigured']) {
@@ -272,6 +293,15 @@ it.concurrent('brings the shop back when the settings cannot be saved or name no
     expect(s.read('progress')).toContain('"step":"failed"');
     expectSettled(test, s, pair.from);
   }
+});
+
+it.concurrent('restores the code when the database is already back and no marker is left', async test => {
+  const s = shop(test), { expect } = test;
+  await s.run('success');
+  await s.run('restore', 'returned');
+  for (const file of ['.sellf-swap', 'MAINTENANCE']) rmSync(join(s.dir, 'install', file));
+  expect(await s.run('restore')).toMatchObject({ status: 0 });
+  expectSettled(test, s, pair.from);
 });
 
 it.concurrent('tells the seller that the shop is stopped when a repeated return is declined', async test => {

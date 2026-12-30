@@ -246,7 +246,7 @@ set -euo pipefail
 ${pm2Health(address.port)}
 ${mode === 'startupFailure' ? `curl() {
   if [[ "$*" == *"http://localhost:"* ]]; then
-    grep -q old-code "$FIXTURE_DIR/started"
+    [[ "$(cat "$FIXTURE_DIR/started")" == *old-code ]]
   else command curl "$@"; fi
 }` : ''}
 INSTALL_DIR="$FIXTURE_DIR/install"
@@ -274,7 +274,7 @@ ${between(source, '# ===== STEP 4b: MIGRATION PREFLIGHT =====', '# ===== FIREWAL
   const harness = path.join(dir, 'harness.sh');
   if ('interrupt' in previous && previous.interrupt) {
     await expect(execute('bash', [harness], { env: { ...env, INTERRUPT: previous.interrupt } }))
-      .rejects.toMatchObject({ signal: 'SIG' + previous.interrupt });
+      .rejects.toMatchObject(previous.interrupt === 'KILL' ? { signal: 'SIGKILL' } : { code: 1, signal: null });
     if ((previous.at ?? 'swap') === 'swap') expect(readFileSync(path.join(install, 'version.txt'), 'utf8').trim()).toBe(pair.from);
     rmSync(path.join(dir, 'health'), { force: true });
     if (previous.retry === 'rejectedMigration') {

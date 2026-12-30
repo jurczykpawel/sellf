@@ -132,7 +132,7 @@ start_app() { :; }
 return_database() { DB_MESSAGE=""; }
 ${source.slice(source.indexOf('PROBE_PID=""'), source.indexOf('CHANGE=Update'))}
 drop_partial_backup() { :; }
-FAILURE=(update_stopped stopped); DB_UNKNOWN=false; touch "$SWAP_FILE"; trap end_change EXIT
+FAILURE=(update_stopped stopped); DB_UNKNOWN=false DB_MIGRATED=true; touch "$SWAP_FILE"; trap end_change EXIT
 DB_EXPORT_STATE="${backup}"
 HEALTH_OK=${!rollback}
 ${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`, 'test', dir]);

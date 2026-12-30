@@ -1146,6 +1146,7 @@ SQL
 DB_SQL="$EXTRACT_DIR/supabase/upgrade"
 DB_RETURN=false
 DB_UNKNOWN=false
+DB_MIGRATED=false
 DB_FILE=""
 DB_EXPORT_STATE=""
 # ===== STEP 5: BACKUP =====
@@ -1215,7 +1216,6 @@ tar -C "$INSTALL_DIR" --exclude='.env.local' -cf - "${backup_artifacts[@]}" |
 log "Backup created at $BACKUP_DIR"
 fi
 
-[ "$CODE_ONLY" != true ] || RESTORE_CODE=true
 
 # ===== STEP 5b: MAINTENANCE MODE =====
 # maintenance-file:start
@@ -1428,15 +1428,19 @@ stop_probe() {
 cancel_change() { FAILURE=("$@"); exit 1; }
 
 # The EXIT trap: the only way out between the marker and its removal, also for a signal or a
-# failed command. An unknown database result leaves the shop stopped. Otherwise rollback_code
-# starts the installed files when no run touched them, and the backup when one did.
+# failed command. After a committed migration the database is returned first. An unknown database
+# result leaves the shop stopped. Otherwise rollback_code starts the installed files when no run
+# touched them, and the backup when one did.
 end_change() {
-  local status=$? started=true code="${FAILURE[0]}" message="${FAILURE[1]}" version
-  local -a details=(${FAILURE[@]+"${FAILURE[@]:2}"})
+  local status=$? started=true code message version
   set +e
   trap '' HUP INT TERM PIPE
   stop_probe
   drop_partial_backup
+  [ ! -e "$SWAP_FILE" ] || [ "$DB_MIGRATED" != true ] || return_database
+  code="${FAILURE[0]}" message="${FAILURE[1]}"
+  local -a details=(${FAILURE[@]+"${FAILURE[@]:2}"})
+  [ "$DB_MIGRATED" != true ] || code=start_failed
   if [ ! -e "$SWAP_FILE" ]; then :
   elif [ "$DB_UNKNOWN" = true ]; then
     maintenance_keep
@@ -1489,6 +1493,7 @@ if [ "$RESTORE_CODE" != true ] && { [ -L "$BACKUP_DIR" ] || [ -L "$BACKUP_DIR/.c
   ECHO_FAILURE=${MANUAL_RETURN:-false}
   fail_unchanged database_backup_failed "Could not link the swap marker to the code backup. Keep $BACKUP_DIR on the same filesystem as $INSTALL_DIR."
 fi
+[ "$CODE_ONLY" != true ] || RESTORE_CODE=true
 
 if [ "${MANUAL_RETURN:-false}" != true ] &&
   { [ -d "$DB_SQL" ] || [ -f "$EXTRACT_DIR/supabase/migrations/$RETURN_TO_MIGRATION.sql" ]; } &&
@@ -1800,7 +1805,8 @@ return_database() {
           none) DB_MESSAGE=" Database restored." ;;
           all) ;;
           *)
-            cancel_change migration_state_unknown "Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}" ;;
+            FAILURE=(migration_state_unknown "Database return could not be verified. Application stopped.${DB_FILE:+ Backup: $DB_FILE}")
+            return 0 ;; # DB_UNKNOWN stays true; end_change may be the caller
         esac
       fi
       DB_UNKNOWN=false
@@ -1817,6 +1823,7 @@ if [ "${MANUAL_RETURN:-false}" = true ]; then
     MIGRATION_PENDING_COUNT=1
     DB_RETURN=true
     return_database
+    [ "$DB_UNKNOWN" != true ] || exit 1
     echo "$DB_MESSAGE" || true
     [ "$DB_MESSAGE" = " Database restored." ] || cancel_change database_backup_failed "Database return refused."
   fi
@@ -1934,7 +1941,10 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
       *) MIGRATION_UNKNOWN="$MIGRATION_STATE" ;;
     esac
   fi
-  [ -n "$MIGRATION_UNKNOWN" ] || DB_UNKNOWN=false
+  if [ -z "$MIGRATION_UNKNOWN" ]; then
+    [ "$MIGRATION_ERRORS" -gt 0 ] || DB_MIGRATED=true
+    DB_UNKNOWN=false
+  fi
   MIGRATION_CAUSE=$(printf '%s' "$MIGRATION_CAUSE" | tr -d '\000-\037' | cut -c1-300)
   MIGRATION_FAILED_FILE=$(printf '%s' "$MIGRATION_CAUSE" | sed -n 's/^Migration \([0-9]\{14\}_[a-z0-9_]*\) failed: .*/\1/p')
   if [ "$MIGRATION_ERRORS" -eq 0 ]; then
@@ -2009,7 +2019,6 @@ if [ "$HEALTH_OK" = "true" ]; then
 else
   log "ERROR: $START_ERROR — rolling back!"
   write_progress "rolling_back" 95 "Error: $START_ERROR. Rolling back..."
-  return_database
   cancel_change start_failed "Upgrade failed: $START_ERROR."
 fi
 
