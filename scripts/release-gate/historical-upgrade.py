@@ -36,7 +36,8 @@ def build_batch(output):
     start = updater.index('build_migration_batch() {')
     end = updater.index('\n}\n', start) + 3
     # Run the actual candidate function, never a Python reimplementation of its SQL.
-    constants = ''.join(line + '\n' for line in updater.splitlines() if line.startswith('RESET_RPC_LIMIT='))
+    names = ('RESET_RPC_LIMIT=', 'RETURN_TO_MIGRATION=')
+    constants = ''.join(line + '\n' for line in updater.splitlines() if line.startswith(names))
     script = (
         'set -euo pipefail\n' + constants + updater[start:end] + '\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$@"\n'
     )

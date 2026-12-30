@@ -63,7 +63,7 @@ stripe-webhook subscription-checkout-ui tip-jar-template tracking-events v1-refu
 checkout-theme-settings coupons funnel-mechanics funnel-test-preview funnel-test-redirect mobile-pwyw-cookies
 variants-e2e checkout-template-dispatch quantity-stepper checkout-remembered-email checkout-remembered-email-after-purchase
 checkout-guest-email-typing consent-external checkout-holds free-and-minimum payment-status-redirect
-buyer-currency buyer-view checkout-account-email delivery-consent offer-decline
+buyer-currency buyer-view checkout-account-email delivery-consent offer-decline checkout-payment-switch
 '''.split()
 STRIPE_FILTER = r'(?:^|/)(?:' + '|'.join(STRIPE_SPECS) + r')\.spec\.ts$'
 FAKE_STRIPE = {
