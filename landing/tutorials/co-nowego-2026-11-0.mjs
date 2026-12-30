@@ -69,8 +69,8 @@ export default {
     },
     {
       say: {
-        pl: 'Pieniądze wracają na kartę firmy. Zamówienie ma teraz status Częściowo zwrócona, a w szczegółach widać, ile oddano i ile zostało.',
-        en: 'The money goes back to the company’s card. The order is now Partially refunded, and its details show how much went back and how much is left.',
+        pl: 'Pieniądze wracają na kartę firmy. Przy zamówieniu widać, że częściowo zwrócono sto pięćdziesiąt złotych, a w szczegółach, ile jeszcze zostało.',
+        en: 'The money goes back to the company’s card. The order now says fifty dollars were partially refunded, and its details show how much is left.',
       },
       shot: { name: 'krok-2-zamowienie', alt: { pl: 'Szczegóły częściowo zwróconego zamówienia z kwotą zwrotu i kwotą, która została', en: 'Details of the partially refunded order with the refunded and remaining amounts' } },
       async run(r, { locale, data, m }) {
