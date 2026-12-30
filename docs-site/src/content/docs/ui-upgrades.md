@@ -34,7 +34,9 @@ systemd-only installs use their existing deployment procedure instead.
 
 **The in-place updater does not upload templates to hosted Supabase Auth.** It updates application files and SQL using the project's service-role key; changing hosted Auth configuration needs a separate Management API access token. Copying the release's HTML files to the server does not update the hosted templates. Stackpilot can upload them only when it has that token, the project reference and the template files; verify the result even after a Stackpilot update.
 
-After updating to **2026.12.0**:
+**2026.12.8** changes all five templates and their subjects. Replace all five, set the subjects listed in [email setup](/email-setup/#5-upload-sellfs-templates), then confirm on the admin **Dashboard**.
+
+After updating to **2026.12.0 or later**:
 
 1. In Supabase **Authentication → Emails → Templates**, save a private copy of the current body and subject of all five templates before changing anything. Keep the copy outside your repository, accessible only to the operator. Compare any shop-specific wording with the new files.
 2. From the **same release you installed**, replace the complete bodies using the file-to-template table in [email setup](/email-setup/#5-upload-sellfs-templates). Use `supabase/templates/` in the release package or tagged source. Update both **Confirm sign up** (`confirmation.html`) and **Magic link** (`magic-link.html`); a new recipient and an existing recipient use different templates. Preserve the supplied authentication links and the `access_on_placement` conditions. Reapplying identical bodies is safe. Leave SMTP, transport and unrelated Auth settings unchanged.
@@ -134,7 +136,8 @@ that the database is unchanged.
 The updater enables maintenance mode before stopping the application and removes
 its own `<stack>/admin-panel/MAINTENANCE` file when the attempt ends.
 It keeps the file if the migration outcome is unknown (`migration_state_unknown`)
-or if it could not restore the application files.
+or if it could not finish restoring the previous version.
+In the second case, repeat the update or the database return.
 It also leaves any file created by the seller in place.
 See [Maintenance mode](/maintenance/).
 

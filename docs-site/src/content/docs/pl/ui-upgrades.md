@@ -34,7 +34,9 @@ systemd bez PM2 korzystają ze swojej procedury wdrożenia.
 
 **Aktualizator z panelu nie wgrywa szablonów do hostowanego Supabase Auth.** Aktualizuje pliki aplikacji i SQL kluczem service-role projektu; zmiana konfiguracji hostowanego Auth wymaga osobnego tokenu Management API. Skopiowanie HTML z wydania na serwer nie zmienia hostowanych szablonów. Stackpilot może je wgrać tylko wtedy, gdy ma ten token, identyfikator projektu i pliki szablonów; również po takiej aktualizacji sprawdź wynik.
 
-Po aktualizacji do **2026.12.0**:
+**2026.12.8** zmienia wszystkie pięć szablonów i ich tematy. Zastąp całą piątkę, ustaw tematy podane na stronie [konfiguracji e-maili](/pl/email-setup/) i potwierdź to na **Pulpicie** administratora.
+
+Po aktualizacji do **2026.12.0 lub nowszej**:
 
 1. W Supabase **Authentication → Emails → Templates** zapisz prywatną kopię obecnej treści i tematu wszystkich pięciu szablonów, zanim coś zmienisz. Przechowuj ją poza repozytorium, z dostępem wyłącznie dla operatora. Porównaj teksty zmienione dla sklepu z nowymi plikami.
 2. Z **tego samego wydania, które zainstalowałeś**, zastąp pełną treść według tabeli plik → szablon na stronie [konfiguracji e-maili](/pl/email-setup/). Użyj katalogu `supabase/templates/` z paczki wydania lub otagowanych źródeł. Zaktualizuj zarówno **Confirm sign up** (`confirmation.html`), jak i **Magic link** (`magic-link.html`): nowy i istniejący odbiorca korzystają z różnych szablonów. Zachowaj dostarczone linki logowania oraz warunki `access_on_placement`. Ponowne wgranie identycznej treści jest bezpieczne. Nie zmieniaj SMTP, transportu ani pozostałych ustawień Auth.
@@ -136,7 +138,8 @@ zmieniła.
 Przed zatrzymaniem aplikacji aktualizator włącza przerwę techniczną.
 Usuwa swój plik `<stack>/admin-panel/MAINTENANCE` po zakończeniu próby.
 Plik zostaje, jeśli wynik migracji jest nieznany (`migration_state_unknown`)
-albo nie udało się przywrócić plików aplikacji.
+albo nie udało się dokończyć przywracania poprzedniej wersji.
+W drugim przypadku ponów aktualizację lub powrót bazy.
 Aktualizator pozostawia też plik utworzony przez sprzedawcę.
 Zobacz [Przerwa w działaniu](/pl/maintenance/).
 

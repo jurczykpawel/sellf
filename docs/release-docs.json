@@ -2791,5 +2791,6 @@
   "6fe63d651426c670a375c5b1fa5e58a388069315": ["ui-upgrades.md"],
   "a7377878fa4b57894a05e37aa846a3099d4544eb": ["ui-upgrades.md"],
   "05a4ad69023ea9c452c28e230581a4ecbc614cc0": ["none — rare failures while the updater itself fails to write or remove a file; the documented steps already describe the result"],
-  "502a968d318896e548aef97bfdf146e5fb3bdf9a": ["none — a marker the updater cannot remove; the documented steps already describe the maintenance page"]
+  "502a968d318896e548aef97bfdf146e5fb3bdf9a": ["none — a marker the updater cannot remove; the documented steps already describe the maintenance page"],
+  "626cdc492cde57cb8bff77b20dbd3020de930c8f": ["ui-upgrades.md"]
 }
