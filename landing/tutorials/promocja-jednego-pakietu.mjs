@@ -1,5 +1,6 @@
 /** Film and pictures of the post: a weekend sale price on the middle option, then the choice page on a phone and the checkout. */
 import sharp from 'sharp';
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 
 const phone = { width: 390, height: viewport.height };
@@ -118,6 +119,7 @@ function nextSunday() {
 
 /** The film is 16:9: a phone-wide window stands in the middle of it, pictures for the text stay as the phone shows them. */
 async function asPhone(r) {
+  if (pion) return; // the vertical film is a phone already
   await r.page.setViewportSize(phone);
   const screenshot = r.page.screenshot.bind(r.page);
   r.page.screenshot = async (options) => {

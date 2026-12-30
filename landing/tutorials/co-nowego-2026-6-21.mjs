@@ -49,6 +49,14 @@ export default {
       },
       async run(r, { locale, data, m }) {
         const create = r.page.getByRole('button', { name: m('admin.products.add') }).first();
+        // The new product's address preview carries the recording machine; swapped before it is painted.
+        await r.page.addInitScript(() => new MutationObserver(() => {
+          const dialog = document.querySelector('[role="dialog"]');
+          if (!dialog) return;
+          const walk = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+          for (let node; (node = walk.nextNode()); )
+            if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
+        }).observe(document, { subtree: true, childList: true, characterData: true }));
         await r.go(`/${locale}/dashboard/products`, create);
         await r.click(create, { wide: true });
         const group = r.page.getByRole('dialog').getByRole('group', { name: m('admin.products.form.scenario.title') });
