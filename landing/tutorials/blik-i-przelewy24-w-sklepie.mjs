@@ -24,11 +24,12 @@ export default {
       },
       async run(r, { locale, data, m }) {
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
+        const settingsQuiet = watchPosts(r.page);
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
         await r.page.locator('label').filter({ hasText: m('settings.paymentMethods.mode.customDescription') }).waitFor({ timeout: 60_000 });
         // The development build loads the settings twice, and the second answer would undo a choice made before it.
-        await r.page.waitForLoadState('networkidle');
+        await settingsQuiet();
         await r.look(r.page.getByRole('heading', { name: m('settings.paymentMethods.title') }));
       },
     },
@@ -110,6 +111,18 @@ export default {
     },
   ],
 };
+
+/** Resolves once no server action has run for 3 s. `networkidle` cannot tell: it stays reached after the first load of the page. */
+function watchPosts(page) {
+  const open = new Set();
+  let last = Date.now();
+  page.on('request', (request) => { if (request.method() === 'POST') { open.add(request); last = Date.now(); } });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, (request) => { if (open.delete(request)) last = Date.now(); });
+  return async () => {
+    for (const start = Date.now(); open.size || Date.now() - last < 3000; await page.waitForTimeout(200))
+      if (Date.now() - start > 90_000) throw new Error('The settings never stopped loading');
+  };
+}
 
 async function setAutomatic(db) {
   const { error } = await db.from('payment_method_config').update({ config_mode: 'automatic', custom_payment_methods: [], payment_method_order: [] }).eq('id', 1);
