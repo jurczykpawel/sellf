@@ -1,12 +1,9 @@
 /** Film and pictures of the post: a guest list that takes a purchase from the shop and rejects a made-up one. */
-import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { resolve4, resolveNs, Resolver } from 'node:dns/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { QUICK_TUNNEL_URL, tunnelPlan } from '../../admin-panel/scripts/cloudflared-tunnel.ts';
 import { nameShop } from './alternatywa-dla-kajabi.mjs';
 import { buy } from './skad-przychodza-kupujacy.mjs';
 
@@ -65,7 +62,7 @@ export default {
         await r.type(url, data.url);
         const event = r.page.locator('#webhook-events label').filter({ hasText: 'purchase.completed' });
         await r.click(event, { act: () => event.locator('input').check() });
-        await r.shot(this.shot.name, [url.locator('xpath=..'), event], 14, 440);
+        await r.shot(this.shot.name, [url.locator('xpath=..'), event], 14); // the wide window lists the events in two columns
       },
     },
     {
@@ -147,8 +144,10 @@ async function codeOfThePost() {
   return import(pathToFileURL(file).href);
 }
 
-/** Olek's guest list behind a temporary public https address, as in scripts/tutorial/tunnel.mjs. */
+/** Olek's guest list behind a temporary public https address. */
 async function guestList() {
+  const url = process.env.GUEST_LIST_URL;
+  if (!url) throw new Error(`Set GUEST_LIST_URL to the address printed by: cloudflared tunnel --url http://127.0.0.1:${port}`);
   const { isFromShop } = await codeOfThePost();
   const server = createServer((request, response) => {
     let body = '';
@@ -176,35 +175,10 @@ async function guestList() {
     });
   });
   await new Promise((done) => server.listen(port, done));
-  const plan = tunnelPlan(undefined, `http://127.0.0.1:${port}`);
-  const child = spawn('cloudflared', plan.args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  child.stdout.on('data', (chunk) => (log += chunk));
-  child.stderr.on('data', (chunk) => (log += chunk));
-  const close = () => {
-    child.kill();
-    server.close();
-    plan.dispose();
-  };
-  // The DNS record appears minutes late; asking the system resolver before that caches "no such host".
-  const authority = new Resolver();
-  let published = false;
-  for (const deadline = Date.now() + 360_000; Date.now() < deadline && child.exitCode === null; await new Promise((done) => setTimeout(done, 2000))) {
-    const url = log.match(QUICK_TUNNEL_URL)?.[0];
-    if (!url) continue;
-    const host = new URL(url).hostname;
-    try {
-      if (!published) {
-        authority.setServers(await resolve4((await resolveNs(host.split('.').slice(1).join('.')))[0]));
-        await authority.resolve4(host);
-        published = true;
-      }
-      await resolve4(host);
-      if ((await fetch(url, { signal: AbortSignal.timeout(5000) })).ok) return { url, close };
-    } catch {
-      // not published yet
-    }
+  // One quick tunnel serves every attempt and both languages: Cloudflare refuses a new address for each recording.
+  for (const deadline = Date.now() + 60_000; Date.now() < deadline; await new Promise((done) => setTimeout(done, 2000))) {
+    if (await fetch(url, { signal: AbortSignal.timeout(5000) }).then((answer) => answer.ok, () => false)) return { url, close: () => server.close() };
   }
-  close();
-  throw new Error(`No public address for the guest list: ${log.slice(-600)}`);
+  server.close();
+  throw new Error(`The guest list does not answer at ${url}`);
 }

@@ -26,18 +26,18 @@ A webhook is a message your store sends by itself after a purchase, to your syst
 1. Open **Webhook Integrations** and click **Add Endpoint**.
 2. Enter your list’s address and tick **Purchase Completed**.
 
-   <figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/endpoint.webp" alt="A new webhook with the guest list address and the Purchase Completed event" width="931" height="480" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/endpoint.webp" alt="A new webhook with the guest list address and the Purchase Completed event" width="1440" height="1453" loading="lazy"></figure>
 
 3. After creating it, copy the **Signing Secret** and give it to your developer. You see it in full only once.
 4. Click **Send Test** to check that your system accepts the message.
 
 Webhooks work after [registering your store for free](/en/#pricing). After buying a ticket, the person appears on the list:
 
-<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/lista.webp" alt="The guest list with the buyer added after buying a ticket" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/lista.webp" alt="The guest list with the buyer added after buying a ticket" width="936" height="494" loading="lazy" class="phone"></figure>
 
 And here somebody sent a made-up purchase message to the same address:
 
-<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/odrzucone.webp" alt="The guest list with a rejected: bad signature entry" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/en/odrzucone.webp" alt="The guest list with a rejected: bad signature entry" width="936" height="641" loading="lazy" class="phone"></figure>
 
 ## What should you ask your developer?
 

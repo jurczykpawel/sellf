@@ -27,18 +27,18 @@ Webhook to wiadomość, którą sklep sam wysyła po zakupie na adres Twojego sy
 1. Otwórz **Integracje Webhook** i kliknij **Dodaj Endpoint**.
 2. Wpisz adres swojej listy i zaznacz **Zakup zakończony**.
 
-   <figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/endpoint.webp" alt="Nowy webhook z adresem listy gości i zdarzeniem Zakup zakończony" width="931" height="480" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/endpoint.webp" alt="Nowy webhook z adresem listy gości i zdarzeniem Zakup zakończony" width="1440" height="1489" loading="lazy"></figure>
 
 3. Po utworzeniu skopiuj **Sekret Podpisu** i przekaż go programiście. W całości widzisz go tylko raz.
 4. Kliknij **Wyślij Test**, żeby zobaczyć, czy system przyjmuje wiadomość.
 
 Webhooki działają po [darmowej rejestracji sklepu](/#pricing). Po zakupie biletu osoba pojawia się na liście:
 
-<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/lista.webp" alt="Lista gości z dopisaną kupującą po zakupie biletu" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/lista.webp" alt="Lista gości z dopisaną kupującą po zakupie biletu" width="936" height="494" loading="lazy" class="phone"></figure>
 
 A tu ktoś wysłał na ten sam adres zmyśloną wiadomość o zakupie:
 
-<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/odrzucone.webp" alt="Lista gości z wpisem odrzucone: zły podpis" width="931" height="480" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/czy-webhook-o-zakupie-jest-prawdziwy/pl/odrzucone.webp" alt="Lista gości z wpisem odrzucone: zły podpis" width="936" height="641" loading="lazy" class="phone"></figure>
 
 ## O co zapytać programistę?
 
