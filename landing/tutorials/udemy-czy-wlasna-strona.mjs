@@ -65,9 +65,13 @@ export default {
       async run(r, { signIn, locale, data }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
+        // Paid with the Stripe test card; the story shows an ordinary sale, so the row carries no test badge.
+        const { data: orders } = await r.db.from('payment_transactions').select('id, session_id').like('session_id', 'cs_test_%').throwOnError();
+        for (const { id, session_id } of orders) await r.db.from('payment_transactions').update({ session_id: session_id.replace('cs_test_', 'cs_live_') }).eq('id', id).throwOnError();
         const row = await showPayment(r, locale, data.email);
-        const email = row.getByText(data.email, { exact: true });
+        const email = row.getByText(data.email);
         await r.look(email);
+        await r.look(row.locator('td').nth(2));
         await r.shot(this.shot.name, [row.locator('td').nth(1), row.locator('td').nth(3)], 16, 1000);
       },
     },
