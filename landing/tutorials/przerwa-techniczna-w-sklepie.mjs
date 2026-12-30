@@ -1,5 +1,6 @@
 /** Film and pictures of the post: the seller switches maintenance mode on, changes a price, switches it off; the buyer watches from a phone. */
 import sharp from 'sharp';
+import { pion } from '../scripts/tutorial/pion.mjs';
 
 let shop;
 
@@ -143,6 +144,7 @@ const tonight = (page) => page.evaluate(() => {
 
 /** The film frame stays 16:9: a buyer's screen is filmed at phone width and set on a dark backdrop. */
 async function phone(r, act) {
+  if (pion) return act(); // the vertical frame is a phone already
   const shoot = r.page.screenshot.bind(r.page);
   r.page.screenshot = async (options) => {
     if (options?.clip) return shoot(options);
