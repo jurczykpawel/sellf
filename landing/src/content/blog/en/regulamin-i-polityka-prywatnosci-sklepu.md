@@ -38,9 +38,9 @@ The addresses are saved, and your shop pages /terms and /privacy now lead to the
 
 In Poland a buyer of a file has 14 days to withdraw unless they expressly agree to delivery before that, know they lose the right, and get a confirmation. The consumer office [UOKiK](https://prawakonsumenta.uokik.gov.pl/prawo-odstapienia-od-umowy/wylaczenia-prawa-do-odstapienia/) describes it (checked December 30, 2026). Elsewhere, ask your lawyer. In the product editor, under the cart data, tick **Require consent to immediate delivery**.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/kasa.webp" alt="Checkout with the terms agreement and the consent box for immediate delivery" width="1440" height="2000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/en/kasa.webp" alt="Checkout with both boxes ticked: the terms and immediate delivery" width="1440" height="2000" loading="lazy" class="phone"></figure>
 
-The buyer cannot pay without ticking it, and the shop emails a confirmation. Sell this product through the product page, because the embedded checkout cannot show the box. When money has to go back, read [handling refunds](/en/blog/przyjmowanie-zwrotow/).
+The buyer can pay only after ticking both boxes, the terms and immediate delivery. Then the shop emails a confirmation. Sell this product through the product page, because the embedded checkout cannot show the box. When money has to go back, read [handling refunds](/en/blog/przyjmowanie-zwrotow/).
 
 ## What should you check before you publish?
 

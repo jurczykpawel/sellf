@@ -12,7 +12,7 @@ cover:
   result: "Regulamin gotowy"
 ---
 
-Regulamin sklepu z produktami cyfrowymi możesz w Sellfie wygenerować z danych firmy: jednym przyciskiem dostajesz wzór regulaminu i polityki prywatności. Przed startem przeczytaj je i dopasuj albo daj prawnikowi. Masz własne dokumenty, to wklejasz do nich link.
+Regulamin sklepu z produktami cyfrowymi możesz w Sellfie wygenerować z danych firmy: jednym przyciskiem dostajesz wzór regulaminu i polityki prywatności, który przed startem czytasz i dopasowujesz albo dajesz prawnikowi. Masz własne dokumenty? Wklejasz do nich link.
 
 <figure class="film">
 <player-stack src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/film-pl.mp4" poster="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/film-pl.webp" title="Wzór regulaminu w sklepie Alicji"></player-stack>
@@ -37,9 +37,9 @@ Tu widać, że oba dokumenty są opublikowane. Po zmianie w sklepie, na przykła
 
 Przy pliku klient ma 14 dni na odstąpienie, chyba że przed dostawą wyraźnie się na nią zgodzi, wie, że traci to prawo, i dostanie potwierdzenie. Opisuje to [UOKiK](https://prawakonsumenta.uokik.gov.pl/prawo-odstapienia-od-umowy/wylaczenia-prawa-do-odstapienia/) (sprawdzone 30.12.2026). W edycji produktu, w części **Dane w koszyku**, zaznacz **Wymagaj zgody na natychmiastową dostawę**.
 
-<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/kasa.webp" alt="Kasa z polem zgody na regulamin i polem zgody na natychmiastową dostawę" width="1440" height="2000" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/regulamin-i-polityka-prywatnosci-sklepu/pl/kasa.webp" alt="Kasa z zaznaczoną zgodą na regulamin i na natychmiastową dostawę" width="1440" height="2000" loading="lazy" class="phone"></figure>
 
-Klient musi zaznaczyć pole, żeby zapłacić, a sklep wysyła potwierdzenie mailem. Taki produkt sprzedajesz przez stronę produktu, bo okienko na cudzej stronie tego pola nie pokazuje. Gdy to pieniądze mają wrócić, czytaj o [przyjmowaniu zwrotów](/blog/przyjmowanie-zwrotow/).
+Klient płaci dopiero, gdy zaznaczy oba pola: regulamin i natychmiastową dostawę. Potem sklep wysyła potwierdzenie mailem. Taki produkt sprzedajesz przez stronę produktu, bo okienko na cudzej stronie tego pola nie pokazuje. Jak oddać pieniądze, przeczytasz w [przyjmowaniu zwrotów](/blog/przyjmowanie-zwrotow/).
 
 ## Co przeczytać, zanim opublikujesz regulamin?
 

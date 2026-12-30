@@ -7,16 +7,18 @@ const settings = (locale, tab) => `/${locale}/dashboard/settings?tab=${tab}`;
 
 export default {
   data: {
-    pl: { shop: 'Pracownia Alicji', slug: 'ebook-o-ziolach', name: 'E-book o ziołach', currency: 'PLN', price: 39, buyer: 'ola@example.com' },
-    en: { shop: 'Alice’s Studio', slug: 'herb-ebook', name: 'Herb e-book', currency: 'USD', price: 12, buyer: 'olivia@example.com' },
+    pl: { shop: 'Pracownia Alicji', slug: 'ebook-o-ziolach', name: 'E-book o ziołach', currency: 'PLN', price: 39, buyer: 'ola@example.com', company: 'Alicja Przykład Studio', street: 'Przykładowa', city: 'Poznań', postal: '60-001', contact: 'kontakt@example.com' },
+    en: { shop: 'Alice’s Studio', slug: 'herb-ebook', name: 'Herb e-book', currency: 'USD', price: 12, buyer: 'olivia@example.com', company: 'Alice Example Studio', street: 'Sample Street', city: 'Austin', postal: '73301', contact: 'contact@example.com' },
   },
 
   async seed(db, data) {
-    const { shop, slug, name, currency, price } = data;
-    await db.from('shop_config').update({
-      shop_name: shop, default_currency: currency, country: currency === 'USD' ? 'US' : 'PL', contact_email: 'kontakt@example.com',
-      legal_form: 'jdg', company_legal_name: 'Alicja Przykład Studio', company_street: 'Przykładowa', company_building_no: '5', company_city: 'Poznań', company_postal: '60-001',
-    }).not('id', 'is', null).throwOnError();
+    const { shop, slug, name, currency, price, company, street, city, postal, contact } = data;
+    const config = {
+      shop_name: shop, default_currency: currency, country: currency === 'USD' ? 'US' : 'PL', contact_email: contact,
+      legal_form: 'jdg', company_legal_name: company, company_street: street, company_building_no: '5', company_city: city, company_postal: postal,
+    };
+    const { data: rows } = await db.from('shop_config').update(config).not('id', 'is', null).select('id').throwOnError();
+    if (!rows.length) await db.from('shop_config').insert(config).throwOnError();
     await db.from('products').insert({
       slug, name, currency, price, description: `${shop}. PDF.`, is_active: true, content_delivery_type: 'content',
       content_config: { content_items: [{ id: 'lesson', title: name, order: 0, is_active: true, type: 'download_link', config: { download_url: 'https://example.com/book.pdf', file_name: 'book.pdf' } }] },
@@ -56,7 +58,7 @@ export default {
     {
       say: {
         pl: 'Po chwili otwiera regulamin. To wzór z danymi jej firmy. Czyta go, zanim zaprosi klientów, bo to nie jest porada prawna.',
-        en: 'She also asks buyers to agree to them, so in Payments she switches on Terms of Service Consent.',
+        en: 'She also asks buyers to agree to them, so in Settings, under Payments, she switches on Terms of Service Consent.',
       },
       async run(r, { locale, m }) {
         if (locale === 'pl') {
@@ -73,7 +75,7 @@ export default {
     },
     {
       say: {
-        pl: 'W Płatnościach włącza przełącznik Zgoda na regulamin. Przy e-booku zaznacza jeszcze Wymagaj zgody na natychmiastową dostawę i zapisuje.',
+        pl: 'W Ustawieniach, w zakładce Płatności, włącza Zgoda na regulamin. Przy e-booku zaznacza jeszcze Wymagaj zgody na natychmiastową dostawę i zapisuje.',
         en: 'On the e-book she ticks Require consent to immediate delivery and saves.',
       },
       async run(r, ctx) {
@@ -92,10 +94,10 @@ export default {
     },
     {
       say: {
-        pl: 'Klient w kasie widzi link do regulaminu, a pod nim pole zgody na natychmiastową dostawę. Dopiero gdy je zaznaczy, może zapłacić.',
-        en: 'A buyer sees the link to her terms at checkout, and the consent box below it. The buyer cannot pay without ticking it.',
+        pl: 'Klient w kasie widzi link do regulaminu, a pod nim pole zgody na natychmiastową dostawę. Dopiero gdy zaznaczy oba, może zapłacić.',
+        en: 'A buyer sees the link to her terms at checkout, and the consent box below it. The buyer can pay only after ticking both.',
       },
-      shot: { name: 'kasa', alt: { pl: 'Kasa z polem zgody na regulamin i polem zgody na natychmiastową dostawę', en: 'Checkout with the terms agreement and the consent box for immediate delivery' } },
+      shot: { name: 'kasa', alt: { pl: 'Kasa z zaznaczoną zgodą na regulamin i na natychmiastową dostawę', en: 'Checkout with both boxes ticked: the terms and immediate delivery' } },
       async run(r, { locale, data }) {
         await prepareGuest(r.page, data);
         const email = r.page.getByPlaceholder('you@example.com').first();
@@ -105,7 +107,8 @@ export default {
         await consent.waitFor({ timeout: 120_000 });
         const terms = r.page.locator('a[href="/terms"]').last();
         await r.look(terms);
-        await r.look(consent);
+        await r.click(r.page.locator('label:has(a[href="/terms"]) input[type="checkbox"]').last());
+        await r.click(consent.getByRole('checkbox'));
         await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.name }).first(), consent], 40, 440);
       },
