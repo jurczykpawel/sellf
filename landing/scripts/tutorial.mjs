@@ -79,6 +79,14 @@ try {
       sheet.replaceSync('div.aspect-video.bg-sf-accent-soft:has(> span:empty) { display: none }');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
+    // The product form previews the address of the recording machine.
+    await context.addInitScript(() => new MutationObserver(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return;
+      const walk = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode()); )
+        if (/http:\/\/localhost:\d+/.test(node.data) && !node.parentElement.closest('pre, code')) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
+    }).observe(document, { subtree: true, childList: true, characterData: true }));
     const page = await context.newPage();
     page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
     await acceptAllCookies(page);
