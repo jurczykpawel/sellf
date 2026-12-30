@@ -106,6 +106,22 @@ it('shows a script message for an unlocalized failure without secrets, markup or
 });
 
 it.each([
+  [1, false, true], [1, true, false], [0, false, false],
+] as const)('says when an update cannot be undone (pending=%i, return=%s)', async (pending, returnable, warns) => {
+  const { readFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
+  const { spawnSync } = await import('node:child_process');
+  const source = readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh'), 'utf8');
+  const result = spawnSync('bash', ['-c', `set -eu
+TAG_NAME=v2 HEALTH_OK=true MIGRATION_PENDING_COUNT=${pending} DB_RETURN=${returnable} DB_FILE=/shop/backup.gz
+finish_change() { :; }; save_pm2() { :; }; log() { :; }
+write_progress() { echo "$3"; }
+${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`]);
+  expect(result.status, result.stderr.toString()).toBe(0);
+  expect(result.stdout.toString().trim()).toBe('Upgrade to v2 completed successfully!'
+    + (warns ? ' The updater cannot return the database to the previous version. Backup: /shop/backup.gz' : ''));
+});
+
+it.each([
   ['en', false, 1, ''], ['pl', false, 1, '57014'], ['en', false, 0, ''], ['en', true, 1, ''], ['en', false, 0, '57014'],
 ] as const)('reports PM2 persistence in %s (rollback=%s, save=%i)', async (locale, rollback, save, backup) => {
   const fs = await vi.importActual<typeof import('node:fs')>('node:fs');

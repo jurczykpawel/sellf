@@ -206,6 +206,8 @@ fail_unchanged() {
   installed=$(read_installed_version)
   if [ -n "$app_stopped" ]; then
     message="$message Files and the database were not changed${installed:+ (version ${installed#v} is still installed)}, but PM2 does not confirm that the application is running."
+  elif [ -e "$INSTALL_DIR/.sellf-swap" ]; then
+    message="$message An interrupted update or database return is not finished, so the shop may be stopped. Run the same command or update again to finish it."
   elif [ -n "$installed" ]; then
     message="$message Nothing was changed; the shop is still running version ${installed#v}."
   else
@@ -1881,7 +1883,7 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
         matching_backup && with_return_point; then
         DB_RETURN=true
       elif [ -n "$DB_FILE" ]; then
-        log "Automatic database return unavailable. Backup: $DB_FILE"
+        log "Automatic database return unavailable. Backup: $DB_FILE (the return needs a direct update from $RETURN_FROM with its code backup and an unmodified database schema)"
       fi
     fi
     if [ "$MIGRATION_ERRORS" -ne 0 ]; then :
@@ -2019,7 +2021,11 @@ if [ "$HEALTH_OK" = "true" ]; then
   finish_change success
   save_code=""
   save_pm2 || save_code=pm2_save_failed
-  write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!" "$save_code"
+  done_message="Upgrade to ${TAG_NAME} completed successfully!"
+  if [ "${MIGRATION_PENDING_COUNT:-0}" -gt 0 ] && [ "${DB_RETURN:-false}" != true ]; then
+    done_message+=" The updater cannot return the database to the previous version.${DB_FILE:+ Backup: $DB_FILE}"
+  fi
+  write_progress "done" 100 "$done_message" "$save_code"
   log "Upgrade complete! Version: $TAG_NAME"
 else
   log "ERROR: $START_ERROR — rolling back!"
