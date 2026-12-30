@@ -2798,5 +2798,6 @@
   "53ed98e336a32f02c7cb8c2653d223e9b99b30f0": ["none — the updater keeps its own script with a link instead of a copy; the seller sees no difference"],
   "cf407bca6723c2f2881c9838a110709f668df148": ["none — clearer updater wording; the update guide already says when the database cannot be returned and how to finish an interrupted update"],
   "929b582627f4febeebbc54e71c9c05795359f84d": ["none — small fixes to the lesson list, video card and message time; the course pages describe none of them"],
-  "c5db9f427f8f75e94cc0bcf3e89d49a1c90e9d2b": ["none — makes the events match what the webhook guide already says about a refunded renewal, plus one screen background"]
+  "c5db9f427f8f75e94cc0bcf3e89d49a1c90e9d2b": ["none — makes the events match what the webhook guide already says about a refunded renewal, plus one screen background"],
+  "d4d80860e3abb30a116fba3622957bf17e73ffce": ["custom-checkout.md"]
 }
