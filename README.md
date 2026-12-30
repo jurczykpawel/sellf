@@ -104,6 +104,8 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Storefront templates and per-product offer pages, composed in the panel or through the API; Pro unlocks the premium templates
 - Six-section product editor with starting scenarios and guided tutorials
 - Buyer materials: video, downloads, external links and Markdown text: [Product materials](https://docs.sellf.app/configuration/#product-materials)
+- Courses: sections and lessons built from the product materials, in Polish and English, also editable through the API and MCP: [Course content](https://docs.sellf.app/course-content/)
+- Your logo and shop name in the panel and sign-in emails: [Shop name and logo](https://docs.sellf.app/configuration/#shop-name-and-logo)
 - Rich descriptions with Markdown support
 
 </details>
