@@ -122,7 +122,8 @@ export function recorder(page, { shotsDir, db }) {
     },
     async type(target, text) {
       const act = async () => {
-        await target.first().click();
+        // At the left edge: a status icon can cover the middle of a narrow field.
+        await target.first().click({ position: { x: 8, y: 8 } });
         await target.first().fill('');
       };
       await this.click(target, { act });
