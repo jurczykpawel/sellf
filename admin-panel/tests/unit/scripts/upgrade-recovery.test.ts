@@ -350,6 +350,7 @@ it.concurrent('a return whose marker cannot be removed keeps the command that fi
   s.write('install/public/logo', 'mine');
   await s.run('restore');
   expect(s.read('install/public/logo')).toBe('mine');
+  expect(s.has('install/scripts/upgrade.sh.current')).toBe(false);
 });
 
 it.concurrent('leaves the folders the seller keeps next to supabase/', async test => {

@@ -1372,10 +1372,12 @@ rollback_code() {
     DB_MESSAGE=" Database remains upgraded. The shop is running $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
   fi
   log "Previous code restored.${DB_MESSAGE:-}"
-  # While the marker is left, only the current runner can finish the change: keep it at hand.
-  mkdir -p "$TMP_DIR/current/scripts" && cp "$INSTALL_DIR/scripts/upgrade.sh" "$TMP_DIR/current/scripts/" || true
+  # While the marker is left, only the current runner can finish the change. A link needs no disk space.
+  local runner="$INSTALL_DIR/scripts/upgrade.sh"
+  ln -f "$runner" "$runner.current" 2>/dev/null || true
   install_runner "$BACKUP_DIR" || return 1
-  finish_change "$@" || { [ ! -e "$SWAP_FILE" ] || install_runner "$TMP_DIR/current"; return 1; }
+  finish_change "$@" || { [ ! -e "$SWAP_FILE" ] || mv -f "$runner.current" "$runner"; return 1; }
+  rm -f "$runner.current" || true
 }
 
 # Replaces the application files with those in $1. supabase/ changes by rename, so an interrupted
