@@ -1169,7 +1169,7 @@ if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
 fi
 if [ "${MANUAL_RETURN:-false}" = true ]; then
   if [ "$APPLIED_STATE" != ok ] || ! matching_backup ||
-    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?${RETURN_TO//./\\.}(-rc\\.[0-9]+)?$" "$INSTALL_DIR/version.txt"; }; then
+    { [ "${RESTORE_CODE:-false}" != true ] && ! grep -Eq "^v?(${RETURN_TO//./\\.}(-rc\\.[0-9]+)?|${RETURN_FROM//./\\.})$" "$INSTALL_DIR/version.txt"; }; then
     echo "Missing matching database or $RETURN_FROM code backup." >&2
     exit 1
   fi
@@ -1372,8 +1372,9 @@ rollback_code() {
     DB_MESSAGE=" Database remains upgraded. The shop is running $RETURN_FROM. Your orders are safe. Run the update again.${DB_MESSAGE#*upgraded.}"
   fi
   log "Previous code restored.${DB_MESSAGE:-}"
-  install_runner "$BACKUP_DIR" || return 1
-  finish_change "$@"
+  # Until the marker is gone only the current runner can finish the change.
+  finish_change "$@" || return 1
+  install_runner "$BACKUP_DIR"
 }
 
 # Replaces the application files with those in $1. supabase/ changes by rename, so an interrupted
@@ -1448,7 +1449,7 @@ end_change() {
     write_failure migration_state_unknown "$message" ${details[@]+"${details[@]}"} maintenance_file "$MAINTENANCE_FILE"
     [ "${MANUAL_RETURN:-false}" != true ] || echo "$message Run the command again when the registry is available." >&2
   elif [ "$status" = 0 ]; then
-    rollback_code success || { status=1; echo "Previous version startup was not confirmed." >&2; }
+    rollback_code success || { status=1; echo "The return did not finish. Check 'pm2 status $PM2_NAME' and $LOG_FILE, then run the command again." >&2; }
   else
     rollback_code || started=false
     version=$(read_installed_version)

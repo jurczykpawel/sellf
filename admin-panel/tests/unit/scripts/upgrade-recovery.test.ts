@@ -19,7 +19,7 @@ for (const retry of ['failedStop', 'failedTrial', 'failedExport', 'missingServer
   cases.push({ at: 'swapped', manual: false, retry });
 }
 for (const manual of [false, true]) for (const retry of ['success', 'restore']) {
-  if (!manual || retry === 'success') cases.push({ at: 'unmarked', manual, retry });
+  cases.push({ at: 'unmarked', manual, retry });
 }
 const interrupts = ['TERM', 'HUP'].flatMap(how => points.map(point => ({ ...point, how })));
 
@@ -207,7 +207,7 @@ it.concurrent.for(cases)('recovers after SIGKILL at $at (return: $manual) with $
   expect(killed.signal, killed.stderr).toBe('SIGKILL');
   expect(versions('install/.backup')).toEqual([pair.from]);
   expect.soft(has('install/.sellf-swap')).toBe(at !== 'unmarked');
-  if (manual && at !== 'unmarked') expect.soft(read('install/scripts/upgrade.sh')).toBe(pair.to);
+  if (manual) expect.soft(read('install/scripts/upgrade.sh')).toBe(pair.to);
   const applied = manual ? ['linked', 'export', 'stopped'].includes(at) : ['committed', 'deleted', 'healthy', 'unmarked'].includes(at);
   expect(read('db')).toBe(applied ? pair.to : pair.from);
   // The 12.7 runner does not know this return. The seller repeats the update there.
@@ -332,6 +332,19 @@ it.concurrent('keeps the maintenance page while the marker of the change cannot 
   expect(s.has('install/MAINTENANCE')).toBe(true);
   expect(await s.run('success')).toMatchObject({ status: 0 });
   expectSettled(test, s, pair.to);
+  expect(s.has('install/MAINTENANCE')).toBe(false);
+});
+
+it.concurrent('a return whose marker cannot be removed keeps the command that finishes it', async test => {
+  const s = shop(test), { expect } = test;
+  await s.run('success');
+  const result = await s.run('restore', 'unmarking', 'FAIL');
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('run the command again');
+  expect(s.has('install/.sellf-swap') && s.has('install/MAINTENANCE')).toBe(true);
+  expect(s.read('install/scripts/upgrade.sh')).toBe(pair.to);
+  expect(await s.run('restore')).toMatchObject({ status: 0 });
+  expectSettled(test, s, pair.from);
   expect(s.has('install/MAINTENANCE')).toBe(false);
 });
 
