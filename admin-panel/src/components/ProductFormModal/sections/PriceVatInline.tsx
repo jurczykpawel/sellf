@@ -68,6 +68,15 @@ export function PriceVatInline({
     return [round(price), round(price * 1.5), round(price * 2)];
   };
 
+  // Amounts that differ from the automatic ones for the current price were set by the seller,
+  // now or in an earlier edit: from then on a price change leaves them alone.
+  const keepSellerAmounts = () => {
+    if (!formData.allow_custom_price) return;
+    const price = latestPriceRef.current;
+    if (formData.custom_price_min !== getDefaultMin(price)) minManuallyEdited.current = true;
+    if (String(formData.custom_price_presets) !== String(getDefaultPresets(price))) presetsManuallyEdited.current = true;
+  };
+
   const handleCurrencyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const currency = e.target.value;
     if (priceDisplayValue !== '') {
@@ -91,6 +100,7 @@ export function PriceVatInline({
 
   const handlePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputValue = e.target.value;
+    keepSellerAmounts();
 
     if (fieldErrors.price && setFieldErrors) {
       setFieldErrors(prev => { const next = { ...prev }; delete next.price; return next; });
@@ -195,7 +205,7 @@ export function PriceVatInline({
         <span className="text-xs text-sf-muted">
           {formData.custom_price_min === 0
             ? t('customPricing.freeOptionHint')
-            : `(${t('customPricing.stripeMinimum')})`}
+            : `(${t('customPricing.stripeMinimum', { min: formatPrice(minimumChargeAmount(formData.currency), formData.currency, locale) })})`}
         </span>
       </div>
 

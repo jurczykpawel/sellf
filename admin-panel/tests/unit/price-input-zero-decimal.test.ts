@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,7 @@ let latest: ProductFormData;
 function Harness({ currency, initial }: { currency: string; initial?: Partial<ProductFormData> }) {
   const [formData, setFormData] = useState<ProductFormData>({ ...initialFormData, currency, ...initial });
   const [display, setDisplay] = useState('');
-  latest = formData;
+  useEffect(() => { latest = formData; }, [formData]);
   return createElement(PriceVatInline, {
     formData,
     setFormData,
@@ -67,6 +67,22 @@ describe('price input never changes the typed magnitude', () => {
     });
     expect(latest.price).toBe(0);
     expect(screen.getByRole('alert').textContent).toBe('fractionNotAllowed');
+  });
+});
+
+describe('pay-what-you-want amounts when the price changes', () => {
+  const saved = { price: 20, allow_custom_price: true };
+
+  it('keeps the minimum and buttons a seller saved earlier', () => {
+    render(createElement(Harness, { currency: 'PLN', initial: { ...saved, custom_price_min: 5, custom_price_presets: [5, 10, 25] } }));
+    for (const v of ['', '3', '30']) type(v);
+    expect(latest).toMatchObject({ price: 30, custom_price_min: 5, custom_price_presets: [5, 10, 25] });
+  });
+
+  it('keeps following the price while they are the automatic amounts', () => {
+    render(createElement(Harness, { currency: 'PLN', initial: { ...saved, custom_price_min: 10, custom_price_presets: [20, 30, 40] } }));
+    for (const v of ['', '3', '30']) type(v);
+    expect(latest).toMatchObject({ price: 30, custom_price_min: 15, custom_price_presets: [30, 45, 60] });
   });
 });
 

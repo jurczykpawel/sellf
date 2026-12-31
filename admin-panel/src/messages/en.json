@@ -2570,7 +2570,7 @@
           "allowCustomPriceHelp": "Enable flexible pricing where customers decide how much to pay",
           "minimumPrice": "Minimum Price",
           "suggestedPriceHint": "The price above becomes the suggested amount. Customer can enter any amount above the minimum.",
-          "stripeMinimum": "Stripe min. 0.50",
+          "stripeMinimum": "Stripe min. {min}",
           "freeOptionHint": "Customer can get this product for free",
           "showPresets": "Show buttons with predefined amounts",
           "showPresetsHelp": "Display suggested amounts as quick-select buttons on checkout",

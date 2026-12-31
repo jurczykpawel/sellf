@@ -2570,7 +2570,7 @@
           "allowCustomPriceHelp": "Włącz elastyczne ceny, gdzie klient sam decyduje ile płaci",
           "minimumPrice": "Cena minimalna",
           "suggestedPriceHint": "Cena powyżej staje się sugerowaną kwotą. Klient może wpisać dowolną kwotę powyżej minimum.",
-          "stripeMinimum": "Stripe min. 0,50",
+          "stripeMinimum": "Stripe min. {min}",
           "freeOptionHint": "Klient może odebrać produkt za darmo",
           "showPresets": "Pokaż przyciski z predefiniowanymi kwotami",
           "showPresetsHelp": "Wyświetl sugerowane kwoty jako przyciski szybkiego wyboru na stronie checkout",
