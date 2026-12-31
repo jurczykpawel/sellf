@@ -79,7 +79,14 @@ export default {
         const open = r.page.getByText(m('paymentStatus.openPurchase'), { exact: true });
         const act = async () => {
           await button.click();
-          await text.or(open).first().waitFor({ timeout: 180_000 });
+          // A first sign-in after a purchase asks the buyer to confirm the details from the order.
+          const details = r.page.getByRole('button', { name: m('guestDetails.confirm') });
+          // It can open a moment after the page, or ignore a click made too early: go on after 15 quiet seconds.
+          for (let second = 0, quiet = 0; second < 180 && quiet < 15; second++) {
+            if (await details.isVisible()) { await details.click().catch(() => {}); quiet = 0; }
+            else quiet = (await text.or(open).first().isVisible()) ? quiet + 1 : 0;
+            await r.page.waitForTimeout(1000);
+          }
           if (await open.isVisible()) await open.click();
           await text.first().waitFor({ timeout: 180_000 });
         };

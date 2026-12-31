@@ -2,6 +2,8 @@
 const slug = 'course';
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: { buyer: 'kadry@example.com', name: 'Angielski dla firm', price: 600, currency: 'PLN', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'], first: 'Ewa', last: 'Kowal', people: [['Anna', 'Nowak'], ['Piotr', 'Lis'], ['Ola', 'Wilk'], ['Jan', 'Kos'], ['Marta', 'Sowa']] },
     en: { buyer: 'hr@example.com', name: 'Business English course', price: 150, currency: 'USD', company: ['Sample Company', 'Rynek 1', '00-001', 'Sampleton'], first: 'Emma', last: 'Cole', people: [['Anna', 'Novak'], ['Peter', 'Fox'], ['Olivia', 'Wood'], ['John', 'Hawk'], ['Martha', 'Owl']] },

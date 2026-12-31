@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: a price changes while a client pays; she pays the price she saw and the order is completed. */
 import { recorder, scale, viewport } from '../scripts/tutorial/record.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
@@ -11,6 +12,11 @@ async function sellerView(r, locale) {
     const { acceptAllCookies } = await import('../../admin-panel/tests/helpers/consent.ts');
     const context = await r.page.context().browser().newContext({ viewport, deviceScaleFactor: scale, locale: locale === 'en' ? 'en-US' : locale, timezoneId: 'Europe/Warsaw', baseURL: new URL(r.page.url()).origin });
     await context.route('**/api/v1/system/update-check*', (route) => route.fulfill({ status: 503 }));
+    // Vertical cut: the product form previews the address of the recording machine.
+    if (pion) await context.addInitScript(() => new MutationObserver(() => {
+      const walk = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode()); ) if (/http:\/\/localhost:\d+/.test(node.data)) node.data = node.data.replace(/http:\/\/localhost:\d+/g, 'https://shop.example.com');
+    }).observe(document, { subtree: true, childList: true }));
     const page = await context.newPage();
     await acceptAllCookies(page);
     await setAuthSession(page, 'marta@example.com', 'example-password-1');

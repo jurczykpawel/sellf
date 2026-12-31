@@ -1,4 +1,6 @@
 /** Film and picture of the post: what a sale looks like in Sellf (the product, the payment, the order with the full amount). */
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
@@ -60,6 +62,7 @@ export default {
         // The visit in step 2 left an unpaid attempt; the film is about the paid order only.
         const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
         if (error) throw error;
+        if (pion) await asLiveOrders(r.db);
         const customer = r.page.locator('tbody').getByText('anna@example.com').first();
         await r.go(`/${locale}/dashboard/payments`, customer);
         const row = customer.locator('xpath=ancestor::tr[1]');

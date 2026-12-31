@@ -1,9 +1,13 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { nameShop } from './alternatywa-dla-kajabi.mjs';
 /** Film and pictures of the post: a town office orders five seats for a school by bank transfer, the seller marks the payment. */
 const slug = 'training';
 const email = 'urzad@example.com';
 const account = 'PL61 1090 1014 0000 0712 1981 2874';
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: {
       name: 'Szkolenie z obsługi mieszkańców', holder: 'Tomek Szkolenia', first: 'Anna', last: 'Nowak',
@@ -17,7 +21,9 @@ export default {
     },
   },
 
-  async seed(db, { name }) {
+  async seed(db, { name, holder }) {
+    // Vertical cut: the first frame shows the shop's name, and the seller here is not Ania.
+    if (pion) await nameShop(db, holder);
     const { error } = await db.from('products').insert({
       name, slug, price: 400, currency: 'PLN', description: name, is_active: true, vat_rate: 23,
       checkout_profile: {
@@ -113,6 +119,8 @@ export default {
         };
         await r.click(submit, { act, wide: true });
         await r.look(instructions);
+        // Vertical cut: hold the transfer details while the voice names them.
+        if (pion) for (let i = 0; i < 4; i++) await r.look(instructions);
         await r.shot(this.shot.name, [instructions], 8, 390);
       },
     },

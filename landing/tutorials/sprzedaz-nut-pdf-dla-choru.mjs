@@ -1,4 +1,6 @@
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: { slug: 'koleda', name: 'Śnieg na progu stajenki', shop: 'Nuty Marka', price: 8, currency: 'PLN', copy: 'Cena za jedną kopię', first: 'Anna', last: 'Maj' },
     en: { slug: 'carol', name: 'Snow on the Stable Steps', shop: 'Mark’s Scores', price: 2.5, currency: 'USD', copy: 'Price per copy', first: 'Anna', last: 'Hill' },

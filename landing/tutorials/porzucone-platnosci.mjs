@@ -1,5 +1,6 @@
 /** Film and pictures of the post: a returning buyer leaves the payment page, the seller reads the funnel and finds their address. */
-import { showPayment } from './skad-przychodza-kupujacy.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders, showPayment } from './skad-przychodza-kupujacy.mjs';
 
 const password = 'example-password-3';
 
@@ -90,6 +91,14 @@ export default {
       shot: { name: 'krok-1-lejek', alt: { pl: 'Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0', en: 'The abandoned checkout funnel with four numbers: 10, 3, 27 and 0' } },
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // The panel counts no test payments, and every attempt here is one.
+        await asLiveOrders(r.db);
+        // The funnel counts the attempt made on camera apart, as "did not click Pay"; one more keeps the numbers the narrator says.
+        if (pion) {
+          const { data: seeded, error } = await r.db.from('payment_transactions').select('product_id,currency,amount').eq('status', 'abandoned').eq('customer_email', 'pending@sellf.app').limit(1).single();
+          if (error) throw error;
+          await r.db.from('payment_transactions').insert({ ...seeded, status: 'abandoned', session_id: 'cs_live_film_extra', customer_email: 'pending@sellf.app', created_at: new Date(Date.now() - 86_400_000).toISOString() });
+        }
         await signIn();
         const funnel = r.page.locator('section[aria-labelledby="checkout-funnel-title"]');
         const numbers = funnel.locator('dl');
@@ -97,6 +106,8 @@ export default {
         await r.look(funnel);
         await r.shot(this.shot.name, [funnel.locator('h2'), numbers, funnel.locator('dl + p')], 12, 390);
         const split = funnel.locator('summary', { hasText: m('admin.dashboard.checkoutFunnel.byProduct') });
+        // On a phone only the product, the paid and the abandoned columns fit.
+        if (pion) await r.page.addStyleTag({ content: 'section[aria-labelledby="checkout-funnel-title"] tr>:is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(n+7)){display:none}' });
         await r.click(split, { wide: true });
         await r.look(funnel.locator('table'));
       },

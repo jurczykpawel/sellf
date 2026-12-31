@@ -7,6 +7,8 @@ const starts = `${new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 
 let order;
 
 export default {
+  // Vertical cut: the due date of the transfer, and the last column the organiser clicks in.
+  columns: { payments: [2, 3, 4, 6, 8] },
   data: {
     pl: {
       slug: 'warsztaty-ceramiki', locale: 'pl', name: 'Warsztaty ceramiki', shop: 'Pracownia Hani', venue: 'Pracownia Hani, Kraków',

@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: the payments file with buyers' e-mails, then the products file, page by page. */
 import { readFile } from 'node:fs/promises';
 import { setupShop } from './faktura-ze-zwolnieniem-z-vat.mjs';
@@ -63,18 +64,29 @@ export default {
       shot: { name: 'krok-2-plik', alt: { pl: 'Trzy z kolumn pobranego pliku: e-mail, produkt i data', en: 'Three of the columns in the downloaded file: email, product and date' } },
       async run(r, { data }) {
         const [headers, ...rows] = csv.trim().split(/\r?\n/).map((line) => Array.from(line.matchAll(/"((?:[^"]|"")*)"/g), (match) => match[1].replaceAll('""', '"')));
-        const indexes = columns.map((key) => headers.indexOf(key));
-        if (indexes.includes(-1) || rows.length !== data.buyers.length) throw new Error(`payments file: ${rows.length} rows, ${headers}`);
+        if (columns.some((key) => !headers.includes(key)) || rows.length !== data.buyers.length) throw new Error(`payments file: ${rows.length} rows, ${headers}`);
         await r.page.goto('about:blank');
         await r.page.setContent(`<meta charset="utf-8"><style>body{margin:0;display:grid;place-items:center;background:#f4f7f6;height:100vh}table{width:94%;font:20px system-ui;border-collapse:collapse;background:white;color:#193e39}th,td{padding:12px;text-align:left;border:1px solid #cedbd8}th{background:#154940;color:white;font-size:17px}</style><table></table>`);
         const table = r.page.locator('table');
-        await table.evaluate((node, values) => values.forEach((row, i) => {
-          const tr = node.insertRow();
-          for (const value of row) tr.append(Object.assign(document.createElement(i ? 'td' : 'th'), { textContent: value }));
-        }), [columns, ...rows.map((row) => indexes.map((index, i) => (i === 2 ? row[index].slice(0, 10) : row[index])))]);
+        const draw = (keys) => table.evaluate((node, values) => {
+          node.replaceChildren();
+          values.forEach((row, i) => {
+            const tr = node.insertRow();
+            for (const value of row) tr.append(Object.assign(document.createElement(i ? 'td' : 'th'), { textContent: value }));
+          });
+        }, [keys, ...rows.map((row) => keys.map((key) => (key === 'Created At' ? row[headers.indexOf(key)].slice(0, 10) : row[headers.indexOf(key)])))]);
+        // Vertical cut: a short table leaves room for the caption under it.
+        if (pion) await r.page.addStyleTag({ content: 'table{width:98%!important;font-size:13px!important}th,td{padding:8px 3px!important}th{font-size:12px!important}' });
+        await draw(columns);
         await r.look(table);
-        await r.look(table.locator('td').first());
+        // Vertical cut: the whole table stays the target, so the caption keeps off its header.
+        if (!pion) await r.look(table.locator('td').first());
         await r.shot(this.shot.name, [table], 12, 860);
+        if (!pion) return;
+        // The second sentence names other columns of the same file.
+        await draw(['Customer Email', 'Amount (major units)', 'Currency', 'Status', 'Refunded Amount (major units)']);
+        await r.look(table);
+        await r.look(table);
       },
     },
     {
@@ -88,7 +100,7 @@ export default {
         const open = r.page.getByRole('button', { name: m('admin.products.export'), exact: true }).first();
         await r.go(`/${locale}/dashboard/products`, open);
         for (const page of [1, 2]) {
-          if (page === 2) await r.click(r.page.getByRole('button', { name: '2', exact: true }), { wide: true });
+          if (page === 2) await r.click(r.page.getByRole('button', { name: pion ? /^(Dalej|Next)$/ : '2', exact: !pion }), { wide: true });
           await r.click(open, { wide: true });
           const question = r.page.getByText(m('admin.products.exportConfirmMessage').replace('{count}', page === 1 ? '10' : '1'));
           await question.waitFor();

@@ -1,3 +1,4 @@
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 /** Film and pictures of the post: letting buyers choose the price, one buyer choosing, the amounts in Payments. */
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -98,6 +99,7 @@ export default {
         // The visit in step 3 left an unpaid attempt.
         const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
         if (error) throw error;
+        await asLiveOrders(r.db);
         const customer = r.page.locator('tbody').getByText('anna@example.com').first();
         await r.go(`/${locale}/dashboard/payments`, customer);
         await r.look(customer.locator('xpath=ancestor::tr[1]'));

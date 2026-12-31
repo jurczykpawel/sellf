@@ -1,6 +1,7 @@
 /** Film and pictures of the post: a launch discount code with a use limit and an end date, a purchase from its link, the usage counter. */
 import { resolve } from 'node:path';
 import sharp from 'sharp';
+import { pion } from '../scripts/tutorial/pion.mjs';
 
 const slug = 'baking-course';
 const code = 'START20';
@@ -62,6 +63,7 @@ export default {
         pl: 'Teraz wyślij czytelnikom link do kursu z kodem na końcu. Kupująca widzi od razu niższą cenę, nic nie przepisuje i płaci kartą.',
         en: 'Now send your readers the course link with the code at the end. The buyer sees the lower price right away, types no code and pays by card.',
       },
+      captionsHigh: pion,
       shot: { name: 'krok-2-kasa', alt: { pl: 'Kasa z zastosowanym kodem START20 i ceną 160 zł', en: 'Checkout with the START20 code applied and a price of $40' } },
       async run(r, { locale, data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });

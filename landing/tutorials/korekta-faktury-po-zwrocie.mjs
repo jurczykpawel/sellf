@@ -1,5 +1,8 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: an invoice issued outside Sellf, a paid bank transfer, a full refund and the recorded correction. */
 export default {
+  // Vertical cut: the invoice and the refund button.
+  columns: { payments: [2, 3, 4, 7, 8] },
   data: {
     pl: { locale: 'pl', slug: 'szkolenie-z-obslugi-klienta', email: 'biuro@example.com', first: 'Anna', last: 'Zielińska', company: 'Zakład Przykładowy sp. z o.o.', city: 'Przykładowo', shop: 'Szkolenia Tomka', name: 'Szkolenie z obsługi klienta' },
     en: { locale: 'en', slug: 'customer-service-training', email: 'office@example.com', first: 'Anne', last: 'Green', company: 'Sampleton Works sp. z o.o.', city: 'Sampleton', shop: 'Tom’s Training', name: 'Customer service training' },
@@ -42,12 +45,14 @@ export default {
         pl: 'Gdy pieniądze są na koncie, klika Oznacz jako opłacone. Zamówienie jest teraz zakończone.',
         en: 'When the money arrives, he clicks Mark as paid. The order is now completed.',
       },
-      async run(r, { m }) {
+      async run(r, { locale, data, m }) {
         const form = r.page.locator('[data-tour="unpaid-mark-paid"]');
         const date = form.locator('input[type=date]');
         await r.click(date, { act: () => date.fill(new Date().toISOString().slice(0, 10)) });
         const pay = form.getByRole('button', { name: m('bankTransfer.markPaid') });
         await r.click(pay, { act: async () => { await pay.click(); await form.waitFor({ state: 'detached' }); }, wide: true });
+        // Vertical cut: the dialog shows no status, so the list does.
+        if (pion) await r.go(`/${locale}/dashboard/payments`, r.page.getByRole('row').filter({ hasText: data.email }));
       },
     },
     {

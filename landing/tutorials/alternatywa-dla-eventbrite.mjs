@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: a workshop page with its date and free seats, and the attendee list after three purchases. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
@@ -78,6 +79,8 @@ export default {
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.schedule.title') }).first(), { wide: true });
         const preview = r.page.getByRole('button', { name: m('events.preview'), exact: true });
         await r.click(preview, { wide: true });
+        // On a phone only status and names fit; the long order id and the cut-off rest go.
+        if (pion) await r.page.addStyleTag({ content: '[role="dialog"] table tr>:first-child,[role="dialog"] table tr>:nth-child(n+5){display:none}' });
         await r.look(r.page.getByRole('heading', { name: m('events.orders'), exact: true }).locator('xpath=following-sibling::div[1]'));
       },
     },

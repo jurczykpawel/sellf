@@ -1,9 +1,10 @@
 /** Film and pictures of the post: an own shop opened from a link on Instagram, on a phone, up to the downloaded file. */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import sharp from 'sharp';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 import { buy } from './skad-przychodza-kupujacy.mjs';
 
-const phone = { width: 390, height: viewport.height };
+const phone = { width: pion ? viewport.width : 390, height: viewport.height };
 const left = (viewport.width - phone.width) / 2;
 
 export default {
