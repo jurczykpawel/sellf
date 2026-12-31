@@ -1372,7 +1372,7 @@
     "step2": "Add host page domain to SELLF_EMBED_ALLOWED_ORIGINS",
     "step3": "Open host page — checkout renders automatically",
     "paidInfoTitle": "Paid product",
-    "paidInfoBody": "Renders Stripe Embedded Checkout (cards, BLIK, Google Pay). After payment buyer is sent to sellf.app — magic link delivers product access.",
+    "paidInfoBody": "Renders Stripe Embedded Checkout (cards, BLIK, Google Pay). After paying, the buyer goes to your shop and gets access through the link sent by email.",
     "freeInfoTitle": "Free product",
     "freeInfoBody": "Renders an email form with Cloudflare Turnstile. After submit user gets a magic link and product access.",
     "originsTitle": "Origin allowlist",

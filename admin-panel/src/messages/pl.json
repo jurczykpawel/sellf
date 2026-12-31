@@ -1372,7 +1372,7 @@
     "step2": "Dodaj domenę tej strony do listy SELLF_EMBED_ALLOWED_ORIGINS",
     "step3": "Otwórz stronę — koszyk pojawi się automatycznie",
     "paidInfoTitle": "Płatny produkt",
-    "paidInfoBody": "Wyświetli się formularz Stripe Embedded Checkout (BLIK, karta, Google Pay). Płatność wraca na sellf.app — magic link dostarczy dostęp.",
+    "paidInfoBody": "Wyświetli się formularz Stripe Embedded Checkout (BLIK, karta, Google Pay). Po płatności kupujący trafia do Twojego sklepu, a dostęp dostaje linkiem z maila.",
     "freeInfoTitle": "Darmowy produkt",
     "freeInfoBody": "Wyświetli się formularz email z Cloudflare Turnstile. Po wypełnieniu user dostaje magic link i dostęp do produktu.",
     "originsTitle": "Origin allowlist",
