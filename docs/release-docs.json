@@ -2800,5 +2800,7 @@
   "929b582627f4febeebbc54e71c9c05795359f84d": ["none — small fixes to the lesson list, video card and message time; the course pages describe none of them"],
   "c5db9f427f8f75e94cc0bcf3e89d49a1c90e9d2b": ["none — makes the events match what the webhook guide already says about a refunded renewal, plus one screen background"],
   "d4d80860e3abb30a116fba3622957bf17e73ffce": ["custom-checkout.md"],
-  "6f1d4c4a2284c85f4560827d3018143b053af163": ["custom-checkout.md"]
+  "6f1d4c4a2284c85f4560827d3018143b053af163": ["custom-checkout.md"],
+  "84d4e9147620e1e49cf0ece4cc2702a9cf47a98c": ["custom-checkout.md"],
+  "7df753eef6988ac28e15e5e4122030262fa49309": ["custom-checkout.md"]
 }
