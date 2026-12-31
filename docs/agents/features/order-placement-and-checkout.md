@@ -83,7 +83,8 @@ In direct `stripe_tax` checkout, `CustomPaymentForm` serializes billing updates 
 session, cart and buyer. On VAT field blur, the bound, separately rate-limited
 `update-payment-metadata?taxPreview=1` validates the buyer number without writing the order
 or taking a hold. Pay repeats the server decision with the full validated buyer. Both paths use
-`prepareBuyerTaxIdentity`. Store the VIES result with the one-time buyer even when Stripe receives
+`prepareBuyerTaxIdentity`. `checkViesVat` keeps the last definite answer per number in memory for
+24 h and returns it while VIES is silent, so the previewed and the charged tax agree. Store the VIES result with the one-time buyer even when Stripe receives
 no tax ID. Never use a recipient or a previous order as the tax identity.
 
 One-time Elements sessions enable tax ID collection and pass `customer_email` when known.

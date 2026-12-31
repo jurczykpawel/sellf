@@ -19,13 +19,28 @@ describe('VIES check is optional and never blocks the order', () => {
     ['HTTP error', async () => json({}, 503)],
     ['network error', async () => { throw new TypeError('fetch failed'); }],
   ])('reports %s as unavailable', async (_name, fetchImpl) => {
-    expect(await checkViesVat('DE123456789', { fetchImpl })).toBe('unavailable');
+    expect(await checkViesVat('DE200000001', { fetchImpl })).toBe('unavailable');
   });
   it('gives up after the time limit', async () => {
     const hanging = (_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
     const started = Date.now();
-    expect(await checkViesVat('DE123456789', { fetchImpl: hanging, timeoutMs: 50 })).toBe('unavailable');
+    expect(await checkViesVat('DE200000001', { fetchImpl: hanging, timeoutMs: 50 })).toBe('unavailable');
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('keeps its last definite answer for a day while VIES is silent, so the shown and the charged tax agree', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const down = async () => json({ isValid: false, userError: 'MS_UNAVAILABLE' });
+      expect(await checkViesVat('DE200000002', { fetchImpl: async () => json({ isValid: false, userError: 'INVALID' }) })).toBe('invalid');
+      expect(await checkViesVat('DE200000002', { fetchImpl: down })).toBe('invalid');
+      expect(await checkViesVat('DE200000002', { fetchImpl: async () => json({ isValid: true }) })).toBe('valid');
+      expect(await checkViesVat('DE200000002', { fetchImpl: down })).toBe('valid');
+      vi.setSystemTime(Date.now() + 24 * 60 * 60_000 + 1);
+      expect(await checkViesVat('DE200000002', { fetchImpl: down })).toBe('unavailable');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('annotates EU buyer and recipient only when the seller turned the check on', async () => {
