@@ -30,9 +30,9 @@ Przykład: Ola sprzedaje kurs szycia za 149 zł. Wie, ile osób kupiło, ale nie
 
 W przykładzie Oli przez 30 dni było 40 prób: 10 opłaconych, 3 oczekujące i 27 porzuconych. Opłaconych jest 10 z 40, czyli 25%.
 
-<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-1-lejek.webp" alt="Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0" width="830" height="941" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/pl/krok-1-lejek.webp" alt="Lejek porzuconych płatności z pięcioma liczbami: nie kliknęli „Zapłać” 1, opłacone 10, oczekujące 3, porzucone 27, inne 0" width="830" height="1440" loading="lazy" class="phone"></figure>
 
-**Porzucona** w lejku to próba, w której klient zaczął płacić i nie zapłacił. Kto otworzył stronę i wyszedł bez kliknięcia „Zapłać”, jest w piątej liczbie. Wyjątek to formularz zakupu osadzony na Twojej stronie i zamówienia sprzed wersji 2026.12.6: tam liczy się już samo otwarcie. To liczba prób, a nie osób, więc jedna osoba może mieć dwie.
+**Porzucona** w lejku to próba, w której klient zaczął płacić i nie zapłacił. Kto otworzył stronę i wyszedł bez kliknięcia „Zapłać”, jest w **Nie kliknęli „Zapłać”**. Wyjątek to formularz zakupu osadzony na Twojej stronie i zamówienia sprzed wersji 2026.12.6: tam liczy się już samo otwarcie. To liczba prób, a nie osób, więc jedna osoba może mieć dwie.
 
 ## Co sprawdzić najpierw
 

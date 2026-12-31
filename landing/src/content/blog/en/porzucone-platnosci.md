@@ -29,9 +29,9 @@ An example: Olivia sells a sewing course for $39. She knows how many people boug
 
 In Olivia’s example there were 40 attempts in 30 days: 10 paid, 3 pending and 27 abandoned. That is 10 out of 40, or 25%.
 
-<figure><img src="/assets/blog/porzucone-platnosci/en/krok-1-lejek.webp" alt="The abandoned checkout funnel with four numbers: 10, 3, 27 and 0" width="830" height="893" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/porzucone-platnosci/en/krok-1-lejek.webp" alt="The abandoned checkout funnel with five numbers: didn’t click “Pay” 1, paid 10, pending 3, abandoned 27, other 0" width="830" height="1344" loading="lazy" class="phone"></figure>
 
-**Abandoned** in the funnel is an attempt where the buyer started paying and did not finish. Anyone who opened the page and left without clicking “Pay” is in the fifth number. The exceptions are a payment form embedded on your own site and orders from before version 2026.12.6: there, opening the page already counts. These are attempts, not people, so one person can count twice.
+**Abandoned** in the funnel is an attempt where the buyer started paying and did not finish. Anyone who opened the page and left without clicking “Pay” is counted under **Didn’t click “Pay”**. The exceptions are a payment form embedded on your own site and orders from before version 2026.12.6: there, opening the page already counts. These are attempts, not people, so one person can count twice.
 
 ## What to check first
 

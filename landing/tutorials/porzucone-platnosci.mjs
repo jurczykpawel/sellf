@@ -35,7 +35,7 @@ export default {
     const owned = await db.from('user_product_access').insert({ user_id: user.data.user.id, product_id: ids[pattern.slug], grant_source: 'purchase' });
     if (owned.error) throw owned.error;
 
-    // 39 earlier attempts; with the one made on camera: 40 = 10 paid, 3 pending, 27 abandoned.
+    // 39 earlier attempts; with one more added before the funnel is shown: 40 = 10 paid, 3 pending, 27 abandoned.
     const groups = [
       [course, 'completed', 5], [course, 'pending', 2], [course, 'abandoned', 18],
       [pattern, 'completed', 5], [pattern, 'pending', 1], [pattern, 'abandoned', 8],
@@ -88,17 +88,16 @@ export default {
         pl: 'Ola otwiera pulpit, a tam Lejek porzuconych płatności. W trzydzieści dni czterdzieści prób: dziesięć opłaconych, trzy oczekujące, dwadzieścia siedem porzuconych. Podział na produkty pokazuje, że najwięcej odpada przy kursie.',
         en: 'Olivia opens the dashboard and finds the Abandoned checkout funnel. In thirty days there were forty attempts: ten paid, three pending, twenty seven abandoned. The Breakdown by product shows the course loses the most.',
       },
-      shot: { name: 'krok-1-lejek', alt: { pl: 'Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0', en: 'The abandoned checkout funnel with four numbers: 10, 3, 27 and 0' } },
+      shot: { name: 'krok-1-lejek', alt: { pl: 'Lejek porzuconych płatności z pięcioma liczbami: nie kliknęli „Zapłać” 1, opłacone 10, oczekujące 3, porzucone 27, inne 0', en: 'The abandoned checkout funnel with five numbers: didn’t click “Pay” 1, paid 10, pending 3, abandoned 27, other 0' } },
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         // The panel counts no test payments, and every attempt here is one.
         await asLiveOrders(r.db);
         // The funnel counts the attempt made on camera apart, as "did not click Pay"; one more keeps the numbers the narrator says.
-        if (pion) {
-          const { data: seeded, error } = await r.db.from('payment_transactions').select('product_id,currency,amount').eq('status', 'abandoned').eq('customer_email', 'pending@sellf.app').limit(1).single();
-          if (error) throw error;
-          await r.db.from('payment_transactions').insert({ ...seeded, status: 'abandoned', session_id: 'cs_live_film_extra', customer_email: 'pending@sellf.app', created_at: new Date(Date.now() - 86_400_000).toISOString() });
-        }
+        const { data: seeded, error } = await r.db.from('payment_transactions').select('product_id,currency,amount').eq('status', 'abandoned').eq('customer_email', 'pending@sellf.app').limit(1).single();
+        if (error) throw error;
+        const extra = await r.db.from('payment_transactions').insert({ ...seeded, status: 'abandoned', session_id: 'cs_live_film_extra', customer_email: 'pending@sellf.app', created_at: new Date(Date.now() - 86_400_000).toISOString() });
+        if (extra.error) throw extra.error;
         await signIn();
         const funnel = r.page.locator('section[aria-labelledby="checkout-funnel-title"]');
         const numbers = funnel.locator('dl');
