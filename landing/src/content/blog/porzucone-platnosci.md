@@ -25,14 +25,14 @@ Przykład: Ola sprzedaje kurs szycia za 149 zł. Wie, ile osób kupiło, ale nie
 
 1. Na pulpicie znajdź **Lejek porzuconych płatności**.
 2. Wybierz okres: ostatnie 7, 30 albo 90 dni.
-3. Sprawdź cztery liczby: **Opłacone**, **Oczekujące**, **Porzucone** i **Inne**.
+3. Sprawdź cztery liczby: **Opłacone**, **Oczekujące**, **Porzucone** i **Inne**. Od wersji 2026.12.7 obok nich jest piąta, **Nie kliknęli „Zapłać”**: osoby, które tylko otworzyły stronę płatności.
 4. Rozwiń **Podział na produkty**, żeby zobaczyć, gdzie klienci rezygnują.
 
 W przykładzie Oli przez 30 dni było 40 prób: 10 opłaconych, 3 oczekujące i 27 porzuconych. Opłaconych jest 10 z 40, czyli 25%.
 
 <figure><img src="/assets/blog/porzucone-platnosci/pl/krok-1-lejek.webp" alt="Lejek porzuconych płatności z czterema liczbami: 10, 3, 27 i 0" width="830" height="941" loading="lazy" class="phone"></figure>
 
-**Porzucona** to próba, w której klient otworzył stronę zakupu i wyszedł bez zapłaty. Część tych osób tylko oglądała, więc wysoka liczba porzuconych jest normalna. To liczba prób, a nie osób, więc jedna osoba może mieć dwie.
+**Porzucona** w lejku to próba, w której klient zaczął płacić i nie zapłacił. Kto otworzył stronę i wyszedł bez kliknięcia „Zapłać”, jest w piątej liczbie. Wyjątek to formularz zakupu osadzony na Twojej stronie i zamówienia sprzed wersji 2026.12.6: tam liczy się już samo otwarcie. To liczba prób, a nie osób, więc jedna osoba może mieć dwie.
 
 ## Co sprawdzić najpierw
 
@@ -43,7 +43,7 @@ W przykładzie Oli przez 30 dni było 40 prób: 10 opłaconych, 3 oczekujące i 
 | Porzuconych dużo, a opłaconych tyle co zwykle | nic pilnego, porównaj za miesiąc |
 | Wysokie **Oczekujące** | zajrzyj za kilka godzin, klient może jeszcze płacić |
 
-Porównuj swój wynik z własnym poprzednim miesiącem. Instytut Baymard podaje, że średnio 70,22% koszyków w sklepach zostaje porzuconych (50 badań), a w ankiecie w USA najczęstszym powodem, po odrzuceniu „tylko oglądałem”, są za wysokie dodatkowe koszty: 40% ([Baymard, otwarte 25.12.2026](https://baymard.com/blog/cart-abandonment-rate)). To głównie sklepy z towarem i liczone koszyki, a Sellf liczy otwarte strony zakupu, więc tych liczb nie zestawisz wprost.
+Porównuj swój wynik z własnym poprzednim miesiącem. Instytut Baymard podaje, że średnio 70,22% koszyków w sklepach zostaje porzuconych (50 badań), a w ankiecie w USA najczęstszym powodem, po odrzuceniu „tylko oglądałem”, są za wysokie dodatkowe koszty: 40% ([Baymard, otwarte 25.12.2026](https://baymard.com/blog/cart-abandonment-rate)). To głównie sklepy z towarem i liczone koszyki, a Sellf liczy rozpoczęte płatności, więc tych liczb nie zestawisz wprost.
 
 Zapisz sobie raz w miesiącu dwie liczby dla ostatnich 30 dni: ile prób i ile opłaconych. W przykładzie Oli to 40 i 10. Jeśli po poprawieniu opisu kursu udział opłaconych wzrośnie z 25%, zmiana prawdopodobnie pomogła. Jedna zmiana naraz, bo inaczej nie wiesz, co zadziałało.
 

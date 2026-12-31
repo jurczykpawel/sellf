@@ -24,14 +24,14 @@ An example: Olivia sells a sewing course for $39. She knows how many people boug
 
 1. On the dashboard, find **Abandoned checkout funnel**.
 2. Choose the period: last 7, 30 or 90 days.
-3. Read the four numbers: **Paid**, **Pending**, **Abandoned** and **Other**.
+3. Read the four numbers: **Paid**, **Pending**, **Abandoned** and **Other**. Since version 2026.12.7 there is a fifth one next to them, **Didn’t click “Pay”**: people who only opened the payment page.
 4. Open **Breakdown by product** to see where people leave.
 
 In Olivia’s example there were 40 attempts in 30 days: 10 paid, 3 pending and 27 abandoned. That is 10 out of 40, or 25%.
 
 <figure><img src="/assets/blog/porzucone-platnosci/en/krok-1-lejek.webp" alt="The abandoned checkout funnel with four numbers: 10, 3, 27 and 0" width="830" height="893" loading="lazy" class="phone"></figure>
 
-**Abandoned** is an attempt where the buyer opened the payment page and left without paying. Some of them were only looking, so a high number is normal. These are attempts, not people, so one person can count twice.
+**Abandoned** in the funnel is an attempt where the buyer started paying and did not finish. Anyone who opened the page and left without clicking “Pay” is in the fifth number. The exceptions are a payment form embedded on your own site and orders from before version 2026.12.6: there, opening the page already counts. These are attempts, not people, so one person can count twice.
 
 ## What to check first
 
@@ -42,7 +42,7 @@ In Olivia’s example there were 40 attempts in 30 days: 10 paid, 3 pending and 
 | Many abandoned, but paid numbers as usual | nothing urgent, compare next month |
 | High **Pending** | look again in a few hours, the buyer may still be paying |
 
-Compare your result with your own previous month. The Baymard Institute reports an average of 70.22% abandoned shopping carts (50 studies), and in its US survey the most common reason, after “just browsing”, is extra costs that are too high: 40% ([Baymard, opened 25 December 2026](https://baymard.com/blog/cart-abandonment-rate)). It mostly covers shops selling goods and counts carts, while Sellf counts opened payment pages, so the two figures do not compare directly.
+Compare your result with your own previous month. The Baymard Institute reports an average of 70.22% abandoned shopping carts (50 studies), and in its US survey the most common reason, after “just browsing”, is extra costs that are too high: 40% ([Baymard, opened 25 December 2026](https://baymard.com/blog/cart-abandonment-rate)). It mostly covers shops selling goods and counts carts, while Sellf counts payments that were started, so the two figures do not compare directly.
 
 Once a month, note two numbers for the last 30 days: attempts and paid ones. In Olivia’s example that is 40 and 10. If the paid share rises from 25% after you improve the course description, the change probably helped. Change one thing at a time, or you will not know what worked.
 
