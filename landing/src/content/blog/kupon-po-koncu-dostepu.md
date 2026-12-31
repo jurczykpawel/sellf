@@ -30,11 +30,11 @@ Magda sprzedaje 30 dni ćwiczeń na plecy za 80 zł. Robertowi właśnie minął
 
 Procent i liczbę dni zmieniasz w klocku **Configuration (EDIT ME)**.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/wygasl.webp" alt="Ekran Dostęp wygasł z przyciskiem Kup ponownie" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/wygasl.webp" alt="Ekran Dostęp wygasł z przyciskiem Kup ponownie" width="936" height="1642" loading="lazy" class="phone"></figure>
 
 Dwa dni później kupon widać w panelu w **Kupony**.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/kupon.webp" alt="Kupon BACK przypisany do adresu klienta" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/kupon.webp" alt="Kupon BACK przypisany do adresu klienta" width="931" height="2830" loading="lazy" class="phone"></figure>
 
 ## Jakie teksty wkleić do maili?
 
@@ -67,11 +67,11 @@ Jeśli cena się nie zmieniła, wpisz ten adres e-mail i kliknij Zastosuj.
 Magda
 ```
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/mail.webp" alt="Drugi mail z kodem i linkiem do kursu" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/mail.webp" alt="Drugi mail z kodem i linkiem do kursu" width="936" height="792" loading="lazy" class="phone"></figure>
 
 Link w mailu jest ważny: zwykła kasa nie ma pola na kod, więc kod musi przyjść razem z linkiem. Link prowadzi prosto do kasy (`/checkout/`), bo strona produktu po końcu dostępu nie przenosi kodu dalej. Kto jest zalogowany i klika **Kup ponownie**, ma rabat nałożony sam.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/kasa.webp" alt="Kasa z ceną 64 zł po rabacie 20%" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/kasa.webp" alt="Kasa z ceną 64 zł po rabacie 20%" width="1056" height="1373" loading="lazy" class="phone"></figure>
 
 ## Ile to może dać?
 

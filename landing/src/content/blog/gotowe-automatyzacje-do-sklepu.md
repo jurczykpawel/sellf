@@ -47,18 +47,18 @@ Olek sprzedaje kurs fotografii telefonem za 149 zł i po każdej sprzedaży prze
 2. W n8n wczytuje szablon przez **Import from File**. W klocku **Configuration (EDIT ME)** wkleja adres arkusza, a w **Append Sale Row** podłącza konto Google.
 3. W panelu Sellfa otwiera **Webhooki**, klika **Dodaj Endpoint**, wkleja adres **Production URL** z klocka **Sellf Webhook** i zaznacza **Zakup zakończony**.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/endpoint.webp" alt="Nowy webhook z adresem n8n i zaznaczonym zdarzeniem Zakup zakończony" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/endpoint.webp" alt="Nowy webhook z adresem n8n i zaznaczonym zdarzeniem Zakup zakończony" width="931" height="2182" loading="lazy" class="phone"></figure>
 
 4. Po utworzeniu kopiuje **Sekret Podpisu**, bo w całości widać go tylko raz, i wkleja go w **Configuration (EDIT ME)**. Dzięki niemu n8n przyjmuje wiadomości tylko ze sklepu.
 5. Włącza szablon i w Sellfie klika **Wyślij Test**, w polu **Typ zdarzenia** wybiera **Zakup zakończony** i wysyła. W arkuszu pojawia się próbny wiersz, który można skasować.
 
 Od tej chwili każdy zakup dopisuje wiersz. Godzina jest w nim podana według czasu UTC.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/arkusz.webp" alt="Arkusz z jednym wierszem sprzedaży kursu za 149 zł" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/arkusz.webp" alt="Arkusz z jednym wierszem sprzedaży kursu za 149 zł" width="936" height="542" loading="lazy" class="phone"></figure>
 
 Drugi zakup trafia pod pierwszy.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/arkusz-2.webp" alt="Arkusz z dwoma wierszami sprzedaży kursu" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/arkusz-2.webp" alt="Arkusz z dwoma wierszami sprzedaży kursu" width="936" height="946" loading="lazy" class="phone"></figure>
 
 ## Co trzeba mieć, żeby to działało?
 

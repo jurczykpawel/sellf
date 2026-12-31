@@ -46,18 +46,18 @@ Oliver sells a phone photography course for $49 and types every sale into a spre
 2. In n8n he loads the template with **Import from File**. In the **Configuration (EDIT ME)** node he pastes the address of the sheet, and in **Append Sale Row** he connects his Google account.
 3. In the Sellf panel he opens **Webhooks**, clicks **Add Endpoint**, pastes the **Production URL** from the **Sellf Webhook** node and ticks **Purchase Completed**.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/endpoint.webp" alt="A new webhook with the n8n address and the Purchase Completed event ticked" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/endpoint.webp" alt="A new webhook with the n8n address and the Purchase Completed event ticked" width="931" height="2182" loading="lazy" class="phone"></figure>
 
 4. After creating it he copies the **Signing Secret**, shown in full only once, and pastes it into **Configuration (EDIT ME)**. With it n8n accepts messages from the store only.
 5. He switches the template on, clicks **Send Test** in Sellf, picks **Purchase Completed** under **Event Type** and sends it. A sample row appears in the sheet, and he can delete it.
 
 From then on every purchase adds a row. The time in it is in UTC.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/arkusz.webp" alt="A spreadsheet with one row for a $49 course sale" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/arkusz.webp" alt="A spreadsheet with one row for a $49 course sale" width="936" height="542" loading="lazy" class="phone"></figure>
 
 The second purchase goes under the first.
 
-<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/arkusz-2.webp" alt="A spreadsheet with two course sale rows" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/arkusz-2.webp" alt="A spreadsheet with two course sale rows" width="936" height="946" loading="lazy" class="phone"></figure>
 
 ## What do you need for this?
 

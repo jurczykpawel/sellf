@@ -29,11 +29,11 @@ Megan sells 30 days of back exercises for $25. Robert’s month has just ended. 
 
 You change the percentage and the number of days in the **Configuration (EDIT ME)** node.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/wygasl.webp" alt="The Access Expired screen with a Purchase Again button" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/wygasl.webp" alt="The Access Expired screen with a Purchase Again button" width="936" height="1584" loading="lazy" class="phone"></figure>
 
 Two days later the coupon shows in the panel under **Coupons**.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/kupon.webp" alt="A BACK coupon tied to the customer’s email" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/kupon.webp" alt="A BACK coupon tied to the customer’s email" width="931" height="2753" loading="lazy" class="phone"></figure>
 
 ## What should the two emails say?
 
@@ -66,11 +66,11 @@ If the price has not changed, type this email address and click Apply.
 Megan
 ```
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/mail.webp" alt="The second email with the code and a link to the course" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/mail.webp" alt="The second email with the code and a link to the course" width="936" height="792" loading="lazy" class="phone"></figure>
 
 The link matters: a normal checkout has no code field, so the code has to arrive with the link. The link goes straight to checkout (`/checkout/`), because the product page of an ended access does not carry the code on. A signed-in buyer who clicks **Purchase Again** gets the discount applied.
 
-<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/kasa.webp" alt="Checkout at $20 after a 20% discount" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/kasa.webp" alt="Checkout at $20 after a 20% discount" width="1056" height="1373" loading="lazy" class="phone"></figure>
 
 ## What can this be worth?
 
