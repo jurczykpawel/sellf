@@ -59,6 +59,10 @@ export default function OrderSummary({
   const vatDisplay = getVatDisplay({ taxMode, vatRate, vatExempt, vatExemptNote });
   const showBreakdown = selectedBumpsForSummary.length > 0 || (appliedCoupon && discountAmount > 0);
 
+  const stripeTaxLine = !totalError && stripeTax !== undefined && <div className="flex justify-between text-sm text-sf-muted">
+    <span>{t('vat')}</span><span>{formatPrice(stripeTax, currency, locale)}</span>
+  </div>;
+
   return (
     <div className="space-y-2 py-4 border-t border-sf-border">
       {showBreakdown && (
@@ -89,9 +93,7 @@ export default function OrderSummary({
         </>
       )}
 
-      {!totalError && stripeTax !== undefined && <div className="flex justify-between text-sm text-sf-muted">
-        <span>{t('vat')}</span><span>{formatPrice(stripeTax, currency, locale)}</span>
-      </div>}
+      {!trialDays && stripeTaxLine}
       {/* Total */}
       <div className="flex flex-wrap justify-between items-baseline gap-3">
         <div>
@@ -119,6 +121,7 @@ export default function OrderSummary({
       </div>
       {trialDays && !totalError && <div className="space-y-1 text-sm text-sf-body">
         <div className="flex flex-wrap justify-between gap-3"><span>{t('trial.after')}</span><span data-testid="trial-later-total" className="font-semibold">{formatPrice(totalGross, currency, locale)}{intervalLabel && ` / ${intervalLabel}`}</span></div>
+        {stripeTaxLine}
         {vatDisplay.kind === 'rate' && <p className="text-xs text-sf-muted">{t('netPrice')}: {formatPrice(totalNet, currency, locale)} + {t('vat')} {vatDisplay.rate}%</p>}
         {vatDisplay.kind === 'exempt' && <p className="text-xs text-sf-muted">{t('vatExempt')}{vatDisplay.note && ` (${vatDisplay.note})`}</p>}
       </div>}

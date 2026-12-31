@@ -67,6 +67,20 @@ describe('OrderSummary VAT line', () => {
   });
 });
 
+describe('OrderSummary Stripe Tax line', () => {
+  it('stands above the total of a purchase paid now', () => {
+    const html = render({ taxMode: 'stripe_tax', totalGross: 246, stripeTax: 46 });
+    expect(html.indexOf('$46.00')).toBeGreaterThan(-1);
+    expect(html.indexOf('$46.00')).toBeLessThan(html.indexOf('order-summary-total'));
+  });
+
+  it('belongs to the later payment of a trial, not to the $0 due today', () => {
+    const html = render({ taxMode: 'stripe_tax', totalGross: 246, stripeTax: 46, trialDays: 7, intervalLabel: 'month' });
+    expect(html.match(/\$46\.00/g)).toHaveLength(1);
+    expect(html.indexOf('$46.00')).toBeGreaterThan(html.indexOf('trial-later-total'));
+  });
+});
+
 describe('OrderSummary total with an invalid custom amount', () => {
   it('shows a dash and the invalid-amount hint instead of a struck-through number', () => {
     const html = render({ totalGross: 5, customAmountError: 'invalid', intervalLabel: 'month' }, 'pl');
