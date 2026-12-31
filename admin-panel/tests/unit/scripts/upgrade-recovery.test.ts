@@ -113,6 +113,7 @@ database_backup() {
   touch "$root/residue"; cut_at export; DB_FILE=copy
 }
 with_return_point() { :; }
+export_rpc() { migration_rpc "$@"; }
 migration_rpc() {
   case "$1" in
     get_migration_status)

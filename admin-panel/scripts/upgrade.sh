@@ -1115,7 +1115,7 @@ apply_with_backup() {
       cp "$TMP_DIR/timeout" "$TMP_DIR/migration-response.json"
       return 1
     fi
-    touch "$TMP_DIR/no-return" || return 1
+    jq -r .code "$TMP_DIR/timeout" >"$TMP_DIR/no-return" || return 1
     log "Database snapshot rolled back. Retrying migration without automatic database return. File: $DB_FILE"
     prepare_request "$BATCH_FILE" "$LAST_MIGRATION" "$PAYLOAD_FILE" || return 1
   fi
@@ -1151,6 +1151,8 @@ DB_UNKNOWN=false
 DB_MIGRATED=false
 DB_FILE=""
 DB_EXPORT_STATE=""
+RETURN_GAP="" # why the database cannot go back automatically
+RETURN_UNCONFIRMED=""
 # ===== STEP 5: BACKUP =====
 
 write_progress "backing_up" 45 "Creating backup..."
@@ -1780,6 +1782,7 @@ restore_rpc() {
 }
 
 return_database() {
+  local why="${RETURN_GAP:-}"
   DB_MESSAGE=""
   [ -n "${DB_FILE:-}${DB_EXPORT_STATE:-}" ] || return 0
   [ "$MIGRATION_PENDING_COUNT" -gt 0 ] ||
@@ -1794,6 +1797,14 @@ return_database() {
         jq -e '.restored == true' <<<"$response" >/dev/null; then
         DB_MESSAGE=" Database restored."
       else
+        why=$(jq -r "$RETURN_NAMES"'
+          select(.code | strings | test("^[0-9A-Z]{5}$")) | .code as $code
+          | [select($code == "P0001") | .message | strings
+              | capture("^(?<kind>Unexpected structure|Structure changed|Data changed): (?<name>[\\s\\S]+)")][0]
+          | if . == null then "the database refused the return (SQLSTATE \($code))"
+            elif .kind == "Data changed" then "shop data changed in \(.name | object)"
+            else .name | differs end' "$TMP_DIR/migration-response.json" 2>/dev/null) || why=""
+        why=${why:-the database did not confirm the return}
         # A dropped connection can leave the transaction executing until its timeout.
         read -r rc status <"$TMP_DIR/migration-response.status" || rc=1
         local reply="$TMP_DIR/migration-response.json"
@@ -1817,9 +1828,27 @@ return_database() {
         esac
       fi
       DB_UNKNOWN=false
+    else
+      why="PM2 did not confirm that the new version stopped"
     fi
   fi
+  if [ "${MANUAL_RETURN:-false}" != true ] && [[ "$DB_MESSAGE" == " Database remains upgraded."* ]]; then
+    DB_MESSAGE=" Database remains upgraded.${why:+ Automatic database return is not available: $why.}${DB_MESSAGE#*upgraded.}"
+  fi
   log "$DB_MESSAGE" || true # a full disk must not stop a return the database has finished
+}
+
+# The reason names an object or an SQLSTATE; no other text of a database answer is shown.
+RETURN_NAMES='def object: split(":") | .[0:(if .[0] == "dependency" then 3 else 2 end)] | join(":") | gsub("[[:cntrl:]]"; " ") | .[0:200];
+  def differs: "the database differs from this release at " + object;'
+
+# Asks a fresh return point whether it would refuse. An unreadable answer does not stop the update.
+check_return_point() {
+  local preview
+  [ "$DB_RETURN" = true ] && [ -z "$RETURN_GAP" ] || return 0
+  preview=$(export_rpc sellf_return '{"preview":true}') &&
+    RETURN_GAP=$(jq -er "$RETURN_NAMES"' select(has("reason")) | .reason // "" | if . == "" then . else differs end' <<<"$preview" 2>/dev/null) ||
+    RETURN_UNCONFIRMED=true
 }
 
 if [ "${MANUAL_RETURN:-false}" = true ]; then
@@ -1882,8 +1911,17 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
         jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'any(.[]; .version | startswith($v))' <<<"$APPLIED" >/dev/null &&
         matching_backup && with_return_point; then
         DB_RETURN=true
-      elif [ -n "$DB_FILE" ]; then
-        log "Automatic database return unavailable. Backup: $DB_FILE (the return needs a direct update from $RETURN_FROM with its code backup and an unmodified database schema)"
+      else
+        if ! matching_backup || ! jq -e --arg v "${RETURN_FROM_MIGRATION%%_*}" 'any(.[]; .version | startswith($v))' <<<"$APPLIED" >/dev/null; then
+          RETURN_GAP="this update did not start from $RETURN_FROM"
+        elif [ "${PENDING_MIGRATIONS[*]}" != "$RETURN_TO_MIGRATION" ]; then
+          RETURN_GAP="this release has no return point for these database changes"
+        elif [ -z "$DB_FILE$DB_EXPORT_STATE" ]; then
+          RETURN_GAP="no database copy was made"
+        else
+          RETURN_GAP="the updater could not prepare the return point"
+        fi
+        log "Automatic database return unavailable: $RETURN_GAP.${DB_FILE:+ Backup: $DB_FILE}"
       fi
     fi
     if [ "$MIGRATION_ERRORS" -ne 0 ]; then :
@@ -1926,6 +1964,7 @@ if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
     else
       log "Migrations applied: $LAST_MIGRATION"
     fi
+    [ ! -s "$TMP_DIR/no-return" ] || RETURN_GAP="the database rejected the return point (SQLSTATE $(cat "$TMP_DIR/no-return"))"
   fi
 
   # An uncertain outcome is settled by the registry: all versions -> applied,
@@ -2000,6 +2039,8 @@ if [ "$MIGRATION_ERRORS" -gt 0 ]; then
 fi
 
 # ===== STEP 9: START PM2 =====
+# The shop is still stopped, so the share locks of the preview delay no request.
+[ "${MIGRATION_PENDING_COUNT:-0}" -eq 0 ] || check_return_point
 
 write_progress "restarting" 90 "Starting application..."
 log "Starting PM2 process..."
@@ -2022,8 +2063,14 @@ if [ "$HEALTH_OK" = "true" ]; then
   save_code=""
   save_pm2 || save_code=pm2_save_failed
   done_message="Upgrade to ${TAG_NAME} completed successfully!"
-  if [ "${MIGRATION_PENDING_COUNT:-0}" -gt 0 ] && [ "${DB_RETURN:-false}" != true ]; then
-    done_message+=" The updater cannot return the database to the previous version.${DB_FILE:+ Backup: $DB_FILE}"
+  if [ "${MIGRATION_PENDING_COUNT:-0}" -gt 0 ] && [ -n "${RETURN_GAP:-}${RETURN_UNCONFIRMED:-}" ]; then
+    if [ -n "${RETURN_GAP:-}" ]; then
+      done_message+=" Automatic database return is not available: $RETURN_GAP."
+    else
+      done_message+=" Automatic database return was not confirmed."
+    fi
+    done_message+="${DB_FILE:+ Backup: $DB_FILE}${DB_EXPORT_STATE:+ No backup file (SQLSTATE $DB_EXPORT_STATE).}"
+    log "$done_message"
   fi
   write_progress "done" 100 "$done_message" "$save_code"
   log "Upgrade complete! Version: $TAG_NAME"

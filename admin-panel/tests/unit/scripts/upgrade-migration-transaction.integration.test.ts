@@ -132,7 +132,8 @@ async function startProxy({ dropDuringMigration, timeoutPage, returnFault, check
       response.end(action.reply);
       return;
     }
-    const returning = request.url?.endsWith('/sellf_return');
+    // The faults are about the return itself, not the preview after a successful migration.
+    const returning = request.url?.endsWith('/sellf_return') && JSON.parse(body).preview === false;
     if (returning) checkReturn?.();
     if (returning && returnFault === 'before') {
       request.socket.destroy();
@@ -894,12 +895,29 @@ esac`);
     }
   }, 300_000);
 
+  it.each([
+    ['a compatible database', '', /^Upgrade to \S+ completed successfully!$/],
+    ['a database with its own table', 'create table public.seller_extra(id int)',
+      /completed successfully! Automatic database return is not available: the database differs from this release at .*seller_extra.*\. Backup: .*\.jsonl\.gz$/],
+  ] as const)('says after a successful update of %s whether the database can return', async (_, drift, message) => {
+    if (drift) psql(drift);
+    try {
+      const run = await runUpgrade({ [pair.toMigration]: migrationSql(pair.toMigration) }, SUPABASE_URL, 'manual');
+      expect(run.code, run.log).toBe(0);
+      expect(run.progress.message).toMatch(message);
+    } finally {
+      psql('drop table if exists public.seller_extra');
+      await resetTo(pair.fromMigration);
+    }
+  }, 300_000);
+
   it('updates a shop two releases behind with the file backup only', async () => {
     await resetTo(olderMigration);
     try {
       const run = await runUpgrade({ [pair.fromMigration]: migrationSql(pair.fromMigration), [pair.toMigration]: migrationSql(pair.toMigration) },
         SUPABASE_URL, 'startupFailure', { from: olderRelease });
-      expect(run.log).toContain('Automatic database return unavailable. Backup: ');
+      expect(run.log).toContain(`Automatic database return unavailable: this update did not start from ${pair.from}. Backup: `);
+      expect(run.progress.message).toContain(`Database remains upgraded. Automatic database return is not available: this update did not start from ${pair.from}. Backup: `);
       expect(run.log).toContain('Database remains upgraded');
       expect((await registry()).filter(version => version >= pair.fromVersion && version < '2099')).toHaveLength(2);
     } finally { await resetTo(pair.fromMigration); }
