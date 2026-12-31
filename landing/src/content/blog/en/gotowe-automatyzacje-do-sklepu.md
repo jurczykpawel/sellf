@@ -61,7 +61,7 @@ The second purchase goes under the first.
 
 ## What do you need for this?
 
-- n8n: as a subscription or on your own server. On your own server it needs [one setting](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), and for the subscription n8n [states that this module is available](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/). The exception is KSeF: it needs [settings on your own server](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
+- n8n: as a subscription or on your own server. On your own server you need to turn on [one setting](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), and on the subscription, [according to the n8n documentation](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/), it is already on. The exception is KSeF: it needs [settings on your own server](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
 - A free registration of your store. Without it you cannot create the webhook or the API key the templates use ([pricing](/en/#pricing)).
 - Someone who sets it up once. On your own server that person also switches on the setting.
 

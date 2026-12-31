@@ -62,7 +62,7 @@ Drugi zakup trafia pod pierwszy.
 
 ## Co trzeba mieć, żeby to działało?
 
-- n8n: w abonamencie albo na własnym serwerze. Na własnym serwerze potrzebne jest [jedno ustawienie](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), a w abonamencie n8n [podaje, że ten moduł jest dostępny](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/). Wyjątkiem jest KSeF: wymaga [ustawień własnego serwera](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
+- n8n: w abonamencie albo na własnym serwerze. Na własnym serwerze trzeba włączyć [jedno ustawienie](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), a w abonamencie, [według dokumentacji n8n](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/), jest już włączone. Wyjątkiem jest KSeF: wymaga [ustawień własnego serwera](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
 - Darmową rejestrację sklepu. Bez niej nie utworzysz webhooka ani klucza API, których używają szablony ([cennik](/#pricing)).
 - Osobę, która raz to ustawi. Na własnym serwerze włącza też to ustawienie.
 
