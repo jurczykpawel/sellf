@@ -237,18 +237,33 @@ export async function POST(request: NextRequest) {
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
+    /** Closes these account sessions; answers when one of them can still charge. */
+    const closeAccountSessions = async (sessions: NonNullable<Awaited<ReturnType<typeof pendingAccountSessions>>>) => {
+      for (const { id, pair } of sessions) {
+        const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
+        if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
+          cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
+      }
+      return null;
+    };
     // One payment per order: the account may have started another one on a different device.
     const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
       const released = await releasePreviousSession();
       if (released || !user || renewal) return released;
       const pending = await pendingAccountSessions(dataClient, user.id, productId);
       if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
-      for (const { id, pair } of pending) {
-        const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
-        if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
-          cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
+      return closeAccountSessions(pending);
+    };
+    // Requests of one account can run side by side, so it looks again once this order is saved: the newest
+    // order stays. Every request reads after its own save, so at most one session stays payable.
+    const keepNewestSession = async (sessionId: string): Promise<NextResponse | null> => {
+      if (!user || renewal) return null;
+      const pending = await pendingAccountSessions(dataClient, user.id, productId);
+      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      if (pending[0]?.id !== sessionId) {
+        return NextResponse.json({ error: 'Checkout session has expired', code: 'checkout_session_expired' }, { status: 409 });
       }
-      return null;
+      return closeAccountSessions(pending.slice(1));
     };
 
     // What the account's payment on another device holds (seat, coupon use, sale unit) is free for this buyer.
@@ -814,6 +829,11 @@ export async function POST(request: NextRequest) {
         return checked.ok ? null : checked;
       } : undefined);
     if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, offer: opened.offer, reason: opened.reason, left: (opened as { left?: number }).left }, { status: opened.status });
+    const refused = await keepNewestSession(opened.sessionId);
+    if (refused) {
+      await releaseCheckoutSession(dataClient, { clientSecret: opened.clientSecret, bindingToken: opened.bindingToken }, false, opened.sessionId);
+      return refused;
+    }
 
     return NextResponse.json({
       uiMode: session.params.ui_mode,

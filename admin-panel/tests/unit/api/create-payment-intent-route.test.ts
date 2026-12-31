@@ -61,10 +61,15 @@ const mocks = vi.hoisted(() => ({
   bumpRows: null as Array<Record<string, unknown>> | null,
 }));
 
+/** The orders `place_order` saved, newest first: what the database answers for the account's pending sessions. */
+const savedOrders = () => mocks.adminRpc.mock.calls.filter(([name]) => name === 'place_order')
+  .map(([, args]) => ({ id: 'tx-1', session_id: (args as { p_order: { session_id: string } }).p_order.session_id })).reverse();
+
 function adminQuery(table: string) {
   const q: Record<string, unknown> = {};
   const self = () => q;
   let inserting = false;
+  const saved = () => table === 'payment_transactions' && !inserting ? savedOrders() : [];
   Object.assign(q, {
     select: self,
     eq: self,
@@ -96,8 +101,8 @@ function adminQuery(table: string) {
     then: (resolve: (v: unknown) => void) =>
       resolve({
         data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows
-          : table === 'payment_transactions' && !inserting ? [] : null,
-        count: 0,
+          : table === 'payment_transactions' && !inserting ? saved() : null,
+        count: saved().length,
         error: inserting && table === 'payment_transactions' ? mocks.pendingInsertError : null,
       }),
   });

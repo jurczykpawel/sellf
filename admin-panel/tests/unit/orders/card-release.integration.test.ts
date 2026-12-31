@@ -10,9 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const anon = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const stripe = vi.hoisted(() => ({ sessions: new Map<string, Record<string, unknown>>(), down: false,
-  authError: null as Error | null, user: null as null | { id: string; email: string } }));
+  authError: null as Error | null, user: null as null | { id: string; email: string },
+  /** One-shot stops of a request: before its session is created, and right after its order is saved. */
+  beforeCreate: [] as (() => Promise<void>)[], afterPlace: [] as ((sessionId: string) => Promise<void>)[] }));
 const fakeStripe = { checkout: { sessions: {
   create: async (params: Record<string, unknown>) => {
+    await stripe.beforeCreate.shift()?.();
     const id = `cs_test_w530p${crypto.randomUUID().replaceAll('-', '')}`;
     stripe.sessions.set(id, { id, status: 'open', payment_status: 'unpaid', ...params });
     return { id, client_secret: `${id}_secret_x`, livemode: false, expires_at: params.expires_at ?? Math.floor(Date.now() / 1000) + 3600 };
@@ -36,6 +39,14 @@ vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ succ
 vi.mock('@/lib/orders/transfer-token', () => ({ createTransferTokenSigner: () => () => 'signed' }));
 vi.mock('@/lib/orders/transfer-mail', () => ({ sendOrderNotice: vi.fn() }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: vi.fn() }));
+vi.mock('@/lib/orders/place-order', async original => {
+  const actual = await original<typeof import('@/lib/orders/place-order')>();
+  return { ...actual, placeOrder: async (...args: Parameters<typeof actual.placeOrder>) => {
+    const placed = await actual.placeOrder(...args);
+    await stripe.afterPlace.shift()?.(args[1].session_id!);
+    return placed;
+  } };
+});
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => {
   if (stripe.down) throw new Error('Stripe is not configured');
   return fakeStripe;
@@ -97,6 +108,7 @@ const address = () => `card-release-${crypto.randomUUID()}@example.com`;
 beforeEach(async () => {
   vi.spyOn(ProductValidationService, 'validateEmail').mockResolvedValue(true);
   stripe.authError = null; stripe.down = false; stripe.user = null; stripe.sessions.clear(); sessionId = couponId = undefined;
+  stripe.beforeCreate.length = stripe.afterPlace.length = 0;
   bankConfig = (await db.from('bank_transfer_config').select('*').single().throwOnError()).data!;
   await db.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: 'Test shop',
     bank_account_number: 'PL61109010140000071219812874' }).eq('id', bankConfig.id as string).throwOnError();
@@ -401,5 +413,92 @@ describe('a second card checkout on the signed-in account', () => {
     vi.spyOn(fakeStripe.checkout.sessions, 'retrieve').mockRejectedValueOnce(new Error('offline'));
     expect((await card(email)).status).toBe(503);
     expect(stripe.sessions.size).toBe(1);
+  });
+});
+
+/** Holds one request where it is queued; `arrived` resolves once it waits there. */
+function stop(queue: (() => Promise<void>)[]) {
+  let reached!: () => void, open!: () => void;
+  const arrived = new Promise<void>(resolve => { reached = resolve; });
+  const opened = new Promise<void>(resolve => { open = resolve; });
+  queue.push(() => { reached(); return opened; });
+  return { arrived, open };
+}
+const secretId = (secret: string) => secret.split('_secret_')[0];
+const openSessions = () => [...stripe.sessions.values()].filter(session => session.status === 'open').map(session => session.id);
+const expiredAnswer = { status: 409, body: { code: 'checkout_session_expired' } };
+
+describe('two card checkouts of one account at the same moment', () => {
+  it.each(['direct', 'managed'])('hands out one payable session when both orders are saved before either is checked (%s)', async mode => {
+    const { data: shop } = await db.from('shop_config').select('id, managed_payments_enabled').single().throwOnError();
+    if (mode === 'managed') await db.from('shop_config').update({ managed_payments_enabled: true }).eq('id', shop!.id).throwOnError();
+    try {
+      await createProduct(mode === 'managed' ? { sales_mode: 'managed', stripe_tax_code: 'txcd_10103001', checkout_profile: null } : {});
+      const email = await signIn();
+      let saved = 0, meet!: () => void;
+      const both = new Promise<void>(resolve => { meet = resolve; });
+      const wait = async () => { if (++saved === 2) meet(); await both; };
+      stripe.afterPlace.push(wait, wait);
+      const answers = await Promise.all([card(email, { termsAccepted: true }), card(email, { termsAccepted: true })]);
+      const [winner, loser] = [...answers].sort((a, b) => a.status - b.status);
+      expect(winner.status).toBe(200);
+      expect(loser).toMatchObject(expiredAnswer);
+      expect(loser.body.clientSecret).toBeUndefined();
+      expect(openSessions()).toEqual([secretId(winner.body.clientSecret)]);
+      expect(await orders()).toEqual(['abandoned', 'pending']);
+    } finally {
+      await db.from('shop_config').update({ managed_payments_enabled: shop!.managed_payments_enabled }).eq('id', shop!.id).throwOnError();
+    }
+  });
+
+  /** A passed the first check and waits to create its session; B opens its checkout meanwhile. */
+  async function overtaken() {
+    await createProduct();
+    const email = await signIn();
+    const held = stop(stripe.beforeCreate);
+    const first = card(email);
+    await held.arrived;
+    const second = await card(email);
+    expect(second.status).toBe(200);
+    return { first, held, second, secondId: secretId(second.body.clientSecret) };
+  }
+
+  it('closes its own session when a newer order was saved, though it is checked last', async () => {
+    const { first, held, secondId } = await overtaken();
+    stripe.afterPlace.push(async id => {
+      await db.from('payment_transactions').update({ created_at: '2020-01-01T00:00:00Z' }).eq('session_id', id).throwOnError();
+    });
+    held.open();
+    expect(await first).toMatchObject(expiredAnswer);
+    expect(openSessions()).toEqual([secondId]);
+    expect(await orders()).toEqual(['abandoned', 'pending']);
+  });
+
+  it('closes the earlier form when its own order is the newest', async () => {
+    const { first, held } = await overtaken();
+    held.open();
+    const answer = await first;
+    expect(answer.status).toBe(200);
+    expect(openSessions()).toEqual([secretId(answer.body.clientSecret)]);
+    expect(await orders()).toEqual(['abandoned', 'pending']);
+  });
+
+  it('closes its own session when the other payment already waits for the bank', async () => {
+    const { first, held, second, secondId } = await overtaken();
+    stripe.sessions.get(secondId)!.payment_intent = { status: 'requires_action' };
+    held.open();
+    expect(await first).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_ACTION',
+      cardSession: { clientSecret: secondId, bindingToken: second.body.bindingToken } } });
+    expect(openSessions()).toEqual([secondId]);
+    expect(await orders()).toEqual(['abandoned', 'pending']);
+  });
+
+  it('closes its own session when Stripe cannot confirm the other one', async () => {
+    const { first, held, secondId } = await overtaken();
+    vi.spyOn(fakeStripe.checkout.sessions, 'retrieve').mockRejectedValueOnce(new Error('offline'));
+    held.open();
+    expect((await first).status).toBe(503);
+    expect(openSessions()).toEqual([secondId]);
+    expect(await orders()).toEqual(['abandoned', 'pending']);
   });
 });

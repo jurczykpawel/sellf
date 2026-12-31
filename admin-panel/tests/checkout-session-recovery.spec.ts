@@ -74,6 +74,14 @@ for (const locale of ['en', 'pl']) {
     expect(reservation?.status).toBe('held');
   });
 
+  test(`a checkout replaced while opening says its session expired in ${locale} @J712`, async ({ page }) => {
+    await acceptAllCookies(page);
+    await page.route('**/api/create-payment-intent', route => route.fulfill({ status: 409,
+      json: { error: 'Checkout session has expired', code: 'checkout_session_expired' } }));
+    await page.goto(`/${locale}/checkout/${product.slug}?email=replaced-${randomUUID()}@example.com`);
+    await expect(page.getByText(locale === 'pl' ? 'Sesja płatności wygasła.' : 'Your payment session has expired.')).toBeVisible({ timeout: 90000 });
+  });
+
   test(`overlong email is explained beside the field in ${locale} @J711`, async ({ page }) => {
     test.setTimeout(180000);
     await acceptAllCookies(page);
