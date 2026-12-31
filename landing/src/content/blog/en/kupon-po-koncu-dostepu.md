@@ -59,7 +59,7 @@ Hi,
 here is a code for {{ $('Configuration (EDIT ME)').item.json.discountPercent }}% off: {{ $json.data.code }}
 It works once, only for this email address, until {{ $json.data.expires_at.slice(0, 10) }}.
 
-https://yourshop.com/p/{{ $('Verify Signature').first().json.body.data.product.slug }}?coupon={{ $json.data.code }}
+https://yourshop.com/checkout/{{ $('Verify Signature').first().json.body.data.product.slug }}?coupon={{ $json.data.code }}
 
 If the price has not changed, type this email address and click Apply.
 
@@ -68,7 +68,7 @@ Megan
 
 <figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/mail.webp" alt="The second email with the code and a link to the course" width="900" height="600" loading="lazy" class="phone"></figure>
 
-The link matters: a normal checkout has no code field, so the code has to arrive with the link. A signed-in buyer gets the discount applied.
+The link matters: a normal checkout has no code field, so the code has to arrive with the link. The link goes straight to checkout (`/checkout/`), because the product page of an ended access does not carry the code on. A signed-in buyer who clicks **Purchase Again** gets the discount applied.
 
 <figure><img src="/assets/blog/kupon-po-koncu-dostepu/en/kasa.webp" alt="Checkout at $20 after a 20% discount" width="900" height="600" loading="lazy" class="phone"></figure>
 

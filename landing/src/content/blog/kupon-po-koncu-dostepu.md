@@ -60,7 +60,7 @@ Cześć,
 mam dla Ciebie kod na {{ $('Configuration (EDIT ME)').item.json.discountPercent }}% taniej: {{ $json.data.code }}
 Działa raz, tylko dla tego adresu e-mail, do {{ $json.data.expires_at.slice(0, 10) }}.
 
-https://twojsklep.pl/p/{{ $('Verify Signature').first().json.body.data.product.slug }}?coupon={{ $json.data.code }}
+https://twojsklep.pl/checkout/{{ $('Verify Signature').first().json.body.data.product.slug }}?coupon={{ $json.data.code }}
 
 Jeśli cena się nie zmieniła, wpisz ten adres e-mail i kliknij Zastosuj.
 
@@ -69,7 +69,7 @@ Magda
 
 <figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/mail.webp" alt="Drugi mail z kodem i linkiem do kursu" width="900" height="600" loading="lazy" class="phone"></figure>
 
-Link w mailu jest ważny: zwykła kasa nie ma pola na kod, więc kod musi przyjść razem z linkiem. Kto jest zalogowany, ma rabat nałożony sam.
+Link w mailu jest ważny: zwykła kasa nie ma pola na kod, więc kod musi przyjść razem z linkiem. Link prowadzi prosto do kasy (`/checkout/`), bo strona produktu po końcu dostępu nie przenosi kodu dalej. Kto jest zalogowany i klika **Kup ponownie**, ma rabat nałożony sam.
 
 <figure><img src="/assets/blog/kupon-po-koncu-dostepu/pl/kasa.webp" alt="Kasa z ceną 64 zł po rabacie 20%" width="900" height="600" loading="lazy" class="phone"></figure>
 
