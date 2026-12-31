@@ -11,7 +11,8 @@ the migration history must stay reviewable. Rules:
 
 1. **During a cycle** you may add migrations freely on feature/dev branches, one per change.
    Each new migration is appended at the END of `supabase/migration-order.txt` and ships with the
-   refreshed `supabase/schema.snapshot.sql` in the same commit (`cd admin-panel && bun run schema:snapshot`).
+   refreshed `supabase/schema.snapshot.sql` and the latest `supabase/upgrade/<timestamp>.gz` in the same commit;
+   `cd admin-panel && bun run schema:snapshot` writes both.
    The snapshot needs the pinned Supabase CLI (`PINNED_SUPABASE_CLI` in `scripts/schema-snapshot.ts`); point
    `SUPABASE_BIN` at that binary when the one on PATH differs.
 2. **Before the release gate** the release branch is tidied: all migrations added since the last
@@ -95,7 +96,7 @@ Migration checklist:
 - [ ] Test policies with different user roles
 - [ ] Add indexes for foreign keys and frequently queried columns
 - [ ] Validate all constraints and checks
-- [ ] Appended to `supabase/migration-order.txt` and `supabase/schema.snapshot.sql` refreshed (`bun run schema:snapshot`) in the same commit
+- [ ] Appended to `supabase/migration-order.txt` and `supabase/schema.snapshot.sql` plus the return template refreshed (`bun run schema:snapshot`) in the same commit
 - [ ] Test with `npx supabase db reset`
 - [ ] Add realistic sample data to `supabase/seed.sql`
 - [ ] Verify new migrations using `docker exec` SQL queries
@@ -126,9 +127,8 @@ To execute SQL queries directly on the local database, use `docker exec` with th
 
 ### Release return templates
 
-Generate a template on a clean disposable database at the exact release timestamp
-with `bash supabase/upgrade/generate.sh TIMESTAMP supabase_db_PROJECT` from the
-repository root. Review the decompressed catalog and schema before packaging.
+`bun run schema:snapshot` writes the template of the latest migration from a clean
+disposable database (it runs `supabase/upgrade/generate.sh`). Review the decompressed catalog and schema before packaging.
 Keep the previous released template and generate the current one after final
 consolidation. The first line is the sorted catalog manifest. The remainder is
 pg_dump schema SQL for public and private with a row-loading boundary, auth
@@ -157,6 +157,4 @@ The catalog also checks column defaults, nullability, RLS flags and relation
 options. Comments are excluded from return eligibility. Only schema_migrations
 is reloaded in supabase_migrations. During schema:check the clean database
 regenerates the latest return template in a temporary directory. If its
-uncompressed content differs, regenerate the current timestamp with
-`bash supabase/upgrade/generate.sh TIMESTAMP supabase_db_PROJECT` from the
-repository root on a clean current local database and commit the gzip file.
+uncompressed content differs, run `bun run schema:snapshot` and commit the gzip file.
