@@ -24,7 +24,7 @@ import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
 import { holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
-import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
+import { CHECKOUT_EXPIRED, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { normalizeBumpIds, validateUUID } from '@/lib/validations/product';
@@ -237,33 +237,25 @@ export async function POST(request: NextRequest) {
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
-    /** Closes these account sessions; answers when one of them can still charge. */
-    const closeAccountSessions = async (sessions: NonNullable<Awaited<ReturnType<typeof pendingAccountSessions>>>) => {
-      for (const { id, pair } of sessions) {
+    // One payment per order: the account may have started another one on a different device. The claim comes first:
+    // from then on no older request can save its order, and every order saved before is on the list below. An order
+    // paid meanwhile leaves that list together with the access it gives, so access is checked last.
+    let claim: string | undefined;
+    const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
+      if (!user || renewal) return releasePreviousSession();
+      const claimed = await dataClient.rpc('claim_checkout', { p_user_id: user.id, p_product_id: productId });
+      if (claimed.error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      claim = claimed.data;
+      const released = await releasePreviousSession();
+      if (released) return released;
+      const pending = await pendingAccountSessions(dataClient, user.id, productId);
+      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      for (const { id, pair } of pending) {
         const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
         if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
           cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
       }
-      return null;
-    };
-    // One payment per order: the account may have started another one on a different device.
-    const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
-      const released = await releasePreviousSession();
-      if (released || !user || renewal) return released;
-      const pending = await pendingAccountSessions(dataClient, user.id, productId);
-      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
-      return closeAccountSessions(pending);
-    };
-    // Requests of one account can run side by side, so it looks again once this order is saved: the newest
-    // order stays. Every request reads after its own save, so at most one session stays payable.
-    const keepNewestSession = async (sessionId: string): Promise<NextResponse | null> => {
-      if (!user || renewal) return null;
-      const pending = await pendingAccountSessions(dataClient, user.id, productId);
-      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
-      if (pending[0]?.id !== sessionId) {
-        return NextResponse.json({ error: 'Checkout session has expired', code: 'checkout_session_expired' }, { status: 409 });
-      }
-      return closeAccountSessions(pending.slice(1));
+      return refuseOwned();
     };
 
     // What the account's payment on another device holds (seat, coupon use, sale unit) is free for this buyer.
@@ -380,46 +372,28 @@ export async function POST(request: NextRequest) {
       managedDetails = result.details;
     }
 
-    let canRenewLicense = false;
-    let canRepurchaseTipJar = false;
+    // 2. A buyer who has the product is sent to it.
     let hasActiveAccess = false;
-
-    // 2. Check if user already has non-expired access.
-    // Expired access is allowed to re-purchase — check access_expires_at.
-    if (user && !renewal) {
-      const { data: existingAccess } = await dataClient
-        .from('user_product_access')
-        .select('access_expires_at')
-        .eq('user_id', user.id)
-        .eq('product_id', productId)
-        .maybeSingle();
-
-      if (existingAccess) {
-        const expiresAt = existingAccess.access_expires_at
-          ? new Date(existingAccess.access_expires_at)
-          : null;
-        const isExpired = expiresAt !== null && expiresAt <= new Date();
-        if (!isExpired) {
-          hasActiveAccess = true;
-          const latestLicense = await findIssuedLicense(dataClient, productId, user, 'expires_at');
-          canRenewLicense = canRenewExpiredLicenseWithActiveAccess({
-            renewLicense: explicitRepurchase,
-            productIssuesLicense: product.issue_license_on_purchase === true && product.product_type !== 'subscription',
-            licenseExpiresAt: latestLicense?.expires_at,
-          });
-          canRepurchaseTipJar = explicitRepurchase && product.checkout_template === 'tip-jar';
-
-          if (!product.allow_repeat_purchase && !canRenewLicense && !canRepurchaseTipJar) {
-            const released = await releasePreviousSession();
-            if (released) return released;
-            return NextResponse.json(
-              { error: 'You already have access to this product' },
-              { status: 400 }
-            );
-          }
-        }
-      }
-    }
+    /** Answers when the buyer already has the product and may not buy it again. Expired access may be bought again. */
+    const refuseOwned = async (): Promise<NextResponse | null> => {
+      if (!user || renewal) return null;
+      const { data: access, error } = await dataClient.from('user_product_access').select('access_expires_at')
+        .eq('user_id', user.id).eq('product_id', productId).maybeSingle();
+      if (error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      hasActiveAccess = !!access && (!access.access_expires_at || new Date(access.access_expires_at) > new Date());
+      if (!hasActiveAccess) return null;
+      const latestLicense = await findIssuedLicense(dataClient, productId, user, 'expires_at');
+      const canRenewLicense = canRenewExpiredLicenseWithActiveAccess({
+        renewLicense: explicitRepurchase,
+        productIssuesLicense: product.issue_license_on_purchase === true && product.product_type !== 'subscription',
+        licenseExpiresAt: latestLicense?.expires_at,
+      });
+      const canRepurchaseTipJar = explicitRepurchase && product.checkout_template === 'tip-jar';
+      return !product.allow_repeat_purchase && !canRenewLicense && !canRepurchaseTipJar
+        ? NextResponse.json({ error: 'You already have access to this product' }, { status: 400 }) : null;
+    };
+    const owned = await refuseOwned();
+    if (owned) return (owned.status === 400 ? await releasePreviousSession() : null) ?? owned;
 
     if (product.product_type === 'subscription') {
       const released = await releasePreviousSession();
@@ -698,8 +672,10 @@ export async function POST(request: NextRequest) {
         user: { id: user.id, email: user.email ?? '' },
         couponCode: appliedCoupon.code,
         locale: checkoutLocale,
+        claim,
       });
 
+      if (grant.replaced) return NextResponse.json(CHECKOUT_EXPIRED, { status: 409 });
       if (grant.maintenance) return NextResponse.json(maintenanceErrorBody(), { status: 503 });
       if (!grant.accessGranted) {
         // Access that arrived during this request leaves the coupon unused, so it gives no add-ons either.
@@ -802,6 +778,7 @@ export async function POST(request: NextRequest) {
     }
     const released = await releaseEarlierSessions();
     if (released) return released;
+    orderInput.claim = claim;
 
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
@@ -811,6 +788,7 @@ export async function POST(request: NextRequest) {
           const held = await holdCheckout(dataClient, { sessionId, productId, couponId: appliedCoupon?.id ?? null, quantity,
             unitPrice, currency: product.currency, email: finalEmail, source: await getRateLimitIdentifier(), expiresAt });
           if (!held.ok) {
+            if (held.reason === 'closed') return { ok: false, status: 409, ...CHECKOUT_EXPIRED };
             return held.reason === 'sale'
               ? { ok: false, status: 409, ...saleUnitsRefusal(held.left ?? 0) }
               : { ok: false, status: 400, error: COUPON_REJECTED_MESSAGE };
@@ -829,11 +807,6 @@ export async function POST(request: NextRequest) {
         return checked.ok ? null : checked;
       } : undefined);
     if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code, offer: opened.offer, reason: opened.reason, left: (opened as { left?: number }).left }, { status: opened.status });
-    const refused = await keepNewestSession(opened.sessionId);
-    if (refused) {
-      await releaseCheckoutSession(dataClient, { clientSecret: opened.clientSecret, bindingToken: opened.bindingToken }, false, opened.sessionId);
-      return refused;
-    }
 
     return NextResponse.json({
       uiMode: session.params.ui_mode,

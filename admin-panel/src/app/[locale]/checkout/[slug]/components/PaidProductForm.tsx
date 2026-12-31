@@ -55,7 +55,7 @@ import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import OrderSummary from '@/components/checkout/OrderSummary';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import OtoCountdownBanner from '@/components/storefront/OtoCountdownBanner';
-import { CHECKOUT_UPDATE_IN_PROGRESS, getCheckoutRequestError } from '@/lib/checkout/request-error';
+import { CHECKOUT_EXPIRED, CHECKOUT_UPDATE_IN_PROGRESS, getCheckoutRequestError } from '@/lib/checkout/request-error';
 import { getEventSeatsLeft } from '@/lib/checkout/event-seats';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { StripeCheckoutElementsSdkOptions } from '@stripe/stripe-js';
@@ -71,7 +71,7 @@ import type { PaymentAttempt } from './PaymentCheck';
 import PaymentCheck, { closeAttempt, needsPaymentCheck } from './PaymentCheck';
 import ProductShowcase from './ProductShowcase';
 import type { TaxQuote } from './CustomPaymentForm';
-import CustomPaymentForm from './CustomPaymentForm';
+import CustomPaymentForm, { RestartCheckoutButton } from './CustomPaymentForm';
 import FunnelTestBanner from './FunnelTestBanner';
 import AccessGrantedCard from './AccessGrantedCard';
 import OrderBumpList from './OrderBumpList';
@@ -814,10 +814,10 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
               throw new Error(data.code);
             }
             if (data.code === SALE_UNITS_CODE) throw Object.assign(new Error(data.error), { saleLeft: data.left as number });
-            if (product.event_mode && data.code !== 'checkout_session_expired' && (response.status === 409 || response.status === 429)) {
+            if (product.event_mode && data.code !== CHECKOUT_EXPIRED.code && (response.status === 409 || response.status === 429)) {
               throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
             }
-            throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), checkout_session_expired: t('sessionExpired'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details, code: data.code });
+            throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_EXPIRED.code]: t('sessionExpired'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details, code: data.code });
           }
           const data = await response.json() as CheckoutSessionResponse;
           if (data.freeAccess) forgetCheckoutSession(sessionKey, userId);
@@ -1106,6 +1106,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
                   <h3 className="text-lg font-semibold text-sf-danger mb-1">{t('paymentError')}</h3>
                   <p className="text-sf-danger text-sm">{error}</p>
                   {product.event_mode && <button type="button" onClick={() => { setError(null); void refreshEvents(); }}>{eventText('chooseSession')}</button>}
+                  {!product.event_mode && error === t('sessionExpired') && <div className="mt-3"><RestartCheckoutButton onClick={() => setError(null)} /></div>}
                 </div>
               </div>
             </div>

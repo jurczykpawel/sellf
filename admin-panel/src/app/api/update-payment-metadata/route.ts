@@ -9,6 +9,7 @@ import type { ViesStatus } from '@/lib/validation/vies';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { getStripeServer } from '@/lib/stripe/server';
 import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { holdCheckout, saleUnitsRefusal } from '@/lib/checkout/holds';
 import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -238,7 +239,7 @@ export async function POST(request: NextRequest) {
     if (isCheckoutSession) {
       const session = await stripe.checkout.sessions.retrieve(stripeObjectId);
       if (session?.status === 'expired') {
-        return NextResponse.json({ success: false, error: 'Checkout session has expired', code: 'checkout_session_expired' }, { status: 409 });
+        return NextResponse.json({ success: false, ...CHECKOUT_EXPIRED }, { status: 409 });
       }
       if (!session || session.status !== 'open') {
         return NextResponse.json(
@@ -416,6 +417,7 @@ export async function POST(request: NextRequest) {
         console.error('[update-payment-metadata] Checkout hold failed:', error instanceof Error ? error.message : error);
         return NextResponse.json({ success: false, error: 'Could not verify the price of this order' }, { status: 503 });
       }
+      if (!hold.ok && hold.reason === 'closed') return NextResponse.json({ success: false, ...CHECKOUT_EXPIRED }, { status: 409 });
       // Used up meanwhile. The client re-prices the checkout, so the buyer sees the new total before paying.
       if (!hold.ok && hold.reason === 'sale') return NextResponse.json({ success: false, ...saleUnitsRefusal(hold.left ?? 0) }, { status: 409 });
       if (!hold.ok) {

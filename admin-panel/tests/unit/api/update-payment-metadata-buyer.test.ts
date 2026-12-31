@@ -365,6 +365,13 @@ describe('coupon reservation at submit', () => {
     expect(await res.json()).toMatchObject({ success: false, code: 'coupon_unavailable' });
     expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
+  it('reports an expired session when its order was closed meanwhile', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: { ok: false, reason: 'closed' }, error: null });
+    const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ success: false, code: 'checkout_session_expired' });
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+  });
   it('stops confirmation without blaming the code when the check itself fails', async () => {
     mocks.adminRpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
     const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));

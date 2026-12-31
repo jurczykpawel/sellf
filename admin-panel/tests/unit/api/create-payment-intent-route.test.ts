@@ -61,15 +61,10 @@ const mocks = vi.hoisted(() => ({
   bumpRows: null as Array<Record<string, unknown>> | null,
 }));
 
-/** The orders `place_order` saved, newest first: what the database answers for the account's pending sessions. */
-const savedOrders = () => mocks.adminRpc.mock.calls.filter(([name]) => name === 'place_order')
-  .map(([, args]) => ({ id: 'tx-1', session_id: (args as { p_order: { session_id: string } }).p_order.session_id })).reverse();
-
 function adminQuery(table: string) {
   const q: Record<string, unknown> = {};
   const self = () => q;
   let inserting = false;
-  const saved = () => table === 'payment_transactions' && !inserting ? savedOrders() : [];
   Object.assign(q, {
     select: self,
     eq: self,
@@ -101,8 +96,8 @@ function adminQuery(table: string) {
     then: (resolve: (v: unknown) => void) =>
       resolve({
         data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows
-          : table === 'payment_transactions' && !inserting ? saved() : null,
-        count: saved().length,
+          : table === 'payment_transactions' && !inserting ? [] : null,
+        count: 0,
         error: inserting && table === 'payment_transactions' ? mocks.pendingInsertError : null,
       }),
   });
@@ -292,7 +287,8 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
   beforeEach(() => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
     mocks.adminRpc.mockImplementation(async (name: string) =>
-      name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null } : { data: name === 'grant_free_for_user' ? true : null, error: null },
+      name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null }
+        : { data: name === 'claim_checkout' ? 'claim-1' : name === 'grant_free_for_user' ? true : null, error: null },
     );
   });
 
@@ -325,6 +321,7 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
       product_slug_param: PRODUCT.slug,
       coupon_code_param: 'FREE100',
       p_request_id: null,
+      p_checkout_claim: 'claim-1',
     });
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });

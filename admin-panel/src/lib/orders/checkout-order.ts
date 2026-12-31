@@ -77,6 +77,8 @@ export interface CheckoutOrderInput {
   coupon: CheckoutOrderCoupon | null;
   email: string | null;
   userId: string | null;
+  /** Signed-in one-time purchase: its claim on the product (@see lib/orders/place-order.ts). */
+  claim?: string;
   locale: 'pl' | 'en' | 'auto';
   returnUrl: string;
   /** Purchase attribution reference pinned in Stripe metadata (@see lib/attribution/store.ts). */
@@ -414,7 +416,7 @@ export async function openCheckoutOrder(
   let refused: CheckoutOrderFailure | null = null;
   try {
     await beforePlacement?.(created.id);
-    const placed = await placeOrder(dataClient, pendingCheckoutOrder(input, pricing, session.metadata, created), pricing.orderLines);
+    const placed = await placeOrder(dataClient, pendingCheckoutOrder(input, pricing, session.metadata, created), pricing.orderLines, input.claim);
     if (!placed.success) {
       failure = placed;
       refused = placed.refusal ?? null;

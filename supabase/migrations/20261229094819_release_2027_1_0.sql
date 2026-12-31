@@ -489,6 +489,7 @@ DECLARE
   renewal jsonb := p_order->'metadata'->'sellf_renewal';
   offer jsonb; conflict_name text; sale_kind text;
 BEGIN
+  PERFORM private.require_checkout_claim((p_order->>'user_id')::uuid, (p_order->>'product_id')::uuid, (p_order->>'checkout_claim')::uuid);
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
   IF renewal IS NOT NULL THEN
     main := p_lines->0;
@@ -970,3 +971,116 @@ END $_$;
 
 UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data WHERE raw_user_meta_data ? 'shop_name';
 UPDATE auth.identities SET identity_data = identity_data WHERE identity_data ? 'shop_name';
+
+-- ===== One card checkout per account and product =====
+-- The newest checkout request of an account for a product. An older request can no longer save its order or
+-- take free access, and a newer one waits for an order that is just being saved, so it always sees it.
+CREATE TABLE private.checkout_claims (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  token uuid NOT NULL,
+  PRIMARY KEY (user_id, product_id)
+);
+CREATE INDEX checkout_claims_product_id ON private.checkout_claims (product_id);
+ALTER TABLE private.checkout_claims ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Service role full access" ON private.checkout_claims FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON private.checkout_claims FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS uuid
+    LANGUAGE sql SECURITY DEFINER SET search_path TO ''
+    AS $$
+  INSERT INTO private.checkout_claims AS c (user_id, product_id, token) VALUES (p_user_id, p_product_id, gen_random_uuid())
+  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token
+$$;
+REVOKE ALL ON FUNCTION public.claim_checkout(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_checkout(uuid, uuid) TO service_role;
+
+-- Holds the claim until the caller's transaction ends. No claim: guests, renewals, transfers and direct free claims.
+CREATE FUNCTION private.require_checkout_claim(p_user_id uuid, p_product_id uuid, p_token uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_token IS NULL THEN RETURN; END IF;
+  PERFORM 1 FROM private.checkout_claims WHERE user_id = p_user_id AND product_id = p_product_id AND token = p_token FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'checkout_session_expired' USING ERRCODE = 'P0409'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION private.require_checkout_claim(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.hold_checkout_session(p_session_id text, p_product_id uuid, p_coupon_id uuid, p_quantity integer, p_unit_price numeric, p_currency text, p_email text, p_source text, p_expires_at timestamp with time zone, p_store boolean DEFAULT true)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE units integer := 0; units_left integer; coupon jsonb; limited boolean := false; clean_email text := nullif(lower(btrim(p_email)), '');
+  expires timestamptz := p_expires_at;
+BEGIN
+  -- Same lock order as the payment completion: the order first, then the sale and the code.
+  -- Only an order still waiting for its payment takes a hold; a closed one would keep it from other buyers.
+  IF p_store AND p_session_id IS NOT NULL THEN
+    PERFORM 1 FROM public.payment_transactions WHERE session_id=p_session_id AND status='pending' FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'reason', 'closed'); END IF;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.products WHERE id=p_product_id AND NOT coalesce(event_mode,false)
+      AND sale_price=p_unit_price AND sale_quantity_limit IS NOT NULL) THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||p_product_id::text, 0));
+    units_left := public.sale_units_left(p_product_id, p_session_id);
+    IF units_left IS NOT NULL THEN
+      IF units_left < p_quantity THEN RETURN jsonb_build_object('ok', false, 'reason', 'sale', 'left', units_left); END IF;
+      units := p_quantity; limited := true;
+    END IF;
+  END IF;
+  IF p_coupon_id IS NOT NULL THEN
+    coupon := public._reserve_coupon(p_coupon_id, p_product_id, clean_email, p_currency, false, p_session_id);
+    -- One network holds at most five uses of a code with a total limit.
+    IF NOT coalesce((coupon->>'valid')::boolean, false) OR (p_session_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL)
+        AND (SELECT count(*) FROM public.coupon_reservations r
+          WHERE r.coupon_id=p_coupon_id AND r.source=p_source AND r.expires_at>now() AND r.session_id IS DISTINCT FROM p_session_id) >= 5) THEN
+      RETURN jsonb_build_object('ok', false, 'reason', 'coupon');
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL) THEN
+      limited := true;
+    ELSIF units=0 THEN
+      -- A per-person limit alone keeps the session as it is; the hold ends within an hour.
+      expires := LEAST(p_expires_at, now() + interval '60 minutes');
+    END IF;
+  END IF;
+  IF p_session_id IS NOT NULL AND p_store THEN
+    DELETE FROM public.coupon_reservations WHERE product_id=p_product_id AND expires_at<now();
+    IF p_coupon_id IS NULL AND units=0 THEN
+      DELETE FROM public.coupon_reservations WHERE session_id=p_session_id;
+    ELSE
+      INSERT INTO public.coupon_reservations(session_id, coupon_id, product_id, sale_quantity, customer_email, source, expires_at)
+      VALUES (p_session_id, p_coupon_id, p_product_id, units, clean_email, p_source, expires)
+      ON CONFLICT (session_id) DO UPDATE SET coupon_id=EXCLUDED.coupon_id, product_id=EXCLUDED.product_id,
+        sale_quantity=EXCLUDED.sale_quantity, customer_email=EXCLUDED.customer_email, source=EXCLUDED.source,
+        expires_at=EXCLUDED.expires_at, reserved_at=now();
+    END IF;
+    UPDATE public.payment_transactions SET held_coupon_id=p_coupon_id, held_sale_quantity=units WHERE session_id=p_session_id;
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'limited', limited);
+END $function$;
+
+DROP FUNCTION public.grant_free_for_user(uuid, text, text, uuid);
+CREATE FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text DEFAULT NULL::text, p_request_id uuid DEFAULT NULL::uuid, p_checkout_claim uuid DEFAULT NULL::uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE previous text := current_setting('request.jwt.claims', true); result boolean;
+BEGIN
+  PERFORM private.require_checkout_claim(p_user_id, (SELECT id FROM public.products WHERE slug = product_slug_param), p_checkout_claim);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', p_user_id,
+    'email', (SELECT email FROM auth.users WHERE id = p_user_id))::text, true);
+  IF p_request_id IS NULL THEN
+    result := public.grant_free_product_access(product_slug_param, NULL, coupon_code_param);
+  ELSE
+    result := public.grant_free_with_context(product_slug_param, coupon_code_param, p_request_id);
+  END IF;
+  PERFORM set_config('request.jwt.claims', coalesce(previous, ''), true);
+  RETURN result;
+END $function$;
+REVOKE ALL ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.grant_free_for_user(uuid, text, text, uuid, uuid) TO service_role;

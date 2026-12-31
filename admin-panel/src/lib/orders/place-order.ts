@@ -3,7 +3,9 @@
  * @see supabase/migrations/20261118000000_release_2026_12_0.sql (begin/finishPendingOrderUpdate)
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { RenewalOffer, RenewalRefusal } from '@/lib/orders/renewal-checkout';
+import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
+import type { CheckoutOrderFailure } from '@/lib/orders/checkout-order';
 import type { OrderSnapshotLine } from '@/lib/services/checkout-line-items';
 import type { Database, Json } from '@/types/database';
 
@@ -13,12 +15,15 @@ export async function placeOrder(
   client: SupabaseClient<Database>,
   order: OrderInsert,
   lines: OrderSnapshotLine[],
-): Promise<{ success: true } | { success: false; error: string; status?: number; refusal?: RenewalRefusal }> {
+  /** From `claim_checkout`: the order is saved only while no newer request of the account claimed the product. */
+  claim?: string,
+): Promise<{ success: true } | { success: false; error: string; status?: number; refusal?: CheckoutOrderFailure }> {
   try {
     const { data, error } = await client.rpc('place_order', {
-      p_order: order as Json, p_lines: lines as unknown as Json,
+      p_order: (claim ? { ...order, checkout_claim: claim } : order) as Json, p_lines: lines as unknown as Json,
     });
     if (error || !data || typeof data !== 'object' || Array.isArray(data) || data.success !== true) {
+      if (error?.message === CHECKOUT_EXPIRED.code) return { success: false, error: error.message, refusal: { ok: false, status: 409, ...CHECKOUT_EXPIRED } };
       if (!error && data && typeof data === 'object' && !Array.isArray(data) &&
         (data.error === 'renewal_pending' || data.error === 'renewal_changed' || data.error === 'renewal_unavailable')) {
         const status = data.error === 'renewal_unavailable' ? 403 : 409;
