@@ -3,6 +3,8 @@ import { prepareGuest, seedShop } from './alternatywa-dla-payhip.mjs';
 import { buy, showPayment } from './skad-przychodza-kupujacy.mjs';
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: { slug: 'kurs-fotografii', currency: 'PLN', price: 149, shop: 'Pracownia Marty', name: 'Kurs fotografii', note: 'Lekcja 1: światło i kadr.', lesson: 'Stań bokiem do okna i zrób trzy zdjęcia.', buyer: ['anna@example.com', 'Anna Nowak'] },
     en: { slug: 'photography-course', currency: 'USD', price: 39, shop: 'Martha’s Photo School', name: 'Photography course', note: 'Lesson 1: light and framing.', lesson: 'Stand side-on to a window and take three photos.', buyer: ['anna.smith@example.com', 'Anna Smith'] },
@@ -44,10 +46,7 @@ export default {
         const rows = r.page.locator('tbody tr').filter({ hasText: data.buyer[0] });
         if ((await rows.count()) !== 2) throw new Error(`expected two orders, found ${await rows.count()}`);
         // On a phone the first frame has to show the two orders already, so the arrival at the top of the page goes.
-        if (pion) {
-          r.take();
-          await buyerToStatus(r);
-        }
+        if (pion) r.take();
         await r.look(r.page.locator('table'));
         await r.shot(this.shot.name, upToStatus(r, rows), 8, 900);
       },
@@ -69,8 +68,7 @@ export default {
         await r.shot(this.shot.name, [dialog.getByRole('heading').first(), dialog.locator('#sf-refund-amount'), confirm], 16, 440);
         await r.click(confirm, { act: async () => { await confirm.click(); await dialog.waitFor({ state: 'detached', timeout: 90_000 });
           // The Refund button sits at the right edge; show the statuses with the table back at its left side.
-          await r.page.locator('table').evaluate((table) => { for (let el = table; el; el = el.parentElement) el.scrollLeft = 0; });
-          if (pion) await buyerToStatus(r); }, wide: true });
+          await r.page.locator('table').evaluate((table) => { for (let el = table; el; el = el.parentElement) el.scrollLeft = 0; }); }, wide: true });
       },
     },
     {
@@ -83,7 +81,6 @@ export default {
         const rows = r.page.locator('tbody tr').filter({ hasText: data.buyer[0] });
         await rows.filter({ hasText: m('admin.payments.transactions.statuses.refunded') }).first().waitFor({ timeout: 60_000 });
         await rows.filter({ hasText: m('admin.payments.transactions.statuses.completed') }).first().waitFor();
-        if (pion) await buyerToStatus(r);
         await r.look(r.page.locator('table'));
         await r.shot(this.shot.name, upToStatus(r, rows), 8, 900);
       },
@@ -117,16 +114,6 @@ export default {
 
 /** The table from its first column to Status; the rest does not fit the picture and would be cut in half. */
 const upToStatus = (r, rows) => [r.page.locator('thead th').first(), rows.last().locator('td').nth(3)];
-
-/** Vertical cut: the table is wider than a phone, so it moves from the order number to buyer, amount and status. */
-async function buyerToStatus(r) {
-  // The note under a refunded amount wraps, or it would push the status off the screen.
-  await r.page.addStyleTag({ content: 'th,td{padding-left:6px!important;padding-right:6px!important}td:nth-child(3){white-space:normal!important;min-width:96px;max-width:104px}' });
-  await r.page.locator('table').evaluate((table) => {
-    table.scrollIntoView({ block: 'center', behavior: 'instant' });
-    table.parentElement.scrollLeft = table.querySelectorAll('th')[1].offsetLeft;
-  });
-}
 
 /** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {

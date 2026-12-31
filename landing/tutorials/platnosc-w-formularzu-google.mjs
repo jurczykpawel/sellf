@@ -1,3 +1,5 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { showPayment } from './skad-przychodza-kupujacy.mjs';
 import { nameShop, phone } from './sprzedaz-bitow.mjs';
@@ -6,6 +8,8 @@ const day = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
 const sessions = page => page.getByTestId('event-sessions');
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: {
       slug: 'chleb', name: 'Chleb na zakwasie', title: 'Warsztat pieczenia chleba', venue: 'Lublin', zone: 'Europe/Warsaw',
@@ -111,8 +115,14 @@ export default {
         await card.locator('input[name="cvc"]').fill('123');
         const terms = page.getByRole('checkbox', { name: /Zgadzam|I agree/ });
         if (await terms.count()) await terms.first().check();
-        await page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) }).click();
-        await page.getByText(m('paymentStatus.magicLinkSent')).waitFor({ state: 'visible', timeout: 120_000 });
+        const pay = page.getByRole('button', { name: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`) });
+        const paid = async () => {
+          await pay.click();
+          await page.getByText(m('paymentStatus.magicLinkSent')).waitFor({ state: 'visible', timeout: 120_000 });
+        };
+        // Vertical cut: the payment is on camera while the narrator says Ola pays.
+        if (pion) await r.click(pay, { act: paid, wide: true });
+        else await paid();
         await page.evaluate(() => localStorage.clear());
         await page.context().clearCookies({ name: /^sb-/ });
         const full = sessions(page).getByText(m('events.soldOut'), { exact: true });

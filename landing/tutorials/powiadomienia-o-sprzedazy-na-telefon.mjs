@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: today's sales, a read-only key, and the message the daily report template writes from them. */
 import { readFileSync } from 'node:fs';
 import { nameShop } from './alternatywa-dla-kajabi.mjs';
@@ -50,6 +51,7 @@ export default {
         await r.go(`/${locale}/dashboard/payments`, rows);
         await r.look(r.page.locator('tbody'));
       },
+      captionsHigh: pion,
     },
     {
       say: {

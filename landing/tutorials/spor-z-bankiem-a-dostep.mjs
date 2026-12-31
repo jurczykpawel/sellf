@@ -10,6 +10,8 @@ let paymentIntent;
 let disputeId;
 
 export default {
+  // Vertical cut: the seller opens the order by its number.
+  columns: { orders: [1, 2, 5, 6] },
   data: {
     pl: { slug: 'kurs-haftu', currency: 'PLN', price: 199, shop: 'Haft Iwony', name: 'Kurs haftu', text: 'Lekcja 1: igła, mulina i tamborek.', buyer: ['magda@example.com', 'Magda Nowak'] },
     en: { slug: 'embroidery-course', currency: 'USD', price: 49, shop: 'Grace’s Stitches', name: 'Embroidery course', text: 'Lesson 1: needle, thread and hoop.', buyer: ['emily@example.com', 'Emily Smith'] },

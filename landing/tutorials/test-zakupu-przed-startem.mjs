@@ -1,15 +1,18 @@
 /** Film and pictures of the post: the seller previews the funnel, buys her own planner with the Stripe test card, then refunds it. */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import sharp from 'sharp';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { showPayment } from './skad-przychodza-kupujacy.mjs';
 
-export const phone = { width: 390, height: viewport.height };
+export const phone = { width: pion ? viewport.width : 390, height: viewport.height };
 const left = (viewport.width - phone.width) / 2;
 
 let wide;
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8], testBadge: true },
   data: {
     pl: { slug: 'tygodniowy-planer', currency: 'PLN', price: 29, name: 'Tygodniowy planer', shop: 'Sklep Leny', about: 'Sklep Leny. Tygodniowy planer do wydrukowania.', buyer: ['lena.proba@example.com', 'Lena Nowak'], file: 'Planer (PDF)' },
     en: { slug: 'weekly-planner', currency: 'USD', price: 9, name: 'Weekly planner', shop: 'Emma’s Shop', about: 'Emma’s Shop. A weekly planner to print.', buyer: ['emma.trial@example.com', 'Emma Smith'], file: 'Planner (PDF)' },

@@ -5,6 +5,8 @@ import { baseUrl } from '../scripts/tutorial/env.mjs';
 import { nameShop } from './alternatywa-dla-kajabi.mjs';
 
 export default {
+  // Vertical cut: the old order number, the type and the date.
+  columns: { payments: [1, 3], orders: [1, 4, 7] },
   data: {
     pl: {
       shop: 'Pracownia Doroty', slug: 'akwarela-od-podstaw', name: 'Akwarela od podstaw', price: 149, currency: 'PLN', gateway: 'przelewy24',

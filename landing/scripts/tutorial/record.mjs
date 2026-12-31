@@ -2,6 +2,8 @@
 import sharp from 'sharp';
 import { waitForHydration } from '../../../admin-panel/tests/helpers/hydration.ts';
 import { pion } from './pion.mjs';
+import { fitTables } from './tables.mjs';
+import { asLiveOrders } from '../../tutorials/skad-przychodza-kupujacy.mjs';
 
 // Narrow enough to stay readable when the film is played on a phone.
 export const viewport = pion ? { width: 450, height: 800 } : { width: 800, height: 450 };
@@ -10,7 +12,7 @@ export const scale = 2.4;
 // the conversion badge quotes a figure that has no source.
 const hidden = 'nextjs-portal,[data-sonner-toaster],nav.fixed.bottom-0,[data-testid="conversion-badge"]{display:none!important}';
 
-export function recorder(page, { shotsDir, db }) {
+export function recorder(page, { shotsDir, db, columns }) {
   let events = [];
 
   async function tidy() {
@@ -84,6 +86,8 @@ export function recorder(page, { shotsDir, db }) {
     },
     /** Cut to another address; `ready` is what has to be on it. */
     async go(path, ready) {
+      // Vertical cut: purchases made on camera are test ones, and Payments would mark them and leave them out of the totals.
+      if (pion && path.includes('/dashboard/payments') && !columns?.testBadge) await asLiveOrders(db);
       await page.goto(path, { timeout: 180_000 });
       // The dev server sometimes drops the page's stream ("Connection closed"); such a page never hydrates, so load it once more.
       const alive = ready.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => hydrated(ready)).then(() => true);
@@ -94,6 +98,7 @@ export function recorder(page, { shotsDir, db }) {
     async arrive(ready) {
       await ready.first().waitFor({ state: 'visible', timeout: 120_000 });
       await hydrated(ready);
+      if (pion && /\/dashboard\/(payments|products)/.test(page.url())) await fitTables(page, columns);
       await settle(900);
       // From the top when that shows the element, so the first frame (the cover) keeps the whole heading.
       await ready.first().evaluate((el) => {
@@ -115,6 +120,10 @@ export function recorder(page, { shotsDir, db }) {
       const before = await screen();
       await act();
       await settle();
+      // Vertical cut: back to the buyer's end of the table, so the email and the new status stay whole.
+      if (pion && page.url().includes('/dashboard/payments')) await page.evaluate(() => {
+        for (const table of document.querySelectorAll('table')) for (let el = table; el; el = el.parentElement) el.scrollLeft = 0;
+      });
       events.push({ before, after: await screen(), box, click: true, wide });
     },
     async select(target, value) {

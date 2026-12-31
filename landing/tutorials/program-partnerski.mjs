@@ -1,5 +1,6 @@
 /** Film and pictures of the post: a partner's code from the commission setting to the commission on the partner's account. */
 import { baseUrl } from '../scripts/tutorial/env.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
 
 const slug = 'photo-course';
 const password = 'example-password-2';
@@ -98,7 +99,9 @@ export default {
         const path = `${slug}?coupon=${data.code}`;
         const applied = r.page.getByText(m('checkout.discountApplied').replace('{discount}', '10%'));
         await r.go(`/${locale}/p/${path}`, applied);
-        await r.look(applied.locator('xpath=..'));
+        // Vertical cut: the amount the voice names, clear of the captions.
+        const total = r.page.getByText(locale === 'pl' ? 'Razem' : 'Total', { exact: true }).last().locator('xpath=..');
+        await r.look(pion ? total : applied.locator('xpath=..'));
         await r.shot(this.shot.name, [r.page.getByRole('heading', { name: data.product }).first(), applied.locator('xpath=..'), r.page.getByText(locale === 'pl' ? 'Razem' : 'Total', { exact: true }).last().locator('xpath=..')], 16, 440);
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.buy(path, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });

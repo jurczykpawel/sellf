@@ -1,4 +1,6 @@
 /** Film and pictures of the post: the third way, a template shop in Sellf, from the product page to the full price in Payments. */
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
 export default {
   data: {
     pl: { slug: 'social-media-miesiac', shop: 'Szablony Kuby', name: 'Social media na cały miesiąc', note: '30 grafik do podmiany tekstu' },
@@ -47,13 +49,17 @@ export default {
         pl: 'Kuba otwiera Płatności. Zakup ma status Zakończona i pełne piętnaście dolarów, bo Sellf nie potrąca prowizji.',
         en: 'Jake opens Payments. The purchase is marked Completed with the full fifteen dollars, because Sellf takes no commission.',
       },
+      // Vertical cut: the captions would cover the status on the row the voice reads out.
+      captionsHigh: pion,
       shot: { name: 'krok-2-platnosc', alt: { pl: 'Płatność 15 $ za szablony w Płatnościach', en: 'A $15 template payment under Payments' } },
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
+        if (pion) await asLiveOrders(r.db);
         await signIn();
         const search = r.page.locator('#payment-search-filter');
-        await r.go(`/${locale}/dashboard/payments`, search);
         const row = r.page.locator('tbody tr').filter({ hasText: 'anna@example.com' }).first();
+        // Vertical cut: the voice names the status at once, so open on the row, not on the filters.
+        await r.go(`/${locale}/dashboard/payments`, pion ? row : search);
         await row.getByText(m('admin.payments.transactions.statuses.completed'), { exact: true }).waitFor({ timeout: 60_000 });
         await r.look(row);
         await r.shot(this.shot.name, [row.locator('td').nth(1), row.locator('td').nth(3)], 16, 1000);

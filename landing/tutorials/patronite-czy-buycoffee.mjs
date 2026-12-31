@@ -1,4 +1,5 @@
 /** Film and pictures of the post: a listener subscribes to Mark's bonus episodes, gets the recording, and Mark sees the payment. */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { createRequire } from 'node:module';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { showPayment } from './skad-przychodza-kupujacy.mjs';
@@ -90,6 +91,8 @@ export default {
       async run(r, { locale, signIn }) {
         await wide();
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // A subscription's test mark comes from its invoice, not from the session id.
+        if (pion) await r.db.from('payment_transactions').update({ invoice_livemode: true }).eq('customer_email', listener);
         await signIn();
         const row = await showPayment(r, locale, listener);
         await r.look(row);

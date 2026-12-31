@@ -2,6 +2,8 @@
 const password = 'example-password-2';
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: { locale: 'pl', slug: 'kurs-arkuszy', email: 'kasia@example.com', first: 'Kasia', last: 'Nowak', shop: 'Arkusze Marty', name: 'Kurs obsługi arkuszy', text: 'Lekcja 1: formuły i tabele.', lesson: 'Lekcja 1' },
     en: { locale: 'en', slug: 'spreadsheet-course', email: 'kate@example.com', first: 'Kate', last: 'Nowak', shop: 'Megan’s Sheets', name: 'Spreadsheet course', text: 'Lesson 1: formulas and tables.', lesson: 'Lesson 1' },

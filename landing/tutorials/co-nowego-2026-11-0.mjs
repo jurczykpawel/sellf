@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the release post: a company paid for three seats, one person drops out and the seller refunds a third. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
@@ -5,6 +6,8 @@ import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 const starts = `${new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)}T17:00:00+01:00`;
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: { slug: 'warsztat-ceramiki', name: 'Warsztat ceramiki', currency: 'PLN', price: 150, refund: '150', buyer: 'kadry@example.com', person: 'Ewa Kowal', shop: 'Pracownia Oli' },
     en: { slug: 'pottery-workshop', name: 'Pottery workshop', currency: 'USD', price: 50, refund: '50', buyer: 'hr@example.com', person: 'Emma Cole', shop: 'Olivia’s Studio' },
@@ -92,11 +95,19 @@ export default {
       shot: { name: 'krok-3-miejsca', alt: { pl: 'Termin warsztatu po zwrocie: trzy miejsca nadal sprzedane', en: 'The workshop session after the refund: three seats still sold' } },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
-        await r.go(`/${locale}/dashboard/products`, edit);
-        await r.click(edit, { wide: true });
-        await r.click(r.page.getByRole('button', { name: m('admin.products.form.sections.schedule.title') }).first(), { wide: true });
-        await r.click(r.page.getByRole('button', { name: m('events.preview') }).first(), { wide: true });
+        const clicks = [edit, ...['admin.products.form.sections.schedule.title', 'events.preview'].map((key) => r.page.getByRole('button', { name: m(key) }).first())];
         const sold = r.page.getByText(new RegExp(`${m('events.sold')}`)).last();
+        if (pion) {
+          // Vertical cut: the count is on screen while the narrator says it, so the way to it happens off camera.
+          await r.page.goto(`/${locale}/dashboard/products`, { timeout: 180_000 });
+          await waitForHydration(edit);
+          for (const button of clicks) await button.click();
+          await sold.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await r.arrive(sold);
+        } else {
+          await r.go(`/${locale}/dashboard/products`, edit);
+          for (const button of clicks) await r.click(button, { wide: true });
+        }
         await r.look(sold);
         await r.shot(this.shot.name, [r.page.getByText(m('events.preview'), { exact: true }).last(), sold], 16, 440);
       },

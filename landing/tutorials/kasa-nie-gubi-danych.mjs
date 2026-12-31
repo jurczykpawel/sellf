@@ -1,3 +1,4 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: a buyer changes the quantity and adds an add-on after typing the details, which stay; the seller sees the order. */
 import { seedShop, prepareGuest } from './alternatywa-dla-payhip.mjs';
 
@@ -64,9 +65,16 @@ export default {
       shot: { name: 'email-i-suma', alt: { pl: 'Kasa z dodatkiem: razem 400 zł, a pod spodem wpisany e-mail', en: 'Checkout with the add-on: $100 total and the typed email below' } },
       async run(r, { data, m }) {
         const add = r.page.getByRole('button', { name: new RegExp(data.bump) }).first();
-        await r.click(add, { wide: true });
-        const [total, email] = await framed(r, data, m, 3 * data.price + data.extra);
-        await r.shot(this.shot.name, [total, email], 24, 440);
+        // Vertical cut: the total is below the add-on, so the screen moves to it while the narrator names it.
+        const total = r.page.getByTestId('order-summary-total').last();
+        const act = pion ? async () => {
+          await add.click();
+          await total.locator('xpath=..').getByText(new RegExp(`${3 * data.price + data.extra}[.,]00`)).first().waitFor();
+          await total.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        } : undefined;
+        await r.click(add, { wide: true, act });
+        const [sum, email] = await framed(r, data, m, 3 * data.price + data.extra);
+        await r.shot(this.shot.name, [sum, email], 24, 440);
       },
     },
     {

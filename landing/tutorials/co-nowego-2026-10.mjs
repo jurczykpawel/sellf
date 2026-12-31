@@ -6,6 +6,8 @@ const catalog = {
 const others = ['anna', 'jola', 'piotr', 'kuba', 'ola', 'tomek', 'ewa', 'adam', 'zuza', 'bartek', 'hania', 'igor', 'julia', 'maks', 'nina'];
 
 export default {
+  // Vertical cut: the narrator names the amount, the date and the address, not the status.
+  columns: { payments: [2, 3, 5] },
   data: catalog,
 
   async seed(db, { shop, currency, products, buyer }) {

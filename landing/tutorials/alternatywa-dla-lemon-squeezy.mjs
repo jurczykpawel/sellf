@@ -1,4 +1,5 @@
 /** Film and pictures of the post: sales history after the move (imported over the API, then seller and buyer views). */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -7,6 +8,8 @@ const key = `sf_test_${randomBytes(32).toString('hex')}`;
 const buyer = 'anna@example.com';
 
 export default {
+  // Vertical cut: the old number in the first column is what the film is about.
+  columns: { payments: [1, 3] },
   data: {
     pl: { currency: 'PLN', price: 99, name: 'Kurs arkuszy kalkulacyjnych' },
     en: { currency: 'USD', price: 29, name: 'Spreadsheet course' },
@@ -49,11 +52,12 @@ export default {
         await importHistory(r.page, locale, data);
         const origin = r.page.getByTestId('import-origin');
         await r.go(`/${locale}/dashboard/payments`, origin);
-        await r.look(origin.first().locator('xpath=ancestor::tbody[1]'));
         // Only the number with its origin and the amount: the whole table is too small to read on a phone.
-        await r.page.addStyleTag({
-          content: 'table{width:360px!important;min-width:0!important}td:nth-child(2),td:nth-child(n+4){display:none!important}td{padding:12px 8px!important}',
-        });
+        const narrow = { content: 'table{width:360px!important;min-width:0!important}td:nth-child(2),td:nth-child(n+4){display:none!important}td{padding:12px 8px!important}' };
+        // The vertical film needs the number and the amount side by side, so it narrows the table before the look.
+        if (pion) await r.page.addStyleTag(narrow);
+        await r.look(origin.first().locator('xpath=ancestor::tbody[1]'));
+        await r.page.addStyleTag(narrow);
         const body = origin.first().locator('xpath=ancestor::tbody[1]');
         await body.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         const boxes = await Promise.all((await body.locator('td:visible').all()).map((cell) => cell.boundingBox()));

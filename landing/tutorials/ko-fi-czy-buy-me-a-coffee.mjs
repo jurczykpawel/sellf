@@ -1,12 +1,16 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 /** Film and pictures of the post: a reader on a phone tips the author, who then reads the message in Payments. */
 import sharp from 'sharp';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 
-const phone = { width: 420, height: viewport.height };
+const phone = { width: pion ? viewport.width : 420, height: viewport.height };
 const left = (viewport.width - phone.width) / 2;
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: {
       currency: 'PLN', slug: 'pizza', name: 'Pizza dla Oli', min: 5, presets: [10, 20, 50], chosen: 20, buyer: 'Marek Nowak', email: 'marek@example.com', message: 'Dzięki za porady o różach!',
@@ -44,6 +48,8 @@ export default {
       shot: { name: 'krok-1-strona', alt: { pl: 'Strona wpłat na telefonie: ikona pizzy, opis autorki i lista mecenasów', en: 'The support page on a phone: pizza icon, a few words about the author and recent supporters' } },
       async run(r, { locale, m, data }) {
         data.restore = await asPhone(r);
+        // The story puts the reader on a phone, and the order details name the device.
+        if (pion) await r.page.setExtraHTTPHeaders({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
         await r.page.context().clearCookies({ name: /^sb-/ });
         const title = r.page.getByRole('heading', { name: data.name }).first();
         await r.go(`/${locale}/p/${data.slug}`, title);
@@ -94,6 +100,7 @@ export default {
       shot: { name: 'krok-3-wiadomosc', alt: { pl: 'Szczegóły płatności z wiadomością od czytelnika', en: 'Payment details with the message from the reader' } },
       async run(r, { locale, m, data, signIn }) {
         await data.restore();
+        await asLiveOrders(r.db);
         await signIn();
         const row = r.page.locator('tbody tr').filter({ hasText: data.email }).first();
         await r.go(`/${locale}/dashboard/payments`, row);

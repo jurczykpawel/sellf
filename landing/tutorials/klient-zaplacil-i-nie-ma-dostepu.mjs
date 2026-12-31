@@ -1,4 +1,6 @@
 /** Film and pictures of the post: the seller finds the paid order, the buyer signs in with that address and opens the e-book. */
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 const slug = 'kitchen-ebook';
@@ -28,6 +30,8 @@ export default {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await r.buy(slug, { locale, pay: payButton(m), offer: r.page.getByText(m('paymentStatus.magicLinkSent')) });
         await r.page.context().clearCookies({ name: /^sb-/ });
+        // The vertical film has no room for the test badge next to the status.
+        if (pion) await asLiveOrders(r.db);
         await signIn();
         const search = r.page.locator('#payment-search-filter');
         await r.go(`/${locale}/dashboard/payments`, search);
@@ -66,6 +70,8 @@ export default {
         pl: 'W poczcie czeka mail od sklepu. Klientka klika przycisk w środku i jest zalogowana.',
         en: 'An email from the shop is waiting. The customer clicks the button inside and she is signed in.',
       },
+      // Captions go to the top, clear of the button in the mail.
+      captionsHigh: true,
       async run(r, { locale, m }) {
         const { waitForEmail } = await mailbox();
         const mail = await waitForEmail(email, { timeout: 60_000 });

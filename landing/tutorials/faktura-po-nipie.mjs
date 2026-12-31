@@ -1,3 +1,5 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 /** Film and pictures of the post: company data fills itself in from the NIP at checkout and shows up in the seller's payments. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
@@ -6,6 +8,8 @@ const email = 'anna@example.com';
 const nip = '1234563218';
 
 export default {
+  // Vertical cut: the invoice and the Details button.
+  columns: { payments: [2, 3, 4, 7, 8] },
   data: {
     pl: { currency: 'PLN', price: 400, name: 'Szkolenie z obsługi klienta', company: 'Zakład Przykładowy sp. z o.o.', street: 'Lipowa', city: 'Przykładowo' },
     en: { currency: 'USD', price: 100, name: 'Customer service training', company: 'Sampleton Works sp. z o.o.', street: 'Lipowa', city: 'Sampleton' },
@@ -108,9 +112,19 @@ export default {
         await r.click(pay, { act: async () => { await pay.click(); await sent.waitFor({ timeout: 120_000 }); }, wide: true });
         await signIn();
         const row = r.page.getByRole('row').filter({ hasText: email });
-        await r.go(`/${locale}/dashboard/payments`, row);
-        await r.click(row.getByRole('button', { name: /szczegóły|details/i }), { wide: true });
+        const open = row.getByRole('button', { name: /szczegóły|details/i });
         const details = r.page.getByRole('region', { name: m('admin.payments.orderDetails.title') });
+        if (pion) {
+          // Vertical cut: the list has no company name, so the camera cuts straight to the details, while the narrator names them.
+          await asLiveOrders(r.db);
+          await r.page.goto(`/${locale}/dashboard/payments`, { timeout: 180_000 });
+          await waitForHydration(open);
+          await open.click();
+          await r.arrive(details);
+        } else {
+          await r.go(`/${locale}/dashboard/payments`, row);
+          await r.click(open, { wide: true });
+        }
         await r.look(details);
         await r.shot(this.shot.name, [details], 8, 440);
       },

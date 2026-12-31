@@ -1,5 +1,7 @@
 /** Film and pictures of the post: a transfer order paid online from the order page, then the seller's Payments. */
 import { createRequire } from 'node:module';
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { nameShop } from './alternatywa-dla-kajabi.mjs';
 
 // The Stripe SDK is a dependency of the admin panel, not of the landing.
 const Stripe = createRequire(new URL('../../admin-panel/package.json', import.meta.url))('stripe');
@@ -13,6 +15,8 @@ export default {
   },
 
   async seed(db, data) {
+    // Vertical cut: Stripe's page shows the shop's name, and the seller here is not Ania.
+    if (pion) await nameShop(db, (data.shop = data.holder));
     const bank = await db.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: data.holder, bank_account_number: 'PL61109010140000071219812874', bank_transfer_title_template: data.title }).eq('id', true).select().single();
     if (bank.error) throw bank.error;
     const product = await db.from('products').insert({

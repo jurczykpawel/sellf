@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { pion } from '../scripts/tutorial/pion.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 
 const columns = ['Created At', 'Product Name', 'Amount (major units)', 'Currency', 'Status', 'Refunded Amount (major units)'];
 const exportButton = (page, m) => page.getByRole('button', { name: m('admin.payments.filters.exportCsv') });
@@ -32,6 +34,8 @@ export default {
       async run(r, { locale, m }) {
         const dates = r.page.locator('#payment-date-range-filter');
         const status = r.page.locator('#payment-status-filter');
+        // The panel counts no test payments, and the seeded sales are ones.
+        await asLiveOrders(r.db);
         await r.go('/' + locale + '/dashboard/payments', dates);
         await r.look(status);
         if (await status.inputValue() !== 'all') await r.select(status, 'all');
@@ -67,6 +71,7 @@ export default {
           td:first-child{white-space:nowrap}
           th{background:#154940;color:white;font-size:15px}
           tr.refund{background:#fff0d6;color:#763d07}
+          ${pion ? 'table{width:100%;font-size:12px}th,td{padding:12px 3px}th{font-size:11px}' : ''}
         </style><table></table>`);
         await r.page.locator('table').evaluate((table, values) => {
           values.forEach((row, i) => {

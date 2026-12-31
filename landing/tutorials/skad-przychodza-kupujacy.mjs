@@ -1,7 +1,10 @@
+import { pion } from '../scripts/tutorial/pion.mjs';
 /** Film and pictures of the post: two tagged links, purchases from both, the Sales sources report and the source box of one order. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 export default {
+  // Vertical cut: the seller clicks in the last column of Payments.
+  columns: { payments: [2, 3, 4, 8] },
   data: {
     pl: {
       slug: 'planer', currency: 'PLN', price: 49, name: 'Planer do druku', shop: 'Sklep Leny', note: 'Sklep Leny. Tygodniowy planer do wydrukowania.', host: 'twojsklep.pl', campaign: 'premiera',
@@ -64,9 +67,10 @@ export default {
       async run(r, { locale, m, signIn }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
-        const row = r.page.locator('tbody tr').filter({ hasText: 'instagram' });
+        // A phone gets the report as a list of cards instead of the table.
+        const row = r.page.locator(pion ? 'main ul > li' : 'tbody tr').filter({ hasText: 'instagram' });
         await r.go(`/${locale}/dashboard/attribution`, row);
-        await r.look(r.page.locator('table'));
+        await r.look(pion ? row : r.page.locator('table'));
         await r.shot(this.shot.name, [r.page.getByRole('list', { name: m('attributionReport.title') })], 12, 390);
       },
     },
@@ -94,7 +98,7 @@ export default {
       },
       async run(r, { locale, signIn }) {
         await signIn();
-        const row = r.page.locator('tbody tr').filter({ hasText: 'newsletter' });
+        const row = r.page.locator(pion ? 'main ul > li' : 'tbody tr').filter({ hasText: 'newsletter' });
         await r.go(`/${locale}/dashboard/attribution`, row);
         await r.look(row);
       },

@@ -1,4 +1,5 @@
 import { addItem, editProduct, nameShop, saveProduct, section } from './alternatywa-dla-kajabi.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
 
 let key;
 
@@ -77,7 +78,7 @@ export default {
       },
       async run(r, { data }) {
         await r.page.goto('about:blank');
-        await r.page.setContent(`<body style="background:#ece9df;display:grid;place-items:center;margin:0"><main style="width:540px;padding:38px;background:#fffbea;color:#36322d;font:25px/1.5 Georgia;box-shadow:0 6px 25px #47351418">${data.note}</main></body>`);
+        await r.page.setContent(`<body style="background:#ece9df;display:grid;place-items:center;margin:0"><main style="width:${pion ? 360 : 540}px;padding:38px;background:#fffbea;color:#36322d;font:25px/1.5 Georgia;box-shadow:0 6px 25px #47351418">${data.note}</main></body>`);
         await r.look(r.page.locator('main'));
         await createDraft(r.page, key, data);
         await checkProduct(r.db, data.slug, false);
@@ -104,6 +105,8 @@ export default {
         await r.click(r.page.locator('#is_listed'));
         await saveProduct(r, m);
         await checkProduct(r.db, data.slug, true);
+        // Vertical cut: the list comes back scrolled to the right, with the name cut off.
+        if (pion) await r.page.locator('table').evaluate((table) => { for (let el = table; el; el = el.parentElement) el.scrollLeft = 0; });
         await r.look(row);
       },
     },

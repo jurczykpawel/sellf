@@ -74,7 +74,9 @@ try {
     await scenario.seed(db, data);
 
     if (locale === 'en') region('write', 'en_US');
-    const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale: locale === 'en' ? 'en-US' : locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
+    // Vertical cut: order details name the buyer's device, and a headless browser reads as "Bot" there.
+    const agent = pion ? { userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36` } : {};
+    const context = await browser.newContext({ ...agent, viewport, deviceScaleFactor: scale, locale: locale === 'en' ? 'en-US' : locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
     // A Sellf release published after this branch would open its "New version available" dialog over the panel.
     await context.route('**/api/v1/system/update-check*', (route) => route.fulfill({ status: 503 }));
     // A shop mail is shown on a blank page, and Chromium keeps such a page away from pictures on localhost.
@@ -120,7 +122,7 @@ try {
     }
     const shotsDir = `${assets}/${locale}`;
     mkdirSync(pion ? `${work}/pion` : shotsDir, { recursive: true });
-    const r = recorder(page, { shotsDir, db });
+    const r = recorder(page, { shotsDir, db, columns: scenario.columns });
     const messages = JSON.parse(readFileSync(`${adminPanel}/src/messages/${locale}.json`, 'utf8'));
     const m = (key) => key.split('.').reduce((node, part) => node[part], messages);
     const steps = [];
