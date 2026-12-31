@@ -344,6 +344,11 @@ When exceeded, the API returns:
 
 HTTP status: **429 Too Many Requests**
 
+**Limit per IP address.** All API requests sent from one IP address share a limit of **60 per minute**, whichever keys
+they use. Over it the API answers `429 RATE_LIMITED` with the message "Too many API key verification attempts. Try again
+in a minute." A key limit above 60 therefore helps only when the requests come from several addresses. For larger jobs,
+spread the requests over time and wait a minute after a 429.
+
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
 per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
 (from 2026.12.2). The API limit resets at the top of each hour, so you can make 10 refunds just before the hour and another 10 just after it. Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own

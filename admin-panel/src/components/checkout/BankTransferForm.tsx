@@ -79,7 +79,7 @@ export default function BankTransferForm({ cardSession, onCardAnswer, shownUnitP
       setError(t('orderError')); captcha.reset(); setBusy(false);
     }
   }
-  return <form onSubmit={submit} className="space-y-4 mt-4">
+  return <form onSubmit={submit} className="space-y-4 my-4">
     <label className="block">Email<input type="email" aria-invalid={fixing && !!emailProblem} aria-describedby={fixing && emailProblem ? 'transfer-email-error' : undefined} required readOnly={lockedEmail} value={email} onChange={e => onEmailChange(e.target.value)} className="block w-full rounded-lg border border-sf-border bg-sf-input p-3" /></label>
     {fixing && emailProblem && <p id="transfer-email-error" role="alert" className="text-sf-danger">{ct(emailProblem === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat')}</p>}
     <CustomCheckoutFieldsForm fields={fields} values={values} onChange={next => {

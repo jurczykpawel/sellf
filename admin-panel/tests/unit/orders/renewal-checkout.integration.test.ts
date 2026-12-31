@@ -281,11 +281,13 @@ it('keeps ordinary carts and renewals separate in both directions', async () => 
   expect(verifyCheckoutBinding(special.bindingToken, { stripeObjectId: special.checkoutSessionId, productId, userId: buyer.id })).toBe(false);
   const regular = (await open({ ...pair(special), renewal: undefined })).body;
   expect(regular.amount).toBe(7900);
-  expect((await order(normal.checkoutSessionId)).status).toBe('pending');
+  // The second ordinary checkout replaces the first one; the renewal keeps its own.
+  expect((await order(normal.checkoutSessionId)).status).toBe('abandoned');
+  expect((await order(regular.checkoutSessionId)).status).toBe('pending');
   expect((await order(special.checkoutSessionId)).status).toBe('pending');
   expect(regular.checkoutSessionId).not.toBe(special.checkoutSessionId);
   expect(stripe.checkout.sessions.update).not.toHaveBeenCalled();
-  for (const [from,to] of [[normal,special],[special,normal]]) {
+  for (const [from,to] of [[regular,special],[special,regular]]) {
     const tx = await order(to.checkoutSessionId);
     const change = await db.rpc('begin_pending_order_update', {
       p_order: { ...tx, session_id: from.checkoutSessionId }, p_lines: tx.payment_line_items,

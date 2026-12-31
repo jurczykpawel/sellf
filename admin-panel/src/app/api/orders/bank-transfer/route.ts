@@ -30,8 +30,7 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttributio
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { paymentModeProblem } from '@/lib/orders/payment-mode';
-import { signCheckoutBinding } from '@/lib/security/checkout-binding';
-import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkoutUser } from '@/lib/checkout/checkout-user';
@@ -108,15 +107,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const cards = new Map<string, NonNullable<typeof card>>();
     if (card && requestedId) cards.set(requestedId, card);
     if (user) {
-      const { data, error, count } = await db.from('payment_transactions').select('session_id', { count: 'exact' })
-        .eq('user_id', user.id).eq('product_id', product.id).eq('status', 'pending')
-        .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null)
-        .order('created_at', { ascending: false }).order('id', { ascending: false });
-      if (error || data.length !== count) return fail('Order unavailable', 503);
-      for (const { session_id: id } of data) {
-        if (id) cards.set(id, { clientSecret: id,
-          bindingToken: signCheckoutBinding({ stripeObjectId: id, userId: user.id, productId: product.id }) });
-      }
+      const pending = await pendingAccountSessions(db, user.id, product.id);
+      if (!pending) return fail('Order unavailable', 503);
+      for (const { id, pair } of pending) cards.set(id, pair);
     }
     // Availability checks can exclude one reservation: the tab's, otherwise the newest on the account.
     const cardSessionId = cards.keys().next().value ?? null;

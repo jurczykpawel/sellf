@@ -71,6 +71,8 @@ function adminQuery(table: string) {
     is: self,
     in: self,
     limit: self,
+    like: self,
+    order: self,
     single: async () =>
       table === 'shop_config' ? { data: { managed_payments_enabled: mocks.managedEnabled }, error: null } :
       table === 'products'
@@ -93,7 +95,9 @@ function adminQuery(table: string) {
     update: () => { mocks.writes(table); return q; },
     then: (resolve: (v: unknown) => void) =>
       resolve({
-        data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows : null,
+        data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows
+          : table === 'payment_transactions' && !inserting ? [] : null,
+        count: 0,
         error: inserting && table === 'payment_transactions' ? mocks.pendingInsertError : null,
       }),
   });

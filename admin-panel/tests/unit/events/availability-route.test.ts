@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({ allowed: true, origins: ['https://shop.example
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: vi.fn(async () => state.allowed) }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ loadAllowedOriginsForProduct: async () => state.origins, isAllowedEmbedOrigin: (o: string, a: string[]) => a.includes(o) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.product, error: null }) }) }) }), rpc: async () => ({ data: state.sessions, error: state.rpcError }) }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null }, error: null }) } }) }));
 const context = { params: Promise.resolve({ slug: 'workshop' }) };
 const req = () => new NextRequest('http://localhost/api/public/products/workshop/availability', { headers: { origin: 'https://shop.example.com' } });
 beforeEach(() => { vi.useRealTimers(); state.product.is_listed = true; state.product.available_from = null; state.product.available_until = null; state.allowed = true; state.origins = ['https://shop.example.com']; state.product.is_active = true; state.product.event_mode = true; state.rpcError = null; state.sessions = []; });

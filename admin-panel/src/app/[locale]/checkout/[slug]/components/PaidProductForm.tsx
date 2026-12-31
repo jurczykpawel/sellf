@@ -173,7 +173,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
       setEventLoadError(false);
     } catch { setEventLoadError(true); }
   }, [product.event_mode, product.slug, requestedSession]);
-  useEffect(() => { void refreshEvents(); }, [refreshEvents]);
+  // Signing in also shows the seat this account already holds.
+  useEffect(() => { void refreshEvents(); }, [refreshEvents, userId]);
   const eventSession = eventSessions.find(s => s.id === eventSessionId);
   const seatsLeft = getEventSeatsLeft(eventSession);
   const effectiveQuantityConfig = quantityConfig && seatsLeft !== null
@@ -202,6 +203,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   // Payment confirmation starts: whatever page the buyer returns to (status, one-time offer, thank-you), the tab
   // keeps no copy of the address. A refused or failed confirmation puts it back.
   const [paymentMessage, setPaymentMessage] = useState<string>();
+  const statusText = useTranslations('paymentStatus');
   const handleConfirmationChange = useCallback((pending: boolean) => {
     confirmationPending.current = pending;
     if (pending) {
@@ -685,16 +687,16 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   }, [purchaseStarted, managedPaying, checkoutVisit, track, effectiveUnitPrice, product]);
 
   const { setOrder, refuse, refresh } = buyer;
-  const resumeCheckout = useCallback(() => {
+  const resumeCheckout = useCallback((declined?: boolean) => {
     if (paymentCheck) forgetFinishedSession(product.slug, paymentCheck.clientSecret.split('_secret_')[0]);
     handleConfirmationChange(false);
-    setPaymentMessage(paymentCheck?.message);
+    setPaymentMessage(paymentCheck?.message ?? (declined ? statusText('paymentDeclined') : undefined));
     setError(null);
     sessionQueue.reset();
     clearPaymentSession();
     setOrder(null);
     setPaymentCheck(null);
-  }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange]);
+  }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange, statusText]);
 
   const transferCardSession = async () => {
     await sessionQueue.settled();
@@ -800,7 +802,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
           }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            const attempt = prior ?? own;
+            const attempt = data.cardSession ?? prior ?? own;
             if (attempt?.clientSecret && response.status === 409 && needsPaymentCheck(data.code) && (!userId || currentBuyer.current.userId === userId)) {
               sessionQueue.pause();
               setPaymentCheck({ userId, clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });

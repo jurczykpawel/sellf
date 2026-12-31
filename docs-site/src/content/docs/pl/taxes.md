@@ -51,7 +51,8 @@ firmę z innego kraju UE. Krajowy numer VAT nie uruchamia transgranicznego
 odwrotnego obciążenia. Numer z innego kraju UE niż siedziba firmy w Stripe
 Tax Sellf sprawdza w VIES, także bez `SELLF_VIES_CHECK_ENABLED`. Gdy VIES
 odrzuci numer, Stripe nalicza podatek bez niego. Gdy VIES nie odpowie,
-Sellf przekazuje numer i zapisuje `tax_id_vies: unavailable` przy zamówieniu
+Sellf korzysta z odpowiedzi o tym numerze z ostatnich 24 godzin. Jeśli jej nie ma,
+przekazuje numer i zapisuje `tax_id_vies: unavailable` przy zamówieniu
 jednorazowym. Sprzedawca odpowiada za sprawdzenie danych.
 Zobacz [zasady Stripe dla UE](https://docs.stripe.com/tax/supported-countries/european-union)
 i [weryfikację numerów](https://docs.stripe.com/billing/customer/tax-ids).

@@ -12,8 +12,8 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
-/** Release whose templates and subjects the shop must have (last changed in 2026.12.8). */
-export const AUTH_EMAIL_TEMPLATES_VERSION = '2026.12.8';
+/** Release whose templates and subjects the shop must have (last changed in 2027.1.0). */
+export const AUTH_EMAIL_TEMPLATES_VERSION = '2027.1.0';
 export const AUTH_EMAIL_TEMPLATES_SETTING = 'auth_email_templates_version';
 
 export interface AuthEmailTemplateInfo {

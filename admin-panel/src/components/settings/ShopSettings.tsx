@@ -111,6 +111,7 @@ export default function ShopSettings() {
  id="shop-name"
  type="text"
  value={formData.shop_name}
+ maxLength={200}
  onChange={(e) => setFormData({ ...formData, shop_name: e.target.value })}
  className="w-full px-4 py-2 border-2 border-sf-border-medium bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent focus:border-transparent"
  placeholder={t('shopNamePlaceholder')}

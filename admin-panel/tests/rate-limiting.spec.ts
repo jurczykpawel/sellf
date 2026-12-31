@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminBearerToken } from './helpers/admin-auth';
-import { expectRefundLimitCountsOnlyRefundsMade, PANEL_REFUND_LIMIT } from './helpers/refund-rate-limit';
+import { expectRefundLimitCountsOnlyRefundsMade, PANEL_REFUND_LIMIT, waitForFreshWindow } from './helpers/refund-rate-limit';
 
 /**
  * Rate Limiting Tests
@@ -45,6 +45,8 @@ test.describe('Rate Limiting', () => {
   // ============================================
 
   test.describe('Database RPC Rate Limiting', () => {
+    test.beforeEach(() => waitForFreshWindow(1, 5));
+
     test('should allow requests within rate limit', async () => {
       const identifier = `test-user-${Date.now()}`;
       const actionType = 'test_action';
@@ -264,7 +266,8 @@ test.describe('Rate Limiting', () => {
       method: 'get' | 'post',
       url: string,
       data?: any,
-      maxAttempts = 100,
+      // More than twice the highest limit used here (60), so one of two windows overflows when the clock crosses a boundary.
+      maxAttempts = 130,
       headers?: Record<string, string>
     ): Promise<{ successCount: number; gotRateLimited: boolean }> {
       let successCount = 0;
@@ -300,7 +303,7 @@ test.describe('Rate Limiting', () => {
 
       expect(result.gotRateLimited).toBe(true);
       expect(result.successCount).toBeGreaterThan(0);
-      expect(result.successCount).toBeLessThan(100); // Should hit limit before maxAttempts
+      expect(result.successCount).toBeLessThan(130); // Should hit limit before maxAttempts
     });
 
     test('consent endpoint should be rate limited', async ({ request, baseURL }) => {
@@ -312,7 +315,7 @@ test.describe('Rate Limiting', () => {
           consents: { analytics: true },
           fingerprint: `test-${Date.now()}`,
         },
-        100,
+        undefined,
         { origin: new URL(baseURL!).origin },
       );
 
@@ -409,7 +412,7 @@ test.describe('Rate Limiting', () => {
           clientSecret: 'pi_test_fake_secret_abc',
           metadata: { test: 'value' },
         },
-        100,
+        undefined,
         {
           'origin': new URL(baseURL!).origin,
           'referer': '/',
@@ -512,6 +515,8 @@ test.describe('Rate Limiting', () => {
   // ============================================
 
   test.describe('Rate Limit Behavior', () => {
+    test.beforeEach(() => waitForFreshWindow(1));
+
     test('rate limit should return 429 status code', async ({ request, baseURL }) => {
       // Make many requests until we hit the limit
       let got429 = false;
@@ -595,6 +600,7 @@ test.describe('Rate Limiting', () => {
     });
 
     test('admin stats endpoint should be rate limited (30/5min)', async ({ request }) => {
+      await waitForFreshWindow(5);
       console.log(`\n🔍 Testing /api/admin/payments/stats rate limit (30/5min)`);
 
       // Send 45 (limit 30) — extra headroom so a concurrent counter race
@@ -617,6 +623,7 @@ test.describe('Rate Limiting', () => {
     });
 
     test('admin export endpoint should be rate limited (5/hour)', async ({ request }) => {
+      await waitForFreshWindow(60);
       console.log(`\n🔍 Testing /api/admin/payments/export rate limit (5/hour)`);
 
       // Send 7 requests (limit is 5)

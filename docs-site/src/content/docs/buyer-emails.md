@@ -97,6 +97,6 @@ The **Change email address**, **Reset password** and **Invite user** templates c
 
 2026.12.7 changes `confirmation.html` and its subject: a new buyer's first mail is about the purchase or order, names the shop and has an **Open your purchase** button. Install both again. The product appears in the mail while **Supabase buyer emails** is on, or when the mail confirms consent to immediate delivery.
 
-2026.12.8 changes all five templates and their subjects: they show your logo and shop name, also with buyer emails off. Install all five again.
+2027.1.0 changes all five templates and their subjects: they show your logo and shop name, also with buyer emails off. Install all five again.
 
 The confirmation of a consent to immediate delivery is sent once per order even when buyer emails are off. See [Custom checkout](../custom-checkout/#consent-to-immediate-delivery).

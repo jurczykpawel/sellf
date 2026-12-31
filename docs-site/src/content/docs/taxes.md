@@ -51,6 +51,7 @@ EU country. Domestic VAT numbers do not trigger cross-border reverse charge.
 Sellf checks numbers from a different EU country than the business address in
 Stripe Tax with VIES, even without `SELLF_VIES_CHECK_ENABLED`. If VIES rejects
 the number, Stripe calculates tax without it. If VIES does not respond, Sellf
+uses the answer it got for that number within the last 24 hours. Without one it
 passes the number on and records `tax_id_vies: unavailable` on the one-time
 order. The seller remains responsible for checking buyer information.
 See [Stripe's EU rules](https://docs.stripe.com/tax/supported-countries/european-union)

@@ -83,10 +83,13 @@ afterAll(async () => {
 
 export async function settled() { while (h.tasks.length) await Promise.all(h.tasks.splice(0)); }
 export async function account(email: string): Promise<string> {
+  await settled();
   const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true });
-  if (error) throw error;
-  accounts.add(data.user.id);
-  return data.user.id;
+  // The mail about an earlier guest order may have created the account already.
+  if (error && error.code !== 'email_exists') throw error;
+  const id = data.user?.id ?? sql(`UPDATE auth.users SET email_confirmed_at=coalesce(email_confirmed_at,now()) WHERE email='${email}' RETURNING id;`);
+  accounts.add(id);
+  return id;
 }
 export async function signIn(email: string): Promise<string> {
   const id = await account(email);

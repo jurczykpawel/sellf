@@ -523,6 +523,12 @@ na dobę z jednej sieci i łącznie 20 razy na dobę (potem 429).
 
 ## Uprawnienia kluczy API i eksport CSV
 
+**Limit zapytań.** Każdy klucz ma własny limit (domyślnie 60 żądań na minutę, zakres 1–1000). Osobno wszystkie żądania API
+z jednego adresu IP mają wspólny limit **60 na minutę**, niezależnie od tego, których kluczy używają. Po jego przekroczeniu
+API odpowiada `429 RATE_LIMITED` z komunikatem „Too many API key verification attempts. Try again in a minute.”
+Limit klucza powyżej 60 pomaga więc tylko wtedy, gdy żądania przychodzą z kilku adresów. Większe zadania rozłóż w czasie,
+a po odpowiedzi 429 odczekaj minutę.
+
 Klucz powstaje z uprawnieniami, które wybierzesz. W panelu musi być zaznaczone co najmniej jedno; przez API pusta lista `scopes` jest odrzucana kodem 400, a brak pola daje pełny dostęp. Gdy rotacja nie zdoła wyłączyć starego klucza, panel mówi, że nadal działa: unieważnij go na liście.
 
 Przy wąskich kluczach: `GET /products/{id}/deletion-impact` oddaje liczby z `products:write`, a z samym `products:read` tylko `hasHistory`; `GET /products/{id}/offer/config` oddaje `productName` i `productSlug` z `products:read` (albo w sesji panelu).

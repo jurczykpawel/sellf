@@ -214,7 +214,7 @@ export default function MagicLinkStatus({
         {(magicLinkError || magicLinkSent) && (
           <div className={`border rounded-lg p-3 text-sm mb-4 ${magicLinkError ? 'bg-sf-warning-soft border-sf-warning/30 text-sf-warning' : 'bg-sf-accent-soft border-sf-border-accent text-sf-body'}`}>
             {magicLinkError && <>⚠️ {magicLinkError}</>}
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={sendMagicLink} disabled={sending || !captchaToken || retryCountdown > 0}
                 className="inline-block px-4 py-2 bg-sf-accent-bg text-white text-sm rounded disabled:opacity-50">
                 {resendLabel}

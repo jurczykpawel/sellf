@@ -53,7 +53,8 @@ describe('payment status page', () => {
     expect(await open({ session_id: 'cs_test_a1B2c3' })).toMatchObject({ paymentStatus: 'processing', autoRefresh: true, errorMessage: '' });
     expect(stripe.session).not.toHaveBeenCalled();
     await forgetUsage();
-    expect((await open({ session_id: 'cs_test_a1B2c3' })).autoRefresh).toBeUndefined();
+    stripe.session.mockResolvedValue({ status: 'expired' });
+    expect(await open({ session_id: 'cs_test_a1B2c3' })).toMatchObject({ paymentStatus: 'expired', autoRefresh: false });
     expect(stripe.session).toHaveBeenCalledTimes(1);
   }, 120_000);
 });

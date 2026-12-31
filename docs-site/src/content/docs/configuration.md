@@ -123,7 +123,7 @@ try again" and nothing changes. Secret keys (`sk_…`) have every permission and
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
 
-**After upgrading to 2026.12.8:** change **Invoices** from Read to Write in the restricted
+**After upgrading to 2027.1.0:** change **Invoices** from Read to Write in the restricted
 key, then tick the Write permissions and click **Check permissions again**. Without it, an
 open first invoice can stop a buyer from trying a failed subscription payment again.
 

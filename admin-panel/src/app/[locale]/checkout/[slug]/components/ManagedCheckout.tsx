@@ -79,11 +79,12 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
       const previous = readManagedSession(slug, userId);
       const response = await post({ ...await props.buildBody(),
         clientSecret: previous?.clientSecret, bindingToken: previous?.bindingToken });
-      const data = await response.json().catch(() => ({})) as ManagedRefusal & CheckoutAmounts & { clientSecret?: string; bindingToken?: string; freeAccess?: boolean };
+      const data = await response.json().catch(() => ({})) as ManagedRefusal & CheckoutAmounts & { clientSecret?: string; bindingToken?: string; freeAccess?: boolean; cardSession?: { clientSecret: string; bindingToken: string } };
       if (response.ok && data.freeAccess) return props.onFreeAccess();
       if (!response.ok || !data.clientSecret || !data.bindingToken) {
-        if (previous && response.status === 409 && needsPaymentCheck(data.code)) {
-          return props.onPaymentCheck?.({ ...previous, code: data.code });
+        const attempt = data.cardSession ?? previous;
+        if (attempt && response.status === 409 && needsPaymentCheck(data.code)) {
+          return props.onPaymentCheck?.({ ...attempt, userId, code: data.code });
         }
         // A stored session the server no longer accepts must not block the next try.
         if (previous && [403, 404].includes(response.status)) store(slug, null);

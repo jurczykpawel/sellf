@@ -116,7 +116,7 @@ migration registry only if the log reports an unknown outcome.
 
 Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.
 
-### Database backup and return (2026.12.8)
+### Database backup and return (2027.1.0)
 
 The verified runner exports before maintenance using a temporary sellf_export_data
 schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
