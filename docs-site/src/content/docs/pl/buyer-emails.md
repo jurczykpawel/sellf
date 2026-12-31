@@ -97,6 +97,6 @@ Szablony **zmiany adresu e-mail**, **resetu hasła** i **zaproszenia** zmieniły
 
 2026.12.7 zmienia `confirmation.html` i jego temat: pierwszy mail nowego kupującego mówi o zakupie lub zamówieniu, podaje nazwę sklepu i ma przycisk **Otwórz zakup**. Wgraj oba ponownie. Produkt pojawia się w mailu przy włączonych **mailach Supabase dla kupujących** albo gdy mail potwierdza zgodę na natychmiastową dostawę.
 
-2026.12.8 zmienia wszystkie pięć szablonów i ich tematy: pokazują Twoje logo i nazwę sklepu, także przy wyłączonych mailach do kupujących. Wgraj ponownie całą piątkę.
+2027.1.0 zmienia wszystkie pięć szablonów i ich tematy: pokazują Twoje logo i nazwę sklepu, także przy wyłączonych mailach do kupujących. Wgraj ponownie całą piątkę.
 
 Potwierdzenie zgody na natychmiastową dostawę wychodzi raz na zamówienie także przy wyłączonych mailach do kupujących. Zobacz [Własna kasa](../custom-checkout/#zgoda-na-natychmiastową-dostawę).

@@ -124,7 +124,7 @@ wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się ni
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
 zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
 
-**Po aktualizacji do 2026.12.8:** w ograniczonym kluczu zmień **Invoices** z Read na Write,
+**Po aktualizacji do 2027.1.0:** w ograniczonym kluczu zmień **Invoices** z Read na Write,
 potem zaznacz uprawnienia Write i kliknij **Sprawdź uprawnienia ponownie**. Bez tego otwarta
 pierwsza faktura może zablokować ponowną próbę nieudanej płatności za subskrypcję.
 

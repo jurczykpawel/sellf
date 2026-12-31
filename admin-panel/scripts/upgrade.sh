@@ -977,9 +977,9 @@ fi
 # database-backup:start
 # The release pair of the automatic database return; a new release changes only these lines.
 RETURN_FROM=2026.12.7
-RETURN_TO=2026.12.8
+RETURN_TO=2027.1.0
 RETURN_FROM_MIGRATION=20261225090000_release_2026_12_7
-RETURN_TO_MIGRATION=20261229094819_release_2026_12_8
+RETURN_TO_MIGRATION=20261229094819_release_2027_1_0
 export_pages() {
   local manifest name blocks count b page data sha seen
   manifest=$(migration_rpc sellf_export '{"tbl":"","b":0}') || return 1
