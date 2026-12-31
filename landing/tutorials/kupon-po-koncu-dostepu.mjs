@@ -9,13 +9,13 @@ let coupon;
 
 export default {
   data: {
-    pl: { slug: 'cwiczenia-na-plecy', name: '30 dni ćwiczeń na plecy', price: 80, currency: 'PLN', shop: 'Sklep Magdy', template: '-PL', email: 'robert@example.com', buyer: 'Robert Kowalski', paid: '64', host: 'twojsklep.pl', post: '' },
-    en: { slug: 'back-exercises', name: '30 days of back exercises', price: 25, currency: 'USD', shop: 'Megan’s Shop', template: '', email: 'robert@example.com', buyer: 'Robert Smith', paid: '20', host: 'yourshop.com', post: 'en/' },
+    pl: { slug: 'cwiczenia-na-plecy', name: '30 dni ćwiczeń na plecy', price: 80, currency: 'PLN', shop: 'Sklep Magdy', template: '-PL', email: 'robert@example.com', buyer: 'Robert Kowalski', paid: '64', host: 'twojsklep.pl', post: '', lesson: 'Dni po kolei', days: ['Dzień 1: koci grzbiet, 10 powtórzeń', 'Dzień 2: mostek biodrowy, 12 powtórzeń', 'Dzień 3: ptak-pies, 8 powtórzeń na stronę'] },
+    en: { slug: 'back-exercises', name: '30 days of back exercises', price: 25, currency: 'USD', shop: 'Megan’s Shop', template: '', email: 'robert@example.com', buyer: 'Robert Smith', paid: '20', host: 'yourshop.com', post: 'en/', lesson: 'Day by day', days: ['Day 1: cat-cow, 10 reps', 'Day 2: glute bridge, 12 reps', 'Day 3: bird dog, 8 reps a side'] },
   },
 
-  async seed(db, { slug, name, price, currency, shop, email }) {
+  async seed(db, { slug, name, price, currency, shop, email, lesson, days }) {
     await nameShop(db, shop);
-    const content_config = { content_items: [{ id: 'days', type: 'markdown_text', title: name, config: { markdown: name }, order: 0, is_active: true }] };
+    const content_config = { content_items: [{ id: 'days', type: 'markdown_text', title: lesson, config: { markdown: days.map((day) => `- ${day}`).join('\n') }, order: 0, is_active: true }] };
     const product = await db.from('products')
       .insert({ name, slug, price, currency, description: `${shop}. ${name}.`, is_active: true, content_delivery_type: 'content', content_config, auto_grant_duration_days: 30 })
       .select('id').single();
@@ -60,7 +60,7 @@ export default {
         await r.click(edit, { wide: true });
         await r.page.addStyleTag({ content: '[role="dialog"] > div > div { max-height: none !important }' });
         const code = r.page.locator('#coupon-code');
-        const address = r.page.getByRole('dialog').getByText(data.email, { exact: true });
+        const address = r.page.getByRole('dialog').getByText(data.email);
         await r.look(address);
         await r.shot(this.shot.name, [code.locator('xpath=../..'), address.locator('xpath=../..')], 16, 440);
       },
@@ -108,10 +108,13 @@ export default {
         en: 'He pays by card and is back to his exercises, and Megan did not have to remember a thing.',
       },
       async run(r, { locale, data, m }) {
-        const sent = r.page.getByRole('heading', { name: data.name }).first();
+        // The product's name is also on the checkout, so wait for the button only a finished payment shows.
+        const open = r.page.getByRole('link', { name: m('paymentStatus.openPurchase') });
         await payByCard(r.page, m);
-        await sent.waitFor({ timeout: 120_000 });
-        await r.arrive(sent);
+        await open.waitFor({ timeout: 120_000 });
+        await r.arrive(open);
+        await r.click(open, { wide: true });
+        await r.look(r.page.getByText(data.days[0]).first());
       },
     },
   ],
