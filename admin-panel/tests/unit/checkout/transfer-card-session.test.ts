@@ -349,6 +349,16 @@ describe('the buyer of each checkout session', () => {
     await waitFor(() => expect(view.checks[0]).toMatchObject({ ...cardSession, expireOnly: true, cancelAction: true }));
   });
 
+  it('checks the payment returned by the card route without a local pair', async () => {
+    state.user = account();
+    const cardSession = { clientSecret: 'cs_test_elsewhere', bindingToken: 'signed' };
+    const view = checkout();
+    view.answers.card.push(() => Response.json({ code: 'CHECKOUT_PAYMENT_ACTION', cardSession }, { status: 409 }));
+    await view.choose('online');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over' }));
+    await waitFor(() => expect(view.checks[0]).toMatchObject({ ...cardSession, expireOnly: true, cancelAction: true }));
+  });
+
   it('resolves the buyer and enables transfers with local storage disabled', async () => {
     state.provider = true;
     state.user = account();

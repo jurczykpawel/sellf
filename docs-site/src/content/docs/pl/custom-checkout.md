@@ -126,6 +126,8 @@ Zmiana koszyka aktualizuje pozycje w tej samej otwartej sesji Stripe Checkout na
 
 Jeśli po kliknięciu **Zapłać** połączenie się urwie, kupujący odświeży stronę albo wróci z banku, kasa sprawdzi wynik poprzedniej próby. Gdy widać komunikat **Sprawdzamy płatność**, warto zostawić stronę otwartą. Jeśli bank nadal czeka na zgodę, kupujący może zatwierdzić płatność w aplikacji banku albo wybrać **Zacznij od nowa**.
 
+Zalogowany kupujący płaci naraz za jedno zamówienie danego produktu. Gdy płatność czeka na bank, a on otworzy kasę na innym urządzeniu lub w innej przeglądarce, tam też zobaczy **Sprawdzamy płatność**. Formularz płatności, który tylko otworzył i zostawił, zamyka się po otwarciu nowego. Gościa kasa rozpoznaje tylko w przeglądarce, w której zaczął, a abonamentów między urządzeniami nie sprawdza.
+
 Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi Stripe o zamknięcie próby tylko wtedy, gdy kolejne sprawdzenie potwierdzi, że bank nadal czeka na zgodę. Ponowienie po chwilowym błędzie z tym samym koszykiem nie anuluje tej zgody.
 
 Gdy bank czeka na zgodę, zmiana koszyka lub wybranie **Zacznij od nowa** od razu wysyła do Stripe prośbę o anulowanie próby. Podczas anulowania kasa wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie. Jeśli bank już przetwarza płatność, kasa czeka na wynik.

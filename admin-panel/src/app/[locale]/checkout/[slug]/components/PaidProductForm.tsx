@@ -800,7 +800,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
           }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            const attempt = prior ?? own;
+            const attempt = data.cardSession ?? prior ?? own;
             if (attempt?.clientSecret && response.status === 409 && needsPaymentCheck(data.code) && (!userId || currentBuyer.current.userId === userId)) {
               sessionQueue.pause();
               setPaymentCheck({ userId, clientSecret: attempt.clientSecret, bindingToken: attempt.bindingToken, code: data.code });

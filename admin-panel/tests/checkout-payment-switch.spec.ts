@@ -163,3 +163,34 @@ test('a signed-in buyer ordering a transfer right after a reload sends the start
   await expect(page.getByRole('heading', { name: 'Checking your payment' })).toBeVisible();
   expect(await orders()).toEqual([{ session_id: id, status: 'pending' }]);
 });
+
+test('a second browser of the same account follows the payment that waits for the bank', async ({ page, browser }) => {
+  test.setTimeout(180000);
+  const buyer = await createTestUser('switch-buyer');
+  users.push(buyer.cleanup);
+  await page.goto('/en/login');
+  await setAuthSession(page, buyer.email, buyer.password);
+  const id = await openCardPayment(page, buyer.email);
+  await startBankApproval(page, id);
+  const context = await browser.newContext();
+  try {
+    const other = await context.newPage();
+    await acceptAllCookies(other);
+    await other.goto('/en/login');
+    await setAuthSession(other, buyer.email, buyer.password);
+    await other.goto(`/en/checkout/${product.slug}`);
+    await other.locator('input[name=payment-method][value=online]').check();
+    await expect(other.getByRole('heading', { name: 'Checking your payment' })).toBeVisible({ timeout: 60000 });
+    expect(await orders()).toEqual([{ session_id: id, status: 'pending' }]);
+
+    await other.getByRole('button', { name: 'Start over' }).click();
+    await expect.poll(async () => (await testStripe().checkout.sessions.retrieve(id)).status, { timeout: 60000 }).toBe('expired');
+    await expect.poll(async () => {
+      const open = (await orders()).filter(order => order.status === 'pending');
+      open.forEach(order => sessions.add(order.session_id!));
+      return open.length === 1 && open[0].session_id !== id;
+    }, { timeout: 60000 }).toBe(true);
+  } finally {
+    await context.close();
+  }
+});

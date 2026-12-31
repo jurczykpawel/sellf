@@ -4,7 +4,7 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
-import { boundCheckoutSessionId, verifyCheckoutBinding } from '@/lib/security/checkout-binding';
+import { boundCheckoutSessionId, signCheckoutBinding, verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -170,6 +170,18 @@ export function ownCheckoutSessionId(clientSecret: unknown, token: unknown,
   owner: { userId: string | null; productId: string; renewal?: string }): string | null {
   return boundCheckoutSessionId(clientSecret, token, owner)
     ?? (owner.userId && !owner.renewal ? boundCheckoutSessionId(clientSecret, token, { userId: null, productId: owner.productId }) : null);
+}
+
+/** Card payments this account started for the product on any device, newest first; null when the lookup fails. Renewals have their own slot. */
+export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, userId: string,
+  productId: string): Promise<{ id: string; pair: { clientSecret: string; bindingToken: string } }[] | null> {
+  const { data, error, count } = await supabase.from('payment_transactions').select('session_id', { count: 'exact' })
+    .eq('user_id', userId).eq('product_id', productId).eq('status', 'pending')
+    .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
+  if (error || data.length !== count) return null;
+  return data.flatMap(({ session_id: id }) => id
+    ? [{ id, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } }] : []);
 }
 
 /** Before this tab orders again: null once its previous session can no longer charge, else why it has to wait. */

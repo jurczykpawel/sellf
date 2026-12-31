@@ -127,6 +127,8 @@ For an eligible open on-site Stripe Checkout Session, changing the cart updates 
 
 If the connection drops after the buyer clicks **Pay**, checkout checks the original payment. It also checks when the buyer refreshes the page or returns from the bank. While **Checking your payment** is visible, leave the page open. If the bank still needs approval, the buyer can approve the payment in the bank’s app or choose **Start over**.
 
+A signed-in buyer pays for one order of a product at a time. If they open its checkout on another device or in another browser while a payment waits for the bank, checkout shows **Checking your payment** there too. A payment form they only opened and left is closed when they open a new one. Guests are recognized only in the browser they started in, and a subscription is not checked across devices.
+
 When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout asks Stripe to close the attempt only if a fresh check shows that the bank still needs approval. Retrying with the same cart after a temporary error does not cancel that approval.
 
 While the bank waits for approval, changing the cart or choosing **Start over** asks Stripe to cancel the attempt at once. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result.

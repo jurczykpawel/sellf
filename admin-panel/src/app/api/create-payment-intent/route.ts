@@ -22,7 +22,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { ownCheckoutSessionId, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -237,6 +237,19 @@ export async function POST(request: NextRequest) {
       return problem ? NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status }) : null;
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
+    // One payment per order: the account may have started another one on a different device.
+    const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
+      const released = await releasePreviousSession();
+      if (released || !user || renewal) return released;
+      const pending = await pendingAccountSessions(dataClient, user.id, productId);
+      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      for (const { id, pair } of pending) {
+        const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
+        if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
+          cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
+      }
+      return null;
+    };
 
     // 1. Fetch product
     const { data: product, error: productError } = await dataClient
@@ -658,7 +671,7 @@ export async function POST(request: NextRequest) {
       if (hasActiveAccess) {
         return NextResponse.json({ error: OWNED_PRODUCT_FREE_COUPON_ERROR, code: 'COUPON_OWNED_PRODUCT' }, { status: 400 });
       }
-      const released = await releasePreviousSession();
+      const released = await releaseEarlierSessions();
       if (released) return released;
       const grant = await grantFreeProductAccess(supabase, dataClient, {
         product: { id: product.id, slug: product.slug },
@@ -767,7 +780,7 @@ export async function POST(request: NextRequest) {
         session = await buildCheckoutSessionParams(orderInput, pricing);
       }
     }
-    const released = await releasePreviousSession();
+    const released = await releaseEarlierSessions();
     if (released) return released;
 
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
