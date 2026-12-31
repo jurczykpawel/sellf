@@ -114,6 +114,6 @@ describe('rewriteConfigForSnapshot', () => {
 });
 
 it('requires a current return template and gives the regeneration command', () => {
-  expect(() => verifyReturnTemplate('old', 'new', '20261225090000')).toThrow('generate.sh 20261225090000');
+  expect(() => verifyReturnTemplate('old', 'new', '20261225090000')).toThrow(/schema:snapshot.*20261225090000\.gz/);
   expect(() => verifyReturnTemplate('same', 'same', '20261225090000')).not.toThrow();
 });
