@@ -82,6 +82,8 @@ export default {
         await r.go(`/${locale}/p/${data.slug}`, title);
         const sent = await buy(r.page, `/${locale}/p/${data.slug}`, m, ...data.buyers[0]);
         await r.look(sent.locator('..'));
+        // Here the page is still the shop's: the drawing of the sheet has no storage to clear.
+        await r.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
       },
     },
     {
@@ -102,7 +104,6 @@ export default {
       },
       shot: { name: 'arkusz-2', alt: { pl: 'Arkusz z dwoma wierszami sprzedaży kursu', en: 'A spreadsheet with two course sale rows' } },
       async run(r, { locale, data, m }) {
-        await r.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await r.page.context().clearCookies({ name: /^sb-/ });
         await buy(r.page, `/${locale}/p/${data.slug}`, m, ...data.buyers[1]);
         await drawSheet(r, data, await rows(r, data, 2));
@@ -133,14 +134,15 @@ async function rows(r, data, count) {
 async function drawSheet(r, data, lines) {
   const columns = ['date', 'email', 'product', 'amount', 'currency'];
   if (lines.some((line, i) => line.email !== data.buyers[i][0] || line.amount !== data.price)) throw new Error(`Unexpected rows: ${JSON.stringify(lines)}`);
-  const cell = (text, head) => `<${head ? 'th' : 'td'} style="border:1px solid #d1d5db;padding:6px 8px;text-align:left;overflow-wrap:anywhere">${text}</${head ? 'th' : 'td'}>`;
-  const row = (values, head) => `<tr>${values.map((value) => cell(value, head)).join('')}</tr>`;
+  const cell = (text, head, i) => `<${head ? 'th' : 'td'} data-column="${columns[i]}" style="border:1px solid #d1d5db;padding:6px 8px;text-align:left;overflow-wrap:anywhere">${text}</${head ? 'th' : 'td'}>`;
+  const row = (values, head) => `<tr>${values.map((value, i) => cell(value, head, i)).join('')}</tr>`;
   await r.page.goto('about:blank');
   await r.page.setContent(`<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#e5e7eb;font:13px system-ui;color:#111827">
+    <style>@media (max-width:500px){table,tbody,tr,td{display:block}colgroup,tr:first-child{display:none}tr+tr{margin-top:8px}td::before{content:attr(data-column) ': ';font-weight:600}}</style>
     <main style="box-sizing:border-box;width:min(720px,100vw);padding:14px;background:#fff;border-radius:12px">
       <div style="font:600 17px system-ui;margin-bottom:10px">${data.sheet}</div>
       <table style="width:100%;border-collapse:collapse;table-layout:fixed">
-        <colgroup><col style="width:21%"><col style="width:27%"><col style="width:28%"><col style="width:13%"><col style="width:11%"></colgroup>
+        <colgroup><col style="width:19%"><col style="width:27%"><col style="width:26%"><col style="width:13%"><col style="width:15%"></colgroup>
         ${row(columns, true)}${lines.map((line) => row(columns.map((key) => line[key]))).join('')}${lines.length ? '' : row(columns.map(() => '&nbsp;'))}
       </table></main></body>`);
   await r.look(r.page.locator('main'));
