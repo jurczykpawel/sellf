@@ -2811,5 +2811,6 @@
   "f848d5fcb6235d9dc6f9eec3f9dc8f6a53100d3b": ["none — the product form stops overwriting amounts the seller saved and shows the right minimum per currency; the guides describe neither the overwrite nor the hint"],
   "a299032a86d00091c3c77eea819bfc943769c7f8": ["none — corrects one sentence in the embed code dialog; the documented steps stay the same"],
   "ff0917f2b0953d352a61c03a09b9f0b621fe33ac": ["none — the backdrop of one confirmation dialog is dimmed instead of black; exporting works as documented"],
-  "81377c4382b6c9091ff5ce92fcfe3bae4d44772f": ["none — brings the packaged database return template in line with the release schema; the documented return works as described"]
+  "81377c4382b6c9091ff5ce92fcfe3bae4d44772f": ["none — brings the packaged database return template in line with the release schema; the documented return works as described"],
+  "211c9c9d38cb8a2d75034abe916814d41ed2c55e": ["ui-upgrades.md"]
 }
