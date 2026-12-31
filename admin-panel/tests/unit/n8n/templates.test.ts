@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { currencyExponent } from '@/lib/currency/minor-units';
+import type { RefundRequestListItem } from '@/lib/refunds/api-transform';
 
 interface Node { name: string; type: string; typeVersion: number; parameters: Record<string, any>; [key: string]: unknown }
 interface Template {
@@ -282,7 +283,7 @@ describe('daily sales report', () => {
 describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund request list', (file) => {
   const t = load(file);
   const alert = (count: number, email = 'jan_kowalski@example.com', product = 'Course') => format(t, {
-    data: Array.from({ length: count }, () => ({ customer_email: email, product_name: product, amount: 100, currency: 'pln' })),
+    data: Array.from({ length: count }, () => ({ customer_email: email, product_name: product, requested_amount: 100, currency: 'pln' } satisfies Partial<RefundRequestListItem>)),
   })[0].json.message as string;
 
   it('shows an address with an underscore in full', () => {
@@ -290,7 +291,7 @@ describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund req
   });
 
   it('writes in the language of the template and keeps whole amounts of currencies without minor units', () => {
-    const message = format(t, { data: [{ customer_email: 'a@b.pl', product_name: 'Course', amount: 1200, currency: 'jpy' }] })[0].json.message;
+    const message = format(t, { data: [{ customer_email: 'a@b.pl', product_name: 'Course', requested_amount: 1200, currency: 'jpy' } satisfies Partial<RefundRequestListItem>] })[0].json.message;
     expect(message).toContain('(1200 JPY)');
     expect(alert(1)).toContain('(1 PLN)');
     expect(message).toContain(file.endsWith('-PL.json') ? 'Oczekujące prośby o zwrot: 1' : 'Pending refund requests: 1');
