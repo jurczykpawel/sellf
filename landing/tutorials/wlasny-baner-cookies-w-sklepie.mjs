@@ -1,6 +1,7 @@
 /** Film and pictures of the post: a physiotherapist's website banner is connected to the shop, and the client is asked only once. */
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { viewport } from '../scripts/tutorial/record.mjs';
 import { seedShop } from './reklamy-i-zgoda-na-ciasteczka.mjs';
 
@@ -68,6 +69,7 @@ async function visit(r, data, forget) {
 
 /** A picture of the phone-wide screen as it is, with the banner at the bottom. */
 async function phoneShot(r, name) {
+  if (pion) return; // the pictures come from the wide recording only
   await r.page.setViewportSize({ width: 390, height: 700 });
   await r.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await r.page.waitForTimeout(1200);
@@ -134,6 +136,7 @@ export default {
           await save.click();
           await r.page.getByRole('button', { name: m('integrations.consentMode.check.button'), disabled: false }).waitFor({ timeout: 60_000 });
         } });
+        if (pion) return; // the pictures come from the wide recording only
         const choice = external.locator('xpath=ancestor::label[1]');
         // Scrolled at the picture's width, so the chosen option is in it, below the panel's top bar.
         await r.page.setViewportSize({ width: 440, height: 1800 });

@@ -114,7 +114,7 @@ export default {
         await wide();
         await r.page.context().clearCookies({ name: /^sb-/ });
         await signIn();
-        const row = await showPayment(r, locale, data.buyer[0]);
+        const row = await showPayment(r, locale, data.buyer[0], { asTest: true });
         await r.look(row);
         await r.click(row.getByRole('button', { name: m('admin.payments.transactions.refund'), exact: true }), { wide: true });
         const reason = r.page.locator('#sf-refund-reason');

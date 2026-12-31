@@ -1,4 +1,6 @@
 /** Film and picture of the post: a seller counting costs sees the price, one more purchase and the revenue of fifty sales. */
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
+
 const slug = 'guide';
 
 export default {
@@ -16,7 +18,7 @@ export default {
     // Forty-nine earlier sales of this month; the one on film makes it fifty.
     const now = new Date().toISOString();
     const added = await db.from('payment_transactions').insert(Array.from({ length: 49 }, (_, i) => ({
-      product_id: product.id, customer_email: `${currency === 'PLN' ? 'klient' : 'buyer'}${i + 1}@example.com`, amount: price * 100, currency, status: 'completed', session_id: `cs_test_film${i}`, created_at: now,
+      product_id: product.id, customer_email: `${currency === 'PLN' ? 'klient' : 'buyer'}${i + 1}@example.com`, amount: price * 100, currency, status: 'completed', session_id: `cs_live_film${i}`, created_at: now,
     })));
     if (added.error) throw added.error;
   },
@@ -60,6 +62,7 @@ export default {
       async run(r, { locale, m }) {
         const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
         if (error) throw error;
+        await asLiveOrders(r.db);
         const card = (key) => r.page.getByText(m(`admin.dashboard.stats.${key}`), { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"sm:p-8")][1]');
         await r.go(`/${locale}/dashboard`, card('totalRevenue'));
         await r.look(card('totalRevenue'));

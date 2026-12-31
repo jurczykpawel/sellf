@@ -47,7 +47,10 @@ export function recorder(page, { shotsDir, db }) {
   const screen = async () => {
     await tidy();
     const png = await page.screenshot({ animations: 'disabled', caret: 'initial' });
-    return sharp(png).removeAlpha().raw().toBuffer();
+    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    // The film reads bare pixels, so a picture of another size would come out as noise.
+    if (info.width !== viewport.width * scale || info.height !== viewport.height * scale) throw new Error(`screen of ${info.width}×${info.height}, expected ${viewport.width * scale}×${viewport.height * scale}`);
+    return data;
   };
   async function aim(target) {
     await target.first().waitFor({ state: 'visible', timeout: 60_000 });
@@ -119,7 +122,8 @@ export function recorder(page, { shotsDir, db }) {
     },
     async type(target, text) {
       const act = async () => {
-        await target.first().click();
+        // At the left edge: a status icon can cover the middle of a narrow field.
+        await target.first().click({ position: { x: 8, y: 8 } });
         await target.first().fill('');
       };
       await this.click(target, { act });

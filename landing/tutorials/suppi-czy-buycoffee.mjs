@@ -1,6 +1,6 @@
 /** Film and pictures of the post: the same tip-on-your-own-page path as in the Ko-fi post, with a coffee and Polish złoty. */
 import base from './ko-fi-czy-buy-me-a-coffee.mjs';
-import { asLiveOrders } from './ile-zostaje-z-kursu-za-299-zl.mjs';
+import { asLiveOrders } from './skad-przychodza-kupujacy.mjs';
 
 const common = { currency: 'PLN', min: 5, presets: [10, 15, 30], chosen: 15 };
 const says = [

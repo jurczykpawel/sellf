@@ -1,6 +1,6 @@
 /** Film and pictures of the post: the owner switches on foreign sales, then a buyer in Germany sees one product in euros. */
 import { guestPage, nameShop, download } from './alternatywa-dla-woocommerce.mjs';
-import { maskStripeAccount } from './blik-i-przelewy24-w-sklepie.mjs';
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { asPhone, phone } from './test-zakupu-przed-startem.mjs';
 
 export default {
@@ -25,7 +25,6 @@ export default {
         en: 'Nora sells a watercolor course for thirty two dollars. She wants readers in Germany to see the price in euros. She opens Settings and then Payments.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -48,6 +47,7 @@ export default {
         await r.look(euro);
         const save = section.getByRole('button', { name: m('foreignSales.save'), exact: true });
         await r.click(save, { act: async () => { await save.click(); await section.getByText(m('foreignSales.saved')).waitFor(); }, wide: true });
+        if (pion) return; // the pictures come from the wide recording only
         // A fresh narrow page after saving: resizing the open panel reloads it at a moment of its own.
         await r.page.setViewportSize({ width: 440, height: 2400 });
         await r.page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });

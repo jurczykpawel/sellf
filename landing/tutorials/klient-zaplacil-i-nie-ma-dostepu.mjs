@@ -83,7 +83,11 @@ export default {
           const confirm = r.page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
           // A second click is asked for when the link opens without the first browser's cookie.
           if (await confirm.waitFor({ timeout: 8000 }).then(() => true, () => false)) await confirm.click();
-          await r.page.waitForURL((url) => !url.pathname.includes('/auth/'), { timeout: 180_000 });
+          // A first sign-in after a purchase asks the buyer to confirm the details from the order.
+          const details = r.page.getByRole('button', { name: m('guestDetails.confirm') });
+          const signedIn = r.page.waitForURL((url) => !url.pathname.includes('/auth/'), { timeout: 180_000 });
+          await Promise.race([signedIn, details.waitFor({ timeout: 180_000 }).then(() => details.click())]);
+          await signedIn;
         };
         await r.click(button, { act, wide: true });
       },

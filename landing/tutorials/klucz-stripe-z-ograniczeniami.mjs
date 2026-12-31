@@ -1,5 +1,7 @@
 /** Film and pictures of the post: the seller opens the Stripe key wizard, sees what the key may do and ticks what it can write. */
 
+import { pion } from '../scripts/tutorial/pion.mjs';
+
 // A made-up test key in the right format, joined here so that a secret scanner does not stop at it.
 const exampleKey = ['rk_', 'test_', 'ExampleSellfKey', '000000000000'].join('');
 
@@ -25,7 +27,6 @@ export default {
         en: 'Do you have to give your store the key to your whole Stripe account? No. Olivia opens Settings, then Payments, and clicks Configure Stripe.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
@@ -94,6 +95,7 @@ const configure = (page, m) => button(page, m('settings.stripe.configureButton')
 
 /** A fresh narrow page for a picture: the wizard comes back on the step it was left at. */
 async function narrowWizard(page, locale, m, ready, width = 440) {
+  if (pion) return; // the pictures come from the wide recording only
   await page.setViewportSize({ width, height: 1800 });
   await reopen(page, locale, m, ready);
   // The wizard scrolls inside a dialog, so for a picture the dialog grows to show the whole step,
@@ -106,15 +108,4 @@ async function reopen(page, locale, m, ready) {
   await page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
   await configure(page, m).click({ timeout: 120_000 });
   await ready.waitFor({ timeout: 60_000 });
-}
-
-/** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
-async function maskStripeAccount(page, shop) {
-  await page.addInitScript((name) => {
-    const clean = () => {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim())) node.data = name;
-    };
-    new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
-  }, shop);
 }
