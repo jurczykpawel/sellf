@@ -2804,5 +2804,6 @@
   "84d4e9147620e1e49cf0ece4cc2702a9cf47a98c": ["custom-checkout.md"],
   "7df753eef6988ac28e15e5e4122030262fa49309": ["custom-checkout.md"],
   "02256fc7fca8392481d0b02fca74ae553566e455": ["none — spacing under the buyer details box; no documented step changes"],
-  "35b7c566a2ff221bc9b4714360a1ec35545626c0": ["none — moves the tax amount next to the payment it belongs to and separates two buttons; the tax guide describes neither"]
+  "35b7c566a2ff221bc9b4714360a1ec35545626c0": ["none — moves the tax amount next to the payment it belongs to and separates two buttons; the tax guide describes neither"],
+  "61343a624eb5500408a3b82a803a1a78ee27fdc0": ["taxes.md"]
 }
