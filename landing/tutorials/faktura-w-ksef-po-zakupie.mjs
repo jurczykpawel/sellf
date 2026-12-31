@@ -112,12 +112,12 @@ export default {
         await r.page.goto('about:blank');
         await r.page.setContent(`<meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;background:#e5e7eb;font:15px/1.4 system-ui;color:#111827">
           <main style="width:360px;background:#fff;border-radius:14px;padding:18px 22px;box-shadow:0 2px 12px #0002">
-            <h1 style="font-size:17px;margin:0 0 12px">${data.caption}<br><small style="font-weight:400">${invoice.invoiceNumber.slice(0, 20)}… · ${invoice.issueDate}</small></h1>
+            <h1 style="font-size:17px;margin:0 0 12px">${data.caption}<br><small style="font-weight:400">${invoice.invoiceNumber.replace('cs_test_', 'cs_live_').slice(0, 20)}… · ${invoice.issueDate}</small></h1>
             ${party(seller, invoice.seller)}${party(buyer, invoice.buyer)}
             <div style="border-top:1px solid #d1d5db;padding-top:10px"><small>${position}</small><br>${item.name}</div>
             <table style="width:100%;margin-top:8px">${sum(netLabel, net)}${sum(`${vatLabel} ${item.vatRate}%`, vat)}<tr style="font-weight:700"><td>${gross}</td><td style="text-align:right">${net + vat} zł</td></tr></table>
           </main></body>`);
-        await r.look(r.page.locator('main'));
+        await r.look(r.page.locator('main table'));
         await r.shot(this.shot.name, [r.page.locator('main')], 6, 440);
       },
     },

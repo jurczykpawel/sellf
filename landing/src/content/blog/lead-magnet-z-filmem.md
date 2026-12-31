@@ -25,15 +25,15 @@ Formularz zapisu w odtwarzaczu wideo pokazujesz na swojej stronie w PlayerStacku
 
 Przykład: Hania uczy akwareli i ma na stronie lekcję pokazową. W połowie lekcji film staje, a w odtwarzaczu pojawia się pole na e-mail. Iga wpisuje adres, czyta „Sprawdź pocztę” i film leci dalej.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/formularz.webp" alt="Formularz zapisu w odtwarzaczu na stronie z lekcją akwareli" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/formularz.webp" alt="Formularz zapisu w odtwarzaczu na stronie z lekcją akwareli" width="1037" height="974" loading="lazy" class="phone"></figure>
 
-Po kliknięciu linku w mailu Iga dostaje listę farb i pędzli. Na listę trafia tylko osoba, która kliknęła link w swoim mailu. Niepotwierdzone zgłoszenie wygasa po dobie.
+Iga klika link w mailu, potem **Zaloguj się**, i dostaje listę farb i pędzli. Na listę trafia tylko osoba, która kliknęła link w swoim mailu. Niepotwierdzone zgłoszenie wygasa po dobie.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/lista.webp" alt="Lista farb i pędzli otwarta po kliknięciu linku z maila" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/lista.webp" alt="Lista farb i pędzli otwarta po kliknięciu linku z maila" width="1056" height="785" loading="lazy" class="phone"></figure>
 
 Hania widzi ją potem w **Użytkownicy**, gdzie **Zarządzaj dostępem** pokazuje, co dostała.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/panel.webp" alt="Dostęp nowej osoby do listy farb w panelu sklepu" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/pl/panel.webp" alt="Dostęp nowej osoby do listy farb w panelu sklepu" width="979" height="1061" loading="lazy" class="phone"></figure>
 
 ## Jak ustawić formularz zapisu w odtwarzaczu wideo?
 
@@ -41,7 +41,7 @@ Hania widzi ją potem w **Użytkownicy**, gdzie **Zarządzaj dostępem** pokazuj
 2. W sekcji **Sprzedaż i rozliczenia** włącz **Pozwól osadzić koszyk tego produktu na cudzej stronie**.
 3. W sekcji **Dane w koszyku** znajdziesz **Formularz zgłoszeń PlayerStack**. Wpisz **Treść zgody (polski)** i **Wersja zgody**. Gdy zmieniasz treść, zmień też wersję.
 
-   <figure><img src="/assets/blog/lead-magnet-z-filmem/pl/ustawienia.webp" alt="Formularz zgłoszeń PlayerStack z treścią i wersją zgody" width="900" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/lead-magnet-z-filmem/pl/ustawienia.webp" alt="Formularz zgłoszeń PlayerStack z treścią i wersją zgody" width="934" height="698" loading="lazy" class="phone"></figure>
 
 4. Dopisz adres swojej strony do dozwolonych adresów sklepu i poproś osobę od strony o wklejenie odtwarzacza. Szczegóły ma [instrukcja formularzy PlayerStack](https://docs.sellf.app/pl/playerstack-leads/).
 

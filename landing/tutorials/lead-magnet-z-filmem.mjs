@@ -78,11 +78,11 @@ export default {
     },
     {
       say: {
-        pl: 'Otwiera maila od sklepu, klika link i dopiero teraz dostaje listę farb i pędzli.',
-        en: 'She opens the email from the shop, clicks the link and only now gets the paint and brush list.',
+        pl: 'Otwiera maila od sklepu, klika link, potem Zaloguj się, i dopiero teraz dostaje listę farb i pędzli.',
+        en: 'She opens the email from the shop, clicks the link, then Sign in, and only now gets the paint and brush list.',
       },
       shot: { name: 'lista', alt: { pl: 'Lista farb i pędzli otwarta po kliknięciu linku z maila', en: 'The paint and brush list opened from the email link' } },
-      async run(r, { locale, data }) {
+      async run(r, { locale, data, m }) {
         process.env.MAILPIT_URL = 'http://127.0.0.1:45624';
         const { waitForEmail } = await import('../../admin-panel/tests/helpers/mailpit.ts');
         const mail = await waitForEmail(data.email, { timeout: 60_000 });
@@ -94,9 +94,14 @@ export default {
         const button = r.page.locator('a[href*="token"]').first();
         await r.look(button);
         const item = r.page.getByText(data.item).first();
-        await r.click(button, { act: async () => { await button.click(); await item.waitFor({ timeout: 180_000 }); }, wide: true });
+        // The link was asked for on another site, so the shop first asks the reader to confirm the sign-in.
+        const confirm = r.page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
+        await r.click(button, { act: async () => { await button.click(); await confirm.waitFor({ timeout: 60_000 }); }, wide: true });
+        await r.click(confirm, { act: async () => { await confirm.click(); await item.waitFor({ timeout: 180_000 }); }, wide: true });
         await r.arrive(item);
         await r.look(item);
+        // Scrolling to the title would put it under the sticky header.
+        await r.page.evaluate(() => scrollTo(0, 0));
         await r.shot(this.shot.name, [r.page.getByRole('heading').first(), item], 40, 440);
       },
     },
@@ -115,7 +120,8 @@ export default {
         const dialog = r.page.getByRole('dialog');
         const owned = dialog.getByText(data.name, { exact: true }).first();
         await r.look(owned);
-        await r.shot(this.shot.name, [dialog.getByRole('heading').first(), owned], 24, 440);
+        // The dialog role covers the dimmed page too; the card is inside.
+        await r.shot(this.shot.name, [dialog.locator(':scope > div > div')], 0, 440);
       },
     },
     {
@@ -163,8 +169,8 @@ async function serve(data) {
     }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html><html lang="${data.lang}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${data.shop}</title>
-<style>body{margin:0;background:#f6f1e7;color:#2b2621;font:17px/1.5 Georgia,serif}header{background:#7a4f2b;color:#fff;padding:12px 20px;font-weight:bold}main{max-width:600px;margin:auto;padding:6px 16px 24px}h1{font-size:26px;margin:8px 0}p{margin:0 0 10px}player-stack{display:block;aspect-ratio:16/10;min-height:300px}</style></head>
-<body><header>${data.shop}</header><main><h1>${data.page}</h1><p>${data.lead}</p><player-stack></player-stack></main>
+<style>body{margin:0;background:#f6f1e7;color:#2b2621;font:17px/1.5 Georgia,serif}header{background:#7a4f2b;color:#fff;padding:12px 20px;font-weight:bold}main{max-width:600px;margin:auto;padding:6px 16px 24px}h1{font-size:26px;margin:8px 0}p{margin:0 0 10px}player-stack{display:block;aspect-ratio:16/10;min-height:300px}</style>
+<!-- In the head: preparePage rewrites localhost in the text of the body, scripts included. -->
 <script type="module">
   const api = await (await fetch('${shop}/api/products/${data.slug}/playerstack?locale=${data.lang}')).json();
   const player = document.querySelector('player-stack');
@@ -173,7 +179,8 @@ async function serve(data) {
     webhookUrl: '${shop}/api/leads/submit?product=${data.slug}&locale=${data.lang}' } });
   player.setAttribute('src', '${videoUrl}');
   document.body.append(Object.assign(document.createElement('script'), { src: '/vendor/playerstack.min.js' }));
-</script></body></html>`);
+</script></head>
+<body><header>${data.shop}</header><main><h1>${data.page}</h1><p>${data.lead}</p><player-stack></player-stack></main></body></html>`);
   });
   await new Promise((done) => server.listen(port, done));
 }

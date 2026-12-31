@@ -24,15 +24,15 @@ Email capture inside a video player works on your own site with PlayerStack, our
 
 Here is an example: Hannah teaches watercolour and has a sample lesson on her site. Halfway through, the video stops and an email field appears in the player. Ivy types her address, reads “Check your email” and the video plays on.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/en/formularz.webp" alt="Signup form inside the player on a watercolour lesson page" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/en/formularz.webp" alt="Signup form inside the player on a watercolour lesson page" width="1037" height="974" loading="lazy" class="phone"></figure>
 
-After clicking the link in the email, Ivy gets the paint and brush list. Only people who click the link in their own mail get onto your list. An unconfirmed request expires after a day.
+Ivy clicks the link in the email, then **Sign in**, and gets the paint and brush list. Only people who click the link in their own mail get onto your list. An unconfirmed request expires after a day.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/en/lista.webp" alt="The paint and brush list opened from the email link" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/en/lista.webp" alt="The paint and brush list opened from the email link" width="1056" height="785" loading="lazy" class="phone"></figure>
 
 Hannah then sees her under **Users**, where **Manage Access** shows what she received.
 
-<figure><img src="/assets/blog/lead-magnet-z-filmem/en/panel.webp" alt="A new person’s access to the paint list in the store panel" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lead-magnet-z-filmem/en/panel.webp" alt="A new person’s access to the paint list in the store panel" width="979" height="1013" loading="lazy" class="phone"></figure>
 
 ## How do you set up email capture inside a video player?
 
@@ -40,7 +40,7 @@ Hannah then sees her under **Users**, where **Manage Access** shows what she rec
 2. In **Sales and settlement**, switch on **Allow embedding this product's checkout on a third-party page**.
 3. In **Checkout details** you will find **PlayerStack lead form**. Fill in **Consent wording (English)** and **Consent version**. When you change the wording, change the version too.
 
-   <figure><img src="/assets/blog/lead-magnet-z-filmem/en/ustawienia.webp" alt="PlayerStack lead form with the consent wording and version" width="900" height="600" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/lead-magnet-z-filmem/en/ustawienia.webp" alt="PlayerStack lead form with the consent wording and version" width="934" height="698" loading="lazy" class="phone"></figure>
 
 4. Add your site address to the store’s allowed addresses and ask whoever runs your site to add the player. The details are in the [PlayerStack lead form guide](https://docs.sellf.app/playerstack-leads/).
 

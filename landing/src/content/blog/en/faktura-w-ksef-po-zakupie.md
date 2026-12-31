@@ -27,15 +27,15 @@ You issue invoices for Polish companies in KSeF, also when your sales are small 
 
 As an example, Arthur sells contract templates to companies for 246 zł including VAT. Beth buys for her company: she ticks **I want a company invoice**, types the tax ID (NIP) and pays.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/kasa.webp" alt="Checkout with the company invoice box ticked and a tax ID" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/kasa.webp" alt="Checkout with the company invoice box ticked and a tax ID" width="754" height="1694" loading="lazy" class="phone"></figure>
 
 Arthur sees the company name, tax ID and address under **Payments**.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/panel.webp" alt="Order details with the buying company’s data" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/panel.webp" alt="Order details with the buying company’s data" width="898" height="638" loading="lazy" class="phone"></figure>
 
 From these details the n8n template builds the invoice by itself: 200 zł net, 46 zł VAT and 246 zł gross. This is a drawing with the content the template wrote.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/dane.webp" alt="Invoice data: seller, buyer, 200 zł net, 46 zł VAT, 246 zł gross" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/en/dane.webp" alt="Invoice data: seller, buyer, 200 zł net, 46 zł VAT, 246 zł gross" width="998" height="994" loading="lazy" class="phone"></figure>
 
 ## Fakturownia or your own template?
 

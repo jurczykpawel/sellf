@@ -28,15 +28,15 @@ Faktury dla polskich firm wystawiasz w KSeF, także przy małej sprzedaży i prz
 
 Przykład: Artur sprzedaje firmom szablony umów za 246 zł brutto. Firma Beaty kupuje: w kasie zaznacza **Chcę fakturę na firmę**, wpisuje NIP i płaci.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/kasa.webp" alt="Kasa z zaznaczoną fakturą na firmę i numerem NIP" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/kasa.webp" alt="Kasa z zaznaczoną fakturą na firmę i numerem NIP" width="754" height="1675" loading="lazy" class="phone"></figure>
 
 W sekcji **Płatności** Artur widzi nazwę firmy, NIP i adres.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/panel.webp" alt="Szczegóły zamówienia z danymi firmy kupującej" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/panel.webp" alt="Szczegóły zamówienia z danymi firmy kupującej" width="898" height="686" loading="lazy" class="phone"></figure>
 
 Z tych danych szablon n8n sam składa fakturę: 200 zł netto, 46 zł VAT i 246 zł brutto. To rysunek z treścią, którą zbudował szablon.
 
-<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/dane.webp" alt="Dane faktury: sprzedawca, nabywca, netto 200 zł, VAT 46 zł, brutto 246 zł" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/faktura-w-ksef-po-zakupie/pl/dane.webp" alt="Dane faktury: sprzedawca, nabywca, netto 200 zł, VAT 46 zł, brutto 246 zł" width="998" height="994" loading="lazy" class="phone"></figure>
 
 ## Fakturownia czy własny szablon?
 
