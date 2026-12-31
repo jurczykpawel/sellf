@@ -131,7 +131,7 @@ A signed-in buyer pays for one order of a product at a time. If they open its ch
 
 When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout asks Stripe to close the attempt only if a fresh check shows that the bank still needs approval. Retrying with the same cart after a temporary error does not cancel that approval.
 
-While the bank waits for approval, changing the cart or choosing **Start over** asks Stripe to cancel the attempt at once. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result.
+While the bank waits for approval, changing the cart or choosing **Start over** asks Stripe to cancel the attempt at once. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result. If the bank refuses it, the form returns with a message that the payment did not go through and nothing was charged.
 
 Checkout recognises an earlier attempt by what the browser remembers: the standard checkout remembers it in the same tab, Managed Payments in the same browser. When a guest signs in, checkout first checks the attempt remembered for this account and product, then the guest’s. Before a bank transfer order, Sellf also checks the account’s pending card payments. Switching accounts leaves the previous buyer’s bank approval in place.
 

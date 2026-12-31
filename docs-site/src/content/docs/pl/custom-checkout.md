@@ -130,7 +130,7 @@ Zalogowany kupujący płaci naraz za jedno zamówienie danego produktu. Gdy pła
 
 Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi Stripe o zamknięcie próby tylko wtedy, gdy kolejne sprawdzenie potwierdzi, że bank nadal czeka na zgodę. Ponowienie po chwilowym błędzie z tym samym koszykiem nie anuluje tej zgody.
 
-Gdy bank czeka na zgodę, zmiana koszyka lub wybranie **Zacznij od nowa** od razu wysyła do Stripe prośbę o anulowanie próby. Podczas anulowania kasa wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie. Jeśli bank już przetwarza płatność, kasa czeka na wynik.
+Gdy bank czeka na zgodę, zmiana koszyka lub wybranie **Zacznij od nowa** od razu wysyła do Stripe prośbę o anulowanie próby. Podczas anulowania kasa wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie. Jeśli bank już przetwarza płatność, kasa czeka na wynik. Gdy bank odmówi, formularz wróci z informacją, że płatność nie doszła do skutku i pieniądze nie zostały pobrane.
 
 Kasa rozpoznaje wcześniejszą próbę po tym, co pamięta przeglądarka: zwykła kasa pamięta ją w tej samej karcie, a Managed Payments w tej samej przeglądarce. Gdy gość się zaloguje, kasa najpierw sprawdza próbę zapamiętaną dla tego konta i produktu, a potem próbę gościa. Przed zamówieniem na przelew tradycyjny Sellf sprawdza też oczekujące płatności kartą na koncie. Zmiana konta pozostawia poprzedniemu kupującemu możliwość potwierdzenia płatności w banku.
 

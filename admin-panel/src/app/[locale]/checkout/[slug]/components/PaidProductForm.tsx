@@ -202,6 +202,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   // Payment confirmation starts: whatever page the buyer returns to (status, one-time offer, thank-you), the tab
   // keeps no copy of the address. A refused or failed confirmation puts it back.
   const [paymentMessage, setPaymentMessage] = useState<string>();
+  const statusText = useTranslations('paymentStatus');
   const handleConfirmationChange = useCallback((pending: boolean) => {
     confirmationPending.current = pending;
     if (pending) {
@@ -685,16 +686,16 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
   }, [purchaseStarted, managedPaying, checkoutVisit, track, effectiveUnitPrice, product]);
 
   const { setOrder, refuse, refresh } = buyer;
-  const resumeCheckout = useCallback(() => {
+  const resumeCheckout = useCallback((declined?: boolean) => {
     if (paymentCheck) forgetFinishedSession(product.slug, paymentCheck.clientSecret.split('_secret_')[0]);
     handleConfirmationChange(false);
-    setPaymentMessage(paymentCheck?.message);
+    setPaymentMessage(paymentCheck?.message ?? (declined ? statusText('paymentDeclined') : undefined));
     setError(null);
     sessionQueue.reset();
     clearPaymentSession();
     setOrder(null);
     setPaymentCheck(null);
-  }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange]);
+  }, [sessionQueue, clearPaymentSession, setOrder, paymentCheck, product.slug, handleConfirmationChange, statusText]);
 
   const transferCardSession = async () => {
     await sessionQueue.settled();

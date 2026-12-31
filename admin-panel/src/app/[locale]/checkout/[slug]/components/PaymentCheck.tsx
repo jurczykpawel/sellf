@@ -33,7 +33,8 @@ interface Props {
   slug: string;
   /** No pair on this device. The buyer explicitly chose to close their pending renewal. */
   attempt: PaymentAttempt | null;
-  onClosed: () => void;
+  /** `declined`: the attempt ended by itself, not because the buyer or the deadline canceled it. */
+  onClosed: (declined?: boolean) => void;
 }
 
 /** An unpaid session can still settle. Poll its bound expiration request until the bank decides. */
@@ -77,7 +78,7 @@ export default function PaymentCheck({ productId, slug, attempt, onClosed }: Pro
           setPhase(afterDeadline ? 'restart' : 'action');
         }
         if (response.status === 409 && data.code === CHECKOUT_PAYMENT_PENDING) setPhase('waiting');
-        if (response.ok && data.success === true) return onClosed();
+        if (response.ok && data.success === true) return onClosed(phase !== 'restart');
       } catch { /* A lost response leaves the outcome unknown. */ }
       if (request === generation) {
         const remaining = deadline - Date.now();

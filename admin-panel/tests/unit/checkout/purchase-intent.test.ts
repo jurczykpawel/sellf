@@ -585,6 +585,27 @@ it.each(['processing', 'restart'])('keeps waiting through %s when there is no co
   expect(window.sessionStorage.getItem(key)).toContain('cs_test_bank');
 });
 
+it.each(['declined', 'start over', 'timeout'])('explains why the form is back after a reload only when the bank refused (%s)', async end => {
+  const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Course', price: 100, currency: 'USD' } as Product;
+  window.sessionStorage.setItem('sellf:checkout-session:' + product.slug,
+    JSON.stringify({ clientSecret: 'cs_test_bank_secret_value', bindingToken: 'binding', userId: null }));
+  let checks = 0;
+  mocks.fetch.mockImplementation(async (_, init) => {
+    const body = JSON.parse(init.body);
+    if (!body.expireOnly) return checks++ ? Response.json({}, { status: 503 }) : Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+    return end === 'declined' || body.cancelAction ? Response.json({ success: true }) : Response.json({ code: 'CHECKOUT_PAYMENT_ACTION' }, { status: 409 });
+  });
+  vi.stubGlobal('fetch', mocks.fetch);
+  vi.useFakeTimers();
+  await act(async () => { render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl },
+    React.createElement(PaidProductForm, { product, collectTermsOfService: false }))); });
+  const button = screen.getByRole('button', { name: 'Zacznij od nowa' });
+  if (end === 'start over') fireEvent.click(button);
+  await act(async () => { await vi.advanceTimersByTimeAsync(end === 'timeout' ? 130_000 : 3000); });
+  expect(screen.queryByText('Sprawdzamy płatność')).toBeNull();
+  expect(!!screen.queryByText(pl.paymentStatus.paymentDeclined)).toBe(end === 'declined');
+});
+
 it('retries the same event session after returning from the bank and a 503 without canceling approval', async () => {
   const product = { id: crypto.randomUUID(), slug: crypto.randomUUID(), name: 'Workshop', price: 49, currency: 'PLN', event_mode: true } as Product;
   const session = { id: crypto.randomUUID(), title: 'Workshop', startsAt: '2099-01-01T12:00:00Z', timezone: 'UTC', currentTier: { price: 49 } };
