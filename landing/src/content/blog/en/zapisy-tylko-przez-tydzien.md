@@ -9,7 +9,6 @@ cover:
   field: "your@email.com"
   button: "Notify Me"
   result: "Closes on time"
-draft: true
 ---
 
 An open cart window for a course launch takes two dates: when sales start and when they end. Your shop opens and closes by itself, and outside those dates it shows a waitlist signup instead of the checkout. Buyers keep their access.

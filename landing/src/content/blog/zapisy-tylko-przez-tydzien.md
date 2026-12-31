@@ -2,7 +2,7 @@
 title: "Sprzedaż kursu w oknie czasowym bez pilnowania"
 keyword: "sprzedaż kursu w oknie czasowym"
 description: "Ustaw dzień otwarcia i zamknięcia, a sklep sam zacznie i skończy sprzedaż kursu. Poza terminem zbiera zapisy na listę, a kupujący zachowują dostęp."
-date: 2026-12-29
+date: 2027-01-01
 topic: selling
 cover:
   product: "Kurs fotografii"
@@ -10,7 +10,6 @@ cover:
   field: "twoj@email.com"
   button: "Powiadom mnie"
   result: "Zamknięte na czas"
-draft: true
 ---
 
 Sprzedaż kursu w oknie czasowym ustawisz dwiema datami: kiedy rusza i kiedy się kończy. Sklep sam ją otworzy i zamknie, a po terminie zamiast koszyka pokaże zapis na listę oczekujących. Kto kupił, dalej ma dostęp.
