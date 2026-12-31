@@ -2808,5 +2808,6 @@
   "61343a624eb5500408a3b82a803a1a78ee27fdc0": ["taxes.md"],
   "4e44cc4766cca7d9997901996c62ed8169b993c6": ["none — the refund alert template reads the amount field the API already documents, and the shop name field stops at the length the server accepts"],
   "ea42a8044da605e4bf40c1fc8afbce4c19cc54b4": ["none — evens out two buttons of the cookie banner on phones; the consent guide does not describe their size"],
-  "f848d5fcb6235d9dc6f9eec3f9dc8f6a53100d3b": ["none — the product form stops overwriting amounts the seller saved and shows the right minimum per currency; the guides describe neither the overwrite nor the hint"]
+  "f848d5fcb6235d9dc6f9eec3f9dc8f6a53100d3b": ["none — the product form stops overwriting amounts the seller saved and shows the right minimum per currency; the guides describe neither the overwrite nor the hint"],
+  "a299032a86d00091c3c77eea819bfc943769c7f8": ["none — corrects one sentence in the embed code dialog; the documented steps stay the same"]
 }
