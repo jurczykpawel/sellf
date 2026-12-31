@@ -90,17 +90,6 @@ export async function setAuthSession(page: Page, email: string, password: string
   const supabaseHostname = new URL(SUPABASE_URL).hostname;
   const cookieKey = `sb-${supabaseHostname.split('.')[0]}-auth-token`;
 
-  // Clear any stale Supabase auth cookies (including chunked variants from prior
-  // magic-link navigations) before injecting the fresh session. If chunked cookies
-  // from a previous test's magic-link flow are left in place alongside the new
-  // non-chunked cookie, @supabase/ssr may assemble the wrong session on the server.
-  const existingCookies = await page.context().cookies();
-  const staleAuthCookies = existingCookies.filter(c =>
-    c.name === cookieKey || c.name.startsWith(`${cookieKey}.`)
-  );
-  if (staleAuthCookies.length > 0) {
-    await page.context().clearCookies({ name: new RegExp(`^${cookieKey}(\\.[0-9]+)?$`) });
-  }
   const sessionJson = JSON.stringify(session);
   const base64Value = Buffer.from(sessionJson).toString('base64url');
   const cookieValue = `base64-${base64Value}`;
@@ -108,24 +97,22 @@ export async function setAuthSession(page: Page, email: string, password: string
   const baseUrl = new URL(process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3777');
 
   const CHUNK_SIZE = 3180;
-  if (cookieValue.length <= CHUNK_SIZE) {
-    await page.context().addCookies([{
-      name: cookieKey,
-      value: cookieValue,
-      domain: baseUrl.hostname,
-      path: '/',
-    }]);
-  } else {
-    const chunks: string[] = [];
-    for (let i = 0; i < cookieValue.length; i += CHUNK_SIZE) {
-      chunks.push(cookieValue.substring(i, i + CHUNK_SIZE));
-    }
-    await page.context().addCookies(chunks.map((chunk, idx) => ({
-      name: `${cookieKey}.${idx}`,
-      value: chunk,
-      domain: baseUrl.hostname,
-      path: '/',
-    })));
+  const chunks: string[] = [];
+  for (let i = 0; i < cookieValue.length; i += CHUNK_SIZE) chunks.push(cookieValue.slice(i, i + CHUNK_SIZE));
+  const cookies = chunks.map((value, idx) => ({
+    name: chunks.length === 1 ? cookieKey : `${cookieKey}.${idx}`,
+    value,
+    domain: baseUrl.hostname,
+    path: '/',
+  }));
+
+  // Write the new session before dropping leftovers of the previous one: a page that is still open and
+  // finds no session signs out (AuthContext), and that would end the session being set here.
+  await page.context().addCookies(cookies);
+  // Leftover chunks next to the new cookie could make @supabase/ssr assemble the wrong session.
+  for (const { name } of await page.context().cookies()) {
+    const isAuthCookie = name === cookieKey || name.startsWith(`${cookieKey}.`);
+    if (isAuthCookie && !cookies.some(cookie => cookie.name === name)) await page.context().clearCookies({ name });
   }
 }
 
