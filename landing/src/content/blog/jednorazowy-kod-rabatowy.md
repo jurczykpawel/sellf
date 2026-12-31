@@ -40,7 +40,7 @@ Anna otwiera link na telefonie. Od razu widzi 90 zł, jeszcze zanim wpisze e-mai
 
 Po zakupie Anny koleżanka zobaczy kurs za **120 zł**. W polu zostanie DLA-ANNY, a pod nim pojawi się komunikat **Nieprawidłowy kod dla tego zakupu**. Koleżanka może kupić kurs za zwykłą cenę.
 
-<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/pl/used.webp" alt="Cena 120 zł i komunikat o nieprawidłowym kodzie pod polem kuponu" width="1056" height="1431" class="phone" loading="lazy"></figure>
+<figure><img src="/assets/blog/jednorazowy-kod-rabatowy/pl/used.webp" alt="Cena 120 zł i komunikat o nieprawidłowym kodzie pod polem kuponu" width="1056" height="1479" class="phone" loading="lazy"></figure>
 
 A jeśli Anna prześle link wcześniej? Samo sprawdzenie ceny nie zużywa kodu. Koleżanka może skorzystać pierwsza. Jeśli Anna przerwie płatność i kod chwilowo nie działa, poproś ją, żeby odczekała kwadrans i otworzyła link ponownie.
 
