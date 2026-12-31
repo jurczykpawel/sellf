@@ -2805,5 +2805,6 @@
   "7df753eef6988ac28e15e5e4122030262fa49309": ["custom-checkout.md"],
   "02256fc7fca8392481d0b02fca74ae553566e455": ["none — spacing under the buyer details box; no documented step changes"],
   "35b7c566a2ff221bc9b4714360a1ec35545626c0": ["none — moves the tax amount next to the payment it belongs to and separates two buttons; the tax guide describes neither"],
-  "61343a624eb5500408a3b82a803a1a78ee27fdc0": ["taxes.md"]
+  "61343a624eb5500408a3b82a803a1a78ee27fdc0": ["taxes.md"],
+  "4e44cc4766cca7d9997901996c62ed8169b993c6": ["none — the refund alert template reads the amount field the API already documents, and the shop name field stops at the length the server accepts"]
 }
