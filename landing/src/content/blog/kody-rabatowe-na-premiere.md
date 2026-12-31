@@ -55,7 +55,7 @@ Przy tej samej liczbie sprzedaży rabat kosztuje Olę 1182 zł. Opłaca się, je
 
 ## Co widzi kupujący, gdy promocja się skończy
 
-- **Po terminie albo po 30 użyciach** kasa pokazuje zwykłą cenę, a przy polu kodu komunikat „Nieprawidłowy kod kuponu”. Napisz o tym w mailu, żeby nikt się nie zdziwił.
+- **Po terminie albo po 30 użyciach** kasa pokazuje zwykłą cenę, a przy polu kodu komunikat, że kod jest nieprawidłowy. Napisz o tym w mailu, żeby nikt się nie zdziwił.
 - **Lista adresów:** w **Ograniczeniu e-mail** możesz wpisać adresy, na przykład nauczycieli z jednej szkoły. Kupujący wpisuje swój e-mail i klika **Zastosuj**.
 - **Abonament:** kody nie działają z subskrypcjami.
 - **Dodatek w koszyku:** kod ograniczony do kursu obniża tylko kurs. Kod dla wszystkich produktów obniża też dodatek, chyba że zaznaczysz **Wyklucz Order Bumps**.

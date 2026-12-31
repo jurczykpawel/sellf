@@ -1,6 +1,5 @@
 /** Film and pictures of the post: Managed Payments switched on in the shop, a video course moved to it, then the buyer's checkout. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
-import { maskStripeAccount } from './blik-i-przelewy24-w-sklepie.mjs';
 
 export default {
   data: {
@@ -24,7 +23,6 @@ export default {
       },
       shot: { name: 'krok-1-ustawienie', alt: { pl: 'Sekcja Tryb płatności z zaznaczonym udostępnieniem Managed Payments', en: 'The Payment mode section with Managed Payments offered in the shop' } },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });

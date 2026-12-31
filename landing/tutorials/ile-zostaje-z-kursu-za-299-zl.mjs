@@ -1,17 +1,7 @@
 /** Film and pictures of the post: the seller sets the price with VAT, a buyer pays on a phone, the seller opens the order. */
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 import { preparePage, setupShop } from './faktura-ze-zwolnieniem-z-vat.mjs';
-import { showPayment } from './skad-przychodza-kupujacy.mjs';
-
-/** A purchase made in the film is a test one and carries a "Test" badge; make it look like any other order. */
-export async function asLiveOrders(db) {
-  const { data, error } = await db.from('payment_transactions').select('id, session_id').like('session_id', 'cs_test_%');
-  if (error) throw error;
-  for (const row of data) {
-    const saved = await db.from('payment_transactions').update({ session_id: row.session_id.replace('cs_test_', 'cs_live_') }).eq('id', row.id);
-    if (saved.error) throw saved.error;
-  }
-}
+import { asLiveOrders, showPayment } from './skad-przychodza-kupujacy.mjs';
 
 export default {
   data: {

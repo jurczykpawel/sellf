@@ -1,5 +1,6 @@
 /** Film and pictures of the post: three products joined into a variant group, then the choice page on a phone and the checkout. */
 import sharp from 'sharp';
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { scale, viewport } from '../scripts/tutorial/record.mjs';
 
 const phone = { width: 390, height: viewport.height };
@@ -62,7 +63,13 @@ export default {
       async run(r, { data, m }) {
         const modal = r.page.getByTestId('variant-group-modal');
         await r.type(modal.getByPlaceholder(m('admin.variantsPage.groupNamePlaceholder')), data.group);
-        for (const { name } of data.products) await r.click(modal.locator('.cursor-pointer').filter({ has: r.page.getByText(name, { exact: true }) }));
+        for (const { name } of data.products) {
+          const row = modal.locator('.cursor-pointer').filter({ has: r.page.getByText(name, { exact: true }) });
+          await row.waitFor({ state: 'attached' });
+          // On a phone every pick switches to the list of picked products.
+          if (!(await row.isVisible())) await r.click(modal.getByRole('button', { name: new RegExp(`^${m('admin.variantsPage.addProducts')} \\(`) }));
+          await r.click(row);
+        }
         const items = modal.getByTestId('selected-product-item');
         for (const [i, { label }] of data.products.entries()) await r.type(items.nth(i).getByRole('textbox'), label);
         await r.click(items.nth(1).locator(`button[title="${m('admin.variantsPage.setFeatured')}"]`));
@@ -119,6 +126,7 @@ export default {
 
 /** The film is 16:9: a phone-wide window stands in the middle of it, pictures for the text stay as the phone shows them. */
 async function asPhone(r) {
+  if (pion) return; // the vertical film is a phone already
   await r.page.setViewportSize(phone);
   const screenshot = r.page.screenshot.bind(r.page);
   r.page.screenshot = async (options) => {

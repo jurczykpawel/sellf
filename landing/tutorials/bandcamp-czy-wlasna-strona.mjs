@@ -108,7 +108,7 @@ export default {
         const amount = row.locator('td').filter({ hasText: new RegExp('(?:^|[^0-9])' + data.chosen + '[.,]00') }).first();
         await amount.waitFor();
         await r.look(amount);
-        await r.shot(this.shot.name, [row.getByText(email, { exact: true }).first(), amount], 18, 800);
+        await r.shot(this.shot.name, [row.getByText(email).first(), amount], 18, 800);
       },
     },
   ],

@@ -1,4 +1,5 @@
 /** Film and pictures of the post: the seller keeps BLIK and cards at checkout, then a buyer pays with a BLIK code. */
+import { pion } from '../scripts/tutorial/pion.mjs';
 import { waitForHydration } from '../../admin-panel/tests/helpers/hydration.ts';
 
 export default {
@@ -22,11 +23,13 @@ export default {
         en: 'A buyer asks Hannah if she can pay with BLIK. Hannah opens Settings, then Payments and Payment Method Configuration. Her checkout offers card, BLIK and Klarna today.',
       },
       async run(r, { locale, data, m }) {
-        await maskStripeAccount(r.page, data.shop);
         const tab = r.page.getByRole('button', { name: m('settings.tabs.payments'), exact: true });
+        const settingsQuiet = watchPosts(r.page);
         await r.go(`/${locale}/dashboard/settings`, tab);
         await r.click(tab, { wide: true });
         await r.page.locator('label').filter({ hasText: m('settings.paymentMethods.mode.customDescription') }).waitFor({ timeout: 60_000 });
+        // The development build loads the settings twice, and the second answer would undo a choice made before it.
+        await settingsQuiet();
         await r.look(r.page.getByRole('heading', { name: m('settings.paymentMethods.title') }));
       },
     },
@@ -51,6 +54,10 @@ export default {
           await r.page.getByText(m('settings.paymentMethods.messages.saveSuccess')).first().waitFor({ state: 'attached' });
         };
         await r.click(save, { act, wide: true });
+        const saved = await r.db.from('payment_method_config').select('config_mode, custom_payment_methods').eq('id', 1).single().throwOnError();
+        console.log('payment methods after saving:', JSON.stringify(saved.data));
+        if (saved.data.config_mode !== 'custom') throw new Error('The panel reported a save, but the shop still uses the automatic methods');
+        if (pion) return; // the pictures come from the wide recording only
         // A fresh narrow page after saving: resizing the open panel reloads it at a moment of its own.
         await r.page.setViewportSize({ width: 440, height: 1800 });
         await r.page.goto(`/${locale}/dashboard/settings?tab=payments`, { timeout: 180_000 });
@@ -80,6 +87,8 @@ export default {
         const frame = page.frameLocator('iframe[src*="elements-inner-payment"]');
         const tab = frame.getByText('BLIK', { exact: true }).first();
         await tab.waitFor({ timeout: 120_000 });
+        // The voice has just said that two choices are left.
+        if (await frame.getByText('Klarna', { exact: true }).count()) throw new Error('Klarna is still at the checkout');
         await r.click(tab);
         const code = frame.locator('input:visible').first();
         await r.type(code, '777123');
@@ -103,21 +112,23 @@ export default {
   ],
 };
 
+/** Resolves once no server action has run for 3 s. `networkidle` cannot tell: it stays reached after the first load of the page. */
+function watchPosts(page) {
+  const open = new Set();
+  let last = Date.now();
+  page.on('request', (request) => { if (request.method() === 'POST') { open.add(request); last = Date.now(); } });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, (request) => { if (open.delete(request)) last = Date.now(); });
+  return async () => {
+    for (const start = Date.now(); open.size || Date.now() - last < 3000; await page.waitForTimeout(200))
+      if (Date.now() - start > 90_000) throw new Error('The settings never stopped loading');
+  };
+}
+
 async function setAutomatic(db) {
   const { error } = await db.from('payment_method_config').update({ config_mode: 'automatic', custom_payment_methods: [], payment_method_order: [] }).eq('id', 1);
   if (error) throw error;
 }
 
-/** The panel names the Stripe account behind the test keys; the film shows the made-up shop instead. */
-export async function maskStripeAccount(page, shop) {
-  await page.addInitScript((name) => {
-    const clean = () => {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walk.nextNode()); ) if (/ sandbox$/i.test(node.data.trim())) node.data = name;
-    };
-    new MutationObserver(() => document.body && clean()).observe(document, { subtree: true, childList: true, characterData: true });
-  }, shop);
-}
 
 /** A product without a picture would fill half of the screen with its empty frame. */
 async function hideEmptyFrame(page) {

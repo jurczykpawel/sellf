@@ -119,12 +119,16 @@ function renderer() {
 /** `steps`: [{ events, pcm }]. Writes the mp4 and the poster, returns the length in seconds. */
 export async function film(steps, { video, poster, wav }) {
   const lead = 0.25;
-  const timeline = steps.map((step) => {
-    const spoken = step.pcm.length / 2 / rate;
+  let last;
+  const timeline = steps.map((spoken) => {
+    // A step that only speaks keeps the picture it speaks over; without frames its sentence would lose picture and captions.
+    const step = spoken.events.length || !last ? spoken : { ...spoken, events: [{ ...last, before: undefined, click: false, typing: false }] };
+    last = step.events.at(-1);
+    const voice = step.pcm.length / 2 / rate;
     // A typed part is short; the other events share the rest of the sentence.
     const typing = step.events.filter((e) => e.typing).length * 0.2;
     const others = step.events.filter((e) => !e.typing).length;
-    const seconds = Math.max(spoken + 2 * lead, others * 0.9 + typing);
+    const seconds = Math.max(voice + 2 * lead, others * 0.9 + typing);
     return { ...step, seconds, each: (seconds - typing) / Math.max(1, others) };
   });
   const closing = pion ? 2 : 0;

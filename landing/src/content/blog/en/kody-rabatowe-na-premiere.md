@@ -54,7 +54,7 @@ With the same number of sales, the discount costs Ola $291.30. It pays off if mo
 
 ## What the buyer sees when the offer ends
 
-- **After the end date or after 30 uses** checkout shows the normal price and the note “Invalid coupon code” next to the code. Say so in your email, so nobody is surprised.
+- **After the end date or after 30 uses** checkout shows the normal price and a note next to the code saying it is invalid. Say so in your email, so nobody is surprised.
 - **A list of addresses:** in **Email Restriction** you can enter addresses, for example teachers from one school. The buyer types their email and clicks **Apply**.
 - **Subscriptions:** codes do not work with them.
 - **An order bump:** a code limited to the course lowers only the course. A code for all products also lowers the add-on, unless you tick **Exclude Order Bumps**.
