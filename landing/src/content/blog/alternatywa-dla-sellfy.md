@@ -2,14 +2,13 @@
 title: "Alternatywa dla Sellfy, gdy kończy się limit"
 keyword: "alternatywa dla Sellfy"
 description: "Przekraczasz 10 000 $ sprzedaży rocznie w Sellfy? Policz cały rok na wyższym planie, z dopłatą 2% i we własnym sklepie, i sprawdź, kiedy zostać."
-date: 2026-12-29
+date: 2026-12-31
 topic: comparisons
 cover:
   product: "400 paczek po 30 $"
   price: "12 000 $"
   button: "Policz rok"
   result: "636 $ różnicy"
-draft: true
 ---
 
 Jaka alternatywa dla Sellfy, gdy kończy się limit sprzedaży? Możesz przejść na wyższy plan, dopłacać 2% od nadwyżki albo przenieść się do własnego sklepu. Przy 12 000 $ rocznie Sellf kosztuje o 636 $ mniej niż Sellfy Business, ale serwerem zajmujesz się Ty.

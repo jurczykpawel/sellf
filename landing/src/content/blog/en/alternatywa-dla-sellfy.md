@@ -8,7 +8,6 @@ cover:
   price: "$12,000"
   button: "Compare a year"
   result: "$636 difference"
-draft: true
 ---
 
 Which Sellfy alternative makes sense when you hit the sales cap? You can move up a plan, pay an overage fee, or move to your own shop. At $12,000 a year Sellf costs $636 less than Sellfy Business, but the server is your job.
