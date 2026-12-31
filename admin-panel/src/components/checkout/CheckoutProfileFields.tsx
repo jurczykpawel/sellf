@@ -164,7 +164,7 @@ export default function CheckoutProfileFields({ profile, state, errors, disabled
         update={(index, key, value) => state.setParticipants(previous => ({ ...previous, [index]: { ...previous[index], [key]: value } }))}
         fill={rows => state.setParticipants(Object.fromEntries(rows.map((row, index) => [index, row])))} />,
   };
-  return <div ref={fieldsRef} className="space-y-6">{profile.modules.map(config => {
+  return <div ref={fieldsRef} className="mb-6 space-y-6">{profile.modules.map(config => {
     // The recipient is part of the organization's invoice section (rendered by the buyer module).
     if (config.id === 'quantity' || config.id === 'recipient') return null;
     if (config.id === 'phone') return <div key={config.id} className="rounded-xl border border-sf-border p-4">{forms.phone(config)}</div>;
