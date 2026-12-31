@@ -86,7 +86,7 @@ To przykład: w styczniu miesiąc kończy 30 osób. Trzy wracają z kodem i pła
 
 ## Co trzeba mieć?
 
-- [n8n na własnym serwerze](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup) i skrzynkę do wysyłania maili. Zleć to osobie, która się na tym zna.
+- n8n (abonament albo [własny serwer](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup)) i skrzynkę do wysyłania maili. Ustawienie zleć osobie, która się na tym zna.
 - Darmową rejestrację sklepu i klucz API ([cennik](/#pricing)). Zwykły klucz daje pełny dostęp do sklepu, a w Sellf Pro zawęzisz go do wybranych uprawnień.
 - Webhook ze zdarzeniem **Dostęp wygasł**.
 

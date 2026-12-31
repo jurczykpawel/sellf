@@ -11,7 +11,7 @@ cover:
   result: "The spreadsheet fills itself"
 ---
 
-After a sale these can happen by themselves: a spreadsheet row, an invoice, a mailing list entry, a report on your phone and a comeback coupon. Sellf has 13 ready n8n templates for online store chores. Start with the one that takes the most of your time.
+After a sale quite a lot can happen by itself: a spreadsheet row, an invoice, a mailing list entry, a report on your phone and a comeback coupon. Sellf has 13 ready n8n templates for online store chores. Start with the one that takes the most of your time.
 
 <figure class="film">
 <player-stack src="/assets/blog/gotowe-automatyzacje-do-sklepu/film-en.mp4" poster="/assets/blog/gotowe-automatyzacje-do-sklepu/film-en.webp" title="Sales that log themselves"></player-stack>
@@ -44,12 +44,12 @@ Oliver sells a phone photography course for $49 and types every sale into a spre
 
 1. In Google Sheets he makes a tab called `Sales` and types the column names into the first row: `date`, `time`, `email`, `name`, `product`, `product_id`, `amount`, `currency`, `bump`, `coupon`, `guest`, `stripe_session`, `payment_intent`.
 2. In n8n he loads the template with **Import from File**. In the **Configuration (EDIT ME)** node he pastes the address of the sheet, and in **Append Sale Row** he connects his Google account.
-3. In the Sellf panel he opens **Webhooks**, clicks **Add Endpoint**, pastes the address from the **Sellf Webhook** node and ticks **Purchase Completed**.
+3. In the Sellf panel he opens **Webhooks**, clicks **Add Endpoint**, pastes the **Production URL** from the **Sellf Webhook** node and ticks **Purchase Completed**.
 
 <figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/en/endpoint.webp" alt="A new webhook with the n8n address and the Purchase Completed event ticked" width="900" height="600" loading="lazy" class="phone"></figure>
 
 4. After creating it he copies the **Signing Secret**, shown in full only once, and pastes it into **Configuration (EDIT ME)**. With it n8n accepts messages from the store only.
-5. He switches the template on and clicks **Send Test**. A sample row appears in the sheet, and he can delete it.
+5. He switches the template on, clicks **Send Test** in Sellf, picks **Purchase Completed** under **Event Type** and sends it. A sample row appears in the sheet, and he can delete it.
 
 From then on every purchase adds a row. The time in it is in UTC.
 
@@ -61,9 +61,9 @@ The second purchase goes under the first.
 
 ## What do you need for this?
 
-- n8n on your own server. Most templates need [one server setting](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), and the [n8n documentation](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/common-issues/) says you cannot switch it on in the subscription.
+- n8n: as a subscription or on your own server. On your own server it needs [one setting](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), and for the subscription n8n [states that this module is available](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/). The exception is KSeF: it needs [settings on your own server](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
 - A free registration of your store. Without it you cannot create the webhook or the API key the templates use ([pricing](/en/#pricing)).
-- Someone who sets it up once. That person also switches on the server setting.
+- Someone who sets it up once. On your own server that person also switches on the setting.
 
 ## What should you watch out for?
 

@@ -12,7 +12,7 @@ cover:
   result: "Wiersz w arkuszu robi się sam"
 ---
 
-Po sprzedaży same mogą robić się: wiersz w arkuszu, faktura, wpis na listę mailową, raport na telefonie i kupon na powrót. Na automatyzację sklepu internetowego w n8n Sellf ma 13 gotowych szablonów. Zacznij od czynności, która zabiera Ci najwięcej czasu.
+Po sprzedaży samo może się zrobić sporo: wiersz w arkuszu, faktura, wpis na listę mailową, raport na telefonie i kupon na powrót. Na automatyzację sklepu internetowego w n8n Sellf ma 13 gotowych szablonów. Zacznij od czynności, która zabiera Ci najwięcej czasu.
 
 <figure class="film">
 <player-stack src="/assets/blog/gotowe-automatyzacje-do-sklepu/film-pl.mp4" poster="/assets/blog/gotowe-automatyzacje-do-sklepu/film-pl.webp" title="Sprzedaż sama w arkuszu"></player-stack>
@@ -45,12 +45,12 @@ Olek sprzedaje kurs fotografii telefonem za 149 zł i po każdej sprzedaży prze
 
 1. W Arkuszach Google tworzy zakładkę `Sales`, a w pierwszym wierszu wpisuje nazwy kolumn: `date`, `time`, `email`, `name`, `product`, `product_id`, `amount`, `currency`, `bump`, `coupon`, `guest`, `stripe_session`, `payment_intent`.
 2. W n8n wczytuje szablon przez **Import from File**. W klocku **Configuration (EDIT ME)** wkleja adres arkusza, a w **Append Sale Row** podłącza konto Google.
-3. W panelu Sellfa otwiera **Webhooki**, klika **Dodaj Endpoint**, wkleja adres z klocka **Sellf Webhook** i zaznacza **Zakup zakończony**.
+3. W panelu Sellfa otwiera **Webhooki**, klika **Dodaj Endpoint**, wkleja adres **Production URL** z klocka **Sellf Webhook** i zaznacza **Zakup zakończony**.
 
 <figure><img src="/assets/blog/gotowe-automatyzacje-do-sklepu/pl/endpoint.webp" alt="Nowy webhook z adresem n8n i zaznaczonym zdarzeniem Zakup zakończony" width="900" height="600" loading="lazy" class="phone"></figure>
 
 4. Po utworzeniu kopiuje **Sekret Podpisu**, bo w całości widać go tylko raz, i wkleja go w **Configuration (EDIT ME)**. Dzięki niemu n8n przyjmuje wiadomości tylko ze sklepu.
-5. Włącza szablon i klika **Wyślij Test**. W arkuszu pojawia się próbny wiersz, który można skasować.
+5. Włącza szablon i w Sellfie klika **Wyślij Test**, w polu **Typ zdarzenia** wybiera **Zakup zakończony** i wysyła. W arkuszu pojawia się próbny wiersz, który można skasować.
 
 Od tej chwili każdy zakup dopisuje wiersz. Godzina jest w nim podana według czasu UTC.
 
@@ -62,9 +62,9 @@ Drugi zakup trafia pod pierwszy.
 
 ## Co trzeba mieć, żeby to działało?
 
-- n8n na własnym serwerze. Większość szablonów potrzebuje [jednego ustawienia serwera](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), a [dokumentacja n8n](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/common-issues/) mówi, że w abonamencie go nie włączysz.
+- n8n: w abonamencie albo na własnym serwerze. Na własnym serwerze potrzebne jest [jedno ustawienie](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup), a w abonamencie n8n [podaje, że ten moduł jest dostępny](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.code/). Wyjątkiem jest KSeF: wymaga [ustawień własnego serwera](https://github.com/jurczykpawel/sellf/tree/main/n8n#ksef-setup-and-operating-limits).
 - Darmową rejestrację sklepu. Bez niej nie utworzysz webhooka ani klucza API, których używają szablony ([cennik](/#pricing)).
-- Osobę, która raz to ustawi. Ona też włącza to ustawienie serwera.
+- Osobę, która raz to ustawi. Na własnym serwerze włącza też to ustawienie.
 
 ## Na co uważać?
 

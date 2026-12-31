@@ -85,7 +85,7 @@ As an example, 30 people finish their month in January. Three come back with the
 
 ## What do you need?
 
-- [n8n on your own server](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup) and a mailbox for sending. Ask someone who knows this to set it up.
+- n8n (a subscription or [your own server](https://github.com/jurczykpawel/sellf/tree/main/n8n#shared-setup)) and a mailbox for sending. Ask someone who knows this to set it up.
 - A free registration of your store and an API key ([pricing](/en/#pricing)). A normal key gives full access to the store, and Sellf Pro lets you narrow it.
 - A webhook with the **Access Expired** event.
 

@@ -46,8 +46,8 @@ export default {
     },
     {
       say: {
-        pl: 'Mijają dwa dni. W panelu Magdy, w Kupony, jest nowy kod: dwadzieścia procent, tylko na adres Roberta. Utworzył go szablon.',
-        en: 'Two days pass. In Megan’s Coupons there is a new code: twenty percent off, for Robert’s address only. The template made it.',
+        pl: 'Mijają dwa dni. W panelu Magdy, wśród kuponów, jest nowy kod: dwadzieścia procent, tylko na adres Roberta. Utworzył go szablon.',
+        en: 'Two days pass. Among Megan’s coupons there is a new code: twenty percent off, for Robert’s address only. The template made it.',
       },
       shot: { name: 'kupon', alt: { pl: 'Kupon BACK przypisany do adresu klienta', en: 'A BACK coupon tied to the customer’s email' } },
       async run(r, { locale, data, m, signIn }) {
