@@ -110,7 +110,7 @@ export default {
       async run(r, { locale, data, m }) {
         // The product's name is also on the checkout, so wait for the button only a finished payment shows.
         const open = r.page.getByRole('link', { name: m('paymentStatus.openPurchase') });
-        await payByCard(r.page, m);
+        await payByCard(r.page, m, data.buyer);
         await open.waitFor({ timeout: 120_000 });
         await r.arrive(open);
         await r.click(open, { wide: true });
@@ -161,7 +161,8 @@ async function asBuyer(r, { email }) {
   await setAuthSession(r.page, email, password);
 }
 
-async function payByCard(page, m) {
+async function payByCard(page, m, name) {
+  await page.getByPlaceholder(/Kowalski|Doe|Smith/).fill(name);
   const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
   await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
   await card.locator('input[name="expiry"]').fill('12/34');
