@@ -169,7 +169,7 @@ async function serve(data) {
     }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html><html lang="${data.lang}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${data.shop}</title>
-<style>body{margin:0;background:#f6f1e7;color:#2b2621;font:17px/1.5 Georgia,serif}header{background:#7a4f2b;color:#fff;padding:12px 20px;font-weight:bold}main{max-width:600px;margin:auto;padding:6px 16px 24px}h1{font-size:26px;margin:8px 0}p{margin:0 0 10px}player-stack{display:block;aspect-ratio:16/10;min-height:300px}</style>
+<style>body{margin:0;background:#f6f1e7;color:#2b2621;font:17px/1.5 Georgia,serif}header{background:#7a4f2b;color:#fff;padding:12px 20px;font-weight:bold}main{max-width:600px;margin:auto;padding:6px 16px 24px}h1{font-size:26px;margin:8px 0}p{margin:0 0 10px}player-stack{display:block;aspect-ratio:16/10;min-height:300px}player-stack a{color:#9cc8ff}</style>
 <!-- In the head: preparePage rewrites localhost in the text of the body, scripts included. -->
 <script type="module">
   const api = await (await fetch('${shop}/api/products/${data.slug}/playerstack?locale=${data.lang}')).json();

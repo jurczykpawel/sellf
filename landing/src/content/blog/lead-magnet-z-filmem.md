@@ -27,7 +27,7 @@ Przykład: Hania uczy akwareli i ma na stronie lekcję pokazową. W połowie lek
 
 <figure><img src="/assets/blog/lead-magnet-z-filmem/pl/formularz.webp" alt="Formularz zapisu w odtwarzaczu na stronie z lekcją akwareli" width="1037" height="974" loading="lazy" class="phone"></figure>
 
-Iga klika link w mailu, potem **Zaloguj się**, i dostaje listę farb i pędzli. Na listę trafia tylko osoba, która kliknęła link w swoim mailu. Niepotwierdzone zgłoszenie wygasa po dobie.
+Iga klika link w mailu, potem **Zaloguj się**, i dostaje listę farb i pędzli. Zapis jest potwierdzony dopiero po kliknięciu linku, więc wpisanie cudzego adresu nic nie daje. Niepotwierdzone zgłoszenie wygasa po dobie.
 
 <figure><img src="/assets/blog/lead-magnet-z-filmem/pl/lista.webp" alt="Lista farb i pędzli otwarta po kliknięciu linku z maila" width="1056" height="785" loading="lazy" class="phone"></figure>
 

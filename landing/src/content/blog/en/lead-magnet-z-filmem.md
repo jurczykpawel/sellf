@@ -26,7 +26,7 @@ Here is an example: Hannah teaches watercolour and has a sample lesson on her si
 
 <figure><img src="/assets/blog/lead-magnet-z-filmem/en/formularz.webp" alt="Signup form inside the player on a watercolour lesson page" width="1037" height="974" loading="lazy" class="phone"></figure>
 
-Ivy clicks the link in the email, then **Sign in**, and gets the paint and brush list. Only people who click the link in their own mail get onto your list. An unconfirmed request expires after a day.
+Ivy clicks the link in the email, then **Sign in**, and gets the paint and brush list. The signup is confirmed only after that click, so typing someone else’s address does nothing. An unconfirmed request expires after a day.
 
 <figure><img src="/assets/blog/lead-magnet-z-filmem/en/lista.webp" alt="The paint and brush list opened from the email link" width="1056" height="785" loading="lazy" class="phone"></figure>
 
