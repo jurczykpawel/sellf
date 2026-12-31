@@ -48,6 +48,8 @@ vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => 
 import { POST as openCard } from '@/app/api/create-payment-intent/route';
 import { POST as transfer } from '@/app/api/orders/bank-transfer/route';
 import { POST as verifyCoupon } from '@/app/api/coupons/verify/route';
+import { GET as availability } from '@/app/api/public/products/[slug]/availability/route';
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { ProductValidationService } from '@/lib/services/product-validation';
 
 let productId: string, sessionId: string | undefined, couponId: string | undefined, bankConfig: Record<string, unknown>;
@@ -335,6 +337,61 @@ describe('a second card checkout on the signed-in account', () => {
       .eq('session_id', renewal.id).throwOnError();
     expect((await card(email)).status).toBe(200);
     expect(await orders()).toEqual(['pending', 'pending', 'pending', 'pending']);
+  });
+
+  const seen = async () => {
+    const { data } = await db.from('products').select('slug').eq('id', productId).single().throwOnError();
+    const response = await availability(new NextRequest(`http://localhost/api/public/products/${data!.slug}/availability`),
+      { params: Promise.resolve({ slug: data!.slug }) });
+    return ((await response.json()).sessions as { id: string; soldOut: boolean }[]).find(s => s.id === sessionId)?.soldOut;
+  };
+
+  it('shows and gives the buyer the last seat they hold themselves, and nobody else', async () => {
+    await lastSeatEvent();
+    const email = await signIn();
+    const buyer = stripe.user;
+    const first = await card(email);
+    expect(first.status).toBe(200);
+    expect(await seen()).toBe(false);
+    stripe.user = null;
+    expect(await seen()).toBe(true);
+    expect((await card(address())).status).toBe(409);
+    await signIn();
+    expect(await seen()).toBe(true);
+    stripe.user = buyer;
+    expect((await card(email)).status).toBe(200);
+    // Back on the first device, whose session is closed by now.
+    expect((await card(email, pairOf(first))).status).toBe(200);
+    expect(await heldSeats()).toBe(1);
+    expect(await orders()).toEqual(['abandoned', 'abandoned', 'pending']);
+  });
+
+  it('leads to the payment check when the last seat waits for the bank', async () => {
+    await lastSeatEvent();
+    const email = await signIn();
+    const { id } = await startPayment(email, 'requires_action');
+    expect(await card(email)).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_ACTION', cardSession: { clientSecret: id } } });
+    expect(await heldSeats()).toBe(1);
+  });
+
+  it('keeps the promotional price and the last coupon use the buyer holds on another device', async () => {
+    await createProduct({ sale_price: 60, sale_quantity_limit: 1 });
+    const email = await signIn();
+    const buyer = stripe.user;
+    const { code, session } = await lastUseCoupon(async () => pairOf(await card(email)).clientSecret);
+    await db.rpc('hold_checkout_session', { p_session_id: session, p_product_id: productId, p_coupon_id: couponId, p_quantity: 1,
+      p_unit_price: 60, p_currency: 'PLN', p_email: email, p_source: null, p_expires_at: new Date(Date.now() + 600_000).toISOString() }).throwOnError();
+    const valid = async () => (await (await verifyCoupon(request('/api/coupons/verify', { code, productId, email }))).json()).valid;
+    stripe.user = null;
+    expect(await card(address())).toMatchObject({ status: 409, body: { code: SALE_UNITS_CODE } });
+    expect(await valid()).toBe(false);
+    stripe.user = buyer;
+    expect(await valid()).toBe(true);
+    // The page may still carry the answer it got before: the held unit wins over the regular price.
+    expect((await card(email, { couponCode: code, saleSoldOut: true })).status).toBe(200);
+    expect(stripe.sessions.get(session)?.status).toBe('expired');
+    const { data } = await db.from('payment_transactions').select('amount').eq('product_id', productId).eq('status', 'pending').single().throwOnError();
+    expect(Number(data!.amount)).toBe(5400);
   });
 
   it('opens nothing while Stripe cannot confirm the earlier payment', async () => {

@@ -173,7 +173,8 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
       setEventLoadError(false);
     } catch { setEventLoadError(true); }
   }, [product.event_mode, product.slug, requestedSession]);
-  useEffect(() => { void refreshEvents(); }, [refreshEvents]);
+  // Signing in also shows the seat this account already holds.
+  useEffect(() => { void refreshEvents(); }, [refreshEvents, userId]);
   const eventSession = eventSessions.find(s => s.id === eventSessionId);
   const seatsLeft = getEventSeatsLeft(eventSession);
   const effectiveQuantityConfig = quantityConfig && seatsLeft !== null

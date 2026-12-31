@@ -22,7 +22,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -251,6 +251,11 @@ export async function POST(request: NextRequest) {
       return null;
     };
 
+    // What the account's payment on another device holds (seat, coupon use, sale unit) is free for this buyer.
+    const accountSessions = user && !renewal ? await pendingAccountSessions(dataClient, user.id, productId) : [];
+    if (!accountSessions) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+    const holderId = holdingSessionId(ownSessionId, accountSessions);
+
     // 1. Fetch product
     const { data: product, error: productError } = await dataClient
       .from('products')
@@ -303,7 +308,7 @@ export async function POST(request: NextRequest) {
     const eventIp = rateLimitSource(getClientIp(request));
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
-      replacing: ownSessionId,
+      replacing: holderId,
     }) : null;
     if (eventCheckout && !eventCheckout.success) {
       return NextResponse.json({ error: eventCheckout.error }, { status: eventCheckout.status });
@@ -565,7 +570,7 @@ export async function POST(request: NextRequest) {
     let appliedCoupon: CheckoutOrderCoupon | null = null;
     if (couponCode) {
       if (await couponBudgetSpent(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
-      const verified = await verifyCheckoutCoupon(dataClient, { code: couponCode, productId, email: finalEmail, currency: product.currency, sessionId: ownSessionId });
+      const verified = await verifyCheckoutCoupon(dataClient, { code: couponCode, productId, email: finalEmail, currency: product.currency, sessionId: holderId });
       if (!verified.ok) {
         if (verified.rejected && !await recordRejectedCouponAttempt(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
         return NextResponse.json({ error: verified.error }, { status: verified.status });
@@ -591,7 +596,7 @@ export async function POST(request: NextRequest) {
     }
     let limited = false;
     if (appliedCoupon || onLimitedSale()) {
-      const check = () => holdCheckout(dataClient, { sessionId: ownSessionId, store: false, productId, couponId: appliedCoupon?.id ?? null, quantity,
+      const check = () => holdCheckout(dataClient, { sessionId: holderId, store: false, productId, couponId: appliedCoupon?.id ?? null, quantity,
         unitPrice, currency: product.currency, email: finalEmail, source: null, expiresAt: null });
       let hold = await check();
       if (!hold.ok && hold.left === 0 && !renewal && saleSoldOut === true) {
