@@ -2812,5 +2812,6 @@
   "a299032a86d00091c3c77eea819bfc943769c7f8": ["none — corrects one sentence in the embed code dialog; the documented steps stay the same"],
   "ff0917f2b0953d352a61c03a09b9f0b621fe33ac": ["none — the backdrop of one confirmation dialog is dimmed instead of black; exporting works as documented"],
   "81377c4382b6c9091ff5ce92fcfe3bae4d44772f": ["none — brings the packaged database return template in line with the release schema; the documented return works as described"],
-  "f757783d232be5c9c7108ef015ad8bcfa34b80eb": ["custom-checkout.md"]
+  "f757783d232be5c9c7108ef015ad8bcfa34b80eb": ["custom-checkout.md"],
+  "8de319f124f1cadd4ebf919fc9b5356c1100c915": ["custom-checkout.md"]
 }
