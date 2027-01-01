@@ -107,6 +107,6 @@ sellf/
 
 ## Key Dependencies
 
-Next.js 16 (Turbopack), React 19, Zod v4, Stripe SDK v20, next-intl v4,
+Next.js 16 (Turbopack), React 19, Zod v4, Stripe SDK v23, next-intl v4,
 Supabase (@supabase/ssr + supabase-js), Tailwind CSS v4, Playwright (E2E), Vitest (unit).
 Runtime & package manager: **Bun** (use `bun` not `npm`).
