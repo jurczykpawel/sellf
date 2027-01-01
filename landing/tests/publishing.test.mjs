@@ -1,10 +1,11 @@
 /** What the blog publishes to search engines and readers, built from fixture posts in a throwaway copy of the site. */
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { pageProblems, robotsProblems, allPosts } from '../blog-validation.mjs';
@@ -12,7 +13,13 @@ import { make, text } from './post-fixture.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const made = [];
-after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+let running;
+// On exit, so the copies also go after a failed or interrupted run.
+process.on('exit', () => {
+  running?.kill('SIGKILL');
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(1));
 
 const titles = { pl: 'Jak zebrać maile przed premierą & długo po niej', en: 'How to collect emails before your launch & after' };
 function post(slug, lang, head) {
@@ -22,12 +29,14 @@ function post(slug, lang, head) {
   return make(lang, { head: { ...own, ...head }, body });
 }
 
-/** Copy of the site with these posts; returns a reader of its built `dist`. */
-function build(posts, env = {}) {
+const films = path.join(root, 'public/assets/blog');
+
+/** Copy of the site, without the films of real posts, with these posts; returns a reader of its built `dist`. */
+async function build(posts, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));
   made.push(dir);
   for (const name of ['src', 'public', 'scripts', 'astro.config.mjs', 'blog-validation.mjs', 'leads.mjs', 'package.json', 'tsconfig.json'])
-    fs.cpSync(path.join(root, name), path.join(dir, name), { recursive: true });
+    fs.cpSync(path.join(root, name), path.join(dir, name), { recursive: true, filter: (file) => file !== films });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
   // The shared node_modules/.astro would mix fixture posts with the real ones.
   const config = path.join(dir, 'astro.config.mjs');
@@ -41,8 +50,11 @@ function build(posts, env = {}) {
     fs.writeFileSync(path.join(dir, `public/assets/blog/${slug}/film.mp4`), Buffer.from('6d766864' + '00'.repeat(12) + '000003e800002ee0', 'hex')); // mvhd: 12 s
   }
   for (const args of [['scripts/check-blog.mjs'], ['node_modules/astro/bin/astro.mjs', 'build'], ['scripts/publishing.mjs']]) {
-    const run = spawnSync(process.execPath, args, { cwd: dir, env: { ...process.env, BLOG_DRAFTS: '', PUBLIC_LEADS_SHOP_URL: '', PUBLIC_LEADS_PRODUCT: '', ...env }, encoding: 'utf8' });
-    assert.equal(run.status, 0, `${args.join(' ')}\n${run.stdout}\n${run.stderr}`);
+    running = spawn(process.execPath, args, { cwd: dir, env: { ...process.env, BLOG_DRAFTS: '', PUBLIC_LEADS_SHOP_URL: '', PUBLIC_LEADS_PRODUCT: '', ...env } });
+    let output = '';
+    for (const stream of [running.stdout, running.stderr]) stream.setEncoding('utf8').on('data', (part) => (output += part));
+    const [status] = await once(running, 'close');
+    assert.equal(status, 0, `${args.join(' ')}\n${output}`);
   }
   const file = (name) => path.join(dir, 'dist', name);
   return { dir, file, has: (name) => fs.existsSync(file(name)), read: (name) => fs.readFileSync(file(name), 'utf8') };
@@ -63,15 +75,15 @@ function assertNothingPublished(site) {
     assert.match(site.read(page), /name="robots" content="noindex"/, page);
 }
 
-test('a blog with only drafts publishes nothing of them', () => {
-  const site = build({ szkic: { draft: true } });
+test('a blog with only drafts publishes nothing of them', async () => {
+  const site = await build({ szkic: { draft: true } });
   assertNothingPublished(site);
   assert.ok(!site.has('blog/szkic/index.html'));
   assert.ok(!site.has('assets/blog/szkic/film.mp4'), 'film of a draft stays out');
 });
 
-test('the drafts preview shows the post and keeps it out of everything search engines read', () => {
-  const site = build({ szkic: { draft: true } }, { BLOG_DRAFTS: 'true' });
+test('the drafts preview shows the post and keeps it out of everything search engines read', async () => {
+  const site = await build({ szkic: { draft: true } }, { BLOG_DRAFTS: 'true' });
   assertNothingPublished(site);
   assert.match(site.read('blog/szkic/index.html'), /name="robots" content="noindex"/);
   assert.match(site.read('blog/szkic/index.html'), /property="og:image" content="https:\/\/sellf.app\/og-pl.png"/);
@@ -79,7 +91,7 @@ test('the drafts preview shows the post and keeps it out of everything search en
 });
 
 test('a published post is found by search engines, feed readers and social cards', async () => {
-  const site = build({ gotowy: { updated: undefined }, szkic: { draft: true } });
+  const site = await build({ gotowy: { updated: undefined }, szkic: { draft: true } });
   const blog = ['blog/', 'en/blog/', 'blog/gotowy/', 'en/blog/gotowy/', `blog/${category}/`, `en/blog/${category}/`].map((p) => `https://sellf.app/${p}`);
   assert.deepEqual(locs(site).sort(), [...landing, ...blog].sort());
   const sitemap = site.read('sitemap.xml');
@@ -147,8 +159,8 @@ const crumbs = (html) =>
     .find((d) => d['@type'] === 'BreadcrumbList')
     .itemListElement.map((c) => c.item);
 
-test('a category has a page from its first published post, an empty one has no page and no link', () => {
-  const site = build({ gotowy: {}, szkic: { draft: true, topic: 'payments' } });
+test('a category has a page from its first published post, an empty one has no page and no link', async () => {
+  const site = await build({ gotowy: {}, szkic: { draft: true, topic: 'payments' } });
   for (const [prefix, h1] of [['', 'Promocje i lejki'], ['en/', 'Offers and funnels']]) {
     const page = `${prefix}blog/${category}/`;
     const html = site.read(`${page}index.html`);
@@ -167,17 +179,17 @@ test('a category has a page from its first published post, an empty one has no p
   }
 });
 
-test('comparisons stand under the heading of their group', () => {
+test('comparisons stand under the heading of their group', async () => {
   const slug = 'alternatywa-dla-gumroad';
-  const site = build({ [slug]: { topic: 'comparisons' } });
+  const site = await build({ [slug]: { topic: 'comparisons' } });
   const html = site.read('blog/kategoria/porownania/index.html');
   assert.match(html, new RegExp(`<h2[^>]*>Pliki i e-booki</h2>[\\s\\S]*<h3[^>]*>\\s*<a href="/blog/${slug}/"`));
   assert.doesNotMatch(html, />Kursy</, 'no heading over an empty group');
 });
 
-test('a post sets its own change date and film ending', () => {
+test('a post sets its own change date and film ending', async () => {
   const filmEnd = { title: 'Lista', cta: 'Pobierz', url: 'https://sellf.app/lista' };
-  const site = build({ gotowy: { updated: '2026-03-05', filmEnd } });
+  const site = await build({ gotowy: { updated: '2026-03-05', filmEnd } });
   assert.equal(site.read('sitemap.xml').match(/<lastmod>2026-03-05<\/lastmod>/g).length, 6);
   assert.match(site.read('blog/rss.xml'), /<lastBuildDate>Thu, 05 Mar 2026 /);
   assert.match(site.read('blog/gotowy/index.html'), /"dateModified":"2026-03-05"/);
@@ -189,8 +201,8 @@ const shop = { PUBLIC_LEADS_SHOP_URL: 'https://shop.example/', PUBLIC_LEADS_PROD
 const filmOf = (site, page) => JSON.parse(/data-film="([^"]*)"/.exec(site.read(`${page}/index.html`))[1].replace(/&quot;|&#34;/g, '"').replace(/&#38;|&amp;/g, '&'));
 const connect = (site) => /connect-src ([^;]*);/.exec(site.read('_headers'))[1].trim();
 
-test('one setting puts the sign-up form after every film, in both languages', () => {
-  const site = build({ gotowy: {}, drugi: {} }, shop);
+test('one setting puts the sign-up form after every film, in both languages', async () => {
+  const site = await build({ gotowy: {}, drugi: {} }, shop);
   for (const [prefix, lang, title] of [['', 'pl', /Pierwsza sprzedaż/], ['en/', 'en', /first sale/]])
     for (const slug of ['gotowy', 'drugi']) {
       const { emailGate: gate, ctaEnd } = filmOf(site, `${prefix}blog/${slug}`);
@@ -205,8 +217,8 @@ test('one setting puts the sign-up form after every film, in both languages', ()
   assert.equal(connect(site), "'self' https://shop.example");
 });
 
-test('a post words the form its own way or keeps the demo button', () => {
-  const site = build({ gotowy: { filmEnd: { title: 'Lista dla kursu', cta: 'Chcę listę' } }, drugi: { filmEnd: { url: 'https://demo.sellf.app' } } }, shop);
+test('a post words the form its own way or keeps the demo button', async () => {
+  const site = await build({ gotowy: { filmEnd: { title: 'Lista dla kursu', cta: 'Chcę listę' } }, drugi: { filmEnd: { url: 'https://demo.sellf.app' } } }, shop);
   const own = filmOf(site, 'blog/gotowy').emailGate.messages;
   assert.deepEqual([own.title, own.submit], ['Lista dla kursu', 'Chcę listę']);
   const demo = filmOf(site, 'blog/drugi');
@@ -214,9 +226,9 @@ test('a post words the form its own way or keeps the demo button', () => {
   assert.deepEqual([demo.ctaEnd.enabled, demo.ctaEnd.button.url], [true, 'https://demo.sellf.app']);
 });
 
-test('without both shop settings the film ends with the demo button and the page calls no shop', () => {
+test('without both shop settings the film ends with the demo button and the page calls no shop', async () => {
   for (const env of [{}, { PUBLIC_LEADS_SHOP_URL: shop.PUBLIC_LEADS_SHOP_URL }, { PUBLIC_LEADS_PRODUCT: shop.PUBLIC_LEADS_PRODUCT }]) {
-    const site = build({ gotowy: {} }, env);
+    const site = await build({ gotowy: {} }, env);
     const film = filmOf(site, 'blog/gotowy');
     assert.equal(film.emailGate, undefined);
     assert.equal(film.ctaEnd.button.url, 'https://demo.sellf.app');
@@ -231,8 +243,8 @@ test('a shop address without HTTPS stops the build', async () => {
   assert.equal(leadsShop({ ...shop, PUBLIC_LEADS_SHOP_URL: 'http://127.0.0.1:3000' }).shop, 'http://127.0.0.1:3000');
 });
 
-test('a built page or publishing file with a gap is reported', () => {
-  const site = build({ gotowy: {}, szkic: { draft: true } }, { BLOG_DRAFTS: 'true' });
+test('a built page or publishing file with a gap is reported', async () => {
+  const site = await build({ gotowy: {}, szkic: { draft: true } }, { BLOG_DRAFTS: 'true' });
   const posts = allPosts(path.join(site.dir, 'src/content/blog')).filter((p) => p.lang === 'pl');
   const [ready, draft] = ['gotowy', 'szkic'].map((slug) => posts.find((p) => p.slug === slug));
   const files = (slug) => ({ html: site.read(`blog/${slug}/index.html`), sitemap: site.read('sitemap.xml'), rss: site.read('blog/rss.xml'), llms: site.read('llms.txt') });
