@@ -22,7 +22,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { claimCheckout, holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_EXPIRED, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -238,19 +238,19 @@ export async function POST(request: NextRequest) {
     };
     if (expireOnly === true) return (await releasePreviousSession()) ?? NextResponse.json({ success: true });
     // One payment per order: the account may have started another one on a different device. The claim comes first:
-    // from then on no older request can save its order, and every order saved before is on the list below. An order
-    // paid meanwhile leaves that list together with the access it gives, so access is checked last.
+    // from then on no older request can save its order. It lists the orders saved before it and only those are closed,
+    // so a request overtaken meanwhile leaves the newer form alone. An order paid before the claim is not listed, but
+    // its access is saved together with the payment, so access is checked last.
     let claim: string | undefined;
     const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
       if (!user || renewal) return releasePreviousSession();
-      const claimed = await dataClient.rpc('claim_checkout', { p_user_id: user.id, p_product_id: productId });
-      if (claimed.error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
-      claim = claimed.data;
+      const claimed = await claimCheckout(dataClient, user.id, productId);
+      if (!claimed) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+      claim = claimed.claim;
       const released = await releasePreviousSession();
       if (released) return released;
-      const pending = await pendingAccountSessions(dataClient, user.id, productId);
-      if (!pending) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
-      for (const { id, pair } of pending) {
+      for (const { id, pair } of claimed.sessions) {
+        if (id === ownSessionId) continue; // Closed above.
         const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
         if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
           cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });

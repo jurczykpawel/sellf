@@ -13,7 +13,7 @@ const anon = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUP
 const stripe = vi.hoisted(() => ({ sessions: new Map<string, Record<string, unknown>>(), down: false,
   authError: null as Error | null, user: null as null | { id: string; email: string },
   /** One-shot stops of a request, in the order it reaches them. */
-  stops: { afterAccessCheck: [], beforeCreate: [], beforePlace: [], afterPlace: [], afterHold: [], beforeFreeGrant: [] } as Record<string, (() => Promise<void>)[]>,
+  stops: { afterAccessCheck: [], afterClaim: [], beforeExpire: [], beforeCreate: [], beforePlace: [], afterPlace: [], afterHold: [], beforeFreeGrant: [] } as Record<string, (() => Promise<void>)[]>,
   /** Saves the next order over a connection of its own (its COMMIT can wait). */
   saveOver: null as null | ((order: unknown, lines: unknown) => Promise<void>) }));
 const fakeStripe = { checkout: { sessions: {
@@ -28,12 +28,25 @@ const fakeStripe = { checkout: { sessions: {
     if (!session) throw Object.assign(new Error('No such session'), { code: 'resource_missing' });
     return session;
   },
-  expire: async (id: string) => { stripe.sessions.get(id)!.status = 'expired'; return stripe.sessions.get(id); },
+  expire: async (id: string) => {
+    await stripe.stops.beforeExpire.shift()?.();
+    const session = stripe.sessions.get(id)!;
+    if (session.status !== 'open') throw Object.assign(new Error('Only open sessions can be expired'), { statusCode: 400 });
+    session.status = 'expired';
+    return session;
+  },
   update: vi.fn(), list: vi.fn(),
 } } };
 
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (...args) => {
+  const response = await realFetch(...args);
+  if (String(args[0]).includes('/rpc/claim_checkout')) await stripe.stops.afterClaim.shift()?.();
+  return response;
+};
+
 vi.mock('next/server', async original => ({ ...await original<typeof import('next/server')>(), after: vi.fn() }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: anon.from.bind(anon), 
+vi.mock('@/lib/supabase/server', () => ({ createPublicClient: () => anon, createClient: async () => ({ from: anon.from.bind(anon),
   rpc: async (name: string, args: Record<string, unknown>) => {
     if (name !== 'free_grant_context') return anon.rpc(name, args);
     await stripe.stops.beforeFreeGrant.shift()?.();
@@ -78,6 +91,7 @@ vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => 
 }) }));
 
 import { POST as openCard } from '@/app/api/create-payment-intent/route';
+import { POST as savePayment } from '@/app/api/update-payment-metadata/route';
 import { POST as transfer } from '@/app/api/orders/bank-transfer/route';
 import { POST as verifyCoupon } from '@/app/api/coupons/verify/route';
 import { GET as availability } from '@/app/api/public/products/[slug]/availability/route';
@@ -141,7 +155,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await db.from('coupon_reservations').delete().eq('product_id', productId);
   await db.from('payment_transactions').delete().eq('product_id', productId);
-  if (couponId) await db.from('coupons').delete().eq('id', couponId);
+  if (couponId) {
+    await db.from('coupon_redemptions').delete().eq('coupon_id', couponId).throwOnError();
+    await db.from('coupons').delete().eq('id', couponId).throwOnError();
+  }
   await db.from('product_sessions').delete().eq('product_id', productId);
   await db.from('products').delete().eq('id', productId);
   await db.from('bank_transfer_config').upsert(bankConfig).throwOnError();
@@ -472,11 +489,24 @@ describe.each(['direct', 'managed'])('two card checkouts of one account at the s
   /** Stripe took the money and the webhook settled the order. */
   async function pay(id: string) {
     Object.assign(stripe.sessions.get(id)!, { status: 'complete', payment_status: 'paid' });
-    const { data: saved } = await db.from('payment_transactions').select('amount, currency, customer_email, user_id').eq('session_id', id).single().throwOnError();
+    const { data: saved } = await db.from('payment_transactions').select('amount, currency, customer_email, user_id, coupon_id').eq('session_id', id).single().throwOnError();
     const { data } = await db.rpc('process_stripe_payment_completion_with_bump', { session_id_param: id, product_id_param: productId,
       customer_email_param: saved!.customer_email, amount_total: saved!.amount, currency_param: saved!.currency,
-      stripe_payment_intent_id: `pi_${crypto.randomUUID().replaceAll('-', '')}`, user_id_param: saved!.user_id }).throwOnError();
-    expect(data).toMatchObject({ success: true, access_granted: true });
+      stripe_payment_intent_id: `pi_${crypto.randomUUID().replaceAll('-', '')}`, user_id_param: saved!.user_id, coupon_id_param: saved!.coupon_id }).throwOnError();
+    expect(data, JSON.stringify(data)).toMatchObject({ success: true, access_granted: true });
+  }
+  /** The buyer clicks "Pay": our side accepts it for an open session only. Managed Payments takes it in Stripe's own form. */
+  async function expectPayable(opened: Awaited<ReturnType<typeof card>>, email: string) {
+    expect(openSessions()).toEqual([idOf(opened)]);
+    expect((await orders()).filter(status => status === 'pending')).toHaveLength(1);
+    if (mode === 'direct') {
+      const response = await savePayment(new NextRequest('http://localhost/api/update-payment-metadata', { method: 'POST',
+        headers: { 'content-type': 'application/json', origin: process.env.SITE_URL! },
+        body: JSON.stringify({ ...pairOf(opened), productId, email, locale: 'en', termsAccepted: true,
+          moduleValues: { buyer: { type: 'person', first_name: 'Anna', last_name: 'Seat', email } } }) }));
+      expect({ status: response.status, body: await response.json() }).toMatchObject({ status: 200, body: { success: true } });
+    }
+    await pay(idOf(opened));
   }
   /** The first request stands at `at` while the second one opens its checkout. */
   async function overtaken(at: string, extra: Record<string, unknown> = {}) {
@@ -525,6 +555,63 @@ describe.each(['direct', 'managed'])('two card checkouts of one account at the s
     expect(openSessions()).toEqual([second]);
     expect(await orders()).toEqual(['pending']);
     await pay(second);
+  });
+
+  /** What the last one in line holds: a date with one seat, or one promotional unit taken as the managed session opens. */
+  const lastOne = () => mode === 'direct' ? lastSeatEvent() : product({ sale_price: 60, sale_quantity_limit: 1 });
+  const held = async () => mode === 'direct' ? heldSeats() : (await holds()).length;
+
+  // Stopped right after claiming the product, or while closing the form left open before.
+  it.each([['afterClaim', 2], ['afterClaim', 3], ['beforeExpire', 2], ['beforeExpire', 3]] as const)(
+    'keeps the newest form when an older request goes on after it (%s, %i requests)', async (at, count) => {
+      await lastOne();
+      const email = await signIn();
+      const before = at === 'beforeExpire' ? { ownSession: pairOf(await open(email)) } : {};
+      const older = [];
+      for (let i = 1; i < count; i++) {
+        const waiting = stop(at);
+        const answer = open(email, before);
+        expect(await waiting.reached(answer)).toBe(true);
+        older.push({ waiting, answer });
+      }
+      const newest = await open(email);
+      expect(newest.status).toBe(200);
+      for (const { waiting, answer } of older) {
+        waiting.open();
+        const refused = await answer;
+        expect(refused).toMatchObject(expiredAnswer);
+        expect(refused.body.clientSecret).toBeUndefined();
+      }
+      expect(await held()).toBe(1);
+      if (mode === 'managed') expect(await holds()).toEqual([idOf(newest)]);
+      await expectPayable(newest, email);
+    });
+
+  it.each([['afterClaim', false], ['afterClaim', true], ['beforeExpire', false], ['beforeExpire', true]] as const)(
+    'opens nothing when the earlier form is paid before it is closed (%s, settled: %s)', async (at, settled) => {
+      await product();
+      const email = await signIn();
+      const earlier = await open(email);
+      const waiting = stop(at);
+      const next = open(email);
+      expect(await waiting.reached(next)).toBe(true);
+      if (settled) await pay(idOf(earlier));
+      else Object.assign(stripe.sessions.get(idOf(earlier))!, { status: 'complete', payment_status: 'paid' });
+      waiting.open();
+      const answer = await next;
+      expect(answer).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_PAID', cardSession: { clientSecret: idOf(earlier) } } });
+      expect(answer.body.clientSecret).toBeUndefined();
+      expect(stripe.sessions.size).toBe(1);
+      expect(await orders()).toEqual([settled ? 'completed' : 'pending']);
+    });
+
+  it('opens nothing when a newer checkout was paid right after the older one claimed the product', async () => {
+    const { first, held: waiting, second } = await overtaken('afterClaim');
+    await pay(second);
+    waiting.open();
+    expect(await first).toMatchObject({ status: 400, body: { error: 'You already have access to this product' } });
+    expect(stripe.sessions.size).toBe(1);
+    expect(await orders()).toEqual(['completed']);
   });
 
   it('leads to the payment check on the next try when the other payment waits for the bank', async () => {
@@ -615,6 +702,25 @@ describe.each(['direct', 'managed'])('two card checkouts of one account at the s
     const winner = idOf(answers.find(answer => answer.status === 200)!);
     expect(openSessions()).toEqual([winner]);
     expect(await holds()).toEqual(mode === 'managed' ? [winner] : []);
+  });
+
+  if (mode === 'managed') it.each(['sale', 'coupon'])('leaves the last unit or use to the checkout that closed the other one (%s)', async kind => {
+    const extra = await limited(kind, 1);
+    const email = await signIn();
+    const saved = stop('afterPlace');
+    const first = open(email, extra);
+    await saved.reached(first);
+    const otherSaved = stop('afterPlace');
+    const second = open(email, extra);
+    await otherSaved.reached(second);
+    saved.open();
+    const refused = await first;
+    otherSaved.open();
+    const winner = await second;
+    expect([refused.status, winner.status]).toEqual([409, 200]);
+    expect(refused).toMatchObject(expiredAnswer);
+    expect(await holds()).toEqual([idOf(winner)]);
+    await expectPayable(winner, email);
   });
 
   it.each(['sale', 'coupon'])('takes no unit or use for an order closed meanwhile (%s)', async kind => {

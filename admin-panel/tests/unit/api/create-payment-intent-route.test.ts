@@ -109,7 +109,8 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ from: adminQuery, rpc: mocks.adminRpc })),
+  createAdminClient: vi.fn(() => ({ from: adminQuery, rpc: (name: string, args: unknown) => name === 'claim_checkout'
+    ? Promise.resolve({ data: [{ claim: 'claim-1', session_ids: [] }], error: null }) : mocks.adminRpc(name, args) })),
 }));
 
 // The holds themselves are tested on the real database in tests/unit/holds.
@@ -288,7 +289,7 @@ describe('POST /api/create-payment-intent — full-discount coupon', () => {
     mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
     mocks.adminRpc.mockImplementation(async (name: string) =>
       name === 'verify_coupon' ? { data: FULL_DISCOUNT, error: null }
-        : { data: name === 'claim_checkout' ? 'claim-1' : name === 'grant_free_for_user' ? true : null, error: null },
+        : { data: name === 'grant_free_for_user' ? true : null, error: null },
     );
   });
 

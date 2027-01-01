@@ -986,12 +986,20 @@ ALTER TABLE private.checkout_claims ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Service role full access" ON private.checkout_claims FOR ALL TO service_role USING (true) WITH CHECK (true);
 REVOKE ALL ON private.checkout_claims FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS uuid
-    LANGUAGE sql SECURITY DEFINER SET search_path TO ''
+-- `session_ids`: the card payments of the account saved before this claim, newest first, without renewals.
+CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS TABLE(claim uuid, session_ids text[])
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
     AS $$
+BEGIN
   INSERT INTO private.checkout_claims AS c (user_id, product_id, token) VALUES (p_user_id, p_product_id, gen_random_uuid())
-  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token
-$$;
+  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token INTO claim;
+  -- A statement of its own: after waiting for the claim it also sees the order saved meanwhile.
+  session_ids := ARRAY(SELECT t.session_id FROM public.payment_transactions t
+    WHERE t.user_id = p_user_id AND t.product_id = p_product_id AND t.status = 'pending'
+      AND t.session_id LIKE 'cs\_%' AND t.metadata->'sellf_renewal' IS NULL
+    ORDER BY t.created_at DESC, t.id DESC);
+  RETURN NEXT;
+END $$;
 REVOKE ALL ON FUNCTION public.claim_checkout(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_checkout(uuid, uuid) TO service_role;
 

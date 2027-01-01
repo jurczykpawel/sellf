@@ -5944,13 +5944,20 @@ ALTER FUNCTION public.claim_business_events(p_limit integer) OWNER TO postgres;
 -- Name: claim_checkout(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS uuid
-    LANGUAGE sql SECURITY DEFINER
+CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS TABLE(claim uuid, session_ids text[])
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+BEGIN
   INSERT INTO private.checkout_claims AS c (user_id, product_id, token) VALUES (p_user_id, p_product_id, gen_random_uuid())
-  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token
-$$;
+  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token INTO claim;
+  -- A statement of its own: after waiting for the claim it also sees the order saved meanwhile.
+  session_ids := ARRAY(SELECT t.session_id FROM public.payment_transactions t
+    WHERE t.user_id = p_user_id AND t.product_id = p_product_id AND t.status = 'pending'
+      AND t.session_id LIKE 'cs\_%' AND t.metadata->'sellf_renewal' IS NULL
+    ORDER BY t.created_at DESC, t.id DESC);
+  RETURN NEXT;
+END $$;
 
 
 ALTER FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) OWNER TO postgres;

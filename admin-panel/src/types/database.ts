@@ -6760,7 +6760,10 @@ export type Database = {
       }
       claim_checkout: {
         Args: { p_product_id: string; p_user_id: string }
-        Returns: string
+        Returns: {
+          claim: string
+          session_ids: string[]
+        }[]
       }
       claim_first_admin: {
         Args: { p_admin_email: string; p_user_id: string }
