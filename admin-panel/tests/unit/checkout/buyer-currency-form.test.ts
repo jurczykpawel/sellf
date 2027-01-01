@@ -286,6 +286,7 @@ it('keeps the order amount without a notice when the sale ends by date while the
 it('replaces the pre-tax quote with the session amount in both summaries', async () => {
   show({ price_includes_vat: false, vat_rate: 23 }, true, 'stripe_tax');
   await pay('Zapłać 22.99 EUR');
+  await waitFor(() => expect(tax.publish).toBeDefined());
   act(() => tax.publish!({ amount: 28.28, tax: 5.29 }));
   expect(screen.getByTestId('order-summary-total').textContent).toContain('28,28');
   const summary = screen.getByTestId('buyer-currency-summary').textContent!.replace(/\u00a0/g, ' ');
