@@ -27,7 +27,7 @@ begin
       'accounts',(select count(*) from auth.users a where not exists
         (select from sellf_backup.auth__users b where a.id=b.id)),
       'tables',(select coalesce(jsonb_agg(key order by key),'[]') from jsonb_each(actual) where value is distinct from saved.versions->key));
-    if preview then return summary; end if;
+    if preview then return summary || jsonb_build_object('reason',saved.reason); end if;
     if summary->'orders' is distinct from confirmed->'orders'
       or summary->'shop_version' is distinct from confirmed->'shop_version'
       or summary->'accounts' is distinct from confirmed->'accounts'

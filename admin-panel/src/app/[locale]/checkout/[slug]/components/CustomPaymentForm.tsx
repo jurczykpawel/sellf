@@ -38,6 +38,7 @@ import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 
 import { needsPaymentCheck } from './PaymentCheck';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { taxCountry } from '@/lib/checkout/invoice-form-logic';
 
 const TAX_TIMEOUT_MS = 15_000;
@@ -127,6 +128,12 @@ interface CustomPaymentFormProps {
   /** The typed address already had this product's trial. */
   onTrialUsed?: (email: string) => void;
   onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
+}
+
+/** Opens a new checkout after the payment session expired. */
+export function RestartCheckoutButton({ onClick }: { onClick?: () => void }) {
+  const t = useTranslations('checkout');
+  return <button type="button" className="rounded-full bg-sf-accent-bg px-6 py-3 text-white" onClick={onClick}>{t('restartCheckout')}</button>;
 }
 
 export default function CustomPaymentForm({
@@ -497,7 +504,7 @@ export default function CustomPaymentForm({
             onTrialUsed(finalEmail);
             return;
           }
-          if (errorBody?.code === 'checkout_session_expired') {
+          if (errorBody?.code === CHECKOUT_EXPIRED.code) {
             setSessionExpired(true);
             setIsProcessing(false);
             return;
@@ -597,7 +604,7 @@ export default function CustomPaymentForm({
     <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
       {sessionExpired && <div role="alert" className="space-y-3">
         <p>{t('sessionExpired')}</p>
-        <button type="button" className="rounded-full bg-sf-accent-bg px-6 py-3 text-white" onClick={onSessionExpired}>{t('restartCheckout')}</button>
+        <RestartCheckoutButton onClick={onSessionExpired} />
       </div>}
       {!sessionExpired && <>
         <DemoCheckoutNotice />

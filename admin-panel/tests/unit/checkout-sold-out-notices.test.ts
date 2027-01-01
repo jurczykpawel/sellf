@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import ManagedCheckout from '@/app/[locale]/checkout/[slug]/components/ManagedCheckout';
 import ProductShowcase from '@/app/[locale]/checkout/[slug]/components/ProductShowcase';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import type { Product } from '@/types';
 
@@ -12,7 +13,8 @@ vi.mock('@stripe/react-stripe-js', () => ({ EmbeddedCheckout: () => null, Embedd
 vi.mock('@/components/OmnibusPrice', () => ({ default: () => createElement('div', { 'data-testid': 'omnibus' }) }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it.each([[SALE_UNITS_CODE, 'proceed', null], ['anything_else', 'retry', 'failed']])(
+it.each([[SALE_UNITS_CODE, 'proceed', null], [CHECKOUT_EXPIRED.code, 'retry', 'sessionExpired'],
+  ['anything_else', 'retry', 'failed']])(
   'a 409 with code %s leaves the button "%s"', async (code, button, message) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code, left: 0 }), { status: 409 })));
     const onRefused = vi.fn();

@@ -251,20 +251,22 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
               } catch {
                 // A health response alone cannot establish upgrade completion.
               }
+              // Anything the updater says after its success sentence must stay readable.
+              const note = confirmed ? finalProgress.message?.match(/completed successfully! (.+)$/)?.[1] : undefined;
               const warning = confirmed && (finalProgress.code === PM2_SAVE_WARNING || finalProgress.code === 'database_backup_skipped');
               setUpgradeProgress({
                 ...(warning ? { code: finalProgress.code, details: finalProgress.details } : {}),
                 step: confirmed ? 'done' : 'failed',
                 progress: confirmed ? 100 : -1,
                 message: confirmed
-                  ? `Upgrade to v${targetVersion} completed!`
+                  ? `Upgrade to v${targetVersion} completed!${note ? ` ${note}` : ''}`
                   : 'Server did not restart into the requested version. Check the upgrade log.',
               });
               setUpgradeInProgress(false);
               if (confirmed) {
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(DISMISSED_KEY);
-                if (!warning) setTimeout(() => window.location.reload(), 3000);
+                if (!warning && !note) setTimeout(() => window.location.reload(), 3000);
               }
               return;
             }

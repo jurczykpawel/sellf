@@ -48,6 +48,27 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('manual database 
   }, 30000);
 });
 
+describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('return point preview', () => {
+  it.each([
+    ['a compatible database', '', null],
+    ['a database with its own table', 'create table public.kb2_own(id int);', /kb2_own/],
+    ['a database with another registry entry',
+      "insert into supabase_migrations.schema_migrations(version,name) values ('20260523150000','own');", /^migration:20260523150000$/],
+  ] as const)('gives the reason for %s', (_, drift, reason) => {
+    const result = execFileSync('docker', ['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-qAt','-v','ON_ERROR_STOP=1'], {
+      encoding: 'utf8', input: `
+      begin; set local search_path=''; set local request.jwt.claim.role='service_role';
+      set local client_min_messages=error;
+      ${drift}
+      ${databaseReturnSql()}
+      select public.sellf_return(true); rollback;`,
+    });
+    const preview = JSON.parse(result.trim().split('\n').at(-1)!);
+    expect(preview).toHaveProperty('reason');
+    if (reason) expect(preview.reason).toMatch(reason); else expect(preview.reason).toBeNull();
+  }, 30000);
+});
+
 const source = readFileSync('scripts/upgrade.sh', 'utf8');
 const block = source.slice(source.indexOf('return_database() {'), source.indexOf('MIGRATION_UNKNOWN=""'));
 it.each([
@@ -81,8 +102,17 @@ it.each([
   if (status === '0 400') expect(result.stdout).toContain('Run the command again');
 });
 
-it.each([[pair.from, true, true], [pair.to, true, false], [pair.from, false, false]] as const)(
-  'requires matching backup %s and server.js=%s for automatic return', (version, server, allowed) => {
+const elsewhere = 'this update did not start from ' + pair.from;
+it.each([
+  [pair.from, true, '', pair.toMigration, ''],
+  [pair.to, true, '', pair.toMigration, elsewhere],
+  [pair.from, false, '', pair.toMigration, elsewhere],
+  [pair.from, true, `APPLIED='[]'`, pair.toMigration, elsewhere],
+  [pair.from, true, '', `${pair.toMigration} 20991231000000_next`, 'this release has no return point for these database changes'],
+  [pair.from, true, `DB_FILE=''`, pair.toMigration, 'no database copy was made'],
+  [pair.from, true, 'with_return_point() { return 1; }', pair.toMigration, 'the updater could not prepare the return point'],
+] as const)(
+  'returns automatically only from backup %s, server.js=%s %s [%s]', (version, server, change, pending, gap) => {
     const helpers = source.split('# database-backup:start')[1].split('# database-backup:end')[0];
     const gate = source.slice(source.indexOf('      if [ -n "$DB_FILE$DB_EXPORT_STATE"'), source.indexOf('    if [ "$MIGRATION_ERRORS" -ne 0 ]; then :'));
     const result = execFileSync('bash',['-ec',`
@@ -95,15 +125,75 @@ it.each([[pair.from, true, true], [pair.to, true, false], [pair.from, false, fal
       ${server ? 'touch "$BACKUP_DIR/.next/standalone/server.js"' : ':'}
       touch "$DB_SQL/${pair.fromVersion}.gz"
       APPLIED='[{"version":"${pair.fromVersion}"}]'
-      PENDING_MIGRATIONS=(${pair.toMigration})
+      PENDING_MIGRATIONS=(${pending})
       with_return_point() { :; }
       log() { :; }
+      RETURN_GAP=''
+      ${change}
       if true; then
       ${gate}
-      echo "$DB_RETURN"
+      echo "$DB_RETURN|$RETURN_GAP"
     `], { encoding:'utf8' });
-    expect(result.trim()).toBe(String(allowed));
+    expect(result.trim()).toBe(`${!gap}|${gap}`);
   });
+
+const at = 'the database differs from this release at ';
+it.each([
+  ['a compatible database', '{"reason":null}', '', ''],
+  ['another registry entry', '{"reason":"migration:20260523150000"}', at + 'migration:20260523150000', ''],
+  ['another column', '{"reason":"column:public.products.price:numeric:[true, \\"9\\"]"}', at + 'column:public.products.price', ''],
+  ['another dependency', '{"reason":"dependency:table column:auth.users.note"}', at + 'dependency:table column:auth.users.note', ''],
+  ['a name with a line break', '{"reason":"policy:public.products.a \\"b\\"\\nc:0123"}', at + 'policy:public.products.a "b" c', ''],
+  ['an answer without the reason', '{"orders":0}', '', 'true'],
+  ['an unreadable answer', '<html>', '', 'true'],
+  ['no answer', null, '', 'true'],
+] as const)('reads why the return point of %s would refuse', (_, answer, gap, unconfirmed) => {
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    TMP_DIR=$(mktemp -d)
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    DB_RETURN=true DB_MIGRATED=true RETURN_GAP='' MANUAL_RETURN=false DB_FILE='' DB_EXPORT_STATE=''
+    export_rpc() { ${answer === null ? 'return 1' : 'printf %s "$ANSWER"'}; }
+    log() { :; }
+    MIGRATION_PENDING_COUNT=1
+    ${block}
+    check_return_point
+    printf '%s|%s' "$RETURN_GAP" "\${RETURN_UNCONFIRMED:-}"
+  `], { encoding: 'utf8', env: { ...process.env, ANSWER: answer ?? '' } });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toBe(`${gap}|${unconfirmed}`);
+});
+
+const refused = (reply: string) => `restore_rpc() { echo '0 400' >"$TMP_DIR/migration-response.status"; echo '${reply}' >"$TMP_DIR/migration-response.json"; return 1; }`;
+it.each([
+  ['a changed table', refused('{"code":"P0001","message":"Data changed: public.products","details":"a@b.test"}'), 'shop data changed in public.products'],
+  ['another structure', refused('{"code":"P0001","message":"Unexpected structure: migration:20260523150000"}'), at + 'migration:20260523150000'],
+  ['a changed structure', refused('{"code":"P0001","message":"Structure changed: function:public.f(uuid):0123"}'), at + 'function:public.f(uuid)'],
+  ['another database error', refused('{"code":"23505","message":"Data changed: a@b.test"}'), 'the database refused the return (SQLSTATE 23505)'],
+  ['another refusal', refused('{"code":"P0001","message":"a@b.test"}'), 'the database refused the return (SQLSTATE P0001)'],
+  ['a lost answer', refused(''), 'the database did not confirm the return'],
+  ['a running application', 'pm2_status() { echo online; }', 'PM2 did not confirm that the new version stopped'],
+  ['no return point', `DB_RETURN=false RETURN_GAP='this update did not start from 2026.12.7'`, 'this update did not start from 2026.12.7'],
+] as const)('adds why the database stays upgraded after %s', (_, change, why) => {
+  const result = spawnSync('bash', ['-c', `
+    set -eu
+    ${pair.shell}
+    TMP_DIR=$(mktemp -d)
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    LOG_FILE=$TMP_DIR/log DB_FILE=copy DB_RETURN=true PM2_NAME=fixture PM2_BIN=true MIGRATION_PENDING_COUNT=1
+    pm2_status() { echo stopped; }
+    log() { :; }
+    sleep() { :; }
+    pending_registry_state() { echo all; }
+    ${block}
+    ${change}
+    return_database
+    echo "$DB_MESSAGE"
+  `], { encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(`Database remains upgraded. Automatic database return is not available: ${why}. Backup: copy`);
+  expect(result.stdout).not.toContain('@');
+});
 
 it('stops before replacing a partial installation without the completed backup', () => {
   const result = spawnSync('bash', ['-c', `

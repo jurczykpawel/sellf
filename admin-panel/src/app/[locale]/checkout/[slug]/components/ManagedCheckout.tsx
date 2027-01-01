@@ -11,6 +11,7 @@ import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe
 import type { Stripe } from '@stripe/stripe-js';
 import type { CheckoutAmounts } from '@/lib/orders/checkout-order';
 import TermsCheckbox from '@/components/TermsCheckbox';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import type { ManagedSession } from '@/lib/checkout/remembered-session';
@@ -56,6 +57,7 @@ interface ManagedCheckoutProps {
 export default function ManagedCheckout(props: ManagedCheckoutProps) {
   const { productId, slug, userId, stripe, disabled } = props;
   const t = useTranslations('checkout.managed');
+  const checkout = useTranslations('checkout');
   const [session, setSession] = useState<ManagedSession | null>(null);
   const clientSecret = session?.clientSecret;
   const [busy, setBusy] = useState(false);
@@ -91,6 +93,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
         props.onRefused(data);
         // Sold-out sale units are not a failed payment: the page shows the new price and the buyer goes on.
         setError(data.code === SALE_UNITS_CODE ? null
+          : data.code === CHECKOUT_EXPIRED.code ? checkout('sessionExpired')
           : data.code?.startsWith('MANAGED_') && data.error ? data.error
           : data.details || data.errors ? t('fixFields') : t('failed'));
         return;

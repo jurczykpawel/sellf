@@ -105,20 +105,52 @@ it('shows a script message for an unlocalized failure without secrets, markup or
   vi.unstubAllEnvs();
 });
 
+const differs = 'the database differs from this release at migration:20260523150000';
 it.each([
-  [1, false, true], [1, true, false], [0, false, false],
-] as const)('says when an update cannot be undone (pending=%i, return=%s)', async (pending, returnable, warns) => {
+  [1, '', '', '', ''],
+  [0, '', '', '', ''],
+  [1, differs, '', '', ` Automatic database return is not available: ${differs}. Backup: /shop/backup.gz`],
+  [1, 'this update did not start from 2026.12.7', '', '57014',
+    ' Automatic database return is not available: this update did not start from 2026.12.7. No backup file (SQLSTATE 57014).'],
+  [1, '', 'true', '', ' Automatic database return was not confirmed. Backup: /shop/backup.gz'],
+] as const)('says when an update cannot be undone (pending=%i, %s %s)', async (pending, gap, unconfirmed, state, sentence) => {
   const { readFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
   const { spawnSync } = await import('node:child_process');
   const source = readFileSync(path.resolve(__dirname, '../../../scripts/upgrade.sh'), 'utf8');
   const result = spawnSync('bash', ['-c', `set -eu
-TAG_NAME=v2 HEALTH_OK=true MIGRATION_PENDING_COUNT=${pending} DB_RETURN=${returnable} DB_FILE=/shop/backup.gz
+TAG_NAME=v2 HEALTH_OK=true MIGRATION_PENDING_COUNT=${pending} RETURN_GAP="$1" RETURN_UNCONFIRMED="$2" DB_EXPORT_STATE="$3"
+DB_FILE=/shop/backup.gz; [ -z "$3" ] || DB_FILE=
 finish_change() { :; }; save_pm2() { :; }; log() { :; }
 write_progress() { echo "$3"; }
-${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`]);
+${source.slice(source.lastIndexOf('if [ "$HEALTH_OK"'), source.indexOf('# firewall-check:start'))}`, 'test', gap, unconfirmed, state]);
   expect(result.status, result.stderr.toString()).toBe(0);
-  expect(result.stdout.toString().trim()).toBe('Upgrade to v2 completed successfully!'
-    + (warns ? ' The updater cannot return the database to the previous version. Backup: /shop/backup.gz' : ''));
+  expect(result.stdout.toString().trim()).toBe('Upgrade to v2 completed successfully!' + sentence);
+});
+
+it('keeps the sentence about the database return on the screen after a successful update', async () => {
+  const note = 'Automatic database return is not available: the database differs from this release at column:public.products.price. Backup: /opt/stacks/sellf/admin-panel/.database-backups/20270101000000-AbCd1234.jsonl.gz';
+  files.progress = await scriptFailure(`write_progress done 100 'Upgrade to v2027.1.0 completed successfully! ${note}'`);
+  const status = await (await GET(new NextRequest(`http://localhost/api/v1/system/upgrade-status?token=${token}`))).json();
+  const base = {
+    upgrade: { runtime: 'pm2', mode: 'in-place' }, current_version: '2026.12.7', latest_version: '2027.1.0', update_available: true,
+    release_notes: null, published_at: null, release_url: null, started_at: '2026-11-01T10:00:00.000Z',
+  };
+  let checks = 0;
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.startsWith('/api/v1/system/upgrade-status')) return { ok: true, json: async () => status };
+    if (url === '/api/v1/system/upgrade') return { ok: true, json: async () => ({ data: { token } }) };
+    const live = ++checks > 2 ? { ...base, current_version: '2027.1.0' } : base;
+    return { ok: true, json: async () => ({ data: live }) };
+  }));
+  const hook = renderHook(() => useUpdateCheck(true));
+  await act(async () => {});
+  await act(async () => hook.result.current.startUpgrade());
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  const progress = hook.result.current.upgradeProgress;
+  expect(progress).toMatchObject({ step: 'done', message: `Upgrade to v2027.1.0 completed! ${note}` });
+  // A reload after three seconds would take the sentence away.
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it.each([

@@ -1,5 +1,6 @@
 import { prepareFreeGrantRequest, validateFreeGrantFields } from '@/lib/services/free-grant-context';
 import { emitFreeAccessLead, sendAddedBundleLicenses } from '@/lib/services/free-access-events';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -31,6 +32,8 @@ export interface FreeProductInput {
    * completes it and is allowed during maintenance mode like a saved free-grant request.
    */
   completesSubmission?: boolean;
+  /** From `claim_checkout`: no access once a newer checkout of the account claimed the product. */
+  claim?: string;
 }
 
 export interface FreeProductAccessResult {
@@ -40,6 +43,8 @@ export interface FreeProductAccessResult {
   error?: string;
   /** Refused because the shop is down for maintenance (answer 503, not "not free"). */
   maintenance?: true;
+  /** A newer checkout of the account replaced this one. */
+  replaced?: true;
 }
 
 /**
@@ -62,7 +67,7 @@ export interface FreeProductAccessResult {
 export async function grantFreeProductAccess(
   userClient: SupabaseClient<any, any>,
   adminClient: SupabaseClient<any, any>,
-  { product, user, couponCode, customFieldValues, grantRequestId, locale, deferLeadEvent, completesSubmission }: FreeProductInput,
+  { product, user, couponCode, customFieldValues, grantRequestId, locale, deferLeadEvent, completesSubmission, claim }: FreeProductInput,
 ): Promise<FreeProductAccessResult> {
   // 1. Pre-check for existing active access so callers can distinguish a fresh
   //    grant from a repeat click. The RPC would also short-circuit, but it
@@ -118,12 +123,14 @@ export async function grantFreeProductAccess(
     // The database takes claims from the server only, which has checked maintenance above.
     const { data: grantResult, error: grantError } = await adminClient.rpc('grant_free_for_user', {
       p_user_id: user.id, product_slug_param: product.slug, coupon_code_param: couponCode ?? null, p_request_id: contextId ?? null,
+      p_checkout_claim: claim,
     });
 
 
     // The database refuses a new free grant while its maintenance switch is on (55000), also when
     // the switch flipped after the check above.
     if (grantError?.code === MAINTENANCE_SQLSTATE) return refused;
+    if (grantError?.message === CHECKOUT_EXPIRED.code) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, ...CHECKOUT_EXPIRED, replaced: true };
     if (grantError) {
       console.error('[grantFreeProductAccess] RPC error:', grantError);
       return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Failed to grant access' };

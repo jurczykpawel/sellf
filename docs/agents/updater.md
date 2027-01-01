@@ -215,6 +215,16 @@ the file. New auth accounts can log in but lose their new public rows.
 Manual return keeps the higher order number sequence state including is_called.
 The runner logs the RPC error code and message, never DETAIL or a response body;
 for sellf_export it logs the code alone.
+The completion message and the log say why the database cannot go back
+(`RETURN_GAP`): the update did not start from the pair's version, the release
+has no return point for the change, no database copy was made, the return point
+could not be prepared, or the database rejected it (SQLSTATE). When a return
+point exists, `check_return_point` asks `sellf_return` for a preview while the
+shop is still stopped; its `reason` field is the `guard` table's object. An
+unreadable preview keeps the success and says the return was not confirmed. A
+failed start adds the reason of the refusal. Only an object name or an SQLSTATE
+of the database answer is shown. The panel keeps the text after "completed
+successfully!" on screen and does not reload by itself then.
 The database copy contains customer data until replaced. To discard it early
 run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
 together outside an update. Export locks time out after 150 ms and transient
