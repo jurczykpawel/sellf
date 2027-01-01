@@ -22,7 +22,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { claimCheckout, holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { claimCheckout, holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession, releaseCheckoutSessions } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_EXPIRED, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -244,22 +244,19 @@ export async function POST(request: NextRequest) {
     let claim: string | undefined;
     const releaseEarlierSessions = async (): Promise<NextResponse | null> => {
       if (!user || renewal) return releasePreviousSession();
-      const claimed = await claimCheckout(dataClient, user.id, productId);
+      const claimed = await claimCheckout(dataClient, user, productId);
       if (!claimed) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
       claim = claimed.claim;
       const released = await releasePreviousSession();
       if (released) return released;
-      for (const { id, pair } of claimed.sessions) {
-        if (id === ownSessionId) continue; // Closed above.
-        const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
-        if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
-          cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
-      }
+      const waiting = await releaseCheckoutSessions(dataClient, claimed.sessions.filter(({ id }) => id !== ownSessionId));
+      if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code, cardSession: waiting.cardSession },
+        { status: waiting.status });
       return refuseOwned();
     };
 
     // What the account's payment on another device holds (seat, coupon use, sale unit) is free for this buyer.
-    const accountSessions = user && !renewal ? await pendingAccountSessions(dataClient, user.id, productId) : [];
+    const accountSessions = user && !renewal ? await pendingAccountSessions(dataClient, user, productId) : [];
     if (!accountSessions) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
     const holderId = holdingSessionId(ownSessionId, accountSessions);
 
@@ -737,7 +734,15 @@ export async function POST(request: NextRequest) {
     if (reusable && !(limited && reusable.expires_at - Date.now() / 1000 > LIMITED_SESSION_SECONDS)) {
       // The first visit keeps its purchase source (@see lib/attribution/store.ts).
       checkoutMetadata[ATTRIBUTION_REF_KEY] = reusable.metadata?.[ATTRIBUTION_REF_KEY] || attributionRef;
-      const start = await beginPendingOrderUpdate(dataClient, pendingCheckoutOrder(orderInput, pricing, checkoutMetadata, reusable), pricing.orderLines);
+      const nextOrder = pendingCheckoutOrder(orderInput, pricing, checkoutMetadata, reusable);
+      // A cart opened without an address keeps the one saved on Pay, even if the cart request still omits it.
+      if (!user && !finalEmail) {
+        const { data, error } = await dataClient.from('payment_transactions').select('customer_email')
+          .eq('session_id', reusable.id).is('user_id', null).eq('status', 'pending').maybeSingle();
+        if (error) return NextResponse.json({ error: 'Order unavailable' }, { status: 503 });
+        if (data) nextOrder.customer_email = data.customer_email;
+      }
+      const start = await beginPendingOrderUpdate(dataClient, nextOrder, pricing.orderLines);
       if (start.status === 'busy') {
         return NextResponse.json({ error: 'Checkout is being updated, please retry', code: CHECKOUT_UPDATE_IN_PROGRESS }, { status: 409 });
       }

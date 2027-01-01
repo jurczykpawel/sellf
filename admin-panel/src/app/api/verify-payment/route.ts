@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     // but the proven owner of the order gets status + flow fields only (explicit allowlist). The
     // post-purchase page renders buyer details server-side via the lib function.
     const owner = !!user && (result.metadata?.user_id === user.id
-      || (!!user.email && result.customer_email?.toLowerCase() === user.email.toLowerCase()));
+      || (result.payment_status === 'paid' && !!user.email && result.customer_email?.toLowerCase() === user.email.toLowerCase()));
     const body = owner ? result : pickAnonymousFields(result);
 
     // Handle errors

@@ -4,10 +4,12 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 import { boundCheckoutSessionId, signCheckoutBinding, verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { getStripeServer } from '@/lib/stripe/server';
+import type { User } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
@@ -172,27 +174,40 @@ export function ownCheckoutSessionId(clientSecret: unknown, token: unknown,
     ?? (owner.userId && !owner.renewal ? boundCheckoutSessionId(clientSecret, token, { userId: null, productId: owner.productId }) : null);
 }
 
-const accountSession = (id: string, userId: string, productId: string) =>
+const accountSession = (id: string, userId: string | null, productId: string) =>
   ({ id, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } });
 
-/** Makes this request the account's newest checkout of the product; `sessions` are the card payments saved before it. Null when the lookup fails. */
-export async function claimCheckout(supabase: ReturnType<typeof createAdminClient>, userId: string, productId: string) {
-  const { data, error } = await supabase.rpc('claim_checkout', { p_user_id: userId, p_product_id: productId });
-  if (error) return null;
-  const [{ claim, session_ids }] = data;
-  return { claim, sessions: session_ids.map(id => accountSession(id, userId, productId)) };
+/** Orders use normalize_purchase_contact on write. The placeholder never identifies a buyer. */
+function confirmedCheckoutEmail(user: User) {
+  const email = user.email_confirmed_at && user.email?.trim().toLowerCase();
+  return email && email !== PENDING_GUEST_EMAIL ? email : null;
 }
 
-/** Card payments this account started for the product on any device, newest first; null when the lookup fails. Renewals have their own slot. */
-export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, userId: string,
-  productId: string): Promise<{ id: string; orderId: string; pair: { clientSecret: string; bindingToken: string } }[] | null> {
-  const { data, error, count } = await supabase.from('payment_transactions').select('id, session_id', { count: 'exact' })
-    .eq('user_id', userId).eq('product_id', productId).eq('status', 'pending')
-    .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null)
+export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string, guestsOnly = false) {
+  const email = confirmedCheckoutEmail(user);
+  const query = supabase.from('payment_transactions').select('id, session_id, user_id', { count: 'exact' })
+    .eq('product_id', productId).eq('status', 'pending')
+    .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null);
+  if (!email) {
+    if (guestsOnly) return [];
+    query.eq('user_id', user.id);
+  } else if (guestsOnly) query.is('user_id', null).eq('customer_email', email);
+  else query.or(`user_id.eq.${user.id},and(user_id.is.null,customer_email.eq.${JSON.stringify(email)})`);
+  const { data, error, count } = await query.order('user_id', { nullsFirst: false })
     .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (error || data.length !== count) return null;
-  return data.flatMap(({ id: orderId, session_id: id }) => id
-    ? [{ orderId, ...accountSession(id, userId, productId) }] : []);
+  return data.flatMap(({ id: orderId, session_id: id, user_id }) => id
+    ? [{ orderId, ...accountSession(id, user_id, productId) }] : []);
+}
+
+/** The account list is frozen by the claim. Only guest orders can be read separately afterwards. */
+export async function claimCheckout(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string) {
+  const { data, error } = await supabase.rpc('claim_checkout', { p_user_id: user.id, p_product_id: productId });
+  if (error) return null;
+  const [{ claim, session_ids }] = data;
+  const guests = await pendingAccountSessions(supabase, user, productId, true);
+  if (!guests) return null;
+  return { claim, sessions: [...session_ids.map(id => accountSession(id, user.id, productId)), ...guests] };
 }
 
 /** The session whose seat, coupon use or sale unit counts as free for this buyer: the tab's while its order waits, else the newest on the account. */
@@ -214,4 +229,43 @@ export async function releaseCheckoutSession(
   });
   if (!stripe) return { status: 503, error: 'Payment system not configured' };
   return checkoutExpirationProblem(await expireBoundCheckoutSession(stripe, supabase, previous, cancelAction, ownSessionId));
+}
+
+/** Close a batch together, but report refusals in checkout order, regardless of Stripe response times. */
+export async function releaseCheckoutSessions(db: ReturnType<typeof createAdminClient>,
+  sessions: ReturnType<typeof accountSession>[], signedIn = true) {
+  for (let i = 0; i < sessions.length; i += 5) {
+    const results = await Promise.all(sessions.slice(i, i + 5).map(async ({ id, pair }) => {
+      const problem = await releaseCheckoutSession(db, pair, false, id);
+      return problem && { ...problem, cardSession: signedIn && problem.status === 409 ? pair : undefined };
+    }));
+    const first = results.find(Boolean);
+    if (first) return first;
+  }
+  return null;
+}
+
+/** A guest may have supplied the address after the account opened its form. Settlement attaches the account
+ * to the order, but the original checkout identity and the time of this order's grant stay on the row. */
+export async function guestPaymentAtPay(db: ReturnType<typeof createAdminClient>, user: User, productId: string, sessionId: string) {
+  const email = confirmedCheckoutEmail(user);
+  if (!email) return null;
+  const unavailable = { status: 503, error: 'Order unavailable' };
+  const guests = await pendingAccountSessions(db, user, productId, true);
+  if (!guests) return unavailable;
+  const waiting = await releaseCheckoutSessions(db, guests);
+  if (waiting) return waiting;
+  const { data: current } = await db.from('payment_transactions').select('created_at').eq('session_id', sessionId).single();
+  if (!current) return unavailable;
+  // Grant times are compared here: in the database this JSON value is text, which orders by zone spelling.
+  const { data, error } = await db.from('payment_transactions').select('session_id, access_terms')
+    .eq('product_id', productId).eq('status', 'completed').eq('user_id', user.id).eq('customer_email', email)
+    .like('session_id', 'cs\\_%').eq('metadata->>user_id', '').order('created_at', { ascending: false });
+  if (error) return unavailable;
+  const paid = data.find(row => Date.parse((row.access_terms as Record<string, { grantedAt?: string }> | null)
+    ?.[`${user.id}:${productId}`]?.grantedAt ?? '') >= Date.parse(current.created_at!))?.session_id;
+  if (!paid) return null;
+  // The account's own form is closed first, so the buyer's next visit opens a new one.
+  return await releaseCheckoutSessions(db, [accountSession(sessionId, user.id, productId)])
+    ?? { status: 409, code: CHECKOUT_PAYMENT_PAID, error: 'Check the previous payment', cardSession: accountSession(paid, null, productId).pair };
 }

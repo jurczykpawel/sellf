@@ -118,7 +118,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     if (isStripePayment && session_id) {
       // Handle paid product with Stripe Checkout Session (embedded checkout flow)
       const result = verification as Awaited<ReturnType<typeof verifyPaymentSession>>;
-      customerEmail = result.customer_email || '';
+      customerEmail = user && result.payment_status !== 'paid' && result.metadata?.user_id !== user.id ? '' : result.customer_email || '';
       paidAt = result.created ? new Date(result.created * 1000) : null;
       // Subscription receipts are stored under invoice IDs, not Checkout Session IDs.
       if (result.scenario === 'subscription_guest') purchaseSessionId = undefined;

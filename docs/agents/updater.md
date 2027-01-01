@@ -219,7 +219,7 @@ The completion message and the log say why the database cannot go back
 (`RETURN_GAP`): the update did not start from the pair's version, the release
 has no return point for the change, no database copy was made, the return point
 could not be prepared, or the database rejected it (SQLSTATE). When a return
-point exists, `check_return_point` asks `sellf_return` for a preview while the
+point exists, `check_return_point()` asks `sellf_return` for a preview while the
 shop is still stopped; its `reason` field is the `guard` table's object. An
 unreadable preview keeps the success and says the return was not confirmed. A
 failed start adds the reason of the refusal. Only an object name or an SQLSTATE

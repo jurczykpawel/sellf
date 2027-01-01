@@ -26,7 +26,7 @@ async function respond(request: NextRequest, context: Context, preflight: boolea
     if (origin && isAllowedEmbedOrigin(origin, allowed)) headers['Access-Control-Allow-Origin'] = origin;
     if (preflight) return new NextResponse(null, { status: 204, headers });
     const user = await checkoutUser(await createClient());
-    const held = user ? await pendingAccountSessions(db, user.id, product.id) : [];
+    const held = user ? await pendingAccountSessions(db, user, product.id) : [];
     if (!held) return NextResponse.json({ error: 'Availability unavailable' }, { status: 503, headers });
     const result = held[0]
       ? await db.rpc('event_availability', { p_product_id: product.id, p_exclude_transaction: held[0].orderId })

@@ -383,7 +383,7 @@
       "backNote": "Going back closes this payment and opens a new one. What you filled in stays.",
       "note": "Payment and the sales document are handled by Link (Stripe).",
       "priceNote": "Price includes tax. In the next step you may see the amount in your own currency.",
-      "email": "E-mail (needed for the discount code)",
+      "email": "E-mail",
       "emailInvalid": "Enter a valid e-mail address.",
       "fixFields": "Check the highlighted fields.",
       "failed": "We could not start the payment. Try again.",

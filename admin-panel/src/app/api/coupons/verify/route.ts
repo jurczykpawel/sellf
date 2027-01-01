@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     const admin = createAdminClient();
     const ownSessionId = holdingSessionId(ownCheckoutSessionId(clientSecret, bindingToken, { userId: user?.id ?? null, productId }),
-      user ? await pendingAccountSessions(admin, user.id, productId) ?? [] : []);
+      user ? await pendingAccountSessions(admin, user, productId) ?? [] : []);
     const { data, error } = await admin.rpc('verify_coupon', {
       code_param: normalisedCode,
       product_id_param: productId,

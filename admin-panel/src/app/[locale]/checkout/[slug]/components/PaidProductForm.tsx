@@ -1211,7 +1211,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
-                onConfirmationUnknown={(message, code) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, message, code })}
+                onConfirmationUnknown={(message, code, card) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, ...card, message, code })}
                 pricing={pricing}
                 onTaxQuote={setQuoteWithTax}
                 paymentMethodOrder={paymentMethodOrder}
@@ -1250,7 +1250,6 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
             <ManagedCheckout
               productId={product.id} slug={sessionKey} userId={user?.id ?? null} stripe={stripePromise}
               disabled={authLoading || coupon.isVerifyingCoupon || quantityInvalid || saleTooMany}
-              askEmail={!user && !!coupon.appliedCoupon}
               email={formEmail ?? email ?? ''}
               onEmailChange={value => { setFormEmail(value); setEmail(value); }}
               askTerms={shouldShowTosCheckbox(collectTermsOfService, !user)}
