@@ -666,9 +666,56 @@ describe.each(['direct', 'managed'])('two card checkouts of one account at the s
         expect(result).toMatchObject({ status: 409, body: { code: `CHECKOUT_PAYMENT_${code}`,
           cardSession: { clientSecret: id, bindingToken: guest.body.bindingToken } } });
         if (state !== 'settled') await pay(id);
-        expect(await orders()).toEqual(['completed', 'pending']);
+        expect(await orders()).toEqual(state === 'settled' ? ['abandoned', 'completed'] : ['completed', 'pending']);
       }
     });
+  /** The account opens its form, then a guest pays for the same address. */
+  async function paidBesideOpenForm(older = 0) {
+    await product({ allow_repeat_purchase: true });
+    const email = await signIn();
+    const buyer = stripe.user;
+    const guestPays = async () => {
+      stripe.user = null;
+      const guest = await open(email);
+      await pay(idOf(guest));
+      stripe.user = buyer;
+      return guest;
+    };
+    for (let i = 0; i < older; i++) await guestPays();
+    const account = await open(email);
+    return { email, account, guest: await guestPays() };
+  }
+
+  if (mode === 'direct') it('sells another copy to a buyer who returns after the paid answer', async () => {
+    const { email, account, guest } = await paidBesideOpenForm(2);
+    expect(await saveDetails(account, email)).toMatchObject({ status: 409,
+      body: { code: 'CHECKOUT_PAYMENT_PAID', cardSession: { clientSecret: idOf(guest) } } });
+    expect(stripe.sessions.get(idOf(account))?.status).toBe('expired');
+    await expectPayable(await open(email, pairOf(account)), email);
+    expect(await orders()).toEqual(['abandoned', 'completed', 'completed', 'completed', 'completed']);
+  });
+
+  if (mode === 'direct') it('takes no payment while Stripe cannot close the form of a paid buyer', async () => {
+    const { email, account } = await paidBesideOpenForm();
+    vi.spyOn(fakeStripe.checkout.sessions, 'expire').mockRejectedValueOnce(new Error('offline'));
+    expect((await saveDetails(account, email)).status).toBe(503);
+    expect(await orders()).toEqual(['completed', 'pending']);
+  });
+
+  if (mode === 'direct') it.each([['earlier', -30, 1, 200], ['later', 30, -1, 409]])(
+    'compares the grant time as a moment (%s, written in another zone)', async (_, minutes, zone, status) => {
+      const { email, account, guest } = await paidBesideOpenForm();
+      const opened = (await db.from('payment_transactions').select('created_at').eq('session_id', idOf(account)).single().throwOnError()).data!;
+      const local = new Date(Date.parse(opened.created_at!) + (minutes + zone * 60) * 60_000);
+      const grantedAt = local.toISOString().replace('Z', `${zone > 0 ? '+' : '-'}01:00`);
+      const key = `${stripe.user!.id}:${productId}`;
+      const { data: row } = await db.from('payment_transactions').select('access_terms').eq('session_id', idOf(guest)).single().throwOnError();
+      const terms = row!.access_terms as Record<string, object>;
+      await db.from('payment_transactions').update({ access_terms: { ...terms, [key]: { ...terms[key], grantedAt } } })
+        .eq('session_id', idOf(guest)).throwOnError();
+      expect((await saveDetails(account, email)).status).toBe(status);
+    });
+
   /** The buyer clicks "Pay": our side accepts it for an open session only. Managed Payments takes it in Stripe's own form. */
   async function expectPayable(opened: Awaited<ReturnType<typeof card>>, email: string) {
     expect(openSessions()).toEqual([idOf(opened)]);

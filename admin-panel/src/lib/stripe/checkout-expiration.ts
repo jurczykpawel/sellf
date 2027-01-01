@@ -257,12 +257,15 @@ export async function guestPaymentAtPay(db: ReturnType<typeof createAdminClient>
   if (waiting) return waiting;
   const { data: current } = await db.from('payment_transactions').select('created_at').eq('session_id', sessionId).single();
   if (!current) return unavailable;
-  const { data, error } = await db.from('payment_transactions').select('session_id')
+  // Grant times are compared here: in the database this JSON value is text, which orders by zone spelling.
+  const { data, error } = await db.from('payment_transactions').select('session_id, access_terms')
     .eq('product_id', productId).eq('status', 'completed').eq('user_id', user.id).eq('customer_email', email)
-    .like('session_id', 'cs\\_%').eq('metadata->>user_id', '')
-    .gte(`access_terms->"${user.id}:${productId}"->>grantedAt`, current.created_at)
-    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    .like('session_id', 'cs\\_%').eq('metadata->>user_id', '').order('created_at', { ascending: false });
   if (error) return unavailable;
-  return data?.session_id ? { status: 409, code: CHECKOUT_PAYMENT_PAID, error: 'Check the previous payment',
-    cardSession: accountSession(data.session_id, null, productId).pair } : null;
+  const paid = data.find(row => Date.parse((row.access_terms as Record<string, { grantedAt?: string }> | null)
+    ?.[`${user.id}:${productId}`]?.grantedAt ?? '') >= Date.parse(current.created_at!))?.session_id;
+  if (!paid) return null;
+  // The account's own form is closed first, so the buyer's next visit opens a new one.
+  return await releaseCheckoutSessions(db, [accountSession(sessionId, user.id, productId)])
+    ?? { status: 409, code: CHECKOUT_PAYMENT_PAID, error: 'Check the previous payment', cardSession: accountSession(paid, null, productId).pair };
 }
