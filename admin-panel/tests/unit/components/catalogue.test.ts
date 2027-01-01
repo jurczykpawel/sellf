@@ -222,7 +222,7 @@ describe('catalogue', () => {
     more.focus();
     fireEvent.click(more);
     await waitFor(() => expect(view.queryByRole('button', { name: 'More products' })).toBeNull());
-    expect(view.getByRole('status')).toBe(document.activeElement);
+    await waitFor(() => expect(view.getByRole('status')).toBe(document.activeElement));
   });
   it('validates exact variant group shapes and resolves recipe density without fetching', () => {
     expect(catalogueGroupsSchema('detail-cards', 9).safeParse(catalogueFixture().groups).success).toBe(true);
