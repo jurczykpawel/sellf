@@ -338,6 +338,16 @@ def repeat_arguments(specs, repeat):
     return files, repeat
 
 
+def repeat_suite(files):
+    """Section fixtures have their own config: the main one does not match their files."""
+    listed = (ADMIN / 'playwright.sections.config.ts').read_text()
+    sections = ["'" + Path(f.split(':')[0]).name + "'" in listed for f in files]
+    if all(sections):
+        return Suite('repeat', 'gate-sections.config.ts', (*files,))
+    assert not any(sections), 'only_spec: section fixtures repeat in a run of their own'
+    return main_suite('repeat', 'chromium', 'chromium-heavy', options=(*files,))
+
+
 def run_repeat(specs, repeat, lane='repeat'):
     """Isolated repeat of chosen specs (the owner's rule for a single red test: 10-20 runs alone). Never a gate
     result: it is a diagnostic lane, and a failing test fails the lane."""
@@ -353,7 +363,7 @@ def run_repeat(specs, repeat, lane='repeat'):
         **({} if lane == 'stripe-repeat' else {'RATE_LIMIT_TEST_MODE': 'true'}),  # as in the lane the spec comes from
         **SERVER_ENV,
     }
-    suite = main_suite('repeat', 'chromium', 'chromium-heavy', options=(*files,))
+    suite = repeat_suite(files)
     command = [
         *suite.args(), '--workers=1', '--retries=0', '--trace=off', '--reporter=list', '--repeat-each=' + repeat,
     ]

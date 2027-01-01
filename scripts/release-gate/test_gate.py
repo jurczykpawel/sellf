@@ -473,6 +473,14 @@ class GateContractTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 browser.repeat_arguments('a.spec.ts', bad)
 
+    def test_repeat_runs_section_fixtures_with_their_own_config(self):
+        self.assertEqual(
+            browser.repeat_suite(['tests/storefront-composition.spec.ts:30']).config, 'gate-sections.config.ts'
+        )
+        self.assertEqual(browser.repeat_suite(['tests/ui-polish.spec.ts']).config, 'gate-main.config.ts')
+        with self.assertRaises(AssertionError):
+            browser.repeat_suite(['tests/ui-polish.spec.ts', 'tests/storefront-composition.spec.ts'])
+
 
 if __name__ == '__main__':
     unittest.main()
