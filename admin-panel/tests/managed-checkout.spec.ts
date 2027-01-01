@@ -144,8 +144,8 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
   await stripe.locator('#cardExpiry').fill('12 / 34');
   await stripe.locator('#cardCvc').fill('123');
   await stripe.locator('#billingName').fill('Ada Test');
-  const link = stripe.locator('#enableStripePass');
-  if (await link.count() && await link.isChecked()) await link.uncheck({ force: true });
+  const stripeLink = stripe.locator('#enableStripePass');
+  if (await stripeLink.count() && await stripeLink.isChecked()) await stripeLink.uncheck({ force: true });
   // The frame grows with its content; the button must lie inside it at both widths and accept a click.
   const submit = stripe.getByTestId('hosted-payment-submit-button');
   for (const width of [390, 1280]) {
@@ -159,6 +159,7 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
     await submit.click({ trial: true });
     await shot(page, `sandbox-filled-pl-${width}`);
   }
+  const linkSent = page.waitForResponse('**/api/auth/magic-link', { timeout: 120_000 });
   await clickStripePay(submit);
   await page.waitForURL(/payment-status/, { timeout: 60_000 }).catch(async error => {
     console.log('STRIPE', (await stripe.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
@@ -166,16 +167,20 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
   });
   await expect(page.getByTestId('managed-sale-note')).toBeVisible({ timeout: 60_000 });
   await shot(page, 'status-pl-1280');
-  const paid = (await db.from('payment_transactions').select('id,status,sales_mode,amount,user_id').eq('product_id', id).eq('status', 'completed')).data!;
+  const paid = (await db.from('payment_transactions').select('id,status,sales_mode,amount').eq('product_id', id).eq('status', 'completed')).data!;
   expect(paid).toEqual([expect.objectContaining({ sales_mode: 'managed', amount: 60000 })]);
   const lines = (await db.from('payment_line_items').select('product_id,item_type').eq('transaction_id', paid[0].id)).data!;
   expect(lines.map(l => l.product_id).sort()).toEqual([id, bumpId].sort());
   // A guest's access, add-on included, is granted when the account for the buying e-mail is confirmed.
-  const account = await db.auth.admin.createUser({ email, email_confirm: true });
-  const userId = account.data.user?.id ?? paid[0].user_id;
-  const granted = async () => (await db.from('user_product_access').select('product_id').eq('user_id', userId!)).data!
+  // The status page sends the sign-in link, which creates that account; the buyer then confirms the address.
+  expect((await linkSent).ok()).toBe(true);
+  const link = await db.auth.admin.generateLink({ type: 'magiclink', email });
+  const userId = link.data.user!.id;
+  const confirmed = await db.auth.admin.updateUserById(userId, { email_confirm: true });
+  if (confirmed.error) throw confirmed.error;
+  const granted = async () => (await db.from('user_product_access').select('product_id').eq('user_id', userId)).data!
     .map(row => row.product_id).sort();
   await expect.poll(granted).toEqual([id, bumpId].sort());
-  await db.from('user_product_access').delete().eq('user_id', userId!);
-  if (account.data.user) await db.auth.admin.deleteUser(account.data.user.id);
+  await db.from('user_product_access').delete().eq('user_id', userId);
+  await db.auth.admin.deleteUser(userId);
 });
