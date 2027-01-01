@@ -2,9 +2,8 @@
 title: "Gumroad czy Ko-fi na pliki i wpłaty: porównanie"
 keyword: "gumroad czy ko-fi"
 description: "Gumroad czy Ko-fi na pliki i napiwki? Liczymy, ile zostaje ze 100 i 20 paczek po 15 $, kto rozlicza VAT i kiedy lepiej postawić własny sklep."
-date: 2026-12-29
+date: 2027-01-02
 topic: comparisons
-draft: true
 cover:
   product: "100 paczek pędzli po 15 $"
   price: "1500 $"

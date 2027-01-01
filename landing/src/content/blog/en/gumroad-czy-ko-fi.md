@@ -3,7 +3,6 @@ title: "Gumroad vs Ko-fi for files and tips: what you keep"
 keyword: "gumroad vs ko-fi"
 description: "Gumroad vs Ko-fi for files and tips: what you keep from 100 or 20 brush packs at $15, who handles sales tax and when your own store makes sense."
 topic: comparisons
-draft: true
 cover:
   product: "100 brush packs at $15"
   price: "$1,500"
