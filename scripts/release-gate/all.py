@@ -243,6 +243,7 @@ def execute(lane):
             if lane == 'repeat':
                 install('cloudflared')
             build_production()
+            env['RC_GATE_SNAPSHOT_DIR'] = str(TOOLS / 'linux-snapshots')  # section fixtures compare Linux renders
             run_repeat(os.environ['RC_GATE_ONLY_SPEC'], os.environ['RC_GATE_REPEAT_EACH'], lane)
             return
         if lane != 'sections':  # sections builds in prepare_sections
