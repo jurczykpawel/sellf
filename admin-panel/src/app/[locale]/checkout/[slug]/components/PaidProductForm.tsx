@@ -1250,7 +1250,6 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
             <ManagedCheckout
               productId={product.id} slug={sessionKey} userId={user?.id ?? null} stripe={stripePromise}
               disabled={authLoading || coupon.isVerifyingCoupon || quantityInvalid || saleTooMany}
-              askEmail={!user && !!coupon.appliedCoupon}
               email={formEmail ?? email ?? ''}
               onEmailChange={value => { setFormEmail(value); setEmail(value); }}
               askTerms={shouldShowTosCheckbox(collectTermsOfService, !user)}

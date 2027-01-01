@@ -2,6 +2,7 @@
  * Managed Payments on the product page against the Stripe sandbox (MP5). Opt-in: MANAGED_SANDBOX=1 with sk_test_
  * keys of an account that has Managed Payments. MANAGED_SHOTS=<dir> also saves screenshots.
  */
+import { clickStripePay } from './helpers/checkout-intent';
 import { expect, test, type Page } from '@playwright/test';
 import { supabaseAdmin as db } from './helpers/admin-auth';
 
@@ -55,14 +56,14 @@ test.afterAll(async () => {
   await db.from('products').delete().in('id', [id, bumpId]);
 });
 
-async function order(page: Page, locale: 'pl' | 'en') {
+async function order(page: Page, locale: 'pl' | 'en', email = `mp5-${stamp}@example.com`) {
   await page.goto(`/${locale}/p/${slug}`);
   const proceed = page.getByRole('button', { name: locale === 'pl' ? 'Przejdź do płatności' : 'Proceed to payment' });
   await expect(proceed).toBeEnabled({ timeout: 30_000 });
   const reject = page.getByRole('button', { name: /Odrzuć|Reject|Decline/i }).first();
   await reject.click({ timeout: 4000 }).catch(() => {}); // the banner appears after hydration and covers the button
   await expect(reject).toBeHidden();
-  await page.waitForTimeout(600); // the banner fades out
+  await page.locator('#managed-email').fill(email);
   return proceed;
 }
 const frame = (page: Page) => page.getByTestId('managed-payment').locator('iframe').first();
@@ -71,7 +72,7 @@ for (const [locale, width] of [['pl', 390], ['pl', 1280], ['en', 390], ['en', 12
   test(`${locale} ${width}px: terms and fields come before the Stripe page`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const proceed = await order(page, locale);
-    await expect(page.locator('#managed-email')).toHaveCount(0);
+    await expect(page.locator('#managed-email')).toHaveValue(`mp5-${stamp}@example.com`);
     await shot(page, `product-${locale}-${width}`);
     const before = (await sessions()).length;
     await proceed.click();
@@ -130,14 +131,13 @@ test('a refused session shows the retry in the same mode', async ({ page }) => {
 test('sandbox purchase with an add-on ends on the status page', async ({ page }) => {
   test.setTimeout(150_000);
   const email = `mp5-buyer-${stamp}@example.test`;
-  const proceed = await order(page, 'pl');
+  const proceed = await order(page, 'pl', email);
   await page.getByRole('button', { name: 'Dodaj' }).click();
   await expect(page.getByText('600,00 zł').first()).toBeVisible();
   await page.getByLabel('Nick').fill('ada');
   await page.locator('#terms-checkbox').check({ force: true });
   await proceed.click();
   const stripe = page.frameLocator('[data-testid="managed-payment"] iframe').first();
-  await stripe.locator('#email').fill(email);
   const card = stripe.getByTestId('card-accordion-item-button');
   if (await card.count()) await card.click({ force: true });
   await stripe.locator('#cardNumber').fill('4242424242424242');
@@ -159,8 +159,7 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
     await submit.click({ trial: true });
     await shot(page, `sandbox-filled-pl-${width}`);
   }
-  await page.waitForTimeout(2000); // Stripe's frame ignores a click while it lays itself out after the resize
-  await submit.click();
+  await clickStripePay(submit);
   await page.waitForURL(/payment-status/, { timeout: 60_000 }).catch(async error => {
     console.log('STRIPE', (await stripe.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
     throw error;

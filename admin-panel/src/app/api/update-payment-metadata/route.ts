@@ -314,9 +314,14 @@ export async function POST(request: NextRequest) {
         }, { onConflict: 'reference' });
         return !error;
       }
-      const update = admin.from('payment_transactions').update({ delivery_consent: record as unknown as Json })
-        .match({ [isCheckoutSession ? 'session_id' : 'stripe_payment_intent_id']: stripeObjectId, status: 'pending' });
-      if (!record.required) return !(await update).error;
+      // Elements may have opened before the guest typed an address. Stripe keeps a prefilled one.
+      const guestEmail = isCheckoutSession && !sessionUserId && !sessionEmail && typeof email === 'string'
+        ? email.trim().toLowerCase() : null;
+      const update = admin.from('payment_transactions').update({
+        delivery_consent: record as unknown as Json,
+        ...(guestEmail ? { customer_email: guestEmail } : {}),
+      }).match({ [isCheckoutSession ? 'session_id' : 'stripe_payment_intent_id']: stripeObjectId, status: 'pending' });
+      if (!record.required && !guestEmail) return !(await update).error;
       const { data, error } = await update.select('id');
       return !error && !!data?.length;
     };

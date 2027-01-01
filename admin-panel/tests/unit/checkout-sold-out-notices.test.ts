@@ -13,13 +13,24 @@ vi.mock('@stripe/react-stripe-js', () => ({ EmbeddedCheckout: () => null, Embedd
 vi.mock('@/components/OmnibusPrice', () => ({ default: () => createElement('div', { 'data-testid': 'omnibus' }) }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it('asks a managed guest for the order email before opening Stripe without a code', () => {
+  const buildBody = vi.fn();
+  render(createElement(ManagedCheckout, { productId: 'p', slug: 's', userId: null, stripe: Promise.resolve(null), disabled: false,
+    email: '', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
+    validate: () => true, buildBody, onRefused: vi.fn(), onFreeAccess: vi.fn(), onOrder: vi.fn() }));
+  const input = screen.getByRole('textbox');
+  fireEvent.click(screen.getByRole('button'));
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(buildBody).not.toHaveBeenCalled();
+});
+
 it.each([[SALE_UNITS_CODE, 'proceed', null], [CHECKOUT_EXPIRED.code, 'retry', 'sessionExpired'],
   ['anything_else', 'retry', 'failed']])(
   'a 409 with code %s leaves the button "%s"', async (code, button, message) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code, left: 0 }), { status: 409 })));
     const onRefused = vi.fn();
     render(createElement(ManagedCheckout, { productId: 'p', slug: 's', userId: null, stripe: Promise.resolve(null), disabled: false,
-      askEmail: false, email: '', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
+      email: 'guest@example.com', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
       validate: () => true, buildBody: async () => ({}), onRefused, onFreeAccess: vi.fn(), onOrder: vi.fn() }));
     fireEvent.click(screen.getByRole('button'));
     await waitFor(() => expect(onRefused).toHaveBeenCalled());
@@ -48,7 +59,7 @@ it.each(['open', 'back', 'cleared', 'refused'])('checks the saved managed paymen
   vi.stubGlobal('fetch', post);
   try {
     render(createElement(ManagedCheckout, { productId: crypto.randomUUID(), slug, userId: null, stripe: Promise.resolve(null), disabled: false,
-      askEmail: false, email: '', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
+      email: 'guest@example.com', onEmailChange: vi.fn(), askTerms: false, termsAccepted: false, onTermsChange: vi.fn(),
       validate: () => true, buildBody: async () => ({}), onPaymentCheck, onRefused: vi.fn(), onFreeAccess: vi.fn(), onOrder: vi.fn() }));
     fireEvent.click(screen.getByRole('button'));
     if (action !== 'open') {

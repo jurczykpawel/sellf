@@ -16,6 +16,7 @@ const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
+  writtenOrders: vi.fn(async () => ({ data: [{ id: 'order' }], error: null })),
   upsert: vi.fn(async()=>({error:null})),
   customUpdate: vi.fn(async (_value: unknown) => ({ error: null })),
   productRead: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? Promise.resolve({ error: null }) : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? { select: mocks.writtenOrders, error: null } : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -99,6 +100,13 @@ beforeEach(() => {
 });
 
 describe('POST /api/update-payment-metadata — buyer details on the pending row', () => {
+  it('stops confirmation if the guest address no longer has a pending order to update', async () => {
+    mocks.writtenOrders.mockResolvedValueOnce({ data: [], error: null });
+    const res = await POST(makeRequest(SESSION_ID, { email: 'guest@example.com' }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ success: false, code: 'details_not_saved' });
+  });
+
   it('ignores payment mode and tax code when saving buyer details', async () => {
     const res = await POST(makeRequest(SESSION_ID, { sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' }));
     expect(res.status).toBe(200);

@@ -107,7 +107,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const cards = new Map<string, NonNullable<typeof card>>();
     if (card && requestedId) cards.set(requestedId, card);
     if (user) {
-      const pending = await pendingAccountSessions(db, user.id, product.id);
+      const pending = await pendingAccountSessions(db, user, product.id);
       if (!pending) return fail('Order unavailable', 503);
       for (const { id, pair } of pending) cards.set(id, pair);
     }

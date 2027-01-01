@@ -383,7 +383,7 @@
       "backNote": "Powrót do zamówienia zamyka tę płatność i otwiera nową. Wypełnione pola zostają.",
       "note": "Płatność i dokument sprzedaży obsługuje Link (Stripe).",
       "priceNote": "Cena z podatkiem. W następnym kroku możesz zobaczyć kwotę w swojej walucie.",
-      "email": "E-mail (potrzebny dla kodu rabatowego)",
+      "email": "E-mail",
       "emailInvalid": "Wpisz poprawny adres e-mail.",
       "fixFields": "Popraw zaznaczone pola.",
       "failed": "Nie udało się rozpocząć płatności. Spróbuj ponownie.",

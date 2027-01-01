@@ -37,8 +37,6 @@ interface ManagedCheckoutProps {
   userId: string | null;
   stripe: Promise<Stripe | null> | null;
   disabled: boolean;
-  /** A guest with a discount code gives the address the code's limits are counted for. */
-  askEmail: boolean;
   email: string;
   onEmailChange: (value: string) => void;
   askTerms: boolean;
@@ -72,7 +70,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
 
   async function open(event: React.FormEvent) {
     event.preventDefault();
-    const badEmail = props.askEmail && !isValidEmailFormat(props.email.trim());
+    const badEmail = !userId && !isValidEmailFormat(props.email.trim());
     setEmailInvalid(badEmail);
     if (!props.validate() || badEmail || busy) return;
     setBusy(true);
@@ -149,7 +147,7 @@ export default function ManagedCheckout(props: ManagedCheckoutProps) {
 
   return (
     <form onSubmit={open} noValidate className="mt-4 space-y-4">
-      {props.askEmail && (
+      {!userId && (
         <label className="block text-sm text-sf-body">
           {t('email')}
           <input type="email" id="managed-email" autoComplete="email" required maxLength={254} value={props.email}

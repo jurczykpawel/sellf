@@ -4,10 +4,12 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { CHECKOUT_PAYMENT_ACTION, CHECKOUT_PAYMENT_PAID, CHECKOUT_PAYMENT_PENDING } from '@/lib/checkout/request-error';
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 import { boundCheckoutSessionId, signCheckoutBinding, verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { endInStripe } from '@/lib/services/subscription-end';
 import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { getStripeServer } from '@/lib/stripe/server';
+import type { User } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
@@ -172,27 +174,34 @@ export function ownCheckoutSessionId(clientSecret: unknown, token: unknown,
     ?? (owner.userId && !owner.renewal ? boundCheckoutSessionId(clientSecret, token, { userId: null, productId: owner.productId }) : null);
 }
 
-const accountSession = (id: string, userId: string, productId: string) =>
+const accountSession = (id: string, userId: string | null, productId: string) =>
   ({ id, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } });
 
-/** Makes this request the account's newest checkout of the product; `sessions` are the card payments saved before it. Null when the lookup fails. */
-export async function claimCheckout(supabase: ReturnType<typeof createAdminClient>, userId: string, productId: string) {
-  const { data, error } = await supabase.rpc('claim_checkout', { p_user_id: userId, p_product_id: productId });
-  if (error) return null;
-  const [{ claim, session_ids }] = data;
-  return { claim, sessions: session_ids.map(id => accountSession(id, userId, productId)) };
+/** Orders use normalize_purchase_contact on write. The placeholder never identifies a buyer. */
+export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string, guestsOnly = false) {
+  const email = user.email_confirmed_at && user.email?.trim().toLowerCase();
+  const query = supabase.from('payment_transactions').select('id, session_id, user_id', { count: 'exact' })
+    .eq('product_id', productId).eq('status', 'pending')
+    .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null);
+  if (!email || email === PENDING_GUEST_EMAIL) {
+    if (guestsOnly) return [];
+    query.eq('user_id', user.id);
+  } else if (guestsOnly) query.is('user_id', null).eq('customer_email', email);
+  else query.or(`user_id.eq.${user.id},and(user_id.is.null,customer_email.eq.${JSON.stringify(email)})`);
+  const { data, error, count } = await query.order('created_at', { ascending: false }).order('id', { ascending: false });
+  if (error || data.length !== count) return null;
+  return data.flatMap(({ id: orderId, session_id: id, user_id }) => id
+    ? [{ orderId, ...accountSession(id, user_id, productId) }] : []);
 }
 
-/** Card payments this account started for the product on any device, newest first; null when the lookup fails. Renewals have their own slot. */
-export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, userId: string,
-  productId: string): Promise<{ id: string; orderId: string; pair: { clientSecret: string; bindingToken: string } }[] | null> {
-  const { data, error, count } = await supabase.from('payment_transactions').select('id, session_id', { count: 'exact' })
-    .eq('user_id', userId).eq('product_id', productId).eq('status', 'pending')
-    .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null)
-    .order('created_at', { ascending: false }).order('id', { ascending: false });
-  if (error || data.length !== count) return null;
-  return data.flatMap(({ id: orderId, session_id: id }) => id
-    ? [{ orderId, ...accountSession(id, userId, productId) }] : []);
+/** The account list is frozen by the claim. Only guest orders can be read separately afterwards. */
+export async function claimCheckout(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string) {
+  const { data, error } = await supabase.rpc('claim_checkout', { p_user_id: user.id, p_product_id: productId });
+  if (error) return null;
+  const [{ claim, session_ids }] = data;
+  const guests = await pendingAccountSessions(supabase, user, productId, true);
+  if (!guests) return null;
+  return { claim, sessions: [...session_ids.map(id => accountSession(id, user.id, productId)), ...guests] };
 }
 
 /** The session whose seat, coupon use or sale unit counts as free for this buyer: the tab's while its order waits, else the newest on the account. */
