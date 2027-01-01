@@ -6758,6 +6758,13 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_checkout: {
+        Args: { p_product_id: string; p_user_id: string }
+        Returns: {
+          claim: string
+          session_ids: string[]
+        }[]
+      }
       claim_first_admin: {
         Args: { p_admin_email: string; p_user_id: string }
         Returns: boolean
@@ -7364,6 +7371,7 @@ export type Database = {
       grant_free_for_user: {
         Args: {
           coupon_code_param?: string
+          p_checkout_claim?: string
           p_request_id?: string
           p_user_id: string
           product_slug_param: string

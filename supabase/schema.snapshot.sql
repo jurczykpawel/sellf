@@ -373,6 +373,23 @@ END $$;
 ALTER FUNCTION private.renewal_access(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: require_checkout_claim(uuid, uuid, uuid); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.require_checkout_claim(p_user_id uuid, p_product_id uuid, p_token uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_token IS NULL THEN RETURN; END IF;
+  PERFORM 1 FROM private.checkout_claims WHERE user_id = p_user_id AND product_id = p_product_id AND token = p_token FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'checkout_session_expired' USING ERRCODE = 'P0409'; END IF;
+END $$;
+
+
+ALTER FUNCTION private.require_checkout_claim(p_user_id uuid, p_product_id uuid, p_token uuid) OWNER TO postgres;
+
+--
 -- Name: with_event_mail(text, jsonb); Type: FUNCTION; Schema: private; Owner: postgres
 --
 
@@ -5924,6 +5941,28 @@ END $$;
 ALTER FUNCTION public.claim_business_events(p_limit integer) OWNER TO postgres;
 
 --
+-- Name: claim_checkout(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) RETURNS TABLE(claim uuid, session_ids text[])
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  INSERT INTO private.checkout_claims AS c (user_id, product_id, token) VALUES (p_user_id, p_product_id, gen_random_uuid())
+  ON CONFLICT (user_id, product_id) DO UPDATE SET token = EXCLUDED.token RETURNING c.token INTO claim;
+  -- A statement of its own: after waiting for the claim it also sees the order saved meanwhile.
+  session_ids := ARRAY(SELECT t.session_id FROM public.payment_transactions t
+    WHERE t.user_id = p_user_id AND t.product_id = p_product_id AND t.status = 'pending'
+      AND t.session_id LIKE 'cs\_%' AND t.metadata->'sellf_renewal' IS NULL
+    ORDER BY t.created_at DESC, t.id DESC);
+  RETURN NEXT;
+END $$;
+
+
+ALTER FUNCTION public.claim_checkout(p_user_id uuid, p_product_id uuid) OWNER TO postgres;
+
+--
 -- Name: claim_first_admin(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9864,15 +9903,16 @@ END $$;
 ALTER FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) OWNER TO postgres;
 
 --
--- Name: grant_free_for_user(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: grant_free_for_user(uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text DEFAULT NULL::text, p_request_id uuid DEFAULT NULL::uuid) RETURNS boolean
+CREATE FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text DEFAULT NULL::text, p_request_id uuid DEFAULT NULL::uuid, p_checkout_claim uuid DEFAULT NULL::uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 DECLARE previous text := current_setting('request.jwt.claims', true); result boolean;
 BEGIN
+  PERFORM private.require_checkout_claim(p_user_id, (SELECT id FROM public.products WHERE slug = product_slug_param), p_checkout_claim);
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', p_user_id,
     'email', (SELECT email FROM auth.users WHERE id = p_user_id))::text, true);
   IF p_request_id IS NULL THEN
@@ -9885,7 +9925,7 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid, p_checkout_claim uuid) OWNER TO postgres;
 
 --
 -- Name: grant_free_product_access(text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10706,7 +10746,11 @@ DECLARE units integer := 0; units_left integer; coupon jsonb; limited boolean :=
   expires timestamptz := p_expires_at;
 BEGIN
   -- Same lock order as the payment completion: the order first, then the sale and the code.
-  IF p_store THEN PERFORM 1 FROM public.payment_transactions WHERE session_id=p_session_id FOR UPDATE; END IF;
+  -- Only an order still waiting for its payment takes a hold; a closed one would keep it from other buyers.
+  IF p_store AND p_session_id IS NOT NULL THEN
+    PERFORM 1 FROM public.payment_transactions WHERE session_id=p_session_id AND status='pending' FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'reason', 'closed'); END IF;
+  END IF;
   IF EXISTS (SELECT 1 FROM public.products WHERE id=p_product_id AND NOT coalesce(event_mode,false)
       AND sale_price=p_unit_price AND sale_quantity_limit IS NOT NULL) THEN
     PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||p_product_id::text, 0));
@@ -14430,6 +14474,7 @@ DECLARE
   renewal jsonb := p_order->'metadata'->'sellf_renewal';
   offer jsonb; conflict_name text; sale_kind text;
 BEGIN
+  PERFORM private.require_checkout_claim((p_order->>'user_id')::uuid, (p_order->>'product_id')::uuid, (p_order->>'checkout_claim')::uuid);
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
   IF renewal IS NOT NULL THEN
     main := p_lines->0;
@@ -19016,6 +19061,19 @@ $$;
 ALTER FUNCTION public.webhook_delivery_target(p_id uuid) OWNER TO postgres;
 
 --
+-- Name: checkout_claims; Type: TABLE; Schema: private; Owner: postgres
+--
+
+CREATE TABLE private.checkout_claims (
+    user_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    token uuid NOT NULL
+);
+
+
+ALTER TABLE private.checkout_claims OWNER TO postgres;
+
+--
 -- Name: event_mail_context; Type: TABLE; Schema: private; Owner: postgres
 --
 
@@ -21733,6 +21791,14 @@ ALTER TABLE ONLY public.payment_transactions ALTER COLUMN order_number SET DEFAU
 
 
 --
+-- Name: checkout_claims checkout_claims_pkey; Type: CONSTRAINT; Schema: private; Owner: postgres
+--
+
+ALTER TABLE ONLY private.checkout_claims
+    ADD CONSTRAINT checkout_claims_pkey PRIMARY KEY (user_id, product_id);
+
+
+--
 -- Name: event_mail_context event_mail_context_pkey; Type: CONSTRAINT; Schema: private; Owner: postgres
 --
 
@@ -22954,6 +23020,13 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 ALTER TABLE ONLY public.webhook_logs
     ADD CONSTRAINT webhook_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: checkout_claims_product_id; Type: INDEX; Schema: private; Owner: postgres
+--
+
+CREATE INDEX checkout_claims_product_id ON private.checkout_claims USING btree (product_id);
 
 
 --
@@ -25675,6 +25748,22 @@ CREATE TRIGGER zz_mark_imported_expiry_notified BEFORE INSERT ON public.user_pro
 
 
 --
+-- Name: checkout_claims checkout_claims_product_id_fkey; Type: FK CONSTRAINT; Schema: private; Owner: postgres
+--
+
+ALTER TABLE ONLY private.checkout_claims
+    ADD CONSTRAINT checkout_claims_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE;
+
+
+--
+-- Name: checkout_claims checkout_claims_user_id_fkey; Type: FK CONSTRAINT; Schema: private; Owner: postgres
+--
+
+ALTER TABLE ONLY private.checkout_claims
+    ADD CONSTRAINT checkout_claims_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: admin_actions admin_actions_admin_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -26763,11 +26852,24 @@ ALTER TABLE ONLY public.webhook_logs
 
 
 --
+-- Name: checkout_claims Service role full access; Type: POLICY; Schema: private; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON private.checkout_claims TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: event_mail_context Service role full access; Type: POLICY; Schema: private; Owner: postgres
 --
 
 CREATE POLICY "Service role full access" ON private.event_mail_context TO service_role USING (true) WITH CHECK (true);
 
+
+--
+-- Name: checkout_claims; Type: ROW SECURITY; Schema: private; Owner: postgres
+--
+
+ALTER TABLE private.checkout_claims ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: event_mail_context; Type: ROW SECURITY; Schema: private; Owner: postgres
@@ -29530,6 +29632,7 @@ function | private.keep_administrator_password() | postgres | EXECUTE | postgres
 function | private.lock_renewal_access(uid uuid, pid uuid) | postgres | EXECUTE | postgres | -
 function | private.profile_text(p_value text, p_max integer) | postgres | EXECUTE | postgres | -
 function | private.renewal_access(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | private.require_checkout_claim(p_user_id uuid, p_product_id uuid, p_token uuid) | postgres | EXECUTE | postgres | -
 function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
@@ -29750,6 +29853,8 @@ function | public.claim_auth_mail_retries(p_limit integer) | postgres | EXECUTE 
 function | public.claim_auth_mail_retries(p_limit integer) | service_role | EXECUTE | postgres | -
 function | public.claim_business_events(p_limit integer) | postgres | EXECUTE | postgres | -
 function | public.claim_business_events(p_limit integer) | service_role | EXECUTE | postgres | -
+function | public.claim_checkout(p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.claim_checkout(p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_first_admin(p_user_id uuid, p_admin_email text) | postgres | EXECUTE | postgres | -
 function | public.claim_first_admin(p_user_id uuid, p_admin_email text) | service_role | EXECUTE | postgres | -
 function | public.claim_guest_purchases_for_user(p_user_id uuid) | postgres | EXECUTE | postgres | -
@@ -29964,8 +30069,8 @@ function | public.grant_bundle_component_access_impl(user_id_param uuid, product
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
 function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | postgres | EXECUTE | postgres | -
 function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | service_role | EXECUTE | postgres | -
-function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) | postgres | EXECUTE | postgres | -
-function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid) | service_role | EXECUTE | postgres | -
+function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid, p_checkout_claim uuid) | postgres | EXECUTE | postgres | -
+function | public.grant_free_for_user(p_user_id uuid, product_slug_param text, coupon_code_param text, p_request_id uuid, p_checkout_claim uuid) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access_impl(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
@@ -31001,6 +31106,13 @@ table | cron.job_run_details | supabase_admin | SELECT | supabase_admin | -
 table | cron.job_run_details | supabase_admin | TRIGGER | supabase_admin | -
 table | cron.job_run_details | supabase_admin | TRUNCATE | supabase_admin | -
 table | cron.job_run_details | supabase_admin | UPDATE | supabase_admin | -
+table | private.checkout_claims | postgres | DELETE | postgres | -
+table | private.checkout_claims | postgres | INSERT | postgres | -
+table | private.checkout_claims | postgres | REFERENCES | postgres | -
+table | private.checkout_claims | postgres | SELECT | postgres | -
+table | private.checkout_claims | postgres | TRIGGER | postgres | -
+table | private.checkout_claims | postgres | TRUNCATE | postgres | -
+table | private.checkout_claims | postgres | UPDATE | postgres | -
 table | private.event_mail_context | postgres | DELETE | postgres | -
 table | private.event_mail_context | postgres | INSERT | postgres | -
 table | private.event_mail_context | postgres | REFERENCES | postgres | -

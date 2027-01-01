@@ -3,6 +3,7 @@
  * Real database and routes; Stripe is a stub.
  * @see src/lib/stripe/checkout-expiration.ts
  */
+import { execFileSync, spawn } from 'node:child_process';
 import { AuthRetryableFetchError, AuthSessionMissingError, createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,9 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const anon = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const stripe = vi.hoisted(() => ({ sessions: new Map<string, Record<string, unknown>>(), down: false,
-  authError: null as Error | null, user: null as null | { id: string; email: string } }));
+  authError: null as Error | null, user: null as null | { id: string; email: string },
+  /** One-shot stops of a request, in the order it reaches them. */
+  stops: { afterAccessCheck: [], afterClaim: [], beforeExpire: [], beforeCreate: [], beforePlace: [], afterPlace: [], afterHold: [], beforeFreeGrant: [] } as Record<string, (() => Promise<void>)[]>,
+  /** Saves the next order over a connection of its own (its COMMIT can wait). */
+  saveOver: null as null | ((order: unknown, lines: unknown) => Promise<void>) }));
 const fakeStripe = { checkout: { sessions: {
   create: async (params: Record<string, unknown>) => {
+    await stripe.stops.beforeCreate.shift()?.();
     const id = `cs_test_w530p${crypto.randomUUID().replaceAll('-', '')}`;
     stripe.sessions.set(id, { id, status: 'open', payment_status: 'unpaid', ...params });
     return { id, client_secret: `${id}_secret_x`, livemode: false, expires_at: params.expires_at ?? Math.floor(Date.now() / 1000) + 3600 };
@@ -22,12 +28,30 @@ const fakeStripe = { checkout: { sessions: {
     if (!session) throw Object.assign(new Error('No such session'), { code: 'resource_missing' });
     return session;
   },
-  expire: async (id: string) => { stripe.sessions.get(id)!.status = 'expired'; return stripe.sessions.get(id); },
+  expire: async (id: string) => {
+    await stripe.stops.beforeExpire.shift()?.();
+    const session = stripe.sessions.get(id)!;
+    if (session.status !== 'open') throw Object.assign(new Error('Only open sessions can be expired'), { statusCode: 400 });
+    session.status = 'expired';
+    return session;
+  },
   update: vi.fn(), list: vi.fn(),
 } } };
 
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (...args) => {
+  const response = await realFetch(...args);
+  if (String(args[0]).includes('/rpc/claim_checkout')) await stripe.stops.afterClaim.shift()?.();
+  return response;
+};
+
 vi.mock('next/server', async original => ({ ...await original<typeof import('next/server')>(), after: vi.fn() }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: anon.from.bind(anon), rpc: anon.rpc.bind(anon),
+vi.mock('@/lib/supabase/server', () => ({ createPublicClient: () => anon, createClient: async () => ({ from: anon.from.bind(anon),
+  rpc: async (name: string, args: Record<string, unknown>) => {
+    if (name !== 'free_grant_context') return anon.rpc(name, args);
+    await stripe.stops.beforeFreeGrant.shift()?.();
+    return { data: [], error: null };
+  },
   auth: { getUser: async () => ({ data: { user: stripe.authError ? null : stripe.user }, error: stripe.authError }) } }) }));
 vi.mock('@/lib/rate-limiting', async original => ({ ...await original<typeof import('@/lib/rate-limiting')>(),
   checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'w530p-test' }));
@@ -36,8 +60,29 @@ vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ succ
 vi.mock('@/lib/orders/transfer-token', () => ({ createTransferTokenSigner: () => () => 'signed' }));
 vi.mock('@/lib/orders/transfer-mail', () => ({ sendOrderNotice: vi.fn() }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: vi.fn() }));
+vi.mock('@/lib/orders/place-order', async original => {
+  const actual = await original<typeof import('@/lib/orders/place-order')>();
+  return { ...actual, placeOrder: async (...args: Parameters<typeof actual.placeOrder>) => {
+    await stripe.stops.beforePlace.shift()?.();
+    const save = stripe.saveOver;
+    stripe.saveOver = null;
+    if (save) await save({ ...args[1], checkout_claim: (args as unknown[])[3] }, args[2]);
+    const placed = save ? { success: true as const } : await actual.placeOrder(...args);
+    await stripe.stops.afterPlace.shift()?.();
+    return placed;
+  } };
+});
+vi.mock('@/lib/checkout/holds', async original => {
+  const actual = await original<typeof import('@/lib/checkout/holds')>();
+  return { ...actual, holdCheckout: async (...args: Parameters<typeof actual.holdCheckout>) => {
+    const held = await actual.holdCheckout(...args);
+    if (args[1].store !== false) await stripe.stops.afterHold.shift()?.();
+    return held;
+  } };
+});
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => {
   if (stripe.down) throw new Error('Stripe is not configured');
+  await stripe.stops.afterAccessCheck.shift()?.();
   return fakeStripe;
 } }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({
@@ -46,11 +91,14 @@ vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => 
 }) }));
 
 import { POST as openCard } from '@/app/api/create-payment-intent/route';
+import { POST as savePayment } from '@/app/api/update-payment-metadata/route';
 import { POST as transfer } from '@/app/api/orders/bank-transfer/route';
 import { POST as verifyCoupon } from '@/app/api/coupons/verify/route';
 import { GET as availability } from '@/app/api/public/products/[slug]/availability/route';
+import { holdCheckout } from '@/lib/checkout/holds';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { ProductValidationService } from '@/lib/services/product-validation';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
 
 let productId: string, sessionId: string | undefined, couponId: string | undefined, bankConfig: Record<string, unknown>;
 
@@ -97,6 +145,8 @@ const address = () => `card-release-${crypto.randomUUID()}@example.com`;
 beforeEach(async () => {
   vi.spyOn(ProductValidationService, 'validateEmail').mockResolvedValue(true);
   stripe.authError = null; stripe.down = false; stripe.user = null; stripe.sessions.clear(); sessionId = couponId = undefined;
+  stripe.saveOver = null;
+  for (const queue of Object.values(stripe.stops)) queue.length = 0;
   bankConfig = (await db.from('bank_transfer_config').select('*').single().throwOnError()).data!;
   await db.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: 'Test shop',
     bank_account_number: 'PL61109010140000071219812874' }).eq('id', bankConfig.id as string).throwOnError();
@@ -105,7 +155,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await db.from('coupon_reservations').delete().eq('product_id', productId);
   await db.from('payment_transactions').delete().eq('product_id', productId);
-  if (couponId) await db.from('coupons').delete().eq('id', couponId);
+  if (couponId) {
+    await db.from('coupon_redemptions').delete().eq('coupon_id', couponId).throwOnError();
+    await db.from('coupons').delete().eq('id', couponId).throwOnError();
+  }
   await db.from('product_sessions').delete().eq('product_id', productId);
   await db.from('products').delete().eq('id', productId);
   await db.from('bank_transfer_config').upsert(bankConfig).throwOnError();
@@ -401,5 +454,367 @@ describe('a second card checkout on the signed-in account', () => {
     vi.spyOn(fakeStripe.checkout.sessions, 'retrieve').mockRejectedValueOnce(new Error('offline'));
     expect((await card(email)).status).toBe(503);
     expect(stripe.sessions.size).toBe(1);
+  });
+});
+
+/** Holds one request at a stop; `reached` tells whether it waits there or has answered without getting so far. */
+function stop(name: string) {
+  let arrive!: () => void, open!: () => void;
+  const arrived = new Promise<void>(resolve => { arrive = resolve; });
+  const opened = new Promise<void>(resolve => { open = resolve; });
+  stripe.stops[name].push(() => { arrive(); return opened; });
+  return { open, reached: (request: Promise<unknown>): Promise<boolean> => Promise.race([arrived.then(() => true), request.then(() => false)]) };
+}
+const psql = ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-XqAt', '-v', 'ON_ERROR_STOP=1'];
+const sql = (input: string) => execFileSync('docker', psql, { input, encoding: 'utf8' }).trim();
+const idOf = (opened: Awaited<ReturnType<typeof card>>) => opened.body.clientSecret.split('_secret_')[0];
+const openSessions = () => [...stripe.sessions.values()].filter(session => session.status === 'open').map(session => session.id);
+const holds = async () => (await db.from('coupon_reservations').select('session_id').eq('product_id', productId).throwOnError())
+  .data!.map(row => row.session_id);
+const expiredAnswer = { status: 409, body: { code: 'checkout_session_expired' } };
+
+describe.each(['direct', 'managed'])('two card checkouts of one account at the same moment (%s)', mode => {
+  let shop: { id: string; managed_payments_enabled: boolean };
+  beforeEach(async () => {
+    shop = (await db.from('shop_config').select('id, managed_payments_enabled').single().throwOnError()).data!;
+    await db.from('shop_config').update({ managed_payments_enabled: true }).eq('id', shop.id).throwOnError();
+  });
+  afterEach(async () => {
+    await db.from('shop_config').update({ managed_payments_enabled: shop.managed_payments_enabled }).eq('id', shop.id).throwOnError();
+  });
+  const product = (extra: Record<string, unknown> = {}) => createProduct(mode === 'managed'
+    ? { sales_mode: 'managed', stripe_tax_code: 'txcd_10103001', checkout_profile: null, ...extra } : extra);
+  const open = (email: string, extra: Record<string, unknown> = {}) => card(email, { termsAccepted: true, ...extra });
+
+  /** Stripe took the money and the webhook settled the order. */
+  async function pay(id: string) {
+    Object.assign(stripe.sessions.get(id)!, { status: 'complete', payment_status: 'paid' });
+    const { data: saved } = await db.from('payment_transactions').select('amount, currency, customer_email, user_id, coupon_id').eq('session_id', id).single().throwOnError();
+    const { data } = await db.rpc('process_stripe_payment_completion_with_bump', { session_id_param: id, product_id_param: productId,
+      customer_email_param: saved!.customer_email, amount_total: saved!.amount, currency_param: saved!.currency,
+      stripe_payment_intent_id: `pi_${crypto.randomUUID().replaceAll('-', '')}`, user_id_param: saved!.user_id, coupon_id_param: saved!.coupon_id }).throwOnError();
+    expect(data, JSON.stringify(data)).toMatchObject({ success: true, access_granted: true });
+  }
+  /** The buyer clicks "Pay": our side accepts it for an open session only. Managed Payments takes it in Stripe's own form. */
+  async function expectPayable(opened: Awaited<ReturnType<typeof card>>, email: string) {
+    expect(openSessions()).toEqual([idOf(opened)]);
+    expect((await orders()).filter(status => status === 'pending')).toHaveLength(1);
+    if (mode === 'direct') {
+      const response = await savePayment(new NextRequest('http://localhost/api/update-payment-metadata', { method: 'POST',
+        headers: { 'content-type': 'application/json', origin: process.env.SITE_URL! },
+        body: JSON.stringify({ ...pairOf(opened), productId, email, locale: 'en', termsAccepted: true,
+          moduleValues: { buyer: { type: 'person', first_name: 'Anna', last_name: 'Seat', email } } }) }));
+      expect({ status: response.status, body: await response.json() }).toMatchObject({ status: 200, body: { success: true } });
+    }
+    await pay(idOf(opened));
+  }
+  /** The first request stands at `at` while the second one opens its checkout. */
+  async function overtaken(at: string, extra: Record<string, unknown> = {}) {
+    await product(extra);
+    const email = await signIn();
+    const held = stop(at);
+    const first = open(email);
+    await held.reached(first);
+    const second = await open(email);
+    expect(second.status).toBe(200);
+    return { email, first, held, second: idOf(second), pair: pairOf(second) };
+  }
+
+  it('hands out one payable session when both pass the first check', async () => {
+    await product();
+    const email = await signIn();
+    let waiting = 0, meet!: () => void;
+    const both = new Promise<void>(resolve => { meet = resolve; });
+    const wait = async () => { if (++waiting === 2) meet(); await both; };
+    stripe.stops.beforeCreate.push(wait, wait);
+    const [winner, loser] = (await Promise.all([open(email), open(email)])).sort((a, b) => a.status - b.status);
+    expect(winner.status).toBe(200);
+    expect(loser).toMatchObject(expiredAnswer);
+    expect(loser.body.clientSecret).toBeUndefined();
+    expect(openSessions()).toEqual([idOf(winner)]);
+    expect(await orders()).toEqual(['pending']);
+  });
+
+  it.each(['afterAccessCheck', 'beforeCreate', 'beforePlace'])('opens nothing once the other checkout was paid meanwhile (%s)', async at => {
+    const { email, first, held, second } = await overtaken(at);
+    await pay(second);
+    held.open();
+    const answer = await first;
+    expect(answer).toMatchObject(at === 'afterAccessCheck'
+      ? { status: 400, body: { error: 'You already have access to this product' } } : expiredAnswer);
+    expect(answer.body.clientSecret).toBeUndefined();
+    expect(openSessions()).toEqual([]);
+    expect(await orders()).toEqual(['completed']);
+    expect((await open(email)).status).toBe(400);
+  });
+
+  it.each(['beforeCreate', 'beforePlace'])('keeps the form the buyer sees after a reload during opening (%s)', async at => {
+    const { first, held, second } = await overtaken(at);
+    held.open();
+    expect(await first).toMatchObject(expiredAnswer);
+    expect(openSessions()).toEqual([second]);
+    expect(await orders()).toEqual(['pending']);
+    await pay(second);
+  });
+
+  /** What the last one in line holds: a date with one seat, or one promotional unit taken as the managed session opens. */
+  const lastOne = () => mode === 'direct' ? lastSeatEvent() : product({ sale_price: 60, sale_quantity_limit: 1 });
+  const held = async () => mode === 'direct' ? heldSeats() : (await holds()).length;
+
+  // Stopped right after claiming the product, or while closing the form left open before.
+  it.each([['afterClaim', 2], ['afterClaim', 3], ['beforeExpire', 2], ['beforeExpire', 3]] as const)(
+    'keeps the newest form when an older request goes on after it (%s, %i requests)', async (at, count) => {
+      await lastOne();
+      const email = await signIn();
+      const before = at === 'beforeExpire' ? { ownSession: pairOf(await open(email)) } : {};
+      const older = [];
+      for (let i = 1; i < count; i++) {
+        const waiting = stop(at);
+        const answer = open(email, before);
+        expect(await waiting.reached(answer)).toBe(true);
+        older.push({ waiting, answer });
+      }
+      const newest = await open(email);
+      expect(newest.status).toBe(200);
+      for (const { waiting, answer } of older) {
+        waiting.open();
+        const refused = await answer;
+        expect(refused).toMatchObject(expiredAnswer);
+        expect(refused.body.clientSecret).toBeUndefined();
+      }
+      expect(await held()).toBe(1);
+      if (mode === 'managed') expect(await holds()).toEqual([idOf(newest)]);
+      await expectPayable(newest, email);
+    });
+
+  it.each([['afterClaim', false], ['afterClaim', true], ['beforeExpire', false], ['beforeExpire', true]] as const)(
+    'opens nothing when the earlier form is paid before it is closed (%s, settled: %s)', async (at, settled) => {
+      await product();
+      const email = await signIn();
+      const earlier = await open(email);
+      const waiting = stop(at);
+      const next = open(email);
+      expect(await waiting.reached(next)).toBe(true);
+      if (settled) await pay(idOf(earlier));
+      else Object.assign(stripe.sessions.get(idOf(earlier))!, { status: 'complete', payment_status: 'paid' });
+      waiting.open();
+      const answer = await next;
+      expect(answer).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_PAID', cardSession: { clientSecret: idOf(earlier) } } });
+      expect(answer.body.clientSecret).toBeUndefined();
+      expect(stripe.sessions.size).toBe(1);
+      expect(await orders()).toEqual([settled ? 'completed' : 'pending']);
+    });
+
+  it('opens nothing when a newer checkout was paid right after the older one claimed the product', async () => {
+    const { first, held: waiting, second } = await overtaken('afterClaim');
+    await pay(second);
+    waiting.open();
+    expect(await first).toMatchObject({ status: 400, body: { error: 'You already have access to this product' } });
+    expect(stripe.sessions.size).toBe(1);
+    expect(await orders()).toEqual(['completed']);
+  });
+
+  it('leads to the payment check on the next try when the other payment waits for the bank', async () => {
+    const { email, first, held, second, pair } = await overtaken('beforeCreate');
+    stripe.sessions.get(second)!.payment_intent = { status: 'requires_action' };
+    held.open();
+    expect(await first).toMatchObject(expiredAnswer);
+    expect(await open(email)).toMatchObject({ status: 409, body: { code: 'CHECKOUT_PAYMENT_ACTION',
+      cardSession: { clientSecret: second, bindingToken: pair.bindingToken } } });
+    expect(openSessions()).toEqual([second]);
+    expect(await orders()).toEqual(['pending']);
+  });
+
+  it('leaves one order waiting when Stripe cannot close the refused session', async () => {
+    const { first, held, second } = await overtaken('beforeCreate');
+    vi.spyOn(fakeStripe.checkout.sessions, 'retrieve').mockRejectedValue(new Error('offline'));
+    held.open();
+    const answer = await first;
+    expect(answer).toMatchObject(expiredAnswer);
+    expect(answer.body.clientSecret).toBeUndefined();
+    const { data } = await db.from('payment_transactions').select('session_id').eq('product_id', productId).eq('status', 'pending').throwOnError();
+    expect(data).toEqual([{ session_id: second }]);
+  });
+
+  it('waits for an order that is just being saved, then closes it', async () => {
+    await product();
+    const email = await signIn();
+    let started!: () => void, commit!: () => void;
+    const saving = new Promise<void>(resolve => { started = resolve; });
+    stripe.saveOver = (order, lines) => new Promise((resolve, reject) => {
+      const client = spawn('docker', psql);
+      client.stdout.once('data', () => started());
+      client.on('close', code => code ? reject(new Error('Order not saved')) : resolve());
+      client.stdin.write(`BEGIN; SELECT public.place_order($o$${JSON.stringify(order)}$o$::jsonb, $o$${JSON.stringify(lines)}$o$::jsonb)->>'success';\n`);
+      commit = () => client.stdin.end('COMMIT;\n');
+    });
+    const first = open(email);
+    await saving;
+    let answered = false;
+    const second = open(email).finally(() => { answered = true; });
+    try {
+      await expect.poll(() => answered || sql(`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query ILIKE '%claim_checkout%'`) === '1',
+        { timeout: 10_000 }).toBe(true);
+      expect(answered).toBe(false);
+    } finally { commit(); }
+    await first;
+    const latest = await second;
+    expect(latest.status).toBe(200);
+    expect(openSessions()).toEqual([idOf(latest)]);
+    expect(await orders()).toEqual(['abandoned', 'pending']);
+  });
+
+  /** A price or a code with `left` uses. */
+  async function limited(kind: string, left: number) {
+    await product(kind === 'sale' ? { sale_price: 60, sale_quantity_limit: left } : {});
+    if (kind === 'sale') return {};
+    const code = `W541-${crypto.randomUUID().toUpperCase()}`;
+    couponId = (await db.from('coupons').insert({ code, discount_type: 'percentage', discount_value: 10, usage_limit_global: left,
+      usage_limit_per_user: left, allowed_product_ids: [productId] }).select('id').single().throwOnError()).data!.id;
+    return { couponCode: code };
+  }
+
+  it.each(['sale', 'coupon'])('gives the last unit or use to exactly one of them (%s)', async kind => {
+    const extra = await limited(kind, 1);
+    const email = await signIn();
+    const creating = stop('beforeCreate');
+    const first = open(email, extra);
+    await creating.reached(first);
+    const holding = stop(mode === 'managed' ? 'afterHold' : 'afterPlace');
+    const otherCreating = stop('beforeCreate');
+    const second = open(email, extra);
+    await otherCreating.reached(second);
+    creating.open();
+    if (!await holding.reached(first)) holding.open();
+    // The second one may be refused the unit and be about to close its session.
+    const closing = stop('afterAccessCheck');
+    vi.spyOn(fakeStripe.checkout.sessions, 'retrieve').mockImplementationOnce(async id => {
+      await stripe.stops.afterAccessCheck.shift()?.();
+      return stripe.sessions.get(id)!;
+    });
+    otherCreating.open();
+    await closing.reached(second);
+    holding.open();
+    await Promise.race([first, second]);
+    closing.open();
+    const answers = await Promise.all([first, second]);
+    expect(answers.map(answer => answer.status).sort()).toEqual([200, 409]);
+    const winner = idOf(answers.find(answer => answer.status === 200)!);
+    expect(openSessions()).toEqual([winner]);
+    expect(await holds()).toEqual(mode === 'managed' ? [winner] : []);
+  });
+
+  if (mode === 'managed') it.each(['sale', 'coupon'])('leaves the last unit or use to the checkout that closed the other one (%s)', async kind => {
+    const extra = await limited(kind, 1);
+    const email = await signIn();
+    const saved = stop('afterPlace');
+    const first = open(email, extra);
+    await saved.reached(first);
+    const otherSaved = stop('afterPlace');
+    const second = open(email, extra);
+    await otherSaved.reached(second);
+    saved.open();
+    const refused = await first;
+    otherSaved.open();
+    const winner = await second;
+    expect([refused.status, winner.status]).toEqual([409, 200]);
+    expect(refused).toMatchObject(expiredAnswer);
+    expect(await holds()).toEqual([idOf(winner)]);
+    await expectPayable(winner, email);
+  });
+
+  it.each(['sale', 'coupon'])('takes no unit or use for an order closed meanwhile (%s)', async kind => {
+    const extra = await limited(kind, 2);
+    const email = await signIn();
+    const held = stop('afterPlace');
+    const first = open(email, extra);
+    await held.reached(first);
+    const second = await open(email, extra);
+    expect(second.status).toBe(200);
+    held.open();
+    const closed = [...stripe.sessions.keys()].find(id => id !== idOf(second))!;
+    if (mode === 'managed') expect(await first).toMatchObject(expiredAnswer);
+    // On the product page "Pay" takes the hold.
+    await first;
+    const hold = (id: string) => holdCheckout(db as never, { sessionId: id, productId, couponId: couponId ?? null, quantity: 1,
+      unitPrice: kind === 'sale' ? 60 : 100, currency: 'PLN', email, source: null, expiresAt: Math.floor(Date.now() / 1000) + 600 });
+    expect(await hold(closed)).toEqual({ ok: false, reason: 'closed' });
+    expect(await hold(idOf(second))).toEqual({ ok: true, limited: true });
+    expect(await holds()).toEqual([idOf(second)]);
+  });
+});
+
+describe('free access with a coupon next to a card checkout', () => {
+  async function freeCoupon() {
+    await createProduct();
+    const code = `W541-${crypto.randomUUID().toUpperCase()}`;
+    couponId = (await db.from('coupons').insert({ code, discount_type: 'percentage', discount_value: 100, allowed_product_ids: [productId] })
+      .select('id').single().throwOnError()).data!.id;
+    return { email: await signIn(), couponCode: code };
+  }
+  const access = async () => (await db.from('user_product_access').select('id').eq('product_id', productId).throwOnError()).data!.length;
+
+  it('saves no card order after the access was given', async () => {
+    const { email, couponCode } = await freeCoupon();
+    const held = stop('beforeCreate');
+    const paid = card(email);
+    await held.reached(paid);
+    expect(await card(email, { couponCode })).toMatchObject({ status: 200, body: { freeAccess: true } });
+    held.open();
+    expect(await paid).toMatchObject(expiredAnswer);
+    expect(openSessions()).toEqual([]);
+    expect(await orders()).toEqual([]);
+    expect(await access()).toBe(1);
+  });
+
+  it('gives no access once a card checkout opened after it', async () => {
+    const { email, couponCode } = await freeCoupon();
+    const held = stop('beforeFreeGrant');
+    const free = card(email, { couponCode });
+    await held.reached(free);
+    const paid = await card(email);
+    expect(paid.status).toBe(200);
+    held.open();
+    expect(await free).toMatchObject(expiredAnswer);
+    expect(await access()).toBe(0);
+    expect(openSessions()).toEqual([idOf(paid)]);
+    expect((await db.from('coupons').select('current_usage_count').eq('id', couponId!).single().throwOnError()).data!.current_usage_count).toBe(0);
+  });
+});
+
+describe('the checkout claim', () => {
+  const claims = () => sql(`SELECT count(*) FROM private.checkout_claims WHERE product_id='${productId}'`);
+
+  it('is one row per account and product, gone with either of them', async () => {
+    await createProduct();
+    const email = await signIn();
+    for (let i = 0; i < 3; i++) expect((await card(email)).status).toBe(200);
+    expect(claims()).toBe('1');
+    const other = await signIn();
+    expect((await card(other)).status).toBe(200);
+    stripe.user = null;
+    expect((await card(address())).status).toBe(200);
+    expect(claims()).toBe('2');
+    await db.from('payment_transactions').delete().eq('product_id', productId).throwOnError();
+    await db.auth.admin.deleteUser(accounts.pop()!);
+    expect(claims()).toBe('1');
+    await db.from('products').delete().eq('id', productId).throwOnError();
+    expect(claims()).toBe('0');
+  });
+
+  it('is out of reach for visitors and signed-in buyers', async () => {
+    await createProduct();
+    const email = address();
+    const { data } = await db.auth.admin.createUser({ email, password: 'Checkout-claim-1', email_confirm: true });
+    accounts.push(data.user!.id);
+    const buyer = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    expect((await buyer.auth.signInWithPassword({ email, password: 'Checkout-claim-1' })).error).toBeNull();
+    for (const client of [anon, buyer]) {
+      const { error } = await client.rpc('claim_checkout', { p_user_id: data.user!.id, p_product_id: productId });
+      expect(error?.code).toBe('42501');
+    }
+    expect(sql(`SELECT bool_or(has_table_privilege(r, 'private.checkout_claims', p)) FROM unnest(ARRAY['anon','authenticated']) r,
+      unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p`)).toBe('f');
+    expect(sql(`SELECT relrowsecurity FROM pg_class WHERE oid='private.checkout_claims'::regclass`)).toBe('t');
   });
 });

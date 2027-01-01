@@ -172,6 +172,17 @@ export function ownCheckoutSessionId(clientSecret: unknown, token: unknown,
     ?? (owner.userId && !owner.renewal ? boundCheckoutSessionId(clientSecret, token, { userId: null, productId: owner.productId }) : null);
 }
 
+const accountSession = (id: string, userId: string, productId: string) =>
+  ({ id, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } });
+
+/** Makes this request the account's newest checkout of the product; `sessions` are the card payments saved before it. Null when the lookup fails. */
+export async function claimCheckout(supabase: ReturnType<typeof createAdminClient>, userId: string, productId: string) {
+  const { data, error } = await supabase.rpc('claim_checkout', { p_user_id: userId, p_product_id: productId });
+  if (error) return null;
+  const [{ claim, session_ids }] = data;
+  return { claim, sessions: session_ids.map(id => accountSession(id, userId, productId)) };
+}
+
 /** Card payments this account started for the product on any device, newest first; null when the lookup fails. Renewals have their own slot. */
 export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, userId: string,
   productId: string): Promise<{ id: string; orderId: string; pair: { clientSecret: string; bindingToken: string } }[] | null> {
@@ -181,7 +192,7 @@ export async function pendingAccountSessions(supabase: ReturnType<typeof createA
     .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (error || data.length !== count) return null;
   return data.flatMap(({ id: orderId, session_id: id }) => id
-    ? [{ id, orderId, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } }] : []);
+    ? [{ orderId, ...accountSession(id, userId, productId) }] : []);
 }
 
 /** The session whose seat, coupon use or sale unit counts as free for this buyer: the tab's while its order waits, else the newest on the account. */

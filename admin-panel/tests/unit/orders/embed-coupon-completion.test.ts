@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { PENDING_GUEST_EMAIL } from '@/lib/orders/guest-email';
 
 interface CouponCheckResult {
   valid: boolean;
@@ -116,17 +117,18 @@ async function preparePayment(form: boolean): Promise<string> {
   const verified = await db.rpc('verify_coupon', { code_param: code, product_id_param: productId,
     customer_email_param: form ? email : undefined, currency_param: 'PLN' });
   expect(verified.error).toBeNull(); expect(verified.data).toMatchObject({ valid: true });
-  if (form) {
-    const placed = await db.rpc('place_order', {
-      p_order: { payment_provider: 'stripe', product_id: productId, customer_email: email,
-        session_id: session, coupon_id: couponId, currency: 'PLN' },
-      p_lines: [{ product_id: productId, item_type: 'main_product', product_name: 'Embedded course',
-        quantity: 1, unit_price: 100, total_price: 100, discounted_total: 90,
-        currency: 'PLN', tax_behavior: 'inclusive', vat_rate: 0, vat_exempt: true }],
-    });
-    expect(placed.error).toBeNull(); expect(placed.data).toMatchObject({ success: true });
-  }
+  if (form) await place(session, email);
   return session;
+}
+async function place(session: string, customer: string): Promise<void> {
+  const placed = await db.rpc('place_order', {
+    p_order: { payment_provider: 'stripe', product_id: productId, customer_email: customer,
+      session_id: session, coupon_id: couponId, currency: 'PLN' },
+    p_lines: [{ product_id: productId, item_type: 'main_product', product_name: 'Embedded course',
+      quantity: 1, unit_price: 100, total_price: 100, discounted_total: 90,
+      currency: 'PLN', tax_behavior: 'inclusive', vat_rate: 0, vat_exempt: true }],
+  });
+  expect(placed.error).toBeNull(); expect(placed.data).toMatchObject({ success: true });
 }
 async function expectCompleted(session: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -207,6 +209,7 @@ describe('completion reservation constraints', () => {
 describe('limit per person on a session held without an address', () => {
   async function held(): Promise<string> {
     const session = sessionId();
+    await place(session, PENDING_GUEST_EMAIL);
     const hold = await db.rpc('hold_checkout_session', { p_session_id: session, p_product_id: productId, p_coupon_id: couponId,
       p_quantity: 1, p_unit_price: 100, p_currency: 'PLN', p_email: null, p_source: null,
       p_expires_at: new Date(Date.now() + 3600_000).toISOString(), p_store: true });

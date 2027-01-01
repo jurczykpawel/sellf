@@ -104,10 +104,11 @@ describe('coupon hold of a payment session', () => {
   });
 
   it('gives the last use to one of two parallel holds', async () => {
-    const { course, code } = await setup();
+    const { course, code, open } = await setup();
+    const opened = [await open(), await open()].map(({ body }) => body.checkoutSessionId);
     const hold = (session: string) => db.rpc('hold_checkout_session', { p_session_id: session, p_product_id: course.id, p_coupon_id: code.id, p_quantity: 1,
       p_unit_price: 100, p_currency: 'PLN', p_email: mail('par'), p_source: `ip:${network()}`, p_expires_at: new Date(Date.now() + 3600_000).toISOString() });
-    const results = await Promise.all([hold(`cs_test_a${code.code}`), hold(`cs_test_b${code.code}`)]);
+    const results = await Promise.all(opened.map(hold));
     expect(results.map(r => r.data?.ok).sort()).toEqual([false, true]);
     expect(await holds('coupon_id', code.id)).toHaveLength(1);
   });

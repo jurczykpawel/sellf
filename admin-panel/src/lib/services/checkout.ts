@@ -2,6 +2,7 @@ import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { COUPON_REJECTED_CODE, COUPON_REJECTED_MESSAGE } from '@/lib/coupons/rejection-limit';
+import { CHECKOUT_EXPIRED } from '@/lib/checkout/request-error';
 import { holdCheckout, saleUnitsRefusal, SALE_UNITS_CODE } from '@/lib/checkout/holds';
 import { getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createClient } from '@/lib/supabase/server';
@@ -254,6 +255,7 @@ export class CheckoutService {
         // The embed has no "Pay" step on our side: the session holds from the start.
         const held = await hold(sessionId, expiresAt, await getRateLimitIdentifier());
         if (held.ok) return null;
+        if (held.reason === 'closed') return { ok: false, status: 409, ...CHECKOUT_EXPIRED };
         return held.reason === 'sale'
           ? { ok: false, status: 409, error: saleUnitsRefusal(held.left ?? 0).error, code: SALE_UNITS_CODE }
           : { ok: false, status: HTTP_STATUS.BAD_REQUEST, error: COUPON_REJECTED_MESSAGE, code: COUPON_REJECTED_CODE };
