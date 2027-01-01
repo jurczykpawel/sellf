@@ -22,7 +22,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { checkRenewal, renewalRef, renewalRequest, savedRenewal } from '@/lib/orders/renewal-checkout';
 import type { RenewalOffer } from '@/lib/orders/renewal-checkout';
 import { bumpOfferCookie } from '@/lib/orders/bump-offer';
-import { claimCheckout, holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { claimCheckout, holdingSessionId, ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession, releaseCheckoutSessions } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
 import { CHECKOUT_EXPIRED, CHECKOUT_UPDATE_IN_PROGRESS } from '@/lib/checkout/request-error';
 import { isStripeTaxNotConfiguredError } from '@/lib/stripe/tax-errors';
@@ -249,12 +249,9 @@ export async function POST(request: NextRequest) {
       claim = claimed.claim;
       const released = await releasePreviousSession();
       if (released) return released;
-      for (const { id, pair } of claimed.sessions) {
-        if (id === ownSessionId) continue; // Closed above.
-        const waiting = await releaseCheckoutSession(dataClient, pair, false, id);
-        if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code,
-          cardSession: waiting.status === 409 ? pair : undefined }, { status: waiting.status });
-      }
+      const waiting = await releaseCheckoutSessions(dataClient, claimed.sessions.filter(({ id }) => id !== ownSessionId));
+      if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code, cardSession: waiting.cardSession },
+        { status: waiting.status });
       return refuseOwned();
     };
 

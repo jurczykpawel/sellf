@@ -178,17 +178,23 @@ const accountSession = (id: string, userId: string | null, productId: string) =>
   ({ id, pair: { clientSecret: id, bindingToken: signCheckoutBinding({ stripeObjectId: id, userId, productId }) } });
 
 /** Orders use normalize_purchase_contact on write. The placeholder never identifies a buyer. */
-export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string, guestsOnly = false) {
+function confirmedCheckoutEmail(user: User) {
   const email = user.email_confirmed_at && user.email?.trim().toLowerCase();
+  return email && email !== PENDING_GUEST_EMAIL ? email : null;
+}
+
+export async function pendingAccountSessions(supabase: ReturnType<typeof createAdminClient>, user: User, productId: string, guestsOnly = false) {
+  const email = confirmedCheckoutEmail(user);
   const query = supabase.from('payment_transactions').select('id, session_id, user_id', { count: 'exact' })
     .eq('product_id', productId).eq('status', 'pending')
     .like('session_id', 'cs\\_%').is('metadata->sellf_renewal', null);
-  if (!email || email === PENDING_GUEST_EMAIL) {
+  if (!email) {
     if (guestsOnly) return [];
     query.eq('user_id', user.id);
   } else if (guestsOnly) query.is('user_id', null).eq('customer_email', email);
   else query.or(`user_id.eq.${user.id},and(user_id.is.null,customer_email.eq.${JSON.stringify(email)})`);
-  const { data, error, count } = await query.order('created_at', { ascending: false }).order('id', { ascending: false });
+  const { data, error, count } = await query.order('user_id', { nullsFirst: false })
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (error || data.length !== count) return null;
   return data.flatMap(({ id: orderId, session_id: id, user_id }) => id
     ? [{ orderId, ...accountSession(id, user_id, productId) }] : []);
@@ -223,4 +229,40 @@ export async function releaseCheckoutSession(
   });
   if (!stripe) return { status: 503, error: 'Payment system not configured' };
   return checkoutExpirationProblem(await expireBoundCheckoutSession(stripe, supabase, previous, cancelAction, ownSessionId));
+}
+
+/** Close a batch together, but report refusals in checkout order, regardless of Stripe response times. */
+export async function releaseCheckoutSessions(db: ReturnType<typeof createAdminClient>,
+  sessions: ReturnType<typeof accountSession>[], signedIn = true) {
+  for (let i = 0; i < sessions.length; i += 5) {
+    const results = await Promise.all(sessions.slice(i, i + 5).map(async ({ id, pair }) => {
+      const problem = await releaseCheckoutSession(db, pair, false, id);
+      return problem && { ...problem, cardSession: signedIn && problem.status === 409 ? pair : undefined };
+    }));
+    const first = results.find(Boolean);
+    if (first) return first;
+  }
+  return null;
+}
+
+/** A guest may have supplied the address after the account opened its form. Settlement attaches the account
+ * to the order, but the original checkout identity and the time of this order's grant stay on the row. */
+export async function guestPaymentAtPay(db: ReturnType<typeof createAdminClient>, user: User, productId: string, sessionId: string) {
+  const email = confirmedCheckoutEmail(user);
+  if (!email) return null;
+  const unavailable = { status: 503, error: 'Order unavailable' };
+  const guests = await pendingAccountSessions(db, user, productId, true);
+  if (!guests) return unavailable;
+  const waiting = await releaseCheckoutSessions(db, guests);
+  if (waiting) return waiting;
+  const { data: current } = await db.from('payment_transactions').select('created_at').eq('session_id', sessionId).single();
+  if (!current) return unavailable;
+  const { data, error } = await db.from('payment_transactions').select('session_id')
+    .eq('product_id', productId).eq('status', 'completed').eq('user_id', user.id).eq('customer_email', email)
+    .like('session_id', 'cs\\_%').eq('metadata->>user_id', '')
+    .gte(`access_terms->"${user.id}:${productId}"->>grantedAt`, current.created_at)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) return unavailable;
+  return data?.session_id ? { status: 409, code: CHECKOUT_PAYMENT_PAID, error: 'Check the previous payment',
+    cardSession: accountSession(data.session_id, null, productId).pair } : null;
 }

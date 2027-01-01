@@ -24,8 +24,10 @@ async function pay(page: Page, card: string) {
   await clickNativeCheckoutPay(page);
 }
 
-for (const restart of [false, true]) {
-  test(`guest signs in during bank approval and ${restart ? 'starts over' : 'approves the guest payment'}`, async ({ page, baseURL }) => {
+for (const scenario of ['approve', 'restart', 'early']) {
+  const restart = scenario === 'restart', early = scenario === 'early';
+  test(early ? 'account clicks Pay after a guest starts bank approval'
+    : `guest signs in during bank approval and ${restart ? 'starts over' : 'approves the guest payment'}`, async ({ page, baseURL }) => {
     const stripe = testStripe();
     const slug = `guest-sign-in-${randomUUID()}`, email = `${slug}@example.com`;
     const path = `/pl/checkout/${slug}`;
@@ -38,6 +40,23 @@ for (const restart of [false, true]) {
       await acceptAllCookies(page);
       await page.goto(path);
       const guest = await (await startNativeCheckout(page)).json();
+      const other = await browser.newPage({ baseURL });
+      await acceptAllCookies(other);
+      const signIn = async () => {
+        const sent = await other.request.post('/api/auth/magic-link', { data: { email, flow: 'login', locale: 'pl', captchaToken: 'local-fixture' } });
+        expect(sent.status()).toBe(200);
+        const mail = await waitForEmail(email, { timeout: 30000 });
+        const link = extractMagicLink(mail.HTML || mail.Text || '');
+        expect(link).toBeTruthy();
+        await openMagicLink(other, link!);
+      };
+      if (early) {
+        await signIn();
+        const opened = other.waitForResponse('**/api/create-payment-intent');
+        await other.goto(path);
+        expect((await opened).status()).toBe(200);
+        await waitForNativeCheckoutReady(other);
+      }
       await page.locator('#checkoutEmail').fill(email);
       await pay(page, '4000002760003184');
       const approval = () => page.frames().find(frame => frame.url().startsWith('https://testmode-acs.stripe.com/'));
@@ -47,21 +66,16 @@ for (const restart of [false, true]) {
       if (!intent || typeof intent === 'string') throw new Error('Missing payment');
       expect(intent.status).toBe('requires_action');
 
-      const other = await browser.newPage({ baseURL });
-      await acceptAllCookies(other);
-      const sent = await other.request.post('/api/auth/magic-link', { data: { email, flow: 'login', locale: 'pl', captchaToken: 'local-fixture' } });
-      expect(sent.status()).toBe(200);
-      const mail = await waitForEmail(email, { timeout: 30000 });
-      const link = extractMagicLink(mail.HTML || mail.Text || '');
-      expect(link).toBeTruthy();
-      await openMagicLink(other, link!);
-      const check = other.waitForResponse('**/api/create-payment-intent');
-      await other.goto(path);
+      if (!early) await signIn();
+      const check = other.waitForResponse(early ? '**/api/update-payment-metadata' : '**/api/create-payment-intent');
+      if (early) await pay(other, '4242424242424242');
+      else await other.goto(path);
       const response = await check;
       expect(response.status()).toBe(409);
       expect(await response.json()).toMatchObject({ code: 'CHECKOUT_PAYMENT_ACTION',
         cardSession: { clientSecret: original.id, bindingToken: guest.bindingToken } });
       await expect(other.getByRole('heading', { name: 'Sprawdzamy płatność' })).toBeVisible();
+      await expect(other.getByRole('button', { name: 'Zacznij od nowa' })).toBeVisible();
       let paid = original.id;
       if (restart) {
         const opened = other.waitForResponse(r => r.url().endsWith('/api/create-payment-intent') && !r.request().postDataJSON().expireOnly);
@@ -83,10 +97,12 @@ for (const restart of [false, true]) {
       expect((await db.from('user_product_access').select('user_id').eq('product_id', product!.id).throwOnError()).data)
         .toEqual([{ user_id: userId }]);
       const sessions = await Promise.all((await orders()).map(row => stripe.checkout.sessions.retrieve(row.session_id!)));
-      expect(sessions).toHaveLength(restart ? 2 : 1);
+      expect(sessions).toHaveLength(restart || early ? 2 : 1);
       const successful = sessions.filter(session => session.payment_status === 'paid');
       expect(successful.map(session => session.id)).toEqual([paid]);
       expect(successful[0]).toMatchObject({ amount_total: 2000, currency: 'pln', livemode: false });
+      await (restart ? other : page).waitForURL(url => url.pathname.endsWith('/payment-status')
+        && url.searchParams.get('session_id') === paid, { timeout: 60000 });
       console.log('Paid once', successful[0].payment_intent, 'guest', intent.id);
     } finally {
       await browser.close();

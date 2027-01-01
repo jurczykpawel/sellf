@@ -1211,7 +1211,7 @@ export default function PaidProductForm({ renewal, onRenewalRefused, product: ba
                 bindingToken={bindingToken || undefined}
                 sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
-                onConfirmationUnknown={(message, code) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, message, code })}
+                onConfirmationUnknown={(message, code, card) => setPaymentCheck({ userId: account ?? null, clientSecret, bindingToken, ...card, message, code })}
                 pricing={pricing}
                 onTaxQuote={setQuoteWithTax}
                 paymentMethodOrder={paymentMethodOrder}

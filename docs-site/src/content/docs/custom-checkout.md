@@ -131,6 +131,10 @@ A signed-in buyer pays for one order of a product at a time. If they open its ch
 
 If you start as a guest and sign in on another device, Sellf also checks your guest payment for the same product when the order already contains your account’s confirmed email address. If the bank is waiting for approval, approve the payment on the first device or choose **Start over** on the second. Checkout then waits for Stripe to close the first attempt.
 
+In standard checkout, Sellf checks again when you click **Pay**. This also covers a guest payment that started after you opened the form on your account. While the guest order is unpaid, your account sees only the payment status.
+
+For a seat, coupon or promotional price, Sellf first checks the reservation in the current tab. If there is none, it checks the newest checkout on your account before any guest checkout.
+
 When the buyer returns to the tab, checkout checks the payment again. After 90 seconds, checkout asks Stripe to close the attempt only if a fresh check shows that the bank still needs approval. Retrying with the same cart after a temporary error does not cancel that approval.
 
 While the bank waits for approval, changing the cart or choosing **Start over** asks Stripe to cancel the attempt at once. Checkout shows a message while cancellation is in progress. The buyer can pay again once Stripe confirms closure. If the bank is already processing the payment, checkout waits for the result. If the bank refuses it, the form returns with a message that the payment did not go through and nothing was charged.

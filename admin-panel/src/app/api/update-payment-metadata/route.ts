@@ -17,7 +17,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { assertStripeObjectOwnership } from '@/lib/api/ownership';
 import { checkRenewal } from '@/lib/orders/renewal-checkout';
-import { checkoutExpirationProblem, expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { checkoutExpirationProblem, expireBoundCheckoutSession, guestPaymentAtPay } from '@/lib/stripe/checkout-expiration';
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { prepareBuyerTaxIdentity } from '@/lib/stripe/buyer-tax-check';
@@ -387,6 +387,10 @@ export async function POST(request: NextRequest) {
       }
       return null;
     };
+    if (sessionUser && isCheckoutSession && !isSubscription && !renewal) {
+      const waiting = await guestPaymentAtPay(createAdminClient(), sessionUser, productId, stripeObjectId);
+      if (waiting) return NextResponse.json({ success: false, ...waiting }, { status: waiting.status });
+    }
     const refusal = await checkBeforePayment();
     if (refusal) return refusal;
     // "Pay" holds the limited code and sale units for this session, until the session ends.

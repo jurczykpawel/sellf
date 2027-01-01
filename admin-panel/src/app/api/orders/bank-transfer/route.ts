@@ -30,7 +30,7 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttributio
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { paymentModeProblem } from '@/lib/orders/payment-mode';
-import { ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import { ownCheckoutSessionId, pendingAccountSessions, releaseCheckoutSessions } from '@/lib/stripe/checkout-expiration';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkoutUser } from '@/lib/checkout/checkout-user';
@@ -191,13 +191,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
     }
     // One payment per order: the card session is settled before the order exists and takes a seat.
-    for (const [id, session] of cards) {
-      const waiting = await releaseCheckoutSession(db, session, false, id);
-      if (waiting) return NextResponse.json({
-        error: waiting.error, code: waiting.code,
-        cardSession: waiting.status === 409 && user ? session : undefined,
-      }, { status: waiting.status, headers: { 'Cache-Control': 'no-store' } });
-    }
+    const waiting = await releaseCheckoutSessions(db, Array.from(cards, ([id, pair]) => ({ id, pair })), !!user);
+    if (waiting) return NextResponse.json({ error: waiting.error, code: waiting.code, cardSession: waiting.cardSession },
+      { status: waiting.status, headers: { 'Cache-Control': 'no-store' } });
     // Counted last, so a form that fails a check uses up nobody's allowance.
     const network = await getRateLimitIdentifier();
     for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {

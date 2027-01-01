@@ -130,6 +130,10 @@ Zalogowany kupujący płaci naraz za jedno zamówienie danego produktu. Gdy pła
 
 Jeśli zaczniesz jako gość i zalogujesz się na innym urządzeniu, Sellf sprawdzi też płatność gościa za ten sam produkt, o ile w zamówieniu jest już potwierdzony adres e-mail Twojego konta. Gdy bank czeka na zgodę, możesz zatwierdzić płatność na pierwszym urządzeniu albo wybrać **Zacznij od nowa** na drugim. Wtedy kasa poczeka, aż Stripe zamknie pierwszą próbę.
 
+W zwykłej kasie Sellf sprawdza płatność ponownie, gdy klikasz **Zapłać**. Dzięki temu rozpozna też płatność gościa rozpoczętą już po otwarciu formularza na koncie. Dopóki zamówienie gościa jest nieopłacone, na koncie widać tylko stan płatności.
+
+Przy sprawdzaniu miejsca, kuponu lub ceny promocyjnej pierwszeństwo ma rezerwacja w bieżącej karcie przeglądarki. Jeśli jej nie ma, Sellf sprawdza najpierw najnowszą kasę konta, a dopiero potem kasę gościa.
+
 Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi Stripe o zamknięcie próby tylko wtedy, gdy kolejne sprawdzenie potwierdzi, że bank nadal czeka na zgodę. Ponowienie po chwilowym błędzie z tym samym koszykiem nie anuluje tej zgody.
 
 Gdy bank czeka na zgodę, zmiana koszyka lub wybranie **Zacznij od nowa** od razu wysyła do Stripe prośbę o anulowanie próby. Podczas anulowania kasa wyświetla komunikat. Kupujący może zapłacić ponownie, gdy Stripe potwierdzi zamknięcie. Jeśli bank już przetwarza płatność, kasa czeka na wynik. Gdy bank odmówi, formularz wróci z informacją, że płatność nie doszła do skutku i pieniądze nie zostały pobrane.

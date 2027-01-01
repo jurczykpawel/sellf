@@ -34,6 +34,7 @@ import { paymentElementWallets } from '@/lib/checkout/payment-element-wallets';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { PricingResult } from '@/hooks/usePricing';
 import type { TaxMode } from '@/lib/actions/shop-config';
+import type { RememberedCheckoutSession } from '@/lib/checkout/remembered-session';
 import type { RenewalRefusal } from '@/lib/orders/renewal-checkout';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 
@@ -98,7 +99,7 @@ interface CustomPaymentFormProps {
   clientSecret?: string;
   bindingToken?: string;
   sessionDeadline?: number;
-  onConfirmationUnknown?: (message?: string, code?: string) => void;
+  onConfirmationUnknown?: (message?: string, code?: string, card?: RememberedCheckoutSession) => void;
   onConfirmationChange?: (pending: boolean) => void;
   onProcessingChange?: (processing: boolean) => void;
   pricing: PricingResult;
@@ -462,9 +463,9 @@ export default function CustomPaymentForm({
         if (!updateResponse.ok) {
           // Any failure stops the payment: the details must be stored before confirming.
           const errorBody = await updateResponse.json().catch(() => ({}));
-          if (onRenewalRefused && onConfirmationUnknown && needsPaymentCheck(errorBody.code)) {
+          if ((onRenewalRefused || errorBody.cardSession) && onConfirmationUnknown && needsPaymentCheck(errorBody.code)) {
             setIsProcessing(false);
-            return onConfirmationUnknown(undefined, errorBody.code);
+            return onConfirmationUnknown(undefined, errorBody.code, errorBody.cardSession);
           }
           if (onRenewalRefused && errorBody.code?.startsWith('renewal_')) {
             setIsProcessing(false);
