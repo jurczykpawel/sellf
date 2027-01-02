@@ -3773,6 +3773,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -3848,6 +3852,10 @@ export type Database = {
           product_type?: string
           recurring_price?: number | null
           refund_period_days?: number | null
+          renewal_after_sale?: boolean
+          renewal_duration_days?: number | null
+          renewal_enabled?: boolean
+          renewal_price?: number | null
           sale_price?: number | null
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
@@ -3923,6 +3931,10 @@ export type Database = {
           product_type?: string
           recurring_price?: number | null
           refund_period_days?: number | null
+          renewal_after_sale?: boolean
+          renewal_duration_days?: number | null
+          renewal_enabled?: boolean
+          renewal_price?: number | null
           sale_price?: number | null
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
@@ -4753,6 +4765,27 @@ export type Database = {
           terms_of_service_url?: string | null
           updated_at?: string
           vat_exempt_note?: string | null
+        }
+        Relationships: []
+      }
+      shop_logo: {
+        Row: {
+          hash: string
+          only_row: boolean
+          png_base64: string
+          updated_at: string
+        }
+        Insert: {
+          hash: string
+          only_row?: boolean
+          png_base64: string
+          updated_at?: string
+        }
+        Update: {
+          hash?: string
+          only_row?: boolean
+          png_base64?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -5987,6 +6020,10 @@ export type Database = {
         }
         Returns: Json
       }
+      access_renewal_offer: {
+        Args: { p_product_id: string; p_user_id: string }
+        Returns: Json
+      }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean
@@ -6721,6 +6758,13 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_checkout: {
+        Args: { p_product_id: string; p_user_id: string }
+        Returns: {
+          claim: string
+          session_ids: string[]
+        }[]
+      }
       claim_first_admin: {
         Args: { p_admin_email: string; p_user_id: string }
         Returns: boolean
@@ -7327,6 +7371,7 @@ export type Database = {
       grant_free_for_user: {
         Args: {
           coupon_code_param?: string
+          p_checkout_claim?: string
           p_request_id?: string
           p_user_id: string
           product_slug_param: string
@@ -7554,6 +7599,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -7956,6 +8005,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -8046,6 +8099,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -8148,6 +8205,10 @@ export type Database = {
           product_type: string
           recurring_price: number | null
           refund_period_days: number | null
+          renewal_after_sale: boolean
+          renewal_duration_days: number | null
+          renewal_enabled: boolean
+          renewal_price: number | null
           sale_price: number | null
           sale_price_until: string | null
           sale_quantity_limit: number | null
@@ -8849,6 +8910,10 @@ export type Database = {
           p_start_date: string
         }
         Returns: undefined
+      }
+      set_shop_logo: {
+        Args: { p_performed_by: string; p_png_base64: string }
+        Returns: string
       }
       set_webhook_endpoint_scoping: {
         Args: { p_endpoint_id: string; p_mode: string; p_product_ids: string[] }

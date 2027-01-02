@@ -1,4 +1,4 @@
-/** Export and return point outlast the API role limit. Needs a clean 12.6 `sellf-kb2` stack. */
+/** Export and return point outlast the API role limit. Needs a clean `sellf-kb2` at the previous release, stack. */
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { pair, returnListed } from './fixtures/database-return';
 
 const source = readFileSync('scripts/upgrade.sh', 'utf8');
 const fn = (name: string) => source.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}`, 'm'))![0];
@@ -109,20 +110,21 @@ describe.skipIf(process.env.SELLF_RETURN_TEST !== 'sellf-kb2')('copy longer than
   }, 120_000);
 
   // Runs last: it upgrades the stack and returns it. The earlier exports stand for an interrupted update.
-  it('creates the return point under the limit, restores 12.6 and leaves apply_migration unchanged', async () => {
+  it('creates the return point under the limit, restores the previous release and leaves apply_migration unchanged', async () => {
     await limit('1s');
     psql(`alter function public.apply_migration(text,text,text) reset statement_timeout`);
     const before = definition();
     const out = await shell(`APPLIED=$(migration_rpc get_migration_status '{}')
-      PENDING_MIGRATIONS=(20261225090000_release_2026_12_7) MIGRATION_PENDING_COUNT=1 DB_RETURN=true
+      PENDING_MIGRATIONS=(${pair.toMigration}) MIGRATION_PENDING_COUNT=1 DB_RETURN=true
       BATCH_FILE="$TMP_DIR/batch.sql" PAYLOAD_FILE="$TMP_DIR/payload.json" LAST_MIGRATION=\${PENDING_MIGRATIONS[0]}
       build_migration_batch "$BATCH_FILE" "$LAST_MIGRATION" && with_return_point && apply_with_backup || echo failed`);
     expect(out).not.toMatch(/Retrying|failed/);
     expect(definition()).toBe(before);
     const headers = { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' };
+    await returnListed(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
     const returned = await fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/sellf_return`, { method: 'POST', headers, body: '{"preview":false}' });
     expect(await returned.json()).toEqual({ restored: true });
-    expect(psql(`select max(version) from supabase_migrations.schema_migrations`)).toBe('20261222120000');
+    expect(psql(`select max(version) from supabase_migrations.schema_migrations`)).toBe(pair.fromVersion);
     expect(definition()).toBe(before);
   }, 300_000);
 });

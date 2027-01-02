@@ -17,7 +17,12 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ shownUnitPrice, onPriceChange, consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
+type CardSession = { clientSecret: string; bindingToken: string };
+export default function BankTransferForm({ cardSession, onCardAnswer, shownUnitPrice, onPriceChange, consent, onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, moduleErrors, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, shownBumpOffers, onBumpOffersEnded, couponCode, fields, values, onValuesChange }: {
+  /** The card session this tab started, sent with the order so the server settles it first. */
+  cardSession?(): Promise<CardSession | undefined>;
+  /** True when the page takes over: the card payment has to be checked first. */
+  onCardAnswer?(card: CardSession, status: number, code?: string): boolean;
   shownUnitPrice: number; onPriceChange(price: number): void;
   onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
@@ -45,14 +50,18 @@ export default function BankTransferForm({ shownUnitPrice, onPriceChange, consen
     setFieldErrors(answers.ok ? {} : answers.errors);
     if (emailProblem || !modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
     setBusy(true); setError('');
+    let card: CardSession | undefined;
     try {
       const attribution = await readBrowserAttribution();
+      card = await cardSession?.();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        shownUnitPrice, saleSoldOut: saleSoldOut || undefined,
+        shownUnitPrice, saleSoldOut: saleSoldOut || undefined, cardSession: card,
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, shownBumpOffers, couponCode,
         customFieldValues: values, termsAccepted: accepted, deliveryConsent: consent?.accepted, captchaToken: captcha.token, locale, attribution,
       }) });
       const result = await response.json();
+      const checked = response.status === 409 && result.cardSession ? result.cardSession : card;
+      if (checked && onCardAnswer?.(checked, response.status, result.code)) return;
       // Server module errors (422) land in the fields, the same way as in the online payment.
       if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
@@ -64,9 +73,13 @@ export default function BankTransferForm({ shownUnitPrice, onPriceChange, consen
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.
       window.location.assign(new URL(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`, window.location.origin));
-    } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }
+    } catch {
+      // No answer: the card session may be closed already.
+      if (card) onCardAnswer?.(card, 0);
+      setError(t('orderError')); captcha.reset(); setBusy(false);
+    }
   }
-  return <form onSubmit={submit} className="space-y-4 mt-4">
+  return <form onSubmit={submit} className="space-y-4 my-4">
     <label className="block">Email<input type="email" aria-invalid={fixing && !!emailProblem} aria-describedby={fixing && emailProblem ? 'transfer-email-error' : undefined} required readOnly={lockedEmail} value={email} onChange={e => onEmailChange(e.target.value)} className="block w-full rounded-lg border border-sf-border bg-sf-input p-3" /></label>
     {fixing && emailProblem && <p id="transfer-email-error" role="alert" className="text-sf-danger">{ct(emailProblem === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat')}</p>}
     <CustomCheckoutFieldsForm fields={fields} values={values} onChange={next => {

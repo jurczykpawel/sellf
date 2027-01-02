@@ -116,6 +116,76 @@ Pola rozliczenia subskrypcji (`recurring_price`, `billing_interval`, `billing_in
 
 `categories`, `tags` i `bundleItemIds` są obsługiwanymi polami relacji, zapisywanymi osobno od wiersza produktu. Nie są polami nieznanymi. Pozostałe endpointy mają własne reguły walidacji.
 
+## Kurs i wersja produktu
+
+Produkt z `content_delivery_type: "content"` może mieć kurs: sekcje, lekcje i materiały. Każdy materiał należy do jednej lekcji; `content_items` zostaje płaską listą w kolejności kursu.
+
+| Adres | Uprawnienia | Odpowiedź |
+|---|---|---|
+| `GET /products/{id}/course` | `products:read` | `updated_at`, `sections` (`[]` bez kursu) i wszystkie materiały, także nieaktywne, jako `id`, `title`, `type`, `is_active`, `order` |
+| `PATCH /products/{id}/course` | `products:write` (obejmuje odczyt) | nowe `updated_at` oraz liczby `sections`, `lessons`, `items` |
+
+Treść `PATCH` to `expected_updated_at` (tekst przepisany z ostatniej odpowiedzi) i od 1 do 100 operacji `ops`, wykonywanych po kolei. Jedna odrzucona operacja oznacza, że nic się nie zapisuje. Dodanie lekcji na koniec sekcji:
+
+```bash
+curl -X PATCH https://twoja-domena.pl/api/v1/products/UUID_PRODUKTU/course \
+  -H "Authorization: Bearer sf_live_REPLACE" -H "Content-Type: application/json" \
+  -d '{"expected_updated_at":"2026-05-04T10:00:00.123456+00:00","ops":[
+    {"op":"add_lesson","section_id":"podstawy","before_id":null,
+     "lesson":{"id":"paleta","title":"Paleta kolorów","item_ids":["film-10"]},
+     "items":[{"id":"film-10","type":"video_embed","title":"Dobór kolorów","is_active":true,
+               "config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}'
+```
+
+Operacje: `organize` (zamienia płaską listę w kurs: `sections` i `item_titles`), `add_section`, `rename_section`, `add_lesson`, `rename_lesson`, `add_item`, `edit_item`, `move_section`, `move_lesson`, `move_item`, `remove_item`, `remove_lesson`, `remove_section` (tylko puste; ostatnią sekcję usuwa `flatten`) i `flatten` (samodzielnie; usuwa układ, zostawia materiały). Po ostatniej operacji każda lekcja musi mieć materiał. Pola każdej opisuje `/api/v1/openapi.json`.
+
+| Status | Znaczenie |
+|---|---|
+| 400 | `error.details` wskazuje pole, na przykład `ops.0.lesson.item_ids.1: ["unknown_item"]` |
+| 404 | nie ma takiego produktu |
+| 409 | `error.details.reason[0]` to `stale_product` (`error.details.updated_at[0]` może zawierać aktualną wersję) albo `not_content_delivery` (najpierw sprawdź typ dostarczania produktu) |
+| 413 | treść żądania większa niż 1 MiB (sam kurs może mieć do 768 KiB, powyżej 400) |
+
+**Po 409 `stale_product` albo utracie odpowiedzi:** odczytaj kurs ponownie. Lista materiałów nie zawiera ich treści, więc teksty i linki porównaj z `content_config` z `GET /products/{id}`. Jeśli Twoja zmiana już tam jest, zakończ. W przeciwnym razie porównaj to, co chcesz zmienić, z poprzednim odczytem i wyślij z nowym `updated_at` tylko to, co nie nadpisuje nowszej pracy. Nie ponawiaj w ciemno.
+
+`PATCH /products/{id}` przyjmuje to samo `expected_updated_at` i odpowiada tym samym 409. Bez niego zmiana `content_config` kursu albo ustawień przedłużenia zwraca **400** (`error.details.expected_updated_at`), a pozostałe pola zapisują się jak dotąd. `content_config` bez klucza `sections` nigdy nie usuwa układu (**400**, `error.details["content_config.sections"]`). Aby go usunąć, wywołaj `flatten` albo wyślij cały `content_config` z `"sections": []` i aktualnym `expected_updated_at`; zapisany produkt nie ma wtedy klucza `sections`. Do usunięcia układu produkt z kursem zostaje przy dostarczaniu treści.
+
+W panelu, gdy ktoś zmienił produkt w czasie edycji, zapis się nie wykona, komunikat to wyjaśni, a wpisane zmiany zostaną w formularzu.
+
+## Przedłużenie dostępu po wygaśnięciu
+
+Ustawienia płatnego przedłużenia zapiszesz przez `POST /products` lub `PATCH /products/{id}`, a odczytasz przez
+`GET /products/{id}`. W MCP służą do tego `create_product`, `update_product` i `get_product`. Ustawienia widzi tylko sprzedawca.
+
+Przykładowo darmowe nagranie daje 30 dni dostępu, a sprzedaż już się skończyła. Aby po wygaśnięciu umożliwić
+przedłużenie za 49 zł na kolejne 30 dni, wyślij poniższy PATCH. Wstaw dokładną wartość `updated_at` z ostatniego odczytu.
+
+```json
+{
+  "expected_updated_at": "2026-05-04T10:00:00.123456+00:00",
+  "renewal_enabled": true,
+  "renewal_price": 49,
+  "renewal_duration_days": null,
+  "renewal_after_sale": true
+}
+```
+
+Oba przełączniki mają domyślnie wartość `false`, a cena i okres przedłużenia `null`. Wyślij `null`, aby przywrócić
+bieżącą cenę produktu (z aktywną promocją) lub domyślny okres (`auto_grant_duration_days`). Podaj cenę w głównych
+jednostkach waluty, z uwzględnieniem jej minimum i liczby miejsc po przecinku, maksymalnie 99 999 999.
+Darmowy produkt wymaga płatnej ceny `renewal_price`. Zarówno domyślny okres, jak i okres przedłużenia muszą wynosić 1–3650 dni. Bez własnej ceny przedłużenia
+te same granice obowiązują zapisaną `sale_price`, także po końcu lub wyprzedaniu promocji. Dopóki darmowy produkt jest
+w sprzedaży, klient odbiera go za darmo i nie dostaje oferty przedłużenia. Sam okres z nieopłaconego przelewu nie daje do niej prawa.
+
+Wybierz produkt jednorazowy o stałej cenie. Wykluczone są wydarzenia, subskrypcje, napiwki, dowolna kwota,
+całe pakiety oraz profile kasy z wieloma sztukami lub uczestnikami. Składnik pakietu może mieć własny wygasły dostęp.
+Oferta dotyczy tylko potwierdzonego konta, na którym dostęp wygasł. Odebranie dostępu lub otwarty spór blokuje przedłużenie.
+`renewal_after_sale` uchyla tylko ograniczenie `available_until`. Produkt musi być aktywny, poza archiwum i po rozpoczęciu sprzedaży.
+
+PATCH każdego z czterech pól wymaga `expected_updated_at`. Brak wersji zwraca **400**, a nieaktualna wersja **409**.
+Sellf sprawdza wynik także przy zmianie samej ceny bazowej, waluty lub okresu. Niedozwolone połączenie zwraca **400**
+z nazwą pola w `error.details`. Po ustawieniu `renewal_enabled` na `false` zapisane wartości pozostają nieaktywne.
+
 ## Usuwanie produktów i archiwum
 
 W panelu otwórz **Produkty**, a potem wybierz filtr **Archiwum**, aby zobaczyć zakończone oferty. Usunięcie produktu z historią przenosi go do archiwum. Przywrócenie pozostawia go nieaktywnym; sprawdź ustawienia i włącz sprzedaż osobno. Kupujący zachowują nadany dostęp. Aby włączyć przywrócony produkt, kliknij **Nieaktywny** na liście produktów albo ustaw fokus na tym przycisku i naciśnij Enter.
@@ -452,6 +522,12 @@ pola `email` używa adresu konta i przechodzi tylko ze stron samego sklepu (inac
 na dobę z jednej sieci i łącznie 20 razy na dobę (potem 429).
 
 ## Uprawnienia kluczy API i eksport CSV
+
+**Limit zapytań.** Każdy klucz ma własny limit (domyślnie 60 żądań na minutę, zakres 1–1000). Osobno wszystkie żądania API
+z jednego adresu IP mają wspólny limit **60 na minutę**, niezależnie od tego, których kluczy używają. Po jego przekroczeniu
+API odpowiada `429 RATE_LIMITED` z komunikatem „Too many API key verification attempts. Try again in a minute.”
+Limit klucza powyżej 60 pomaga więc tylko wtedy, gdy żądania przychodzą z kilku adresów. Większe zadania rozłóż w czasie,
+a po odpowiedzi 429 odczekaj minutę.
 
 Klucz powstaje z uprawnieniami, które wybierzesz. W panelu musi być zaznaczone co najmniej jedno; przez API pusta lista `scopes` jest odrzucana kodem 400, a brak pola daje pełny dostęp. Gdy rotacja nie zdoła wyłączyć starego klucza, panel mówi, że nadal działa: unieważnij go na liście.
 

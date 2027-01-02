@@ -120,3 +120,21 @@ The `public-hydration` project in that config validates document response header
 and must run against the production build (`PW_PRODUCTION=1`), using the normal
 local production test environment. Next's development server replaces document
 cache-control headers, so it cannot prove that response contract.
+
+## Stripe Tax checkout totals
+
+Run the tax matrix separately with a local shop already set to Stripe Tax, matching
+test keys in the environment, no database Stripe key and a sandbox with a Polish
+business address, domestic and EU registrations and a default product tax code.
+Set `STRIPE_TAX_TEST_ACCOUNT` to the expected sandbox account ID. The test verifies
+the account before creating payments. The three
+numbers in `tax-vies.cjs` receive fixture VIES answers. Two cases pair real Stripe
+payments with a different country or VAT decision in the pending test order,
+then check the warning in the dashboard and the stored webhook. Two profile cases pay from a separate page with a US address, and two send the
+Pay request without a country, as a checkout loaded before the update does. The Irish retry case simulates a lost preview. The revised quote case also simulates a preview without a
+number, followed by the normal server check at payment. Set `STRIPE_TAX_SHOTS` to a
+directory for screenshots.
+
+```sh
+STRIPE_LIVE_E2E=1 bunx playwright test --project=stripe-live --workers=1 tests/stripe-live/tax-total.spec.ts
+```

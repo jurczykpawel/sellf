@@ -34,7 +34,7 @@ it('shows the server 422 module errors in the fields, as the online payment does
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(onModuleErrors).toHaveBeenLastCalledWith(errors));
   expect((await screen.findByRole('alert')).textContent).toBe('profile.fixFields');
-  expect(button.disabled).toBe(false);
+  await waitFor(() => expect(button.disabled).toBe(false));
   vi.unstubAllGlobals();
 });
 

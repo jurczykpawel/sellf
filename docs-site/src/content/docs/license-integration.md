@@ -64,7 +64,7 @@ To bind a license to the buyer's website, add the **License domain** field in th
 ### 3. How the key reaches the buyer
 
 - **Product page**: a signed-in buyer sees the key on the product page in Sellf. A revoked key is shown without the token.
-- **Email from Sellf**: when **Settings → Shop → Buyer emails → Send buyer emails through Supabase** is on, Sellf emails the key with a sign-in link.
+- **Email from Sellf**: when **Settings → Store → Buyer emails → Send buyer emails through Supabase** is on, Sellf emails the key with a sign-in link.
 - **Your own email**: subscribe to the `license.issued` webhook. It carries `licenseKey`, the buyer's email and language. See [Buyer emails](/buyer-emails/).
 - **Manually**: issue a key in **Licenses** in the panel, or with `POST /api/v1/licenses` (see the [API](/api/)). Useful for testing, gifts and support. Such a key gives no product access, so the sign-in link in its email opens the buyer's account (**My products**), not the product's purchase page.
 

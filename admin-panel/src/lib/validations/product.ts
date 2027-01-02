@@ -13,6 +13,7 @@ import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { currencyExponent, minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTrustedDownloadProviders } from '@/lib/trustedDownloadProviders';
 import { BUTTON_LABEL_MAX_LENGTH, FOREIGN_CONFIG_KEY_ERROR, MARKDOWN_MAX_LENGTH, foreignConfigKeys, isHttpsUrl } from '@/lib/content-items';
+import { hasCourseLayout, validateCourse } from '@/lib/course/schema';
 import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
@@ -29,7 +30,7 @@ export type ContentDeliveryType = typeof CONTENT_DELIVERY_TYPES[number];
  *
  * @see supabase/migrations/20250101000000_core_schema.sql (products table)
  */
-export const PRODUCT_API_FIELDS = `id, sales_mode, stripe_tax_code, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, archived_at, is_bundle, available_from, available_until, auto_grant_duration_days, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, payment_grace_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
+export const PRODUCT_API_FIELDS = `id, sales_mode, stripe_tax_code, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, archived_at, is_bundle, available_from, available_until, auto_grant_duration_days, renewal_enabled, renewal_price, renewal_duration_days, renewal_after_sale, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, payment_grace_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, delivery_consent_required, delivery_consent_text_pl, delivery_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
 
 /**
  * SECURITY FIX (V13): Escape ILIKE special characters to prevent SQL pattern injection
@@ -555,7 +556,19 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
     });
   }
 
+  if (hasCourseLayout(config)) {
+    for (const [path, codes] of Object.entries(validateCourse(config))) {
+      errors.push(`content_config${path && `.${path}`}: ${codes.join(', ')}`);
+    }
+  }
+
   return { isValid: errors.length === 0, errors };
+}
+
+/** A course is delivered only as content; checked when one request names both. */
+function courseDeliveryErrors(input: Record<string, unknown>): string[] {
+  return input.content_delivery_type && input.content_delivery_type !== 'content' && hasCourseLayout(input.content_config)
+    ? ['content_config.sections: require content delivery'] : [];
 }
 
 /** Optional tier is a token identifier, never silently truncate seller input. */
@@ -635,7 +648,7 @@ export function validateCreateProduct(data: unknown): ValidationResult {
   // Validate content config
   if (input.content_config) {
     const contentConfigResult = validateContentConfig(input.content_config);
-    errors.push(...contentConfigResult.errors);
+    errors.push(...contentConfigResult.errors, ...courseDeliveryErrors(input));
   }
 
   // Validate preview_video_url platform and HTTPS
@@ -817,7 +830,7 @@ export function validateUpdateProduct(data: unknown): ValidationResult {
   // Validate content config
   if (input.content_config !== undefined) {
     const contentConfigResult = validateContentConfig(input.content_config);
-    errors.push(...contentConfigResult.errors);
+    errors.push(...contentConfigResult.errors, ...courseDeliveryErrors(input));
   }
 
   // Validate preview_video_url platform and HTTPS

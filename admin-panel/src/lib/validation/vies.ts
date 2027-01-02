@@ -12,6 +12,11 @@ export type ViesStatus = 'valid' | 'invalid' | 'unavailable';
 const VIES_URL = 'https://ec.europa.eu/taxation_customs/vies/rest-api/ms';
 export const VIES_TIMEOUT_MS = 3000;
 
+/** Definite answers, reused while VIES is silent: the checkout asks for the shown total and again on payment. */
+const answers = new Map<string, { status: ViesStatus; until: number }>();
+const ANSWER_TTL_MS = 24 * 60 * 60_000;
+const MAX_ANSWERS = 1000;
+
 interface ViesOptions {
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   timeoutMs?: number;
@@ -40,7 +45,15 @@ export async function checkViesVat(vat: string, { fetchImpl = fetch, timeoutMs =
     return body.userError === 'INVALID' ? 'invalid' : 'unavailable';
   })().catch((): ViesStatus => 'unavailable');
   try {
-    return await Promise.race([request, timeout]);
+    const status = await Promise.race([request, timeout]);
+    if (status === 'unavailable') {
+      const last = answers.get(vat);
+      return last && last.until > Date.now() ? last.status : status;
+    }
+    answers.delete(vat); // re-inserted as the newest, so the oldest answer is dropped first
+    answers.set(vat, { status, until: Date.now() + ANSWER_TTL_MS });
+    if (answers.size > MAX_ANSWERS) answers.delete(answers.keys().next().value!);
+    return status;
   } finally {
     clearTimeout(timer);
   }

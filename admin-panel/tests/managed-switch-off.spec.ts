@@ -4,6 +4,7 @@
  * an account that has Managed Payments; its Stripe events are read from the API and delivered to the local webhook
  * signed with STRIPE_WEBHOOK_SECRET, so the order of "switch off" and "webhook arrives" is exact.
  */
+import { clickStripePay } from './helpers/checkout-intent';
 import { expect, test, type Page } from '@playwright/test';
 import Stripe from 'stripe';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
@@ -79,11 +80,15 @@ test('the list disappears once the switch is saved on', async ({ page }) => {
   await expect(page.getByTestId('managed-unavailable')).toHaveCount(0);
 });
 
-async function proceed(page: Page, locale: 'pl' | 'en', slug = product.slug) {
+async function proceed(page: Page, locale: 'pl' | 'en', slug = product.slug, email = `mp7-${stamp}@example.com`) {
   await acceptAllCookies(page);
   await page.goto(`/${locale}/p/${slug}`);
   const button = page.getByRole('button', { name: locale === 'pl' ? 'Przejdź do płatności' : 'Proceed to payment' });
   await expect(button).toBeEnabled({ timeout: 30_000 });
+  await page.locator('#managed-email').fill(email);
+  // The storefront can still show the terms from the preceding shop configuration.
+  const terms = page.locator('#terms-checkbox');
+  if (await terms.count()) await terms.check({ force: true });
   await button.click();
 }
 
@@ -118,9 +123,9 @@ test.describe('with a real sandbox payment', () => {
     .select('status,sales_mode,session_id,stripe_payment_intent_id,refunded_amount').eq('product_id', id).single()).data!;
 
   async function openFrame(page: Page, slug: string, email: string, card: string) {
-    await proceed(page, 'pl', slug);
+    await proceed(page, 'pl', slug, email);
     const frame = page.frameLocator('[data-testid="managed-payment"] iframe').first();
-    await frame.locator('#email').fill(email, { timeout: 60_000 });
+    await expect(frame.locator('input').first()).toBeVisible({ timeout: 60_000 });
     const tile = frame.getByTestId('card-accordion-item-button');
     if (await tile.count()) await tile.click({ force: true });
     await frame.locator('#cardNumber').fill(card);
@@ -129,11 +134,10 @@ test.describe('with a real sandbox payment', () => {
     await frame.locator('#billingName').fill('Ada Test');
     const link = frame.locator('#enableStripePass');
     if (await link.count() && await link.isChecked()) await link.uncheck({ force: true });
-    await page.waitForTimeout(2000); // Stripe's frame ignores a click while it lays itself out
     // Leaving as soon as Stripe answers keeps the status page out: only the webhook can settle the order.
     return async () => {
       const confirmed = page.waitForResponse(r => /\/payment_pages\/[^/]+\/confirm/.test(r.url()), { timeout: 60_000 });
-      await frame.getByTestId('hosted-payment-submit-button').click();
+      await clickStripePay(frame.getByTestId('hosted-payment-submit-button'));
       await confirmed;
       await page.goto('about:blank');
     };

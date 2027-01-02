@@ -114,6 +114,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     fieldErrors,
     setFieldErrors,
     rejectedSaves,
+    courseErrors,
+    setCourseErrors,
     validateStep1Fields,
     waitlistWarning,
     proceedWithSubmit,
@@ -200,7 +202,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span id={titleId}>{isEditMode ? t('editProduct') : t('wizard.title')}</span>
               {formData.name && (
-                <span className="inline-flex items-center gap-1.5 font-normal text-sf-muted">
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-normal text-sf-muted">
                   <span className="truncate max-w-[180px]">{formData.name}</span>
                   {formData.slug && (
                     <span className="font-mono text-sf-muted truncate max-w-[140px]">/p/{formData.slug}</span>
@@ -307,6 +309,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   hasLicenseIssuance={hasLicenseIssuance}
                   fieldErrors={fieldErrors}
                   setFieldErrors={setFieldErrors}
+                  courseErrors={courseErrors}
+                  setCourseErrors={setCourseErrors}
                 />
               )}
               {currentSection === 'cart' && <CartPanel productId={product?.id} formData={formData} setFormData={setFormData} t={t} />}

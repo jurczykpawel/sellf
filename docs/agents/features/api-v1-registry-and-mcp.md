@@ -42,6 +42,31 @@ offers the tool only to a key with both).
 `POST /api/mcp` reads its body with `readJsonBody` (1 MB) and refuses a batch of more than 20 messages before
 the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
 
+Tool arguments outside the input schema are refused before the API is called (`refuseUnknown`): a dropped
+`amount` would turn a partial refund into a full one (`tests/unit/api/mcp-route.test.ts`).
+
+## Course routes and the product version
+
+`GET`/`PATCH /products/{id}/course` (`app/api/v1/products/[id]/course/route.ts`; shapes and save rules in
+`lib/course/api.ts`, operations in `lib/course/apply.ts`). A write reads the product, applies the operations in
+memory and saves once through `mutate_product_as` with `expected_updated_at`; PostgreSQL compares it under the row
+lock. The version is the `updated_at` text as read: never convert it to a JS `Date` (microseconds).
+
+- `lib/api/product-version.ts` maps the database refusals: `stale_product` → 409 with the current version,
+  `version_required` (course content changed without a version) → 400.
+- Operations refused on a product newer than `expected_updated_at` answer 409, not their field error.
+- `PATCH /products/{id}` takes the same field (a write condition, not a column), checks the merged product
+  (`courseSaveErrors`: layout removed by `flatten` or an explicit `sections: []` with the current version, never by a config without the key, content delivery only) and flattens `content_items`
+  like the operations; `POST /products` flattens too. The panel editor sends the version it loaded.
+- Tests: `tests/api/product-course.test.ts`, the refused panel save in `tests/admin-editor-feedback.spec.ts`.
+
+## Product renewal settings
+
+Product reads and writes include `renewal_enabled`, `renewal_price`, `renewal_duration_days` and `renewal_after_sale`.
+Only the seller API and its generated MCP tools expose these settings. PATCH requires `expected_updated_at` for
+any of the four fields. The product RPC checks the version under the same lock as a course edit. A base-only
+edit also checks the [merged renewal settings](temporal-access.md#access-renewal-after-expiry).
+
 ## What a narrow key may see and change
 
 - Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the

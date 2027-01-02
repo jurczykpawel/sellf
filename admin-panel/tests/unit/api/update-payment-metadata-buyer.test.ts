@@ -16,6 +16,7 @@ const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
+  writtenOrders: vi.fn(async () => ({ data: [{ id: 'order' }], error: null })),
   upsert: vi.fn(async()=>({error:null})),
   customUpdate: vi.fn(async (_value: unknown) => ({ error: null })),
   productRead: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? Promise.resolve({ error: null }) : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: object) => ({ match: () => 'delivery_consent' in value ? { select: mocks.writtenOrders, error: null } : mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead, eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -99,6 +100,13 @@ beforeEach(() => {
 });
 
 describe('POST /api/update-payment-metadata — buyer details on the pending row', () => {
+  it('stops confirmation if the guest address no longer has a pending order to update', async () => {
+    mocks.writtenOrders.mockResolvedValueOnce({ data: [], error: null });
+    const res = await POST(makeRequest(SESSION_ID, { email: 'guest@example.com' }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ success: false, code: 'details_not_saved' });
+  });
+
   it('ignores payment mode and tax code when saving buyer details', async () => {
     const res = await POST(makeRequest(SESSION_ID, { sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' }));
     expect(res.status).toBe(200);
@@ -182,6 +190,16 @@ describe('POST /api/update-payment-metadata — buyer details on the pending row
 });
 
 describe('subscription buyer details', () => {
+  it.each([true, false])('stores the subscription VAT decision on the session (omit %s)', async omitTaxId => {
+    vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ tax_mode: 'stripe_tax' } as Awaited<ReturnType<typeof getCheckoutConfig>>);
+    mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'subscription', metadata: { product_id: PRODUCT_ID } });
+    mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
+    expect((await POST(makeRequest(SESSION_ID, { omitTaxId }))).status).toBe(200);
+    expect(mocks.sessionsUpdate).toHaveBeenCalledWith(SESSION_ID, { metadata: expect.objectContaining({
+      country: 'PL', nip: '5252248481', stripe_tax_id_used: String(!omitTaxId),
+    }) });
+  });
+
   it('accepts a subscription session without a pending payment row', async () => {
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'subscription', metadata: { product_id: PRODUCT_ID }, customer: null });
     mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
@@ -355,6 +373,13 @@ describe('coupon reservation at submit', () => {
     expect(await res.json()).toMatchObject({ success: false, code: 'coupon_unavailable' });
     expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
+  it('reports an expired session when its order was closed meanwhile', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: { ok: false, reason: 'closed' }, error: null });
+    const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ success: false, code: 'checkout_session_expired' });
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+  });
   it('stops confirmation without blaming the code when the check itself fails', async () => {
     mocks.adminRpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
     const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));
@@ -409,8 +434,9 @@ describe('profile tax identity routing', () => {
     } }));
     expect(res.status).toBe(200);
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789' }), recipient: expect.objectContaining({ nip: '5260250995', country: 'PL' }) }) }));
-    if (tax_mode === 'stripe_tax') expect(applyBuyerTaxIdentityToCustomer).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'cus_profile', identity: { country: 'DE', taxId: 'DE123456789', address: 'Street 1', city: 'Berlin', postalCode: '10115' } }));
-    else expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
+    const answer = await res.json();
+    expect(answer.taxId).toBe(tax_mode === 'stripe_tax' ? 'DE123456789' : undefined);
+    expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
   });
 });
 

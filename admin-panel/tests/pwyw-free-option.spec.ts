@@ -42,11 +42,14 @@ test.afterAll(async () => {
 
 // ===== HELPER: intercept Stripe to prevent page crashes =====
 async function blockStripeOnPage(page: import('@playwright/test').Page) {
-  // Intercept payment intent creation — never respond so clientSecret stays null
-  // This prevents Stripe Elements from rendering (and crashing with fake secrets)
-  await page.route('**/api/create-payment-intent', async () => {
-    // Intentionally not calling route.fulfill/abort/continue
-    // Request hangs → clientSecret stays null → Stripe Elements don't render
+  // The paid session stays unanswered, so Stripe Elements never render, until the buyer picks 0:
+  // the free form opens only after that session arrives and is closed.
+  await page.route('**/api/create-payment-intent', async route => {
+    if (route.request().postDataJSON().expireOnly) return route.fulfill({ json: { success: true } });
+    try {
+      await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value === '0', null, { timeout: 0 });
+      await route.fulfill({ json: { clientSecret: 'cs_test_free_secret_fixture', bindingToken: 'fixture', checkoutSessionId: 'cs_test_free' } });
+    } catch { /* The page closed while the paid session was still pending. */ }
   });
 }
 

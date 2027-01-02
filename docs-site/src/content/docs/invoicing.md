@@ -5,7 +5,7 @@ description: Configure Fakturownia and manage order invoices.
 
 Orders paid in the Managed Payments mode get their document from Link, so Sellf issues no invoice for them. See [Payment mode](/payment-mode/).
 
-In **Settings → Shop → Invoicing**, choose Fakturownia, enter the account domain
+In **Settings → Store → Invoicing**, choose Fakturownia, enter the account domain
 (`your-account.fakturownia.pl`) and API token, then **Check connection**. Complete
 seller name, tax number and address in the shop's legal settings first.
 With **Provider: Disabled** Sellf issues no invoices and the section shows only the provider and
@@ -37,7 +37,7 @@ one the buyer then paid online from its pay link.
 An invoice for an unpaid transfer order is issued as a transfer with its due date; marking the order paid
 later sets it paid. A separate recipient retains its
 name, address and tax number. In the standard checkout buyers can add a recipient only
-when Settings → Shop → Invoice recipient is on (off by default; not for subscriptions); a company
+when Settings → Store → Invoice recipient is on (off by default; not for subscriptions); a company
 bought without a NIP gets an invoice with its name and address and no tax number. A recipient is
 always an institution with a Polish NIP, in the profile checkout too.
 

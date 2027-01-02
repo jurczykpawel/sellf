@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
+import ExpiredAccess from '@/components/ExpiredAccess';
+import type { ExpiredEntry } from '@/lib/access/expired';
 import BuyerLicenseKey from './BuyerLicenseKey';
 import FloatingToolbar from '@/components/FloatingToolbar';
 import { formatPrice } from '@/lib/constants';
@@ -13,14 +15,19 @@ import type { SecureProductResponse } from './ProductAccessView';
 
 interface ProductExpiredStateProps {
   product: Product;
+  expired?: ExpiredEntry;
   existingLicense?: SecureProductResponse['license'];
   /** An open payment dispute paused the access: it returns after a won dispute, so nothing is offered for sale. */
   pausedByDispute?: boolean;
 }
 
-export default function ProductExpiredState({ product, existingLicense, pausedByDispute = false }: ProductExpiredStateProps) {
+export default function ProductExpiredState({ product, existingLicense, expired, pausedByDispute = false }: ProductExpiredStateProps) {
   const t = useTranslations('productView');
   const locale = useLocale();
+  const showRenewal = expired && !pausedByDispute && (
+    expired.offer || expired.reason === 'sale_ended' || expired.reason === 'free_available'
+    || expired.reason === 'payment_pending' || (expired.reason === 'disabled' && expired.closed)
+  );
   const trialDays = getTrialDays(product);
   const tCheckout = useTranslations('checkout');
   const isSubscription = product.product_type === 'subscription';
@@ -40,11 +47,15 @@ export default function ProductExpiredState({ product, existingLicense, pausedBy
         {product.description && (
           <p className="text-sf-body mb-6 max-w-2xl mx-auto">{product.description}</p>
         )}
-        <div className="text-xl font-semibold text-sf-accent mb-8">
+        {!showRenewal && <div className="text-xl font-semibold text-sf-accent mb-8">
           {trialDays ? <TrialTerms days={trialDays} amount={product.recurring_price ?? 0} currency={product.currency} intervalLabel={formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)} showToday previewDate={false} /> : priceLabel}
-        </div>
+        </div>}
 
-        {pausedByDispute ? (
+        {showRenewal ? <>
+          <h2 className="mb-3 text-2xl font-semibold text-sf-heading">{t('accessExpired')}</h2>
+          {existingLicense && <div className="mb-6"><BuyerLicenseKey license={existingLicense} /></div>}
+          <ExpiredAccess entry={expired} />
+        </> : pausedByDispute ? (
           <>
             <h2 className="text-2xl font-semibold text-sf-heading mb-2">{t('accessPausedByDispute')}</h2>
             <div className="bg-sf-warning-soft border border-sf-warning/30 rounded-lg p-4 text-sf-warning mb-6">

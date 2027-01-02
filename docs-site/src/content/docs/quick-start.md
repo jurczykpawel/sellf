@@ -6,14 +6,14 @@ description: "This guide walks you through that easiest path: almost everything 
 Enable **Confirm Email** in Supabase and install both confirmation and magic-link templates. Guest purchases join the account after confirming the address used for the purchase. See [e-mail setup](/email-setup/#require-e-mail-confirmation).
 
 
-> **Cost story up front:** you can start for **$0/month** (Vercel + free Supabase Cloud) and most small stores stay free for years. If you'd rather have the app on your own server, that's typically **around $5/month** for a cheap VPS — Supabase still stays on its free cloud tier handling the database. The only time you'd pay more is at real scale, covered later.
+> **Cost story up front:** setting up and testing your store costs **$0/month** (Vercel Hobby + free Supabase Cloud). Vercel's Hobby plan is for personal, non-commercial use, so once you sell, plan for **Vercel Pro ($20/month)** or your own server at **around $5/month**. Supabase can stay on its free plan until you need backups or more room.
 >
 > ## 🏆 Easiest method (this guide)
 >
 > - **What:** Vercel one-click button + Vercel's built-in Supabase database (Supabase Cloud free tier)
 > - **Skills needed:** a web browser, plus one copy-paste step in a terminal
 > - **Setup time:** ~20 minutes
-> - **Cost:** **$0/month** to start, and most small Sellf stores stay $0/month for years (Vercel's free Hobby tier + Supabase's free tier have generous limits — details further down)
+> - **Cost:** **$0/month** while you set up and test, **$20/month** (Vercel Pro) once the store sells. Supabase can stay on its free plan at first; details further down
 > - **Stripe fee** (every path): ~2.9% + $0.30 per transaction
 >
 > **Best for:** anyone who hasn't put software on a server before. If that's you, stop reading the green box below and just follow this guide.
@@ -32,7 +32,7 @@ Enable **Confirm Email** in Supabase and install both confirmation and magic-lin
 >
 > ## When do you actually have to upgrade?
 >
-> The free Supabase plan covers a typical small Sellf store for **years**, not months. You don't need to upgrade just because you have customers — the free plan is generous. You upgrade when you hit one of these real limits:
+> A typical small Sellf store fits the limits of the free Supabase plan for **years**, not months. You upgrade when you hit one of these real limits:
 >
 > | Limit (free tier) | Rough rule of thumb — when this matters |
 > |-------------------|------------------------------------------|
@@ -41,12 +41,13 @@ Enable **Confirm Email** in Supabase and install both confirmation and magic-lin
 > | **50,000 monthly active users** | "Active" = signed in. Plenty of room for a store with tens of thousands of returning customers. |
 > | **2 projects per organization** | One project per store. If you want a separate test store, that's the second slot. |
 > | **No automated backups** | When losing your data would be a business-ending event, the daily backups Pro provides are worth $25/month. |
+> | **Paused after 1 week of inactivity** | A store with regular visits stays active. A quiet store, for example before launch, can stop working until you click **Restore** in Supabase. |
 >
-> Practical answer: **start free**, upgrade the day one of those limits actually bites you. Both Vercel and Supabase show you usage graphs in their dashboards so you'll see it coming weeks ahead.
+> Practical answer: **start on free Supabase** and upgrade the day one of those limits matters to you. Both Vercel and Supabase show usage graphs in their dashboards, so you'll see it coming.
 >
 > ---
 >
-> **Not sure which to pick?** If you've never SSHed into a server, the easiest method (this guide) is the right answer — your store can stay $0/month for years, and even at scale the upgrade costs are modest. You can always migrate to your own VPS later if you want to cut costs further; the data and store stay the same.
+> **Not sure which to pick?** If you've never SSHed into a server, the easiest method (this guide) is the right answer: test for $0, then switch to Vercel Pro when you start selling. You can always migrate to your own VPS later if you want to cut costs; the data and store stay the same.
 
 This guide walks you through that easiest path: **almost everything in your web browser**. One step (loading the database structure) needs a terminal, and you only copy and paste the commands there.
 
@@ -54,7 +55,7 @@ This guide walks you through that easiest path: **almost everything in your web 
 
 **What you'll have at the end:** a working store at a web address like `https://your-store.vercel.app`, where you can add products and accept payments.
 
-**What this costs:** $0 to start. Everything used here has a free plan that's enough for your first months. When your store has paying customers, you'll likely upgrade Supabase to its $25/month plan — explained at the end.
+**What this costs:** $0 while you set up and test. When you start selling, switch to Vercel Pro ($20/month) or move the app to your own server (~$5/month). Supabase Pro ($25/month) adds daily backups. Details are at the end.
 
 ---
 
@@ -339,23 +340,21 @@ You're now accepting real money. Real customers pay with real cards, the money l
 
 ## What it costs as you grow
 
-Short version: **most small Sellf stores stay at $0/month for years.** You'd only pay something when you outgrow specific limits — and the upgrade costs are modest even then.
+Short version: **testing is free, and a store that sells costs from about $5/month on your own VPS or $20/month on Vercel Pro.** Supabase Pro adds $25/month when you want daily backups or more room.
 
 | Where you are | Typical monthly cost | What's covered |
 |---------------|---------------------|----------------|
-| Day 1, testing the store | **$0** | Vercel Hobby + Supabase Free both have generous quotas |
-| First paying customers | **$0** | Free tier still fits — a store with hundreds of customers/month is nowhere near any limit |
-| Established store, modest traffic | **$0** | The Vercel Hobby and Supabase Free limits cover most small digital stores for 3–4 years |
-| Database fills up (~500 MB) | **$25/mo** (Supabase Pro) | More database room (8 GB) + automated daily backups |
-| You hit a Vercel Hobby resource limit (rare; see table below) | **+$20/mo** (Vercel Pro) | Higher quotas, no hard stops |
-| Want to switch the app to your own VPS to cap Vercel costs | **~$5/mo** | Sellf app on a cheap VPS; Supabase stays on its free cloud tier — see [DEPLOYMENT-MIKRUS.md](/deployment-mikrus/) |
+| Setting up and testing the store | **$0** | Vercel Hobby + Supabase Free |
+| Selling, app on Vercel | **$20/mo** (Vercel Pro) | Commercial use and higher quotas; Supabase stays on its free plan |
+| You want daily backups, or the database fills up (~500 MB) | **+$25/mo** (Supabase Pro) | More database room (8 GB) + automated daily backups |
+| Selling, app on your own VPS | **~$5/mo** | Sellf app on a cheap VPS; Supabase stays on its free cloud tier — see [DEPLOYMENT-MIKRUS.md](/deployment-mikrus/) |
 | Want everything self-hosted (no Supabase Cloud at all) | **~$9/mo** | 8 GB VPS running Sellf + a self-hosted Supabase stack — see [DEPLOYMENT-COOLIFY.md](/deployment-coolify/) |
 
-So in plain English: **$0 to start, $0 for most small stores for years, around $5/month if you'd rather own the server, and $25–45/month only if you grow enough to need Supabase Pro and/or Vercel Pro.**
+So in plain English: **$0 to test, around $5/month to sell from your own server, $20/month to sell on Vercel Pro, and $25/month more for Supabase Pro.**
 
 ### Vercel Hobby — what's in the free tier and when does it hard-stop
 
-Vercel Hobby is generous, but unlike "pay for what you use" plans it has hard stops — when you hit a limit your store returns 503 until the next billing cycle. The good news: for a typical Sellf store these limits cover **50,000–200,000 visits per month** before you need to think about Vercel Pro.
+Use Vercel Hobby to set up and test your store. It has hard stops: when you exceed a limit, Vercel can pause the site. These numbers show what the free plan includes; selling needs Vercel Pro, which has higher quotas.
 
 | Resource | Free monthly limit | What it covers for a Sellf store |
 |----------|---------------------|----------------------------------|
@@ -370,9 +369,9 @@ Vercel Hobby is generous, but unlike "pay for what you use" plans it has hard st
 
 ### Heads-up: Vercel Hobby is officially "personal, non-commercial"
 
-Vercel's terms say Hobby is "for personal, non-commercial use." Strictly speaking, a store that accepts customer payments is commercial.
+[Vercel's terms](https://vercel.com/legal/terms) say: "You shall only use the Services under a Hobby plan for your personal or non-commercial use." A store that takes payments from customers is commercial.
 
-In practice Vercel rarely flags small commercial sites and many indie store operators happily run on Hobby for years. If your traffic is small and your conscience or your legal team wants you on Pro, the upgrade is $20/month. If you want to sidestep the question entirely, the own-VPS path (around $5/month) has no such restriction.
+Before you take your first real payment, switch the project to Vercel Pro ($20/month) or run the app on your own VPS (around $5/month), where this restriction does not apply.
 
 ### Stripe per-transaction fee (every path)
 
@@ -380,12 +379,12 @@ Stripe takes ~2.9% + $0.30 per transaction (rates vary by country — see https:
 
 ## All deployment options by cost
 
-This guide uses **the easiest path** (Vercel + Supabase Cloud, both free). Here's how the alternatives compare:
+This guide uses **the easiest path** (Vercel + Supabase Cloud, both free while you test). Here's how the alternatives compare for a store that sells:
 
 | Path | Typical monthly cost | Setup time | Technical skill | Best for |
 |------|---------------------|------------|------------------|----------|
-| **Vercel + Supabase Cloud (this guide)** | **$0**, stays free for most small stores for years | ~20 min | 🟢 None — browser only | First-time store owners, non-technical users. The recommended path. |
-| [Netlify + Supabase Cloud](/deployment-vercel-netlify/) | Same as Vercel: $0 | ~20 min | 🟢 None — browser only | Same as Vercel, just a different host |
+| **Vercel + Supabase Cloud (this guide)** | **$20/mo** (Vercel Pro); $0 while you test | ~20 min | 🟢 Browser + one copy-paste step | First-time store owners, non-technical users. The recommended path. |
+| [Netlify + Supabase Cloud](/deployment-vercel-netlify/) | From $0 (300 credits a month), then from $9/mo | ~20 min | 🟢 Browser + one copy-paste step | Same as Vercel, just a different host |
 | [Cheap VPS + Supabase Cloud](/deployment-mikrus/) | **~$5/mo** for the VPS (Hetzner CAX11, DO basic, etc.); Supabase stays $0 on the free cloud tier | ~45 min | 🟡 Basic — SSH, run a script | Want the app on your own infrastructure but happy keeping the database managed |
 | [mikr.us + Supabase Cloud](/deployment-mikrus/) | **~$1/mo** (35 PLN/year mikr.us 1.0); Supabase $0 | ~45 min | 🔴 Intermediate — SSH, PM2 | Absolute cheapest if your time is free |
 | [Coolify Cloud + Hetzner](/deployment-coolify/) | **~$14/mo** ($5 Coolify Cloud + $9 Hetzner CX32). Lets you self-host the Supabase stack on the same VPS — no Supabase Cloud needed | ~30 min | 🟡 Basic — copy SSH key into a VPS | Full control + managed Coolify dashboard, no Supabase Cloud bill ever |
@@ -393,7 +392,7 @@ This guide uses **the easiest path** (Vercel + Supabase Cloud, both free). Here'
 
 **Stripe per-transaction fee** (~2.9% + $0.30) is the same on every path.
 
-**Recommended for non-technical users:** **stay with this guide**. $0/month, and it stays $0 for most small stores for years. You can always migrate to your own VPS later if you want to cut costs further — it's not a one-way door.
+**Recommended for non-technical users:** **stay with this guide**. Test for $0, then pay $20/month for Vercel Pro once you sell. You can always migrate to your own VPS later if you want to cut costs — it's not a one-way door.
 
 **Recommended for someone comfortable with servers and wanting their own infrastructure:** the **~$5/mo VPS + Supabase Cloud free** path. Best balance of cost vs. effort: you keep the managed database, and the app on a cheap VPS gives you full control over the runtime. If you also want to ditch Supabase Cloud entirely, **Coolify self-hosted on Hetzner CX32 (~$9/mo)** runs the whole stack on one box.
 

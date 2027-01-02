@@ -24,6 +24,7 @@ import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import type { LicenseRevocationReason } from '@/lib/license-keys/revoke';
+import { taxMismatch } from '@/lib/stripe/buyer-tax-identity';
 import { backfillBuyerDetails, BuyerSaveError } from '@/lib/payment/buyer-details';
 import { captureAndPersistInvoiceTax } from '@/lib/services/tax-snapshot';
 import { fromMinorUnits, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
@@ -1108,9 +1109,10 @@ export async function handleInvoicePaid(
 
   // Remember whether the invoice was already booked. We still resolve its
   // subscription context so a prior license-issuance failure can be retried.
+  const invoiceColumns = 'id, order_number, fulfillment_pending, custom_field_values, delivery_consent, metadata';
   const { data: existingTx } = await supabase
     .from('payment_transactions')
-    .select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent')
+    .select(invoiceColumns)
     .eq('stripe_invoice_id', invoice.id!)
     .maybeSingle();
 
@@ -1182,7 +1184,12 @@ export async function handleInvoicePaid(
   // Insert payment_transactions row (idempotent via UNIQUE on stripe_invoice_id).
   let insertedTx = existingTx;
   if (!insertedTx) {
+    const decision = session?.metadata?.stripe_tax_id_used;
+    const mismatch = invoice.billing_reason === 'subscription_create' && (decision === 'true' || decision === 'false')
+      ? taxMismatch(session, session?.metadata?.country, decision === 'true' ? session?.metadata?.nip : undefined)
+      : undefined;
     const { data: newTx, error: txError } = await supabase.from('payment_transactions').insert({
+      ...(mismatch && { metadata: { tax_mismatch: mismatch } }),
       user_id: ctx.userId,
       product_id: ctx.productId,
       subscription_id: subscriptionRowId,
@@ -1204,12 +1211,12 @@ export async function handleInvoicePaid(
       // What the buyer ticked before the first payment; renewals keep no record of their own.
       ...(invoice.billing_reason === 'subscription_create' && checkoutFields.data?.delivery_consent
         ? { delivery_consent: checkoutFields.data.delivery_consent } : {}),
-    }).select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent').single();
+    }).select(invoiceColumns).single();
     insertedTx = newTx;
     if (txError) {
       if (txError.code !== '23505') return { processed: false, message: 'Payment transaction unavailable' };
       const { data: winner, error: winnerError } = await supabase.from('payment_transactions')
-        .select('id, order_number, fulfillment_pending, custom_field_values, delivery_consent').eq('stripe_invoice_id', invoice.id!).single();
+        .select(invoiceColumns).eq('stripe_invoice_id', invoice.id!).single();
       if (winnerError || !winner) return { processed: false, message: 'Invoice transaction unavailable' };
       insertedTx = winner;
     }
@@ -1298,6 +1305,7 @@ export async function handleInvoicePaid(
     subscription: sub,
     invoice,
     order: { id: insertedTx.id, orderNumber: insertedTx.order_number },
+    taxMismatch: (insertedTx.metadata as Record<string, unknown> | null)?.tax_mismatch,
     taxSnapshot,
   });
   await WebhookService.trigger('invoice.paid', payload, supabase, payload.product.id);

@@ -74,6 +74,21 @@ for (const locale of ['en', 'pl']) {
     expect(reservation?.status).toBe('held');
   });
 
+  test(`a checkout replaced while opening starts again with one click in ${locale} @J712`, async ({ page }) => {
+    test.setTimeout(180000);
+    await acceptAllCookies(page);
+    await page.route('**/api/create-payment-intent', route => route.fulfill({ status: 409,
+      json: { error: 'Checkout session has expired', code: 'checkout_session_expired' } }), { times: 1 });
+    await page.goto(`/${locale}/checkout/${product.slug}?email=replaced-${randomUUID()}@example.com`);
+    await expect(page.getByText(locale === 'pl' ? 'Sesja płatności wygasła.' : 'Your payment session has expired.')).toBeVisible({ timeout: 90000 });
+    const reopened = page.waitForResponse('**/api/create-payment-intent');
+    await page.getByRole('button', { name: locale === 'pl' ? 'Rozpocznij nowy koszyk' : 'Start a new checkout' }).click();
+    const response = await reopened;
+    expect(response.status()).toBe(200);
+    sessions.add((await response.json()).checkoutSessionId);
+    await waitForNativeCheckoutReady(page);
+  });
+
   test(`overlong email is explained beside the field in ${locale} @J711`, async ({ page }) => {
     test.setTimeout(180000);
     await acceptAllCookies(page);
@@ -162,7 +177,7 @@ for (const choice of ['free amount', 'invalid amount', 'full coupon', 'free date
       await acceptAllCookies(page);
       const query = new URLSearchParams();
       if (custom) query.set('amount', '20');
-      if (!custom || choice === 'invalid amount') query.set('email', email);
+      if (choice !== 'free amount') query.set('email', email);
       if (event) query.set('session', paidDate);
       if (coupon) query.set('coupon', `OTHER-${code}`);
       await page.goto(`/en/checkout/${product.slug}?${query}`);
@@ -187,7 +202,9 @@ for (const choice of ['free amount', 'invalid amount', 'full coupon', 'free date
         } else if (choice === 'invalid amount') await amount.fill('');
         else if (custom) {
           await page.getByRole('button', { name: 'Free', exact: true }).click();
-          await free.fill(email);
+          // The free form waits for the card session to close; a rapid return leaves before that.
+          if (choice === 'rapid return') await expect(free).toHaveCount(0);
+          else await free.fill(email);
         } else {
           await quantity.fill(choice === 'sale limit' ? '4' : '6');
           await expect(choice === 'sale limit' ? page.getByTestId('sale-units-notice') : page.locator('#checkoutQuantity-error')).toBeVisible();

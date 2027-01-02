@@ -553,7 +553,7 @@ test.describe('Refused save and buyer summary', () => {
     await openFormSection(page, SECTION_TITLES.schedule.title);
     await page.getByLabel(pl.events.enabled, { exact: true }).check();
     await page.getByRole('button', { name: pl.events.addSession }).click();
-    await page.getByLabel(pl.events.starts_at).fill('2027-01-15T10:00');
+    await page.getByLabel(pl.events.starts_at).fill('2099-01-15T10:00');
     await page.getByRole('button', { name: pl.events.removeTier }).click();
 
     await openFormSection(page, SECTION_TITLES.offer.title);

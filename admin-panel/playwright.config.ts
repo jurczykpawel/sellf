@@ -59,7 +59,8 @@ const FX_STUB_BASE_URL = `http://127.0.0.1:${FX_STUB_PORT}/v1`;
 // The template-author license is signed with a test key, served at the publisher's address by
 // tests/helpers/license-issuer-mock.mjs.
 // Calls to the reserved invoicing account fixture.fakturownia.pl are answered by tests/helpers/fakturownia-mock.mjs.
-const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs --import=./tests/helpers/fakturownia-mock.mjs --import=./tests/helpers/license-issuer-mock.mjs'";
+const viesFixture = process.env.STRIPE_LIVE_E2E === '1' && process.env.STRIPE_TAX_TEST_ACCOUNT ? ' --require=./tests/stripe-live/tax-vies.cjs' : '';
+const SERVER_NODE_OPTIONS = `'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs --import=./tests/helpers/fakturownia-mock.mjs --import=./tests/helpers/license-issuer-mock.mjs${viesFixture}'`;
 
 // Visual test projects run a subset of tests at different viewports with screenshots
 const VISUAL_TESTS = [
@@ -95,6 +96,8 @@ const HEAVY_SPECS = [
 
 export default defineConfig({
   testDir: './tests',
+  // Specs may import server modules; `server-only` resolves to the stub Vitest uses. Absolute: other configs spread this one.
+  tsconfig: path.resolve(__dirname, 'tests/tsconfig.playwright.json'),
   /* Only run .spec.ts files (exclude .test.ts which are for Vitest) */
   testMatch: '**/*.spec.ts',
   /* Safety net: puts known seed products back to their seeded active state even if a

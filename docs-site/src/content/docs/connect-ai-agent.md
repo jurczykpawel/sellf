@@ -5,7 +5,7 @@ description: Connect Claude Code, Claude Desktop, Codex or Cursor to your Sellf'
 
 Every Sellf instance has a built-in MCP endpoint at **`https://YOUR-SELLF/api/mcp`** (Streamable HTTP). Your AI agent connects to it with a Sellf API key and can then draft products, create coupons or read sales reports. Nothing to install on the Sellf side.
 
-The tools are generated from the [API description](/api/#api-description-for-agents) (`/api/v1/openapi.json`): one tool per API operation, named after its `operationId` (for example `create_product`). Each call is an ordinary request to `/api/v1` with your key, so scopes, rate limits and the audit log apply exactly as for the API; MCP bypasses nothing. A request body goes under the `body` argument; path and query parameters are arguments by name.
+The tools are generated from the [API description](/api/#api-description-for-agents) (`/api/v1/openapi.json`): one tool per API operation, named after its `operationId` (for example `create_product`). Each call is an ordinary request to `/api/v1` with your key, so scopes, rate limits and the audit log apply exactly as for the API; MCP bypasses nothing. A request body goes under the `body` argument; path and query parameters are arguments by name. An argument the tool does not have is refused and nothing is run: a partial refund is `refund_payment` with `{"id":"PAYMENT_UUID","body":{"amount":1000}}`, and an `amount` outside `body` is an error.
 
 ## Prepare a key
 
@@ -224,6 +224,24 @@ payment setting to be enabled. This recipe does not change those settings or pla
 After publication, share `/checkout/SLUG?coupon=WIR30`. Each unit costs 30 PLN at
 either the 47 or 67 PLN event tier; bumps keep their price. The agent can add event
 sessions and tiers using the product's `sessions` and `tiers` fields. Delete the unused coupon and draft after a trial.
+
+## Recipe 5: Add a lesson to a course
+
+Use a key with `products:read`, `products:write`. The product already has a [course](/api/#course-and-product-version) with a section.
+
+```text
+Use Sellf MCP. Read the course of product PRODUCT_UUID and add one lesson
+"Colour palette" with the video https://youtu.be/AbC123xYz_0 at the end of
+the section "Basics". Do not send other lessons. If the save is refused with
+409, read the course again and tell me what changed before you retry.
+```
+
+```json
+{"name":"get_product_course","arguments":{"id":"PRODUCT_UUID"}}
+{"name":"update_product_course","arguments":{"id":"PRODUCT_UUID","body":{"expected_updated_at":"2026-05-04T10:00:00.123456+00:00","ops":[{"op":"add_lesson","section_id":"SECTION_ID","before_id":null,"lesson":{"id":"palette","title":"Colour palette","item_ids":["video-10"]},"items":[{"id":"video-10","type":"video_embed","title":"Choosing colours","is_active":true,"config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}}}
+```
+
+Send `expected_updated_at` exactly as the read returned it. The answer carries the new `updated_at` for the next change. A 409 `stale_product` means someone saved the product after your read: read it again, stop if the lesson is already there, and otherwise repeat the operation with the new version only if it does not overwrite that work.
 
 ## Verification and cleanup
 

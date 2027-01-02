@@ -270,6 +270,24 @@ describe('buildSubscriptionSessionConfig', () => {
     expect(lineItem.tax_rates).toEqual(['txr_abc']);
   });
 
+  it('collects a new subscription customer address for automatic tax even without tax ID collection', () => {
+    const config = buildSubscriptionSessionConfig({
+      product: baseProduct, customerId: 'cus_x', stripePriceId: 'price_test_fixture', returnUrl: 'https://x.test/r', uiMode: 'elements', instanceId: 'shop',
+      checkoutConfig: { ...baseConfig, tax_mode: 'stripe_tax', automatic_tax: { enabled: true }, tax_id_collection: { enabled: false } },
+    });
+    expect(config.customer_update).toMatchObject({ address: 'auto' });
+    expect(config.tax_id_collection).toEqual({ enabled: true });
+  });
+
+  it('updates just the embedded subscription address when tax ID collection is off', () => {
+    const config = buildSubscriptionSessionConfig({
+      product: baseProduct, customerId: 'cus_x', stripePriceId: 'price_test_fixture', returnUrl: 'https://x.test/r',
+      uiMode: 'embedded_page', instanceId: 'shop', checkoutConfig: baseConfig,
+    });
+    expect(config.customer_update).toEqual({ address: 'auto' });
+    expect(config.tax_id_collection).toEqual({ enabled: false });
+  });
+
   it('sets customer_update fields when Stripe tax ID collection is enabled', () => {
     const config = buildSubscriptionSessionConfig({
       product: baseProduct,

@@ -47,7 +47,7 @@ export function renderLlmsApiSection(spec: OpenApiDocument): string {
     '',
     String(spec.info.description),
     '',
-    `Paths are relative to the Sellf instance origin (e.g. \`https://shop.example.com${base}/products\`). Full machine-readable description with request and response schemas: \`${base}/openapi.json\` (OpenAPI 3.1, public). MCP: \`POST /api/mcp\` with the same API key exposes one tool per operation, named by \`operationId\`, with the JSON request body under \`body\`; \`/api/mcp?mode=compact\` exposes \`search_operations\` + \`call_operation\` instead. ${count} operations; each line: method and path — operationId · required scope — summary.`,
+    `Paths are relative to the Sellf instance origin (e.g. \`https://shop.example.com${base}/products\`). Full machine-readable description with request and response schemas: \`${base}/openapi.json\` (OpenAPI 3.1, public). MCP: \`POST /api/mcp\` with the same API key exposes one tool per operation your key allows (except those marked "not in MCP"), named by \`operationId\`, with the JSON request body under \`body\`; \`/api/mcp?mode=compact\` exposes \`search_operations\` + \`call_operation\` instead. ${count} operations; each line: method and path — operationId · required scope — summary.`,
     ...spec.tags.flatMap((tag) => ['', `### ${tag.name}`, '', tag.description, '', ...(byTag.get(tag.name) ?? [])]),
     LLMS_END,
   ].join('\n');

@@ -15,7 +15,7 @@ on a separate OS-assigned port on 127.0.0.1 (startup_check, 60%). The child
 uses the configured V8 limit and loads .env.local when present. After HTTP 200
 on /api/health the runner stops and reaps the child, then checks that the
 shop port is free before replacing files.
-Failure restarts the installed PM2 entry (startup_check_failed, or
+Failure restarts the installed PM2 entry on a fresh attempt (startup_check_failed, or
 startup_check_failed_offline without online confirmation). No migrations run.
 Health may increment rate-limit counters. The normal post-migration check still applies.
 
@@ -27,7 +27,7 @@ runner. Stage 2 refreshes only managed artifacts in `.backup`, removes the legac
 `.backup/.env.local` and excludes every `.env.local` before copying code.
 The installation's root `.env.local` stays in place, including during rollback.
 The runner appends missing defaults and copies the live file beside the restored
-`server.js` before loading PM2's environment. Manual restores must do the same
+`server.js` before starting the application. Manual restores must do the same
 and restore only managed code, never overlay the whole backup directory. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
 `MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
@@ -68,7 +68,7 @@ SQLSTATE.
 The build archive ships real `public/` and `.next/static` directories inside
 `standalone/`; the runner replaces them with links to the installed ones, so files
 added to `$INSTALL_DIR/public` are served (the next upgrade replaces that folder).
-Before swapping files the runner requires `pm2 stop` to succeed and `pm2 jlist` to
+Before a fresh swap the runner requires `pm2 stop` to succeed and `pm2 jlist` to
 report the process stopped; otherwise it ends with `pm2_stop_failed` before any
 file or database change and starts the installed version again if the stop
 attempt left it down. When PM2 then does not report it online, the code is
@@ -99,7 +99,7 @@ the release, within 10 s of a launch whose progress has not failed, or while
 
 Since 2026.12.0 the runner applies only the files listed in the release's
 `supabase/migrations/` and replaces the installed `supabase/` directory as a
-whole (`supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
+whole (`.sellf-supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
 stops with a plain error when a timestamp repeats in the release, or when the
 database registry records a release timestamp under a different name. The panel
 reports success only for the script's `step:"done"`. Stackpilot follows the same
@@ -116,7 +116,7 @@ migration registry only if the log reports an unknown outcome.
 
 Manual upgrade instructions show the running version to record, database backup and migrations before deployment, then verification and code rollback. Restoring a database backup loses subsequent orders.
 
-### Database backup and return (2026.12.7)
+### Database backup and return (2027.1.0)
 
 The verified runner exports before maintenance using a temporary sellf_export_data
 schema. A BEFORE INSERT trigger suppresses only 20991231000000_sellf_export in
@@ -125,13 +125,39 @@ The next run removes marked export functions and schemas independently.
 Starting an update retires the previous return point when the code backup
 is replaced, even if there is no migration or the later data copy fails.
 A manual return keeps that point during its own export.
+Once the marker exists, `end_change` (the `EXIT` trap) is the only way out:
+refusals (`cancel_change()`), HUP/INT/TERM and failed commands all reach it. A
+committed migration (`DB_MIGRATED`) calls `return_database` first. An unknown
+database result (`DB_UNKNOWN`) leaves the shop stopped in maintenance;
+otherwise it calls `rollback_code()`, writes the failure for the panel and removes
+the marker. From step 8 on signals are ignored, so the run settles the database
+result itself. Functions called there need `return 0`, not a bare `return`,
+which in a trap repeats the status from before it.
+After tar finishes (or the seller confirms a manual return), the runner saves
+the PM2 name in `.backup/.complete` and hard-links it to `.sellf-swap` before
+maintenance or PM2 stop. Failure to link leaves the shop online. Both paths
+validate the link on retry and reuse the backup and process name. A missing
+PM2 entry confirmed by `jlist` after an interrupted delete counts as stopped.
+Only a fresh attempt before file replacement can restart the installed entry.
+After a swap, a verified database return or an interruption, `rollback_code()`
+restores the backup, loading the environment before deleting the PM2 entry
+and copying `version.txt` last among the application files (`replace_files`, also
+used by the update). `supabase/` is copied aside and renamed, so an interrupted run
+leaves it whole or missing; a manual return then reads it from `.backup`. The only managed
+script, `scripts/upgrade.sh`, is replaced atomically once the restored server
+answers. A matching backup and marker allow a code-only retry even after
+`version.txt` changed. Only a confirmed start clears the link, then the maintenance file. The
+run's own maintenance file also stays while the installed files are uncertain, so a PM2
+resurrect cannot sell on a mismatched pair. A failed health check leaves
+the link for another try. Operator files stay, and an earlier unknown migration
+marker requires a successful update or verified manual return.
 Each `sellf_export` call has a 50 s limit. The copy uses a repeatable read
 snapshot and takes ACCESS SHARE locks on all source tables before copying
 the first one. Writes can continue while TRUNCATE and table rewrites wait.
 A rewrite committed between the snapshot and the locks leaves a changed
 `relfilenode`; the copy then fails with 55P03 and is retried.
 Other isolation levels and the return point keep SHARE locks.
-While the 12.7 migration is pending, installing the export also gives
+While the return pair's target migration is pending, installing the export also gives
 `apply_migration` 50 s. The batch resets that setting
 before the schema guard reads it; an interrupted run leaves it for the next
 batch to reset. PostgreSQL
@@ -141,25 +167,41 @@ before rotating the two .jsonl.gz copies. SQLSTATE failures allow an update
 without a file, with a persistent completion warning. Local and transport
 errors stop the update. Manual return still requires a verified export.
 
-Only the single 12.6 to 12.7 migration with a backed-up 12.6 version.txt
-and server.js can create a return point. Its transaction
+Only one release pair can create a return point, today 12.7 to 12.8: the single
+12.8 migration with a backed-up 12.7 version.txt and server.js. The `RETURN_*`
+block in `upgrade.sh` names both versions and migrations. A shop on 12.6 or older
+applies both migrations with the file backup only. Its transaction
 takes fresh copies in sellf_backup and records the post-migration catalog and
 row versions. On a SQLSTATE error and a confirmed empty pending set, retry the
 plain batch. On failed startup stop and confirm PM2 before calling sellf_return.
 The function checks service_role, serializes with migrations, locks tables and
 compares schema, registry, sequence state and hashes of ordered ctid/xmin pairs.
 Only rate_limits and application_rate_limits are disposable. Supabase owns the
-separate auth.schema_migrations registry. Accounts stay in place. The return transaction
-restores the shop’s saved object, column and postgres default privileges,
+separate auth.schema_migrations registry. Accounts stay in place.
+The return does not restore `shop_name` in account metadata because 12.7 reads the name from `shop_config`.
+The return transaction restores the shop’s saved object, column and postgres
+default privileges,
 including PUBLIC and grant options, and aborts on any mismatch. A refusal
-preserves the upgraded database. An unreadable outcome keeps maintenance on.
-If a manual return lost the response and the registry now ends at 12.6,
---restore-database finishes the code rollback without a second export.
-Otherwise it shows new orders, accounts and changed tables.
+preserves the upgraded database. If the restored 12.7 app starts on 12.8,
+sales still depend on the seller’s maintenance settings. Retry the upgrade to skip the applied migration
+and retain those orders. An unreadable outcome keeps maintenance on.
+After a lost response, a registry ending at 12.7 also requires a catalog check
+against the 12.7 manifest before the runner restores just the code. The probe
+uses the migration lock and always rolls back. Within it `copy.sql` in the manual stage
+and the limit reset first remove what an interrupted export left. Creating sellf_backup requires
+that the schema be absent, and the catalog must exclude sellf_return.
+Only a match returns PT200 through PostgREST. On a mismatch the command
+leaves the installed code in place and asks the operator to check the database.
+
+When the registry still shows 12.8, the manual command displays new orders,
+accounts and changed tables.
 After RESTORE, enable maintenance and confirm the PM2 stop before exporting.
-If verification fails, restart the installed version, check PM2 and remove
-this run's maintenance marker without calling the restore RPC. Otherwise send
-the exact preview back. `sellf_return` keeps its 120 s limit and the runner
+If verification fails, recover the shop through `rollback_code()` and remove
+this run's maintenance marker without calling the restore RPC. Send the original
+counts and table list with the public/private row version digest taken after
+PM2 stopped, just before export. The return checks the digest under the same
+table locks as the automatic return. A mismatch requires a new export.
+Session refreshes in auth do not change the digest. `sellf_return` keeps its 120 s limit and the runner
 waits 121 s after a lost response before checking the registry.
 Only that manual call accepts changed shop data. It requires unchanged new
 order and account counts and no additional changed tables outside auth.
@@ -173,6 +215,16 @@ the file. New auth accounts can log in but lose their new public rows.
 Manual return keeps the higher order number sequence state including is_called.
 The runner logs the RPC error code and message, never DETAIL or a response body;
 for sellf_export it logs the code alone.
+The completion message and the log say why the database cannot go back
+(`RETURN_GAP`): the update did not start from the pair's version, the release
+has no return point for the change, no database copy was made, the return point
+could not be prepared, or the database rejected it (SQLSTATE). When a return
+point exists, `check_return_point()` asks `sellf_return` for a preview while the
+shop is still stopped; its `reason` field is the `guard` table's object. An
+unreadable preview keeps the success and says the return was not confirmed. A
+failed start adds the reason of the refusal. Only an object name or an SQLSTATE
+of the database answer is shown. The panel keeps the text after "completed
+successfully!" on screen and does not reload by itself then.
 The database copy contains customer data until replaced. To discard it early
 run `DROP FUNCTION IF EXISTS public.sellf_return(boolean,jsonb); DROP SCHEMA IF EXISTS sellf_backup CASCADE;`
 together outside an update. Export locks time out after 150 ms and transient
@@ -181,6 +233,9 @@ table bytes (copy and WAL estimate) exceeds 1.65 GB. The persistent copy is skip
 below 500 MB projected to exceed 450 MB with copied tables.
 
 The integration tests for return require a disposable sellf-kb2 stack reset to
-20261222120000 without seeds and SELLF_RETURN_TEST=sellf-kb2. They exercise
+the previous release's migration (20261225090000) without seeds and
+SELLF_RETURN_TEST=sellf-kb2. Some reset that stack again through the Supabase
+CLI, so its `config.toml` must say `project_id = "sellf-kb2"`; one builds the
+previous update from the previous release's git tag. They exercise
 the real stage 2 with a PM2 fixture, both sides of COMMIT and independent
 writes inside transactions. Never enable this option against a shared stack.

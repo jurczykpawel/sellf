@@ -66,6 +66,10 @@ export interface Product {
   available_until?: string | null
   // Auto-grant access duration for users
   auto_grant_duration_days?: number | null
+  renewal_enabled?: boolean
+  renewal_price?: number | null
+  renewal_duration_days?: number | null
+  renewal_after_sale?: boolean
   // Content delivery fields (clean implementation)
   content_delivery_type: ContentDeliveryType
   content_config: ProductContentConfig
@@ -123,6 +127,23 @@ export interface ProductContentConfig {
   redirect_url?: string
   // For content type
   content_items?: ContentItem[]
+  /** Course layout over `content_items`; absent or empty for a plain list. */
+  sections?: CourseSection[]
+  /** Set only in what a buyer receives: the stored layout cannot be read, no material is sent. */
+  course_error?: true
+}
+
+export interface CourseSection {
+  id: string
+  lang: 'pl' | 'en'
+  title: string
+  lessons: CourseLesson[]
+}
+
+export interface CourseLesson {
+  id: string
+  title: string
+  item_ids: string[]
 }
 
 export interface ContentItem {

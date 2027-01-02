@@ -169,7 +169,7 @@ export async function handleCheckoutSessionCompleted(
     source: 'stripe_webhook', supabase, stripe: await getStripeServer(), transactionId: result.transaction_id as string,
     sessionId, paymentIntentId: stripePaymentIntentId, productId,
     customerEmail, amount: session.amount_total || 0, currency: session.currency || 'usd',
-    metadata: session.metadata, customerDetails: session.customer_details,
+    metadata: session.metadata, checkoutSession: session,
     isGuest: result.is_guest_purchase as boolean, couponId: hasCoupon ? couponId : null,
   });
   return { processed: true, message: `Payment processed: ${result.scenario}` };
@@ -187,11 +187,11 @@ export async function handlePaymentIntentSucceeded(
   // The address the shop saved: a buyer can rewrite receipt_email with the publishable key.
   const customerEmail = paymentIntent.metadata?.email || paymentIntent.receipt_email;
 
-  if (paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
+  if (paymentIntent.metadata?.sellf_renewal === 'true' || paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
     const checkout = await resolveIntentCheckout(await getStripeServer(), supabase, paymentIntent);
     if (checkout.kind === 'pending') return { processed: false, message: 'Awaiting paid checkout session' };
     if (checkout.kind === 'foreign') return { processed: true, message: 'Skipped: foreign instance' };
-    if (checkout.kind === 'managed') return handleCheckoutSessionCompleted(checkout.session, supabase);
+    if (checkout.kind === 'managed' || checkout.kind === 'renewal') return handleCheckoutSessionCompleted(checkout.session, supabase);
     return { processed: false, message: 'Missing product_id or email in payment intent' };
   }
 
@@ -304,7 +304,7 @@ export async function handlePaymentIntentSucceeded(
     source: 'stripe_webhook', supabase, stripe, transactionId: result.transaction_id as string, sessionId,
     paymentIntentId: paymentIntent.id, productId,
     customerEmail, amount: paymentIntent.amount, currency: paymentIntent.currency,
-    metadata: ownerSession?.metadata ?? paymentIntent.metadata, customerDetails: ownerSession?.customer_details,
+    metadata: ownerSession?.metadata ?? paymentIntent.metadata, checkoutSession: ownerSession,
     isGuest: result.is_guest_purchase as boolean, couponId,
   });
   return { processed: true, message: `Payment processed: ${result.scenario}` };

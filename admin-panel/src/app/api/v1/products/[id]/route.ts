@@ -36,9 +36,12 @@ import {
   SALE_PRICE_TOO_HIGH,
   SALE_PRICE_RULE_FIELDS,
 } from '@/lib/validations/product';
+import { productVersionError, staleProductResponse } from '@/lib/api/product-version';
+import { courseSaveErrors } from '@/lib/course/api';
+import { flattenCourse } from '@/lib/course/apply';
 import { guardBuyerRedirect } from '@/lib/api/redirect-guard';
 import { assertManagedProductSellable, productConstraintMessage } from '@/lib/api/managed-product-guard';
-import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
+import { mapApiInputToProductRow, mergedRenewal, parseProductRelations, productInputErrors, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { assertProductTermsExist } from '@/lib/services/product-term-links';
 import { accessActor } from '@/lib/services/business-events';
@@ -146,9 +149,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       sanitizedData = mapApiInputToProductRow(productDataRaw, 'update');
     } catch (err) {
       if (err instanceof z.ZodError) {
-        throw new ApiValidationError('Validation failed', {
-          _errors: err.issues.map((i) => `${i.path.join('.') || '_'}: ${i.message}`),
-        });
+        throw new ApiValidationError('Validation failed', productInputErrors(err));
       }
       throw err;
     }
@@ -205,7 +206,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check product exists before update
     const { data: existingCheck, error: existsError } = await supabase
       .from('products')
-      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect, sales_mode, price_includes_vat, vat_rate, sale_price')
+      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at, success_redirect_url, pass_params_to_redirect, sales_mode, price_includes_vat, vat_rate, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, auto_grant_duration_days, renewal_enabled, renewal_price, renewal_duration_days, content_config, content_delivery_type, updated_at')
       .eq('id', id)
       .single();
 
@@ -214,6 +215,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     guardBuyerRedirect(sanitizedData, existingCheck, auth.scopes);
+    const renewal = mergedRenewal.safeParse({ ...existingCheck, ...sanitizedData });
+    if (!renewal.success) {
+      if (sanitizedData.expected_updated_at && sanitizedData.expected_updated_at !== existingCheck.updated_at) {
+        return staleProductResponse(request, supabase, id);
+      }
+      throw new ApiValidationError('Validation failed', productInputErrors(renewal.error));
+    }
+    const courseErrors = courseSaveErrors(sanitizedData, existingCheck);
+    if (courseErrors) throw new ApiValidationError('Validation failed', courseErrors);
+    if (sanitizedData.content_config) sanitizedData.content_config = flattenCourse(sanitizedData.content_config);
 
     // An archived bundle keeps its composition. Resending the saved set (the panel form
     // always sends it) is a no-op; any change is refused before writing other fields.
@@ -342,6 +353,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         .single();
 
       if (updateError) {
+        const refused = await productVersionError(request, supabase, id, updateError);
+        if (refused) return refused;
         const details = (updateError as { details?: string | null }).details;
         if (details === 'bundle_archived') return apiError(request, 'CONFLICT', ARCHIVED_BUNDLE_MESSAGE, ARCHIVED_BUNDLE_DETAILS);
         const componentError = bundleComponentError(updateError);

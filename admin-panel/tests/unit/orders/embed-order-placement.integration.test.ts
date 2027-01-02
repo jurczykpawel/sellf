@@ -183,7 +183,7 @@ describe('embedded checkout order (Q)', () => {
     await expect(openEmbedded(email(), code)).rejects.toMatchObject({ code: 'COUPON_REJECTED' });
 
     // Session expired (webhook) and the 15-minute reservation run out: the coupon is free again.
-    expect(await abandonPendingCheckoutSession(db as never, session.sessionId)).toEqual({ success: true });
+    expect(await abandonPendingCheckoutSession(db as never, session.sessionId)).toEqual({ success: true, outcome: 'closed' });
     await db.from('coupon_reservations').update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq('coupon_id', couponId);
     expect((await db.from('payment_transactions').select('status').eq('session_id', session.sessionId).single()).data).toEqual({ status: 'abandoned' });
     const second = await openEmbedded(email(), code);

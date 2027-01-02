@@ -424,6 +424,14 @@ async function save(onSubmit: ReturnType<typeof vi.fn>) {
 }
 
 describe('"What are you selling?" when editing', () => {
+  it('starts with renewal off and keeps existing private settings on save', async () => {
+    const settings = { renewal_enabled: true, renewal_price: 49, renewal_duration_days: 14, renewal_after_sale: true };
+    expect(await save(await openStored({ auto_grant_duration_days: 30, ...settings }))).toMatchObject(settings);
+    expect(initialFormData).toMatchObject({
+      renewal_enabled: false, renewal_price: null, renewal_duration_days: null, renewal_after_sale: false,
+    });
+  });
+
   it.each(SIX_PRODUCTS)('a stored %s product shows its scenario with only "Change"', async (id, extra) => {
     await openStored(extra);
     expect(document.activeElement?.id).toBe('name');

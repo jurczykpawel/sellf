@@ -29,6 +29,7 @@ Przykład przy kursie 1 zł = 0,2298 € razem z marżą: 99,99 zł to 22,99 €
 ## Co zostaje w walucie produktu
 
 - Wydarzenia, subskrypcje, produkty darmowe i produkty sprzedawane przez [Managed Payments](/pl/payment-mode/) (tam walutą kupującego zajmuje się Stripe).
+- Płatne [przedłużenia dostępu](/pl/access-renewal/).
 - Przelew tradycyjny. Kupujący, który widzi euro, dostaje link powrotu do waluty produktu.
 - Ceny na stronie głównej sklepu, w katalogu i na stronach wariantów (`/v/…`).
 - [Checkout osadzony](/pl/custom-checkout/) na Twojej stronie.

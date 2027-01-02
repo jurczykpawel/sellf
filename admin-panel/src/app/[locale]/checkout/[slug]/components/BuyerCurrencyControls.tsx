@@ -45,9 +45,10 @@ export function CurrencyHint({ buyer }: Props) {
 }
 
 /** `baseTotal` is absent for a custom amount, which the buyer enters again. `taxAdded`: Stripe adds tax on top of `total`. */
-export function CurrencySummary({ buyer, disabled, total, baseTotal, taxAdded }: Props & { total: number; baseTotal: number | null; taxAdded: boolean }) {
+export function CurrencySummary({ buyer, disabled, total, baseTotal, taxAdded, stripeTax }: Props & { stripeTax?: number; total: number; baseTotal: number | null; taxAdded: boolean }) {
   const t = useTranslations('buyerCurrency');
   const locale = useLocale();
+  const checkout = useTranslations('checkout');
   const phrase = useCurrencyPhrase();
   if (!buyer.quote || !buyer.rateAt) return null;
   const money = (amount: number, currency: string, options: Intl.NumberFormatOptions) =>
@@ -61,6 +62,7 @@ export function CurrencySummary({ buyer, disabled, total, baseTotal, taxAdded }:
         date: new Date(buyer.rateAt).toLocaleDateString(locale, { timeZone: 'UTC' }),
       })}{' '}
       {t(taxAdded ? 'taxAdded' : 'final', { amount: formatPrice(total, buyer.currency, locale) })}{' '}
+      {stripeTax !== undefined && <span>{checkout('vat')} {formatPrice(stripeTax, buyer.currency, locale)}. </span>}
       <button type="button" className={LINK} disabled={disabled} onClick={() => buyer.choose(buyer.base)}>
         {t('payInBase', { base: phrase(buyer.base) })}{baseTotal !== null && ` (${formatPrice(baseTotal, buyer.base, locale)})`}
       </button>

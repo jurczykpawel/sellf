@@ -75,6 +75,7 @@ export function buildSubscriptionSessionConfig(
     // of inline price_data, so subscription items have a verifiable price.id.
     : { price: stripePriceId };
 
+  const collectTaxId = checkoutConfig.tax_id_collection.enabled || (uiMode === 'elements' && checkoutConfig.automatic_tax.enabled);
   const sessionConfig: Record<string, unknown> = {
     ui_mode: uiMode,
     mode: 'subscription' as const,
@@ -115,16 +116,11 @@ export function buildSubscriptionSessionConfig(
     },
     expires_at: Math.floor(Date.now() / 1000) + checkoutConfig.expires_hours * 60 * 60,
     automatic_tax: checkoutConfig.automatic_tax,
-    tax_id_collection: checkoutConfig.tax_id_collection,
+    tax_id_collection: { enabled: collectTaxId },
     billing_address_collection: checkoutConfig.billing_address_collection,
-    ...(customerId && checkoutConfig.tax_id_collection.enabled
-      ? {
-          customer_update: {
-            address: 'auto',
-            name: 'auto',
-          },
-        }
-      : {}),
+    ...(customerId && (collectTaxId || checkoutConfig.automatic_tax.enabled) && {
+      customer_update: { address: 'auto', ...(collectTaxId && { name: 'auto' }) },
+    }),
   };
 
   // Stripe rejects customer_email when `customer` is set — Stripe pulls the email from the customer.

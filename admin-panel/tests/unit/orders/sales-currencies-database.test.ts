@@ -387,12 +387,21 @@ describe('release migration', () => {
     await checked(await db.from('sales_currencies').update({ enabled: false, margin_bps: 50 }).eq('currency', 'EUR'));
     await checked(await db.from('sales_currency_countries').delete().eq('country', 'AT'));
     await checked(await db.from('shop_config').update({ fx_margin_bps: 300 }).eq('id', snapshot.shop.id as string));
-    execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-X', '-q', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-1'],
-      { input: readFileSync(migrationFile, 'utf8'), encoding: 'utf8' });
-    expect(await checked(await db.from('sales_currencies').select('enabled,margin_bps').eq('currency', 'EUR').single())).toEqual({ enabled: false, margin_bps: 50 });
-    expect(await checked(await db.from('sales_currency_countries').select('country').eq('country', 'AT'))).toHaveLength(0);
-    expect((await checked(await db.from('shop_config').select('fx_margin_bps').single())).fx_margin_bps).toBe(300);
-    expect(await checked(await db.from('sales_currencies').select('currency').in('currency', seededCurrencies))).toHaveLength(seededCurrencies.length);
+    // Check the previous release inside the transaction so later tests keep the current checkout functions.
+    const result = execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], {
+      input: `BEGIN;
+        ${readFileSync(migrationFile, 'utf8')}
+        SELECT json_build_array(
+          (SELECT enabled FROM public.sales_currencies WHERE currency='EUR'),
+          (SELECT margin_bps FROM public.sales_currencies WHERE currency='EUR'),
+          (SELECT count(*) FROM public.sales_currency_countries WHERE country='AT'),
+          (SELECT fx_margin_bps FROM public.shop_config),
+          (SELECT array_agg(currency ORDER BY currency) FROM public.sales_currencies
+            WHERE currency IN ('${seededCurrencies.join("','")}')));
+        ROLLBACK;`,
+      encoding: 'utf8',
+    });
+    expect(JSON.parse(result.trim().split('\n').at(-1)!)).toEqual([false, 50, 0, 300, seededCurrencies]);
   });
 });
 

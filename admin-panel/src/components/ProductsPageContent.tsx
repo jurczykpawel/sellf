@@ -51,6 +51,7 @@ const refusalMessageKey = (err: unknown): string | undefined => {
   // A material stored with another type's settings: the generic "check the fields" points at nothing visible.
   if (err.details?._errors?.some(message => message.includes(FOREIGN_CONFIG_KEY_ERROR))) return 'contentKeysError';
   if (err.details?._errors?.some(message => message.includes('bump_sales_mode_mismatch'))) return 'salesModeMismatch';
+  if (err.details?.reason?.includes('stale_product')) return 'staleProductError';
   return REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''];
 };
 // Query parameters that only drive the product editor; a closed editor leaves none behind.
@@ -244,14 +245,16 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     setSubmitting(true);
     try {
       // Use the v1 API hook to update the product (OTO is handled inside the hook)
-      const saved = await updateProduct(editingProduct.id, formData);
+      const saved = await updateProduct(editingProduct.id, { ...formData, expected_updated_at: editingProduct.updated_at });
 
       closeEditor();
       void fetchProducts();
       announceSaved(saved, t('updateSuccess', { name: formData.name }), formData.name);
     } catch (err) {
       const refusal = refusalMessageKey(err);
-      toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
+      // Unsaved work is at stake, and the text says how to keep it: longer than the usual 4 seconds.
+      if (refusal === 'staleProductError') toast.error(t(refusal), { duration: 20_000 });
+      else toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);
@@ -479,7 +482,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       )}
 
       {showExportConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div
             className="bg-sf-base p-6 w-full max-w-md"
             onClick={(e) => e.stopPropagation()}

@@ -344,6 +344,11 @@ When exceeded, the API returns:
 
 HTTP status: **429 Too Many Requests**
 
+**Limit per IP address.** All API requests sent from one IP address share a limit of **60 per minute**, whichever keys
+they use. Over it the API answers `429 RATE_LIMITED` with the message "Too many API key verification attempts. Try again
+in a minute." A key limit above 60 therefore helps only when the requests come from several addresses. For larger jobs,
+spread the requests over time and wait a minute after a 429.
+
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
 per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
 (from 2026.12.2). The API limit resets at the top of each hour, so you can make 10 refunds just before the hour and another 10 just after it. Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
@@ -461,6 +466,76 @@ All endpoints are prefixed with `/api/v1`. Every endpoint also supports `OPTIONS
 | GET | `/products/{id}/cocreator` | `products:read` | Read the co-creator and their share |
 | PUT | `/products/{id}/cocreator` | `products:write` + `payments:write` | Assign a co-creator or change the share |
 | DELETE | `/products/{id}/cocreator` | `products:write` + `payments:write` | Remove the co-creator from future purchases |
+
+### Course and product version
+
+A product with `content_delivery_type: "content"` can have a course: sections, lessons and materials. Each material belongs to one lesson; `content_items` stays flat, in course order.
+
+| Endpoint | Scopes | Answer |
+|---|---|---|
+| `GET /products/{id}/course` | `products:read` | `updated_at`, `sections` (`[]` without a course) and every material, also inactive, as `id`, `title`, `type`, `is_active`, `order` |
+| `PATCH /products/{id}/course` | `products:write` (includes read) | new `updated_at` and the numbers of `sections`, `lessons`, `items` |
+
+The `PATCH` body is `expected_updated_at` (copy the text from the last answer) and 1–100 `ops`, applied in order. One refused operation saves nothing. Add one lesson to the end of a section:
+
+```bash
+curl -X PATCH https://your-domain.com/api/v1/products/PRODUCT_UUID/course \
+  -H "Authorization: Bearer sf_live_REPLACE" -H "Content-Type: application/json" \
+  -d '{"expected_updated_at":"2026-05-04T10:00:00.123456+00:00","ops":[
+    {"op":"add_lesson","section_id":"basics","before_id":null,
+     "lesson":{"id":"palette","title":"Colour palette","item_ids":["video-10"]},
+     "items":[{"id":"video-10","type":"video_embed","title":"Choosing colours","is_active":true,
+               "config":{"embed_url":"https://youtu.be/AbC123xYz_0"}}]}]}'
+```
+
+Operations: `organize` (turns a plain list into a course: `sections` and `item_titles`), `add_section`, `rename_section`, `add_lesson`, `rename_lesson`, `add_item`, `edit_item`, `move_section`, `move_lesson`, `move_item`, `remove_item`, `remove_lesson`, `remove_section` (empty ones only; the last section goes with `flatten`) and `flatten` (alone; removes the layout and keeps the materials). After the last operation every lesson must have a material. The fields of each are in `/api/v1/openapi.json`.
+
+| Status | Meaning |
+|---|---|
+| 400 | `error.details` names the field, for example `ops.0.lesson.item_ids.1: ["unknown_item"]` |
+| 404 | no such product |
+| 409 | `error.details.reason[0]` is `stale_product` (`error.details.updated_at[0]` may hold the current version) or `not_content_delivery` (check the product's delivery type first) |
+| 413 | request body over 1 MiB (the course itself may take up to 768 KiB, above that 400) |
+
+In the panel, a save of a product that changed while it was being edited is refused, a message says so, and what was typed stays in the form.
+
+**After 409 `stale_product` or a lost answer:** read the course again. It lists materials without their content, so compare texts and links with `content_config` from `GET /products/{id}`. If your change is already there, stop. Otherwise compare what you wanted to change with your earlier read, and send again with the new `updated_at` only what does not overwrite the newer work. Never resend blindly.
+
+`PATCH /products/{id}` takes the same `expected_updated_at` and answers the same 409. Without it, a change of a course's `content_config` or of the renewal settings returns **400** (`error.details.expected_updated_at`); other fields save as before. A `content_config` without the `sections` key never removes the layout (**400**, `error.details["content_config.sections"]`). To remove it, run `flatten`, or send the whole `content_config` with `"sections": []` and the current `expected_updated_at`; the stored product then has no `sections` key. A course product stays on content delivery until the layout is removed.
+
+### Access renewal after expiry
+
+Use `POST /products` or `PATCH /products/{id}` to configure paid renewal. Read the settings with `GET /products/{id}`.
+The MCP tools are `create_product`, `update_product` and `get_product`. These settings are private to the seller.
+
+For example, a free recording has 30 days of access and its sale has ended. To allow a previous buyer to renew for
+49 PLN for another 30 days, copy the exact `updated_at` from the last read into the PATCH body.
+
+```json
+{
+  "expected_updated_at": "2026-05-04T10:00:00.123456+00:00",
+  "renewal_enabled": true,
+  "renewal_price": 49,
+  "renewal_duration_days": null,
+  "renewal_after_sale": true
+}
+```
+
+Both switches default to `false`. Both overrides default to `null`. Send `null` to restore the current product price
+(including an active sale) or the default period (`auto_grant_duration_days`). The price uses major currency units,
+must meet the currency minimum and precision, and cannot exceed 99,999,999. A free product needs a paid
+`renewal_price`. Both the default and any override must be 1–3650 days. Without an override, a saved `sale_price` must
+also meet these limits, even when the sale has ended or sold out. While a free product is still on sale, buyers claim
+it for free and no renewal is offered. A period from an unpaid bank transfer alone does not qualify.
+
+Use a one-time product with a fixed price. Events, subscriptions, tips, buyer-set prices, whole bundles and checkout
+profiles with multiple units or participants are excluded. A bundle component can qualify through its own expired access.
+Only the confirmed account that held the access can qualify. Revocation or an open dispute prevents renewal.
+`renewal_after_sale` only lifts the `available_until` limit. The product must be active, unarchived and past its start date.
+
+PATCH requires `expected_updated_at` for any of the four settings. A missing version returns **400**, a stale one **409**.
+Sellf checks the resulting product even when only the base price, currency or duration changes. An invalid combination
+returns **400** with the field name in `error.details`. Setting `renewal_enabled` to `false` leaves saved overrides inactive.
 
 ### Deleting products and the archive
 

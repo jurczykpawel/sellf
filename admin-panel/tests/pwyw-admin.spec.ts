@@ -485,8 +485,8 @@ test.describe('PWYW Admin - Info Display', () => {
     // Enable PWYW
     await modal.locator('#allow_custom_price').check();
 
-    // Should show Stripe minimum info (EN: "Stripe min. 0.50", PL: "Stripe min. 0,50")
-    await expect(modal.getByText(/Stripe min\.\s*0[,.]50/i)).toBeVisible();
+    // Should show Stripe minimum info in the product currency
+    await expect(modal.getByText(/Stripe min\.\s*(PLN\s*)?2[,.]00/i)).toBeVisible();
   });
 
   test('should show PWYW help text', async ({ page }) => {

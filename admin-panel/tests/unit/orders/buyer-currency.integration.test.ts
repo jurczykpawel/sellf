@@ -46,7 +46,7 @@ beforeEach(async () => {
   vi.spyOn(ProductValidationService, 'validateEmail').mockResolvedValue(true);
   sessions.create.mockImplementation(async params => {
     const id = sessionId();
-    return { ...recorded.data.object, ...params, id, client_secret: id + '_secret_x', status: 'open',
+    return { ...recorded.data.object, ...params, id, client_secret: id + '_secret_x', status: 'open', payment_status: 'unpaid',
       payment_intent: null, expires_at: Math.floor(Date.now() / 1000) + 3600, currency: params.line_items[0].price_data.currency };
   });
   sessions.retrieve.mockImplementation(() => sessions.create.mock.results[0].value);

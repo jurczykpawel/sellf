@@ -16,7 +16,7 @@ export const LIMITED_SESSION_SECONDS = 3600;
 
 const resultSchema = z.union([
   z.object({ ok: z.literal(true), limited: z.boolean() }),
-  z.object({ ok: z.literal(false), reason: z.enum(['sale', 'coupon']), left: z.number().int().optional() }),
+  z.object({ ok: z.literal(false), reason: z.enum(['sale', 'coupon', 'closed']), left: z.number().int().optional() }),
 ]);
 
 export async function holdCheckout(db: SupabaseClient<Database>, input: {

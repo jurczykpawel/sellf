@@ -56,3 +56,9 @@ it.each(['en', 'pl'])('shows saved embed company data without a buyer type in %s
   show({ buyer: { v: 1, company_name: 'Embedded Company', nip: '5252248481', address: 'Krótka 2', city: 'Kraków' } }, locale);
   for (const value of ['Embedded Company', '5252248481', 'Krótka 2', 'Kraków']) expect(screen.getByText(value)).toBeTruthy();
 });
+
+it.each(['en', 'pl'])('flags a different tax ID in the paid session in %s', locale => {
+  render(React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en },
+    React.createElement(OrderDetailsSection, { details, customFields: [], taxMismatch: 'tax_id' })));
+  expect(screen.getByRole('alert').textContent).toMatch(/Stripe.*VAT/);
+});

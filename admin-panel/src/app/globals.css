@@ -914,7 +914,7 @@ input[type="date"]:focus::-webkit-datetime-edit-year-field {
   #cc-main .cm .cm__btns { padding-top: .5rem; padding-bottom: .5rem; }
   #cc-main .cm .cm__btn-group { flex-direction: row !important; gap: .375rem; }
   #cc-main .cm .cm__btn-group .cm__btn { flex: 1 1 0; margin: 0 !important; padding: .55em .5em; font-size: .85rem; }
-  #cc-main .cm .cm__btn + .cm__btn, #cc-main .cm .cm__btn-group + .cm__btn-group { margin-top: .375rem !important; }
+  #cc-main .cm .cm__btn-group + .cm__btn-group { margin-top: .375rem !important; }
   html.show--consent body,
   html.show--consent .sf-modal-overlay { padding-bottom: 13rem; }
 }

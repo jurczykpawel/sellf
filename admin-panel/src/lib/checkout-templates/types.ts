@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { RenewalQuote } from '@/lib/access/expired';
 import type { Product } from '@/types';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { TaxMode } from '@/lib/actions/shop-config';
@@ -17,6 +18,7 @@ export type CheckoutTemplateSlug = typeof CHECKOUT_TEMPLATE_SLUGS[number];
 // 'use client' children as needed).
 export interface CheckoutTemplateProps {
   product: Product;
+  renewal?: RenewalQuote;
   paymentMethodOrder?: string[];
   expressCheckoutConfig: ExpressCheckoutConfig;
   licenseValid: boolean;

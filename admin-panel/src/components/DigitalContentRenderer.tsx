@@ -14,6 +14,8 @@ import { useConfig } from '@/components/providers/config-provider';
 interface DigitalContentRendererProps {
   contentItems: ContentItem[];
   productName: string;
+  /** One lesson of a course: titles one level under the lesson heading, wrapped, with 44px targets. */
+  course?: { lessonTitle: string };
 }
 
 // Detect file type from filename for styled icons
@@ -38,15 +40,22 @@ const PLATFORM_LABELS: Record<string, string> = {
   twitch:      'Twitch',
 };
 
-export default function DigitalContentRenderer({ contentItems }: DigitalContentRendererProps) {
+export default function DigitalContentRenderer({ contentItems, course }: DigitalContentRendererProps) {
   const t = useTranslations('digitalContent');
   const { trustedDownloadDomains } = useConfig();
   const sortedItems = contentItems
     .filter(item => item.is_active)
     .sort((a, b) => a.order - b.order);
 
+  const Title = course ? 'h2' : 'h3';
+  const FileTitle = course ? 'h2' : 'p';
+  const tall = course ? ' min-h-11' : '';
+  const wrap = course ? ' break-words' : '';
+
   const renderContentItem = (item: ContentItem) => {
     if (!item.config) return null;
+    // A material named like its lesson is named once, by the lesson heading.
+    const titled = item.title.trim() !== course?.lessonTitle.trim();
 
     switch (item.type) {
 
@@ -57,11 +66,12 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
         const platformLabel = parsed?.platform ? PLATFORM_LABELS[parsed.platform] : null;
         const canRenderPlayerstack = Boolean(parsed?.isValid && isPlayerstackPlatform(parsed.platform));
         const validationMessage = url ? getVideoValidationMessage(url) : 'invalidVideoUrl';
+        const hasHeader = titled || Boolean(item.config.duration || item.description);
 
         return (
           <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float overflow-hidden">
-            {/* Card header */}
-            <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
+            {/* Card header, left out when only its icon would remain */}
+            {hasHeader && <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="mt-0.5 shrink-0 w-7 h-7 rounded-lg bg-sf-accent-soft flex items-center justify-center">
                   <svg className="w-4 h-4 text-sf-accent" fill="currentColor" viewBox="0 0 24 24">
@@ -70,7 +80,7 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sf-heading font-semibold text-sm leading-snug" id={`content-item-${item.id}`}>{item.title}</h3>
+                    {titled && <Title className={`text-sf-heading font-semibold text-sm leading-snug${wrap}`} id={`content-item-${item.id}`}>{item.title}</Title>}
                     {item.config.duration && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-sf-raised border border-sf-border text-sf-body">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -88,11 +98,11 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
                   {platformLabel}
                 </span>
               )}
-            </div>
+            </div>}
 
             {/* Video embed */}
             {url && (
-              <div className="px-5 pb-5">
+              <div className={`px-5 pb-5${hasHeader ? '' : ' pt-5'}`}>
                 <div className="aspect-video bg-black rounded-lg overflow-hidden">
                   {canRenderPlayerstack ? (
                     <PlayerstackEmbed
@@ -128,7 +138,7 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
         const fileType = getFileType(item.config.file_name);
 
         return (
-          <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float px-5 py-4 flex items-center gap-4">
+          <div key={item.id} className={`rounded-xl border border-sf-border bg-sf-float px-5 py-4 flex items-center gap-4${course ? ' flex-wrap' : ''}`}>
             {/* File type badge */}
             <div className={`shrink-0 w-11 h-11 rounded-xl ${fileType.bg} flex flex-col items-center justify-center`}>
               <svg className={`w-5 h-5 ${fileType.color}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -138,14 +148,14 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
             </div>
 
             {/* Info */}
-            <div className="flex-1 min-w-0">
-              <p className="text-sf-heading font-semibold text-sm truncate">{item.title}</p>
+            <div className={`flex-1 min-w-0${course ? ' basis-40 break-words' : ''}`}>
+              {titled && <FileTitle className={`text-sf-heading font-semibold text-sm${course ? '' : ' truncate'}`}>{item.title}</FileTitle>}
               {item.description && (
-                <p className="text-sf-body text-xs mt-0.5 truncate">{item.description}</p>
+                <p className={`text-sf-body text-xs mt-0.5${course ? '' : ' truncate'}`}>{item.description}</p>
               )}
               {(item.config.file_name || item.config.file_size) && (
                 <div className="flex items-center gap-2 mt-1 text-xs text-sf-body">
-                  {item.config.file_name && <span className="truncate max-w-[160px]">{item.config.file_name}</span>}
+                  {item.config.file_name && <span className={course ? 'min-w-0 break-all' : 'truncate max-w-[160px]'}>{item.config.file_name}</span>}
                   {item.config.file_name && item.config.file_size && <span className="shrink-0">·</span>}
                   {item.config.file_size && <span className="shrink-0">{item.config.file_size}</span>}
                 </div>
@@ -160,7 +170,7 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
                   download
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-accent-bg hover:bg-sf-accent-hover text-white text-sm font-semibold transition-colors active:scale-[0.97]"
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sf-accent-bg hover:bg-sf-accent-hover text-white text-sm font-semibold transition-colors active:scale-[0.97]${tall}`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                   {t('download')}
@@ -182,9 +192,12 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
         return (
           <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float px-5 py-4 flex flex-wrap items-center gap-4">
             <div className="flex-1 min-w-0 basis-40">
-              <h3 className="text-sf-heading font-semibold text-sm break-words">{item.title}</h3>
+              {titled && <Title className="text-sf-heading font-semibold text-sm break-words">{item.title}</Title>}
               {item.description && (
                 <p className="text-sf-body text-xs mt-0.5 break-words">{item.description}</p>
+              )}
+              {course && url && isHttpsUrl(url) && (
+                <p className="text-sf-body text-xs mt-0.5 break-all">{new URL(url).hostname.replace(/^www\./, '')}</p>
               )}
             </div>
             {url && isHttpsUrl(url) && (
@@ -192,7 +205,7 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="max-w-full break-words inline-flex items-center px-4 py-2 rounded-full bg-sf-accent-bg hover:bg-sf-accent-hover text-white text-sm font-semibold transition-colors active:scale-[0.97]"
+                className={`max-w-full break-words inline-flex items-center px-4 py-2 rounded-full bg-sf-accent-bg hover:bg-sf-accent-hover text-white text-sm font-semibold transition-colors active:scale-[0.97]${tall}`}
               >
                 {item.config.button_label?.trim() || t('openLink')}
               </a>
@@ -205,11 +218,11 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
       case 'markdown_text':
         return (
           <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float px-5 py-4">
-            <h3 className="text-sf-heading font-semibold text-sm">{item.title}</h3>
+            {titled && <Title className={`text-sf-heading font-semibold text-sm${course ? ' break-words mb-3' : ''}`}>{item.title}</Title>}
             {item.description && (
               <p className="text-sf-body text-xs mt-0.5 mb-3">{item.description}</p>
             )}
-            <MarkdownContent linkRel="noopener noreferrer nofollow">{item.config.markdown ?? ''}</MarkdownContent>
+            <MarkdownContent linkRel="noopener noreferrer nofollow" course={course && { headingLevel: titled ? 3 : 2 }}>{item.config.markdown ?? ''}</MarkdownContent>
           </div>
         );
 

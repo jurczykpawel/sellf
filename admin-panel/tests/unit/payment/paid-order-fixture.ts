@@ -7,6 +7,7 @@ import { verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-
 import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { Json } from '@/types/database';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { deleteAuthUserByEmail } from '../../helpers/db-cleanup';
 import { searchMessages, waitForEmail } from '../../helpers/mailpit';
@@ -70,7 +71,7 @@ export function interruptWrite(session: string, condition: string, code = '57014
 }
 
 /** A converted order (C1 quote): the charged amount and currency, `gross` when Stripe Tax adds VAT to a net line. */
-export interface Quote { currency: string; amount: number; gross?: number; fx: Record<string, unknown> & { base_amount: number } }
+export interface Quote { currency: string; amount: number; gross?: number; fx: Record<string, Json> & { base_amount: number } }
 
 export async function paidOrder(quote?: Quote) {
   vi.stubEnv('E2E_MODE', 'true');

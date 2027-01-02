@@ -6,6 +6,7 @@ import { FormGroup } from '../FormSection';
 import type { ProductFormData, TranslationFunction, UrlValidation } from '../../types';
 import type { UrlContentType } from '@/lib/content-items';
 import type { Product } from '@/types';
+import type { CourseFieldError } from '@/lib/course/editor';
 
 interface DeliveryPanelProps {
   formData: ProductFormData;
@@ -23,12 +24,15 @@ interface DeliveryPanelProps {
   hasLicenseIssuance?: boolean;
   fieldErrors?: Record<string, string>;
   setFieldErrors?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  courseErrors: CourseFieldError[];
+  setCourseErrors: React.Dispatch<React.SetStateAction<CourseFieldError[]>>;
 }
 
 /** What the buyer gets after purchase: bundle items, content or redirect, access period, license key. */
 export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
   formData, setFormData, t, urlValidation, setUrlValidation, validateContentItemUrl,
   products, currentProductId, productArchived, hasLicenseIssuance, fieldErrors, setFieldErrors,
+  courseErrors, setCourseErrors,
 }) => {
   const isTipJar = formData.checkout_template === 'tip-jar';
   return (
@@ -45,6 +49,8 @@ export const DeliveryPanel: React.FC<DeliveryPanelProps> = ({
           urlValidation={urlValidation}
           setUrlValidation={setUrlValidation}
           validateContentItemUrl={validateContentItemUrl}
+          courseErrors={courseErrors}
+          setCourseErrors={setCourseErrors}
         />
       )}
       <FormGroup title={t('autoGrantAccessSettings')}>

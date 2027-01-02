@@ -31,14 +31,14 @@ potwierdzić że oba pliki znów są bajt-w-bajt identyczne.
 
 Pełny poradnik SMTP, DNS, szablonów i przekierowań: [po polsku](https://docs.sellf.app/pl/email-setup/) / [in English](https://docs.sellf.app/email-setup/).
 
-Confirmation i magic link wybierają język z `.Data.locale` (`en` albo `pl`).
+Confirmation i magic link wybierają język z `.Data.locale` (`en` albo `pl`). Zmiana adresu, reset hasła i zaproszenie też, a konto bez zapisanego języka (np. nowe zaproszenie) dostaje oba języki.
 Przy aktualizacji wgraj **oba** pliki HTML i ustaw tematy:
 
 - `mailer_subjects_confirmation`: `{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else if .Data.purchase_product }}{{ if eq .Data.locale "en" }}Your order{{ else }}Twoje zamówienie{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Confirm your email{{ else }}Potwierdź swój email{{ end }}{{ end }}`
 - `mailer_subjects_magic_link`: `{{ if eq .Data.mail_kind "payment_reminder" }}{{ if eq .Data.locale "en" }}Payment reminder for your order{{ else }}Przypomnienie o płatności za zamówienie{{ end }}{{ else if eq .Data.mail_kind "order_cancelled" }}{{ if eq .Data.locale "en" }}Your order was cancelled{{ else }}Zamówienie anulowane{{ end }}{{ else if eq .Data.mail_kind "participants_needed" }}{{ if eq .Data.locale "en" }}Add the participants of your order{{ else }}Uzupełnij uczestników zamówienia{{ end }}{{ else if eq .Data.mail_kind "transfer_placed" }}{{ if eq .Data.locale "en" }}Bank transfer details for your order{{ else }}Dane do przelewu za zamówienie{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.payment_received }}{{ if eq .Data.locale "en" }}Payment received{{ else }}Płatność otrzymana{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.license_key }}{{ if eq .Data.locale "en" }}Your license key{{ else }}Twój klucz licencyjny{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ else }}{{ if eq .Data.locale "en" }}Your sign-in link{{ else }}Twój link do logowania{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}{{ end }}`
-- `mailer_subjects_email_change`: `Potwierdź zmianę email - Sellf`
-- `mailer_subjects_recovery`: `Zresetuj hasło - Sellf`
-- `mailer_subjects_invite`: `Zaproszenie do Sellf`
+- `mailer_subjects_email_change`: `{{ if ne .Data.locale "en" }}Potwierdź zmianę email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }}`
+- `mailer_subjects_recovery`: `{{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset your password{{ end }}`
+- `mailer_subjects_invite`: `{{ if ne .Data.locale "en" }}Zaproszenie do sklepu{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Invitation to the shop{{ end }}`
 
 Temat dopisuje nazwę produktu, gdy mail go dotyczy (zakup, darmowy produkt, przelew, klucz licencyjny).
 Przy zakupie i darmowym produkcie `purchase_product_subject` niesie też nazwę sklepu: „Produkt (Sklep)”.
@@ -117,9 +117,9 @@ Ustaw w dashboardzie Supabase lub przez API:
 |------|---------|
 | `mailer_subjects_magic_link` | `{{ if eq .Data.locale "en" }}Your sign-in link{{ else }}Twój link do logowania{{ end }}` |
 | `mailer_subjects_confirmation` | `{{ if eq .Data.locale "en" }}Confirm your email{{ else }}Potwierdź swój email{{ end }}{{ if .Data.purchase_product }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}{{ end }}` (full value with the other mail kinds: see above) |
-| `mailer_subjects_recovery` | `Zresetuj hasło - Sellf` |
-| `mailer_subjects_email_change` | `Potwierdź zmianę email - Sellf` |
-| `mailer_subjects_invite` | `Zaproszenie do Sellf` |
+| `mailer_subjects_recovery` | `{{ if ne .Data.locale "en" }}Zresetuj hasło{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Reset your password{{ end }}` |
+| `mailer_subjects_email_change` | `{{ if ne .Data.locale "en" }}Potwierdź zmianę email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }}` |
+| `mailer_subjects_invite` | `{{ if ne .Data.locale "en" }}Zaproszenie do sklepu{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Invitation to the shop{{ end }}` |
 
 ## Testowanie
 
@@ -140,7 +140,7 @@ Szablony używają kolorystyki Sellf:
 - Ostrzeżenie: `#f59e0b` (żółty)
 - Błąd: `#dc2626` (czerwony)
 
-Logo to plik PNG z `admin-panel/public/`, bo programy pocztowe usuwają SVG wklejony w treść. Aby zmienić logo, zaktualizuj URL w szablonach:
+Logo to PNG spod `/auth-email-logo.png` (trasa `admin-panel/src/app/auth-email-logo.png/`), bo programy pocztowe usuwają SVG wklejony w treść. Sprzedawca wgrywa własne w **Ustawienia → Sklep**; bez niego trasa rysuje pierwszą literę nazwy. Nazwę sklepu `confirmation.html` i `magic-link.html` biorą z `{{ or .Data.shop_name .SiteURL }}` (`shop_name` dodaje Sellf do każdego maila, który przygotowuje). `recovery.html`, `invite.html` i `email-change.html` wysyła samo Supabase, więc pokazują `{{ .SiteURL }}` i nie czytają `.Data`: w tych mailach dane konta może ustawić tylko jego właściciel. Inny obrazek możesz wstawić, zmieniając URL w szablonach:
 ```html
 <img src="{{ .SiteURL }}/auth-email-logo.png" ...>
 ```

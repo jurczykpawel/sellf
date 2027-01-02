@@ -147,6 +147,14 @@ Automatyzacja, która sumuje przychód w walucie produktu, czyta `baseAmount` (a
 
 ## Zakupy i subskrypcje
 
+Przy zakupie ze Stripe Tax na stronie produktu webhook `purchase.completed`
+przekazuje ostrzeżenie w polu `data.order.taxMismatch` dla zakupu jednorazowego,
+a `invoice.paid` w polu `data.invoice.taxMismatch` dla pierwszej faktury nowego
+abonamentu. Pole pojawia się tylko wtedy, gdy dane z opłaconej sesji różnią
+się od przyjętych do obliczenia podatku. Wartość `country` oznacza kraj
+nabywcy, `tax_id` numer VAT, a `both` oba pola. Oznacz zamówienie do sprawdzenia.
+Zachowaj pobraną kwotę i dostęp kupującego. Odnowienia nie zawierają tego pola.
+
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
 albo `null` dla licencji bezterminowej. Odbiorca nie musi dekodować tokenu.
 
@@ -717,6 +725,11 @@ nie wskazuje tego zamówienia.
 Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
+
+Gdy produkt ma włączone płatne przedłużanie, pełny zwrot za trwający okres może zostawić wcześniejszy, wygasły okres.
+Sellf zachowuje wtedy wpis dostępu: dostajesz `access.updated` z `reason: "payment_refunded"` i
+`access.statusAfter: "expired"`, bez `access.revoked` i bez `access.expired`. Integracja, która wypisuje klientów,
+powinna patrzeć na `statusAfter`, nie tylko na `access.revoked`.
 
 Zmiany są zapisywane transakcyjnie i trafiają do podpisanej kolejki ze stabilnym kluczem.
 Ponowienie zachowuje ID dostawy — odbiorca deduplikuje po tym ID. Długotrwały proces produkcyjny

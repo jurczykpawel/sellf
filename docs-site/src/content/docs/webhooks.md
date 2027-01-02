@@ -137,6 +137,14 @@ An automation that adds up revenue in the product currency reads `baseAmount` (a
 
 ### `purchase.completed` — VAT tax snapshot
 
+For Stripe Tax on the product page, `purchase.completed` includes
+`data.order.taxMismatch` for a one-time purchase and `invoice.paid` includes
+`data.invoice.taxMismatch` for the first invoice of a new subscription.
+The field appears only when the paid session differs from the details Sellf
+accepted for tax calculation. Values are `country` (buyer country), `tax_id`
+(VAT number) or `both`. Flag the order for review and keep the paid amount
+and access unchanged. Renewals omit this field.
+
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax
 snapshot captured from Stripe at purchase. **All amounts are in minor units**
 (cents/grosze), matching `order.amount`:
@@ -269,7 +277,7 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
 - Standard checkout (without a profile): `invoice` appears when the buyer ticked "I want a company
   invoice". `needsInvoice` is then `true` even without a tax id — an organization without a NIP or a
   company outside the EU sends `nip: null` with its name and address. When the shop collects a
-  different invoice recipient (Settings → Shop → Invoice recipient, or
+  different invoice recipient (Settings → Store → Invoice recipient, or
   `PATCH /api/v1/settings/checkout`), `invoice.recipient` carries it in the stored snake_case format
   (`v`, `differs: true`, `company_name`, `nip`, `address`, `postal_code`, `city`, `country`,
   `tax_id_type`, `tax_id_country`); it is absent otherwise. Additive: existing fields are unchanged.
@@ -941,6 +949,11 @@ purchase does not name the order.
 Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
+
+With paid renewal enabled on the product, a full refund of the current period can leave an earlier, expired period.
+Sellf then keeps the access record: you get `access.updated` with `reason: "payment_refunded"` and
+`access.statusAfter: "expired"`, and neither `access.revoked` nor `access.expired`. An integration that removes
+buyers should act on `statusAfter`, not only on `access.revoked`.
 
 Changes are captured transactionally and delivered through the signed queue with stable keys.
 A retry retains its delivery ID. Deduplicate that ID at the receiver. Long-running production

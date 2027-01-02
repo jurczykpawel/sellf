@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="{{ if eq .Data.locale "en" }}en{{ else }}pl{{ end }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Potwierdź zmianę adresu email - Sellf</title>
+  <title>{{ if ne .Data.locale "en" }}Potwierdź zmianę adresu email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }} - {{ .SiteURL }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0B1120;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -14,7 +14,7 @@
           <tr>
             <td align="center" style="padding: 30px 40px; background: linear-gradient(135deg, #111B2E 0%, #0D2E50 100%); border-radius: 16px 16px 0 0;">
               <img src="{{ .SiteURL }}/auth-email-logo.png" width="64" height="64" alt="" style="display: block; margin: 0 auto 16px; border: 0;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">Sellf</h1>
+              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">{{ .SiteURL }}</h1>
             </td>
           </tr>
 
@@ -22,10 +22,10 @@
           <tr>
             <td style="padding: 40px; background-color: #111B2E;">
               <h2 style="margin: 0 0 16px 0; color: #ffffff; font-size: 20px; font-weight: 600;">
-                Potwierdź zmianę adresu email
+                {{ if ne .Data.locale "en" }}Potwierdź zmianę adresu email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm your email change{{ end }}
               </h2>
               <p style="margin: 0 0 24px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Otrzymaliśmy prośbę o zmianę adresu email powiązanego z Twoim kontem Sellf.
+                {{ if ne .Data.locale "en" }}Otrzymaliśmy prośbę o zmianę adresu email powiązanego z Twoim kontem w sklepie {{ .SiteURL }}.{{ if ne .Data.locale "pl" }}<br><br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}We received a request to change the email address of your account at {{ .SiteURL }}.{{ end }}
               </p>
 
               <!-- Email change info -->
@@ -33,13 +33,13 @@
                 <table role="presentation" style="width: 100%; border-collapse: collapse;">
                   <tr>
                     <td style="padding: 8px 0;">
-                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Obecny adres email</p>
+                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">{{ if ne .Data.locale "en" }}Obecny adres email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Current email address{{ end }}</p>
                       <p style="margin: 4px 0 0 0; color: #ffffff; font-size: 16px; font-weight: 500;">{{ .Email }}</p>
                     </td>
                   </tr>
                   <tr>
                     <td style="padding: 8px 0;">
-                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Nowy adres email</p>
+                      <p style="margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">{{ if ne .Data.locale "en" }}Nowy adres email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}New email address{{ end }}</p>
                       <p style="margin: 4px 0 0 0; color: #ffffff; font-size: 16px; font-weight: 500;">{{ .NewEmail }}</p>
                     </td>
                   </tr>
@@ -47,7 +47,7 @@
               </div>
 
               <p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                Aby potwierdzić zmianę, kliknij poniższy przycisk. Link jest ważny przez 30 minut.
+                {{ if ne .Data.locale "en" }}Aby potwierdzić zmianę, kliknij poniższy przycisk. Link jest ważny przez 30 minut.{{ if ne .Data.locale "pl" }}<br><br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Click the button below to confirm the change. The link is valid for 30 minutes.{{ end }}
               </p>
 
               <!-- Button -->
@@ -56,7 +56,7 @@
                   <td align="center">
                     <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email_change"
                        style="display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #0078BB 0%, #2090D0 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 12px; box-shadow: 0 4px 14px 0 rgba(0,120,187,0.4);">
-                      Potwierdź nowy email
+                      {{ if ne .Data.locale "en" }}Potwierdź nowy email{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Confirm new email{{ end }}
                     </a>
                   </td>
                 </tr>
@@ -65,10 +65,10 @@
               <!-- Security warning -->
               <div style="margin-top: 32px; padding: 16px; background-color: rgba(251, 191, 36, 0.08); border-radius: 8px; border-left: 4px solid #f59e0b;">
                 <p style="margin: 0; color: #fbbf24; font-size: 14px; line-height: 1.5;">
-                  <strong>Nie prosiłeś o tę zmianę?</strong>
+                  <strong>{{ if ne .Data.locale "en" }}Nie prosiłeś o tę zmianę?{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}Did not ask for this change?{{ end }}</strong>
                 </p>
                 <p style="margin: 8px 0 0 0; color: #94a3b8; font-size: 14px; line-height: 1.5;">
-                  Jeśli nie inicjowałeś tej zmiany, zignoruj tę wiadomość. Twój obecny adres email pozostanie aktywny. Zalecamy również zmianę hasła dla bezpieczeństwa.
+                  {{ if ne .Data.locale "en" }}Jeśli nie inicjowałeś tej zmiany, zignoruj tę wiadomość. Twój obecny adres email pozostanie aktywny. Zalecamy również zmianę hasła dla bezpieczeństwa.{{ if ne .Data.locale "pl" }}<br><br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}If you did not start this change, ignore this message. Your current email address stays active. We also recommend changing your password to be safe.{{ end }}
                 </p>
               </div>
             </td>
@@ -78,10 +78,10 @@
           <tr>
             <td style="padding: 24px 40px; background-color: #06080D; border-radius: 0 0 16px 16px; border-top: 1px solid #1a2740;">
               <p style="margin: 0 0 8px 0; color: #64748b; font-size: 12px; text-align: center;">
-                Ten email został wysłany automatycznie przez Sellf.
+                {{ if ne .Data.locale "en" }}Ten email został wysłany automatycznie przez sklep {{ .SiteURL }}.{{ if ne .Data.locale "pl" }}<br>{{ end }}{{ end }}{{ if ne .Data.locale "pl" }}This email was sent automatically by {{ .SiteURL }}.{{ end }}
               </p>
               <p style="margin: 0; color: #64748b; font-size: 12px; text-align: center;">
-                &copy; {{ .SiteURL }} | Wszystkie prawa zastrzeżone
+                &copy; {{ .SiteURL }} | {{ if ne .Data.locale "en" }}Wszystkie prawa zastrzeżone{{ if ne .Data.locale "pl" }} / {{ end }}{{ end }}{{ if ne .Data.locale "pl" }}All rights reserved{{ end }}
               </p>
             </td>
           </tr>

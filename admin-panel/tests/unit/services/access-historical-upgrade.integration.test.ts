@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { PINNED_SUPABASE_CLI, rewriteConfigForSnapshot } from '../../../scripts/schema-snapshot';
+import { pair } from '../scripts/fixtures/database-return';
 
 const root = path.resolve(__dirname, '../../../..');
 const work = mkdtempSync(path.join(tmpdir(), 'sellf-historical-'));
@@ -79,7 +80,7 @@ beforeAll(() => {
   const updater = readFileSync(path.join(root, 'admin-panel/scripts/upgrade.sh'), 'utf8');
   const start = updater.indexOf('build_migration_batch() {'), end = updater.indexOf('\n}\n', start) + 3;
   const version = '20261118000000_release_2026_12_0', batch = path.join(work, 'batch.sql');
-  run('bash', ['-s', '--', batch, version], `set -euo pipefail\nINSTALL_DIR="$PWD"\n${updater.slice(start, end)}\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$1" "$2"\n`);
+  run('bash', ['-s', '--', batch, version], `set -euo pipefail\nINSTALL_DIR="$PWD"\n${pair.shell}\n${updater.slice(start, end)}\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$1" "$2"\n`);
   const batchSql = readFileSync(batch, 'utf8');
   const checksum = createHash('sha256').update(batchSql).digest('hex');
   const source = batchSql.replaceAll("'", "''");

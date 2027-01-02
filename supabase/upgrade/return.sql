@@ -1,4 +1,4 @@
-insert into supabase_migrations.schema_migrations(version,name) values ('20261225090000','release_2026_12_7');
+insert into supabase_migrations.schema_migrations(version,name) values ('__to_version__','__to_name__');
 -- Compare with the clean target release too. A concurrent DDL change must not
 -- become trusted just because it happened while the migration was running.
 with actual as (select jsonb_array_elements_text(sellf_backup.catalog()) as name),
@@ -20,13 +20,16 @@ begin
   actual := sellf_backup.versions();
   if preview or confirmed is not null then
     summary := jsonb_build_object(
+      'shop_version',(select encode(sha256(convert_to(jsonb_object_agg(key,value)::text,'UTF8')),'hex')
+        from jsonb_each(actual) where key like 'public.%' or key like 'private.%'),
       'orders',(select count(*) from public.payment_transactions a where not exists
         (select from sellf_backup.public__payment_transactions b where a.id=b.id)),
       'accounts',(select count(*) from auth.users a where not exists
         (select from sellf_backup.auth__users b where a.id=b.id)),
       'tables',(select coalesce(jsonb_agg(key order by key),'[]') from jsonb_each(actual) where value is distinct from saved.versions->key));
-    if preview then return summary; end if;
+    if preview then return summary || jsonb_build_object('reason',saved.reason); end if;
     if summary->'orders' is distinct from confirmed->'orders'
+      or summary->'shop_version' is distinct from confirmed->'shop_version'
       or summary->'accounts' is distinct from confirmed->'accounts'
       or jsonb_typeof(confirmed->'tables') is distinct from 'array'
       or exists (select from jsonb_array_elements_text(summary->'tables') t(name)

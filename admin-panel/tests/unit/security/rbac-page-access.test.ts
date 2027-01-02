@@ -448,6 +448,8 @@ describe('All server action files have auth wrappers', () => {
     'tutorial-progress.ts',
     // Locale text of products the signed-in buyer may already see (owned or listed): session-based, reads only name/description/image_alt
     'product-localization.ts',
+    // Expired grants of the confirmed session account only (expired-list.integration.test.ts).
+    'expired-access.ts',
     // Analytics — uses withAdminClient with schema-scoped dataClient
     // Stripe tax status — read-only Stripe API check, no mutations
     'stripe-tax.ts',
@@ -536,6 +538,7 @@ describe('All server action files have auth wrappers', () => {
       'payments-reconciliation.ts', // Admin-only list via withAdminClient
       'currency-config.ts',
       'sales-mode.ts', // Managed Payments shop switch via withAdminAuth
+      'expired-access.ts',
       'free-order.ts', // cancelling a free event order, via withAdminAuth
       'currency.ts',
       'dashboard.ts',
@@ -557,6 +560,7 @@ describe('All server action files have auth wrappers', () => {
       'stripe-config.ts',
       'stripe-tax.ts',
       'tags.ts',
+      'shop-logo.ts', // Logo upload and removal via withAdminClient (mutating)
       'theme.ts',
       'tutorial-progress.ts',
     // Locale text of products the signed-in buyer may already see (owned or listed): session-based, reads only name/description/image_alt
@@ -595,6 +599,11 @@ describe('Cross-cutting: no privilege escalation vectors', () => {
       if (file === 'tutorial-progress.ts') continue;
       const source = readFileSync(join(actionsDir, file), 'utf-8');
 
+      if (file === 'expired-access.ts') {
+        expect(source).toMatch(/auth\.getUser\(\)[\s\S]*!user\?\.email_confirmed_at\) return \[\][\s\S]*createAdminClient\(\)/);
+        expect(source).toContain(".eq('user_id', user.id)");
+        continue;
+      }
       const importsAdminClient = /createAdminClient/.test(source);
       const hasAuthWrapper =
         /withAdminAuth\s*\(/.test(source) ||

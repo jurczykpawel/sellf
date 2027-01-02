@@ -41,6 +41,20 @@ exit 0
 const listen = (server: http.Server, host: string) =>
   new Promise<number>((done) => server.listen(0, host, () => done((server.address() as { port: number }).port)));
 
+/** macOS offers a port on :: that another program already holds on 127.0.0.1, so every address is tried. */
+async function freePort(): Promise<number> {
+  const spare = http.createServer();
+  const port = await listen(spare, '::');
+  await new Promise((done) => spare.close(done));
+  for (const host of ['127.0.0.1', '::1']) {
+    const probe = http.createServer();
+    const free = await new Promise<boolean>((done) => probe.once('error', () => done(false)).listen(port, host, () => done(true)));
+    if (!free) return freePort();
+    await new Promise((done) => probe.close(done));
+  }
+  return port;
+}
+
 /**
  * upstream: where the fake proxy connects, null when the public address is down.
  * shell: HOSTNAME the updater inherits; {} is a terminal, where bash fills in the machine name.
@@ -52,9 +66,7 @@ async function update(
   shell: { HOSTNAME?: string } = { HOSTNAME: '::' },
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-bind-'));
-  const spare = http.createServer();
-  const port = await listen(spare, '::');
-  await new Promise((done) => spare.close(done));
+  const port = await freePort();
   const proxy = http.createServer((_q, res) => {
     if (!upstream) return void res.writeHead(502).end();
     http.get({ host: upstream, port, path: '/api/health', agent: false }, (r) => res.writeHead(r.statusCode!).end())
@@ -69,7 +81,9 @@ async function update(
   copyFileSync(path.join(dir, '.env.local'), path.join(dir, 'backup/.env.local'));
   const step = restore
     ? `BACKUP_DIR="$DIR/backup" TMP_DIR="$DIR"
-${block('rollback_code() {', 'write_progress "migrating"')}
+RESTORE_CODE=true SWAP_FILE="$DIR/.sellf-swap" MAINTENANCE_FILE="$DIR/MAINTENANCE" MAINTENANCE_EARLIER=""
+maintenance_on_exit() { :; }
+${block('rollback_code() {', '# ===== STEP 6: STOP PM2')}
 export START_DELAY_MS=${restore.startsAfterMs}
 status=0; rollback_code || status=$?
 sleep ${Math.ceil(restore.startsAfterMs / 1000)}`
@@ -126,7 +140,7 @@ describe('upgrade.sh application address', () => {
 
   it('brings a slow restored version back on the previous address', async () => {
     const run = await update('::1', [], { startsAfterMs: 4000 });
-    expect(run.result).toBe('0 ::');
+    expect(run.result).toBe('1 ::');
     expect(run.publicStatus).toBe('200');
     expect(run.log).toContain('WARNING: The restored version did not answer');
   }, 30_000);
@@ -136,7 +150,7 @@ describe('upgrade.sh application address', () => {
   });
 
   it('restores on HOSTNAME from .env.local', async () => {
-    expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('0 ::');
+    expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('1 ::');
   }, 30_000);
 
   it.each([
@@ -146,7 +160,7 @@ describe('upgrade.sh application address', () => {
     expect((await update('::1', [], undefined, shell)).result).toBe('0 ::');
     expect((await update(null, [], undefined, shell)).result).toBe('0 ::');
     const restored = await update('::1', [], { startsAfterMs: 4000 }, shell);
-    expect(restored.result).toBe('0 ::');
+    expect(restored.result).toBe('1 ::');
     expect(restored.publicStatus).toBe('200');
   }, 60_000);
 

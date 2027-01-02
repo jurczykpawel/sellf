@@ -1,3 +1,4 @@
+import { productUrl } from '@/lib/utils/product-urls';
 import { localizeProduct } from '@/lib/products/localized-read';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -117,7 +118,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     if (isStripePayment && session_id) {
       // Handle paid product with Stripe Checkout Session (embedded checkout flow)
       const result = verification as Awaited<ReturnType<typeof verifyPaymentSession>>;
-      customerEmail = result.customer_email || '';
+      customerEmail = user && result.payment_status !== 'paid' && result.metadata?.user_id !== user.id ? '' : result.customer_email || '';
       paidAt = result.created ? new Date(result.created * 1000) : null;
       // Subscription receipts are stored under invoice IDs, not Checkout Session IDs.
       if (result.scenario === 'subscription_guest') purchaseSessionId = undefined;
@@ -137,6 +138,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         errorMessage = mapped.errorMessage;
       } else if (result.error) {
         errorMessage = t(result.error_code === 'INVALID_SESSION' ? 'invalidSession' : 'verificationFailed');
+        paymentStatus = 'failed';
+      } else if (result.declined) {
+        errorMessage = t('paymentDeclined');
         paymentStatus = 'failed';
       } else {
         paymentStatus = 'processing';
@@ -159,6 +163,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         errorMessage = mapped.errorMessage;
       } else if (result.error) {
         errorMessage = t(result.error_code === 'INVALID_SESSION' ? 'invalidSession' : 'verificationFailed');
+        paymentStatus = 'failed';
+      } else if (result.declined) {
+        errorMessage = t('paymentDeclined');
         paymentStatus = 'failed';
       } else {
         paymentStatus = 'processing';
@@ -237,9 +244,10 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // checkout. The offer checkout itself carries the
   // countdown and the decline button, so the buyer never sees a separate
   // offer page (one fewer click + one fewer URL hop).
-  let finalRedirectUrl: string | undefined = undefined;
+  const renewal = verification?.metadata?.sellf_renewal === 'true';
+  let finalRedirectUrl = renewal && accessGranted ? productUrl(product.slug, resolvedParams.locale) : undefined;
 
-  if (resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {
+  if (!renewal && resolvedSearchParams.offer_declined !== '1' && (accessGranted || paymentStatus === 'magic_link_sent') && otoInfo?.has_oto && otoInfo.oto_product_slug) {
     // Skip the funnel entirely if the buyer already owns the upsell product.
     let customerHasOtoAccess = false;
 
@@ -361,7 +369,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // Include magic_link_sent as a success scenario (guest purchase)
   const isSuccessfulPayment = (accessGranted && paymentStatus === 'completed') || paymentStatus === 'magic_link_sent';
 
-  if (isSuccessfulPayment && resolvedSearchParams.offer_declined !== '1') {
+  if (isSuccessfulPayment && !renewal && resolvedSearchParams.offer_declined !== '1') {
     // Check if OTO was configured but skipped (user already owns the product)
     const otoWasSkipped = otoInfo?.reason === 'already_owns_oto_product';
 
@@ -405,6 +413,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       customerEmailMasked={maskShownEmail}
       managedSale={paid?.sales_mode === 'managed'}
       autoSendMagicLink={autoSend}
+      autoRefresh={paymentStatus === 'processing'}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}

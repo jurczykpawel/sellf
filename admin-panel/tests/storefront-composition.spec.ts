@@ -2,10 +2,18 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { checkAccessibility } from './helpers/axe';
 import { A_TOKENS, B_TOKENS, C_TOKENS, D_TOKENS } from '../src/lib/storefront-templates/fixtures';
 import type { PresentationModel } from '../src/lib/storefront-templates/resolver';
+/** Full-page screenshots do not scroll, so lazy images far below the fold stay empty until a buyer reaches them. */
+async function loadLazyImages(page: Page) {
+  for (const image of await page.locator('img[loading="lazy"]:visible').all()) {
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 let pages: Record<string, { html: string; model: PresentationModel }>;
 let css: string; let script: string;
 test.beforeAll(() => {
@@ -61,7 +69,10 @@ for (const theme of ['light', 'dark'] as const) for (const locale of ['en', 'pl'
         await expect(page.locator('[data-variant="detail-cards"] article')).toHaveCount(3);
         if (width === 390 || width === 1440) {
           await page.screenshot({ path: `/tmp/t2-7-${locale}-${theme}-${width}.png`, fullPage: true });
-          if (locale === 'pl' && theme === 'light') await expect(page).toHaveScreenshot(`a-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          if (locale === 'pl' && theme === 'light') {
+            await loadLazyImages(page);
+            await expect(page).toHaveScreenshot(`a-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          }
         }
       }
       if (template === 'storefront-b') {
@@ -71,7 +82,10 @@ for (const theme of ['light', 'dark'] as const) for (const locale of ['en', 'pl'
         await expect(page.locator('[data-variant="search-hero"]')).toBeVisible();
         if (width === 390 || width === 1440) {
           await page.screenshot({ path: `/tmp/t213-${locale}-${theme}-${width}.png`, fullPage: true });
-          if (locale === 'pl' && theme === 'light') await expect(page).toHaveScreenshot(`b-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          if (locale === 'pl' && theme === 'light') {
+            await loadLazyImages(page);
+            await expect(page).toHaveScreenshot(`b-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          }
         }
       }
       if (template === 'storefront-c') {
@@ -86,7 +100,10 @@ for (const theme of ['light', 'dark'] as const) for (const locale of ['en', 'pl'
         expect(await page.locator('a[href*="biograph"], a[href*="about"]').count()).toBe(0);
         if ((width === 390 || width === 1440) && theme === 'light') {
           await page.screenshot({ path: `/tmp/t2-18-${locale}-${width}.png`, fullPage: true });
-          if (locale === 'pl') await expect(page).toHaveScreenshot(`c-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          if (locale === 'pl') {
+            await loadLazyImages(page);
+            await expect(page).toHaveScreenshot(`c-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          }
         }
       }
       if (template === 'd') {
@@ -198,7 +215,10 @@ for (const theme of ['light', 'dark'] as const) for (const locale of ['en', 'pl'
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (theme === 'light') {
           await page.screenshot({ path: `/tmp/t2-18-${locale}-long-${width}.png`, fullPage: true });
-          if (locale === 'pl') await expect(page).toHaveScreenshot(`c-long-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          if (locale === 'pl') {
+            await loadLazyImages(page);
+            await expect(page).toHaveScreenshot(`c-long-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          }
         }
       }
       await page.evaluate(() => {
@@ -221,7 +241,10 @@ for (const theme of ['light', 'dark'] as const) for (const locale of ['en', 'pl'
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (theme === 'light') {
           await page.screenshot({ path: `/tmp/t2-18-${locale}-empty-${width}.png`, fullPage: true });
-          if (locale === 'pl') await expect(page).toHaveScreenshot(`c-empty-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          if (locale === 'pl') {
+            await loadLazyImages(page);
+            await expect(page).toHaveScreenshot(`c-empty-${width}.png`, { fullPage: true, threshold: .2, maxDiffPixelRatio: .005 });
+          }
         }
       }
     }

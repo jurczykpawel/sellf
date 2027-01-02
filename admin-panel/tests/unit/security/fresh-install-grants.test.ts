@@ -60,7 +60,7 @@ describe('fresh-install grants match production least privilege', () => {
         'authenticated',
         'public.grant_free_product_access(text, integer, text)',
         'EXECUTE'
-      )::text || ':' || has_function_privilege('service_role', 'public.grant_free_for_user(uuid, text, text, uuid)', 'EXECUTE')::text;
+      )::text || ':' || has_function_privilege('service_role', 'public.grant_free_for_user(uuid, text, text, uuid, uuid)', 'EXECUTE')::text;
     `);
     expect(rows).toEqual(['false:true']);
   });

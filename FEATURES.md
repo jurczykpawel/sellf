@@ -50,7 +50,13 @@
 - **Lifetime access** - Access without time restrictions
 - **Timed access** - Access for X days (`auto_grant_duration_days`)
 - **Access expiry tracking** - Monitoring expiring access
-- **Repurchase renewal** - Ability to extend access
+- **Access renewal** - A past buyer pays for another period at the price you set ([docs](https://docs.sellf.app/access-renewal/))
+
+### Courses
+- **Sections and lessons** - Built from the product's films, texts, links and files
+- **Lesson by lesson** - Buyers open one lesson at a time and move with Previous and Next
+- **Polish and English** - Lessons in both languages can be linked
+- **API and MCP** - Read a course and add, move or edit lessons ([docs](https://docs.sellf.app/course-content/))
 
 ---
 
@@ -428,7 +434,7 @@ Sellf does not send transactional emails for subscription events. It dispatches 
 ## 16. Branding & Themes
 
 ### Customization
-- **Logo URL** - Custom logo (Supabase Storage upload)
+- **Logo** - PNG, JPG or WebP up to 1 MB, kept in the database and shown in the panel and sign-in emails
 - **Colors** - Primary, Secondary, Accent
 - **Font family** - Inter, Roboto, Montserrat, Poppins, Playfair Display, System
 - **Shop name** - Store name
@@ -809,8 +815,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 ### 16. Related Products
 - Cross-selling sections
 
-### 17. Video Course Structure
-- Chapters & Lessons
+### 17. Course Extras
 - Progress tracking
 - Sequential unlocking
 - Certificates
@@ -822,8 +827,8 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 | Metric | Value |
 |--------|-------|
-| Database tables | 98 |
-| RLS policies | 177 |
+| Database tables | 102 |
+| RLS policies | 183 |
 | API route files | 150+ |
 | Languages | 2 (EN, PL) |
 

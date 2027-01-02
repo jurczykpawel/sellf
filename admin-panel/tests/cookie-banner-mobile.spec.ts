@@ -25,6 +25,11 @@ for (const lang of ['pl', 'en'] as const) {
     await expect(banner).toBeVisible();
     const box = (await banner.boundingBox())!;
     expect(box.height).toBeLessThanOrEqual(844 * 0.3);
+    // "Accept" and "Reject" stand side by side as equals: same top and same height.
+    const accept = (await page.locator('#cc-main .cm [data-role="all"]').boundingBox())!;
+    const reject = (await page.locator('#cc-main .cm [data-role="necessary"]').boundingBox())!;
+    expect(reject.x).toBeGreaterThan(accept.x);
+    expect([reject.y, reject.height]).toEqual([accept.y, accept.height]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // The primary action is not under the banner, and the page can scroll it further up.
     const login = (await page.locator('#login').boundingBox())!;

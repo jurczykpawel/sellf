@@ -27,20 +27,62 @@ i nie zapisuje `tax_id_vies`. Numer wpisany w polu numeru podatkowego rysowanym
 przez Stripe (osadzona kasa i subskrypcje, przy włączonym zbieraniu numeru) nie
 przechodzi przez sprawdzenie VIES w Sellf.
 
-W trybie **Stripe Tax** Sellf przekazuje adres i numer VAT UE nabywcy do Customer
-w Stripe. Stripe oblicza podatek i może zastosować odwrotne obciążenie dla
-kwalifikujących się transakcji B2B z innym krajem UE. Krajowy numer VAT nie
-uruchamia transgranicznego odwrotnego obciążenia. Numer z innego kraju UE niż
-siedziba firmy w Stripe Tax Sellf najpierw sprawdza w VIES, także bez
-`SELLF_VIES_CHECK_ENABLED`: numer, którego VIES nie zna, nie trafia do Stripe i VAT
-jest naliczany; gdy VIES nie odpowiada, numer jest wysyłany jak zwykle, a zamówienie
-ma `tax_id_vies: unavailable`. Numery zapisane wcześniej u klienta w Stripe, których
-obecne zamówienie nie podaje, są usuwane. Sprzedawca odpowiada za sprawdzenie danych.
+## Co widzi kupujący w trybie Stripe Tax
+
+Na stronie produktu kasa ponownie oblicza kwotę w Stripe po zmianie kraju,
+edycji adresu firmy lub opuszczeniu pola z numerem VAT. Podsumowanie pokazuje
+podatek, a przycisk „Zapłać” podaje całą kwotę do zapłaty, łącznie z podatkiem
+doliczonym do ceny netto. Przycisk jest dostępny po zakończeniu obliczeń.
+Jeśli przy płatności Stripe zwróci inną kwotę, kupujący zobaczy nową sumę.
+Pieniądze zostaną pobrane dopiero po jej ponownym potwierdzeniu.
+
+Przy abonamencie z bezpłatną próbą kasa pokazuje 0 zł do zapłaty dzisiaj
+i sprawdza pierwszą płatność po próbie, jeśli Stripe podaje jej wysokość.
+W przeciwnym razie pokazuje cenę abonamentu. Podatek na pierwszej fakturze
+może zmienić tę kwotę.
+
+Firma może kupić jako gość, również z linku z wpisanym adresem e-mail.
+Przy zakupie jednorazowym Sellf przekazuje adres i dopuszczony numer VAT UE
+do sesji płatności. Kupujący nie musi mieć zapisanego adresu w Stripe.
+Przy abonamencie Stripe może zapisać nowy adres na koncie klienta.
+
+Stripe może zastosować odwrotne obciążenie przy zakupie przez uprawnioną
+firmę z innego kraju UE. Krajowy numer VAT nie uruchamia transgranicznego
+odwrotnego obciążenia. Numer z innego kraju UE niż siedziba firmy w Stripe
+Tax Sellf sprawdza w VIES, także bez `SELLF_VIES_CHECK_ENABLED`. Gdy VIES
+odrzuci numer, Stripe nalicza podatek bez niego. Gdy VIES nie odpowie,
+Sellf korzysta z odpowiedzi o tym numerze z ostatnich 24 godzin. Jeśli jej nie ma,
+przekazuje numer i zapisuje `tax_id_vies: unavailable` przy zamówieniu
+jednorazowym. Sprzedawca odpowiada za sprawdzenie danych.
 Zobacz [zasady Stripe dla UE](https://docs.stripe.com/tax/supported-countries/european-union)
 i [weryfikację numerów](https://docs.stripe.com/billing/customer/tax-ids).
 
-Włącz Stripe Tax, ustaw adres firmy i rejestracje podatkowe w Stripe, dobierz
-kody podatkowe produktów i wybierz Stripe Tax w ustawieniach podatków Sellf.
+Jeśli Stripe odrzuci format numeru VAT, kasa ponownie obliczy podatek bez tego
+numeru. Numer pozostanie w danych do faktury. Gdy suma zmieni się przy płatności,
+kupujący musi ją ponownie potwierdzić. Jeśli Stripe przestanie odpowiadać, kupujący
+może ponowić próbę przyciskiem „Zapłać” lub zmienić dane rozliczeniowe.
+
+### Ostrzeżenie o podatku w szczegółach zamówienia
+
+Przy zakupie na stronie produktu Sellf sprawdza zamówienia jednorazowe
+i pierwszą fakturę nowego abonamentu. Ostrzeżenie oznacza, że w opłaconej
+sesji Stripe kraj nabywcy, numer VAT lub oba te pola różnią się od danych
+przyjętych do obliczenia podatku. Gdy kasa nie pyta o kraj (profil bez
+modułu „Nabywca” albo z nabywcą będącym osobą), Sellf korzysta z kraju
+zapisanego na koncie zalogowanego kupującego jako dwuliterowy kod, np. `DE`.
+Dla gościa, konta bez kraju i kraju zapisanego inaczej przyjmuje Polskę. Ta
+reguła nie zmienia adresu do faktury.
+
+Sprawdź w Stripe dane rozliczeniowe, naliczony podatek, ewentualne odwrotne
+obciążenie i fakturę. Zamówienie pozostaje opłacone, a kupujący zachowuje
+dostęp. Ostrzeżenie znajdziesz też w [webhookach](/pl/webhooks/) w polu
+`order.taxMismatch` dla zakupu lub `invoice.taxMismatch` dla pierwszej
+faktury abonamentu. Przy odnowieniu Sellf nie powtarza porównania.
+
+Włącz Stripe Tax i ustaw w Stripe adres firmy oraz rejestracje podatkowe. W ustawieniach
+podatków Stripe wybierz też domyślny kod podatkowy pasujący do tego, co sprzedajesz: poza
+Managed Payments Sellf nie wysyła kodu dla każdego produktu, a bez domyślnego kodu Stripe
+odrzuca płatność. Potem wybierz Stripe Tax w ustawieniach podatków Sellf.
 Sprawdź zakup krajowy i zagraniczny B2B w trybie testowym.
 W trybie **stałej stawki lokalnej** obowiązuje skonfigurowana stawka niezależnie
 od zagranicznego numeru VAT. Nie ma automatycznego odwrotnego obciążenia, a wynik

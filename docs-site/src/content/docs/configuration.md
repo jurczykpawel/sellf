@@ -89,7 +89,7 @@ category header sets every permission in that category, so set the individual ro
 | Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
 | Payment Intents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
 | Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
-| Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
+| Invoices | Write | `invoice_write` | Required | Subscription renewals, payments waiting for confirmation and closing an unpaid first invoice |
 | Payment Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
 | Products | Write | `product_write` | Required | Stripe products for subscriptions |
 | Prices | Write | `price_write` | Required | Subscription prices and price changes |
@@ -122,6 +122,10 @@ page. If Stripe does not answer (rate limit, network), the result says "Could no
 try again" and nothing changes. Secret keys (`sk_…`) have every permission and get no
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
+
+**After upgrading to 2027.1.0:** change **Invoices** from Read to Write in the restricted
+key, then tick the Write permissions and click **Check permissions again**. Without it, an
+open first invoice can stop a buyer from trying a failed subscription payment again.
 
 ## Stripe key from the environment
 
@@ -215,6 +219,12 @@ items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
 After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
 key that belongs to another type; keys that no type uses are stored as sent.
+
+## Shop name and logo
+
+Set them in **Settings → Store**. Save the name with **Save Settings**. The logo sits under it: PNG, JPG or WebP up to 1 MB. Sellf fits it into a 256 × 256 square keeping its proportions; a transparent logo that is mostly white gets a dark background and one with dark parts a white one, so it reads in mails and in the panel; other logos stay transparent. Choosing a file or removing it is saved at once and recorded in the audit log. Without a logo the first letter or digit of the shop name is shown, or a bag icon if there is none.
+
+The logo appears in the customer and seller panel and in the mails sent from the five supplied Supabase Auth templates (`/auth-email-logo.png`), no license needed. The file is kept in the database, so it survives updates and is part of the database backup. The sign-in and confirmation [mail templates](/email-setup/#customise-the-appearance-safely) show the shop name too.
 
 ## Price display
 

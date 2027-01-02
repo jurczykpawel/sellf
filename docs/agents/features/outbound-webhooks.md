@@ -53,6 +53,15 @@ fixtures may insert readable secrets directly.
 
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
+### Stripe Tax on the product page
+
+Send the order's `metadata.tax_mismatch` (`country`, `tax_id` or `both`) only
+for a difference in the paid Elements session. Use `data.order.taxMismatch`
+in `purchase.completed` and `data.invoice.taxMismatch` in `invoice.paid` for
+the first invoice of a new subscription. Retries read the stored invoice order.
+Omit the field for renewals and sessions without a subscription tax decision.
+Delivery identity, invoice data and charged totals remain unchanged.
+
 ### Managed Payments
 
 Use `lib/payments/sales-fields.ts` for the stored order's `salesMode`, `documentIssuer`, `taxLiability`,

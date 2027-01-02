@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { boundCheckoutSessionId } from '@/lib/security/checkout-binding';
+import { holdingSessionId, ownCheckoutSessionId, pendingAccountSessions } from '@/lib/stripe/checkout-expiration';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
@@ -57,10 +57,12 @@ export async function POST(request: NextRequest) {
     }
 
     // A storefront check holds no use of a limited code; "Pay" does. What the buyer's own
-    // session holds is free for them.
+    // session holds is free for them, also when they started it on another device.
     const { data: { user } } = await supabase.auth.getUser();
-    const ownSessionId = boundCheckoutSessionId(clientSecret, bindingToken, { userId: user?.id ?? null, productId });
-    const { data, error } = await createAdminClient().rpc('verify_coupon', {
+    const admin = createAdminClient();
+    const ownSessionId = holdingSessionId(ownCheckoutSessionId(clientSecret, bindingToken, { userId: user?.id ?? null, productId }),
+      user ? await pendingAccountSessions(admin, user, productId) ?? [] : []);
+    const { data, error } = await admin.rpc('verify_coupon', {
       code_param: normalisedCode,
       product_id_param: productId,
       customer_email_param: email || null,

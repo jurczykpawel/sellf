@@ -2,6 +2,7 @@
  * Managed Payments on the product page against the Stripe sandbox (MP5). Opt-in: MANAGED_SANDBOX=1 with sk_test_
  * keys of an account that has Managed Payments. MANAGED_SHOTS=<dir> also saves screenshots.
  */
+import { clickStripePay } from './helpers/checkout-intent';
 import { expect, test, type Page } from '@playwright/test';
 import { supabaseAdmin as db } from './helpers/admin-auth';
 
@@ -55,14 +56,14 @@ test.afterAll(async () => {
   await db.from('products').delete().in('id', [id, bumpId]);
 });
 
-async function order(page: Page, locale: 'pl' | 'en') {
+async function order(page: Page, locale: 'pl' | 'en', email = `mp5-${stamp}@example.com`) {
   await page.goto(`/${locale}/p/${slug}`);
   const proceed = page.getByRole('button', { name: locale === 'pl' ? 'Przejdź do płatności' : 'Proceed to payment' });
   await expect(proceed).toBeEnabled({ timeout: 30_000 });
   const reject = page.getByRole('button', { name: /Odrzuć|Reject|Decline/i }).first();
   await reject.click({ timeout: 4000 }).catch(() => {}); // the banner appears after hydration and covers the button
   await expect(reject).toBeHidden();
-  await page.waitForTimeout(600); // the banner fades out
+  await page.locator('#managed-email').fill(email);
   return proceed;
 }
 const frame = (page: Page) => page.getByTestId('managed-payment').locator('iframe').first();
@@ -71,7 +72,7 @@ for (const [locale, width] of [['pl', 390], ['pl', 1280], ['en', 390], ['en', 12
   test(`${locale} ${width}px: terms and fields come before the Stripe page`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const proceed = await order(page, locale);
-    await expect(page.locator('#managed-email')).toHaveCount(0);
+    await expect(page.locator('#managed-email')).toHaveValue(`mp5-${stamp}@example.com`);
     await shot(page, `product-${locale}-${width}`);
     const before = (await sessions()).length;
     await proceed.click();
@@ -130,22 +131,21 @@ test('a refused session shows the retry in the same mode', async ({ page }) => {
 test('sandbox purchase with an add-on ends on the status page', async ({ page }) => {
   test.setTimeout(150_000);
   const email = `mp5-buyer-${stamp}@example.test`;
-  const proceed = await order(page, 'pl');
+  const proceed = await order(page, 'pl', email);
   await page.getByRole('button', { name: 'Dodaj' }).click();
   await expect(page.getByText('600,00 zł').first()).toBeVisible();
   await page.getByLabel('Nick').fill('ada');
   await page.locator('#terms-checkbox').check({ force: true });
   await proceed.click();
   const stripe = page.frameLocator('[data-testid="managed-payment"] iframe').first();
-  await stripe.locator('#email').fill(email);
   const card = stripe.getByTestId('card-accordion-item-button');
   if (await card.count()) await card.click({ force: true });
   await stripe.locator('#cardNumber').fill('4242424242424242');
   await stripe.locator('#cardExpiry').fill('12 / 34');
   await stripe.locator('#cardCvc').fill('123');
   await stripe.locator('#billingName').fill('Ada Test');
-  const link = stripe.locator('#enableStripePass');
-  if (await link.count() && await link.isChecked()) await link.uncheck({ force: true });
+  const stripeLink = stripe.locator('#enableStripePass');
+  if (await stripeLink.count() && await stripeLink.isChecked()) await stripeLink.uncheck({ force: true });
   // The frame grows with its content; the button must lie inside it at both widths and accept a click.
   const submit = stripe.getByTestId('hosted-payment-submit-button');
   for (const width of [390, 1280]) {
@@ -159,24 +159,28 @@ test('sandbox purchase with an add-on ends on the status page', async ({ page })
     await submit.click({ trial: true });
     await shot(page, `sandbox-filled-pl-${width}`);
   }
-  await page.waitForTimeout(2000); // Stripe's frame ignores a click while it lays itself out after the resize
-  await submit.click();
+  const linkSent = page.waitForResponse('**/api/auth/magic-link', { timeout: 120_000 });
+  await clickStripePay(submit);
   await page.waitForURL(/payment-status/, { timeout: 60_000 }).catch(async error => {
     console.log('STRIPE', (await stripe.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600));
     throw error;
   });
   await expect(page.getByTestId('managed-sale-note')).toBeVisible({ timeout: 60_000 });
   await shot(page, 'status-pl-1280');
-  const paid = (await db.from('payment_transactions').select('id,status,sales_mode,amount,user_id').eq('product_id', id).eq('status', 'completed')).data!;
+  const paid = (await db.from('payment_transactions').select('id,status,sales_mode,amount').eq('product_id', id).eq('status', 'completed')).data!;
   expect(paid).toEqual([expect.objectContaining({ sales_mode: 'managed', amount: 60000 })]);
   const lines = (await db.from('payment_line_items').select('product_id,item_type').eq('transaction_id', paid[0].id)).data!;
   expect(lines.map(l => l.product_id).sort()).toEqual([id, bumpId].sort());
   // A guest's access, add-on included, is granted when the account for the buying e-mail is confirmed.
-  const account = await db.auth.admin.createUser({ email, email_confirm: true });
-  const userId = account.data.user?.id ?? paid[0].user_id;
-  const granted = async () => (await db.from('user_product_access').select('product_id').eq('user_id', userId!)).data!
+  // The status page sends the sign-in link, which creates that account; the buyer then confirms the address.
+  expect((await linkSent).ok()).toBe(true);
+  const link = await db.auth.admin.generateLink({ type: 'magiclink', email });
+  const userId = link.data.user!.id;
+  const confirmed = await db.auth.admin.updateUserById(userId, { email_confirm: true });
+  if (confirmed.error) throw confirmed.error;
+  const granted = async () => (await db.from('user_product_access').select('product_id').eq('user_id', userId)).data!
     .map(row => row.product_id).sort();
   await expect.poll(granted).toEqual([id, bumpId].sort());
-  await db.from('user_product_access').delete().eq('user_id', userId!);
-  if (account.data.user) await db.auth.admin.deleteUser(account.data.user.id);
+  await db.from('user_product_access').delete().eq('user_id', userId);
+  await db.auth.admin.deleteUser(userId);
 });

@@ -96,7 +96,7 @@ export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
     id: 'invoices',
     dashboardName: 'Invoices',
     stripePermission: 'invoice',
-    access: 'read',
+    access: 'write',
     level: 'required',
     sdkResources: ['invoices', 'invoicePayments'],
     readProbe: s => s.invoices.list({ limit: 1 }),

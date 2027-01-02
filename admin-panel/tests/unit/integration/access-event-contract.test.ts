@@ -105,7 +105,7 @@ it('reports confirmed and released reservations plus their abandoned order, once
     const placed = await db.rpc('place_order', { p_order: { product_id: p.id, currency: 'PLN', customer_email: `seats-${crypto.randomUUID()}@example.com`, session_id: sessionId, metadata: { event_ip: crypto.randomUUID() } }, p_lines: [{ product_id: p.id, item_type: 'main_product', quantity: 2, unit_price: 19, total_price: 38, discounted_total: 38, currency: 'PLN', product_name: 'Workshop', session_id: session.data!.id }] });
     expect(placed.error).toBeNull(); const id = placed.data.transaction_id;
     if (complete) expect((await db.rpc('confirm_event_order', { p_transaction_id: id })).error).toBeNull();
-    else { expect(await abandonPendingCheckoutSession(db, sessionId)).toEqual({ success: true }); await abandonPendingCheckoutSession(db, sessionId); }
+    else { expect(await abandonPendingCheckoutSession(db, sessionId)).toEqual({ success: true, outcome: 'closed' }); await abandonPendingCheckoutSession(db, sessionId); }
     await drain(); await drain();
     const changes = receiver.received.filter(e => e.data.order?.orderId === id);
     expect(changes.filter(e => e.event === (complete ? 'seats.confirmed' : 'seats.released'))).toHaveLength(1);

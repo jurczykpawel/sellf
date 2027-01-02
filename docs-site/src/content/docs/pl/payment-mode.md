@@ -63,6 +63,10 @@ Jeśli produkt nie pasuje, panel pokaże powód i co zmienić.
 
 ## Co widzi kupujący
 
+Na stronie produktu gość wpisuje adres e-mail przed przejściem do Stripe. Gdy zaloguje się na konto z tym potwierdzonym adresem, kasa rozpozna rozpoczętą płatność za ten produkt także na innym urządzeniu.
+
+Gdy kupujący wraca do karty w przeglądarce, kasa ponownie sprawdza płatność. Po 90 sekundach prosi o anulowanie tylko wtedy, gdy bank nadal czeka na zgodę. Gdy bank czeka na zgodę, **Zacznij od nowa** lub **Zmień zamówienie** od razu wysyła do Stripe prośbę o anulowanie próby. Opcja **Zmień zamówienie** działa także wtedy, gdy przeglądarka nie zapisała sesji. Kasa otworzy się ponownie, gdy Stripe potwierdzi zamknięcie. Jeśli kasa nie może sprawdzić poprzedniej płatności, przed kolejną próbą sprawdź jej status. Gdy bank już przetwarza płatność, kasa poczeka na wynik. Po udanej płatności pokaże potwierdzenie, a po odmowie pozwoli spróbować ponownie.
+
 - Przed płatnością informację, że płatność i dokument obsługuje Link.
 - Dokument w e-mailu od Link. Dostęp do kursu wysyła Twój sklep.
 - Na wyciągu z karty nazwę zaczynającą się od `LINK.COM*`.

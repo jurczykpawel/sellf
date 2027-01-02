@@ -95,9 +95,9 @@ describe('Stripe Custom Checkout contract — update*() calls happen before conf
     // After each await checkout.update*(...) there must be a `.type === 'error'`
     // branch. Otherwise an error gets dropped and confirm() proceeds with stale data.
     const updateCalls = customPaymentFormSource.match(
-      /const \w+ = await checkout\.update\w+\([\s\S]+?\);[\s\S]+?\.type === 'error'/g,
+      /const (\w+) = await (?:taxRequest\()?checkout\.update(?:Email|BillingAddress)\([^;]+;\s*if \(\1\.type === 'error'\)/g,
     );
-    // We have two updates (email, billingAddress) — both must be guarded.
+    // Both address and email results are checked immediately.
     expect(updateCalls?.length).toBeGreaterThanOrEqual(2);
   });
 });

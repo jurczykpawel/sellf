@@ -20,6 +20,7 @@ import { keyListResponse, createdKeyResponse, keyDetailResponse, updatedKeyRespo
 import { UpgradeStartResponse } from '@/lib/system/upgrade-response';
 import { webhookResponses } from '@/lib/webhooks/api-responses';
 import { z } from 'zod';
+import { courseResponse, courseSavedResponse, courseWriteSchema } from '@/lib/course/api';
 import { API_SCOPES, type ApiScope } from '@/lib/api/scope-constants';
 import { ProductArchivedDTO, ProductCreateDTO, ProductDeletionImpactDTO, ProductRelationsDTO, ProductResponseDTO, ProductUpdateDTO } from '@/lib/api/dto/product';
 import { tagResponse } from '@/lib/api/dto/tag';
@@ -212,8 +213,23 @@ const PRODUCTS: ApiOperation[] = [
   {
     operationId: 'update_product', method: 'PATCH', path: '/products/{id}', tag: 'Products', scope: S.PRODUCTS_WRITE, status: [200, 207],
     summary: 'Update a product', description: 'Partial update. categories/tags/bundleItemIds replace the whole set when present. 207: the product was saved but a category/tag write failed; see _warnings. '
-      + 'A status field is refused with 400 INVALID_INPUT: archive with DELETE /products/{id}, return with POST /products/{id}/restore.',
+      + 'A status field is refused with 400 INVALID_INPUT: archive with DELETE /products/{id}, return with POST /products/{id}/restore. '
+      + 'expected_updated_at: 409 (details.reason stale_product) when the product changed since that read; required to change course content or renewal settings. '
+      + 'A content_config of a course product must carry sections; with the current expected_updated_at, sections: [] removes the course layout.',
     body: z.intersection(ProductUpdateDTO, ProductRelationsDTO), response: ProductResponseDTO,
+  },
+  {
+    operationId: 'get_product_course', method: 'GET', path: '/products/{id}/course', tag: 'Products', scope: S.PRODUCTS_READ,
+    summary: 'Get the course of a product', description: 'updated_at, sections with lessons, and every material (also inactive) without its content. A product without a course has sections [].',
+    response: courseResponse,
+  },
+  {
+    operationId: 'update_product_course', method: 'PATCH', path: '/products/{id}/course', tag: 'Products', scope: S.PRODUCTS_WRITE, extraScope: S.PRODUCTS_READ,
+    summary: 'Change the course of a product',
+    description: 'Lay out sections and lessons, add, rename, move or remove one lesson or material without sending the rest. Send expected_updated_at from get_product_course or from the last answer. '
+      + 'A product with a plain list starts with organize. After 409 stale_product or a lost answer, read the course again, stop if the change is there, and repeat only an operation that does not overwrite the newer work.',
+    body: courseWriteSchema, response: courseSavedResponse,
+    errors: { 409: 'details.reason: stale_product (details.updated_at is the current version) or not_content_delivery', 413: 'Body over 1 MiB' },
   },
   {
     operationId: 'delete_product', method: 'DELETE', path: '/products/{id}', tag: 'Products', scope: S.PRODUCTS_WRITE, status: [200, 204],

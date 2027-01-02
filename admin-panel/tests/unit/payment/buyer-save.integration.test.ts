@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { db, interruptWrite, paidOrder, sinks } from './paid-order-fixture';
+import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { handleInvoicePaid } from '@/app/api/webhooks/stripe/subscription-handlers';
 import { mapVerifiedPaymentToStatus } from '@/lib/payment/verify-payment';
 import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
@@ -61,13 +62,26 @@ it('does not defer delivery for permanently invalid buyer data', async () => {
   await order.checkDelivery();
 });
 
+const taxCases = [
+  { name: 'first', used: 'false', expected: 'tax_id' },
+  { name: 'both', country: 'DE', used: 'false', expected: 'both' },
+  { name: 'matching', used: 'true', expected: undefined },
+  { name: 'country', country: 'DE', used: 'true', expected: 'country' },
+  { name: 'renewal', used: 'false', expected: undefined },
+  { name: 'earlier checkout', country: 'DE', used: undefined, expected: undefined },
+  { name: 'session unavailable', used: 'false', expected: undefined },
+];
 it.each([
+  ...taxCases.map(tax => ({ source: 'checkout', case: tax.name, input: null, tax })),
   { source: 'checkout', case: 'retry', input: null }, { source: 'subscription', case: 'retry', input: null },
   ...boundaries.map(input => ({ source: 'checkout', case: input.field, input })),
-])('books one subscription invoice with the buyer from $source (case $case)', async ({ source, input }) => {
+])('books one subscription invoice with the buyer from $source (case $case)', async row => {
+  const { source, input } = row;
+  const tax = 'tax' in row ? row.tax : undefined;
   const key = crypto.randomUUID().replaceAll('-', '');
   const email = key + '@example.com', product = crypto.randomUUID(), endpoint = crypto.randomUUID();
-  const uid = (await db.auth.admin.createUser({ email, email_confirm: true })).data.user!.id;
+  const unavailable = tax?.name === 'session unavailable';
+  const uid = (await db.auth.admin.createUser({ email, email_confirm: !unavailable })).data.user!.id;
   const companyFields = { nip: company.tax_ids[0].value, address: company.address.line1, needs_invoice: 'true' };
   const sub = { ...recordedSub, id: 'sub_' + key, customer: 'cus_' + key,
     metadata: { product_id: product, ...(source === 'subscription' ? companyFields : {}) } };
@@ -77,8 +91,16 @@ it.each([
     payments: { data: [], has_more: false } } as unknown as Stripe.Invoice;
   const session = { ...recordedCheckout.checkout, id: 'cs_test_' + key, customer: sub.customer,
     subscription: sub.id, metadata: {}, customer_details: { ...company, email, ...(input && checkoutBuyer(input)) } };
+  if (tax) {
+    if (tax.name !== 'renewal') invoice.billing_reason = 'subscription_create';
+    Object.assign(session, { ui_mode: 'elements', automatic_tax: { enabled: true }, tax_id_collection: { enabled: true },
+      metadata: { ...companyFields, country: tax.country ?? 'PL', nip: 'PL5260250274', stripe_tax_id_used: tax.used } });
+  }
   const stripe = { subscriptions: { retrieve: async () => sub },
-    checkout: { sessions: { list: async () => ({ data: source === 'checkout' ? [session] : [] }) } } } as unknown as Stripe;
+    checkout: { sessions: { list: async () => {
+      if (unavailable) throw new Error('Unavailable');
+      return { data: source === 'checkout' ? [session] : [] };
+    } } } } as unknown as Stripe;
   const deliver = () => handleInvoicePaid(invoice, db, db, stripe);
   const dispatch = vi.spyOn(WebhookDispatcher, 'dispatch').mockResolvedValue({
     ok: true, httpStatus: 200, responseBody: '', errorMessage: null, durationMs: 1,
@@ -90,20 +112,33 @@ it.each([
     await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://localhost/receive', secret: 'whsec_test',
       events: ['invoice.paid'], product_filter_mode: 'selected' }).throwOnError();
     await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product }).throwOnError();
-    if (!input) {
+    if ((!input && !tax) || tax?.name === 'first') {
       const restore = interruptWrite(invoice.id!, buyerWrite);
       expect.soft((await deliver()).processed).toBe(false);
       expect.soft(dispatch).not.toHaveBeenCalled();
       restore();
+      if (tax) Object.assign(session.metadata, { stripe_tax_id_used: 'true' });
     }
     expect((await deliver()).processed).toBe(true);
     expect((await deliver()).processed).toBe(true);
-    const saved = await db.from('payment_transactions').select('order_details,fulfillment_pending').eq('stripe_invoice_id', invoice.id!).single().throwOnError();
+    const saved = await db.from('payment_transactions').select('order_details,fulfillment_pending,metadata').eq('stripe_invoice_id', invoice.id!).single().throwOnError();
     const buyer = input ? { first_name: 'Anna', full_name: input.full_name, address: input.address } : { address: 'Krótka 2' };
-    expect(saved.data).toMatchObject({ fulfillment_pending: false, order_details: { buyer: { nip: '5260250274', ...buyer } } });
+    expect(saved.data.fulfillment_pending).toBe(false);
+    if (unavailable) {
+      const queued = await db.from('auth_mail_retries').select('id').eq('email', email).eq('kind', 'post_checkout').throwOnError();
+      expect(queued.data).toHaveLength(1);
+      expect((await db.auth.admin.updateUserById(uid, { email_confirm: true })).error).toBeNull();
+    } else {
+      expect(saved.data.order_details).toMatchObject({ buyer: { nip: tax ? 'PL5260250274' : '5260250274', ...buyer } });
+    }
+    expect((saved.data.metadata as Record<string, unknown>).tax_mismatch).toBe(tax?.expected);
+    const log = await db.from('webhook_logs').select('payload').eq('endpoint_id', endpoint).single().throwOnError();
+    const event = await readBuyerPayload(log.data.payload) as { data: { invoice: Record<string, unknown> } };
+    expect(event.data.invoice.taxMismatch).toBe(tax?.expected);
     expect((await db.from('user_product_access').select('id').eq('product_id', product).eq('user_id', uid).throwOnError()).data).toHaveLength(1);
     expect(dispatch.mock.calls.filter(([target]) => target.id === endpoint)).toHaveLength(1);
   } finally {
+    if (unavailable) await db.from('auth_mail_retries').delete().eq('email', email).throwOnError();
     await db.from('webhook_endpoints').delete().eq('id', endpoint).throwOnError();
     for (const table of ['user_product_access', 'payment_transactions', 'subscriptions'] as const) {
       await db.from(table).delete().eq('product_id', product).throwOnError();
