@@ -215,12 +215,12 @@ describe('import_history_items', () => {
 
   it('grants standalone access as independent access and refuses one the buyer already holds', () => {
     const out = run(`${call([
-      { kind: 'access', ref: 'tutor-881', email: buyerEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z', expires_at: '2027-01-02T00:00:00Z' },
+      { kind: 'access', ref: 'tutor-881', email: buyerEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z', expires_at: '2099-01-02T00:00:00Z' },
       { kind: 'access', ref: 'tutor-882', email: holderEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z' },
     ])}
-      ${call([{ kind: 'access', ref: 'tutor-881', email: buyerEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z', expires_at: '2027-01-02T00:00:00Z' }], { batch: ids.batch2 })}
+      ${call([{ kind: 'access', ref: 'tutor-881', email: buyerEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z', expires_at: '2099-01-02T00:00:00Z' }], { batch: ids.batch2 })}
       ${assert(`(SELECT grant_source='import' AND access_granted_at='2026-12-03T00:00:00Z' AND independent_access=jsonb_build_object('grantedAt',
-        '2026-12-03T00:00:00+00:00'::timestamptz,'expiresAt','2027-01-02T00:00:00+00:00'::timestamptz,'kind','add','version',1) AND expiry_notified_at IS NULL
+        '2026-12-03T00:00:00+00:00'::timestamptz,'expiresAt','2099-01-02T00:00:00+00:00'::timestamptz,'kind','add','version',1) AND expiry_notified_at IS NULL
         FROM public.user_product_access WHERE user_id='${ids.buyer}' AND product_id='${ids.recording}')`, 'Independent access with source dates')}
       ${assert(`(SELECT target_version=1 FROM public.import_items WHERE source_system='${source}' AND kind='access' AND source_ref='tutor-881' AND outcome='created')`, 'Version kept for revert')}
       ${assert(`${newEvents}=0`, 'No access event')}`);
