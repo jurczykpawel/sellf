@@ -83,10 +83,10 @@ describe('subscription access.updated once per period with its end (W147-3)', ()
     expect(() => run(`${grant(sub)}
       UPDATE public.subscriptions SET updated_at=now(),status='active' WHERE id='${sub}';
       ${assert(`${count('access.updated')}=0`, 'No change, no event')}
-      UPDATE public.subscriptions SET current_period_end='2027-01-04T10:00:00Z' WHERE id='${sub}';
-      UPDATE public.subscriptions SET current_period_end='2027-01-04T10:00:00Z',updated_at=now() WHERE id='${sub}';
+      UPDATE public.subscriptions SET current_period_end='2099-01-04T10:00:00Z' WHERE id='${sub}';
+      UPDATE public.subscriptions SET current_period_end='2099-01-04T10:00:00Z',updated_at=now() WHERE id='${sub}';
       ${assert(`${count('access.updated')}=1`, 'Exactly one update for the new period')}
-      ${assert(`(${latest('access.updated')}->>'accessEndsAt')::timestamptz='2027-01-04T10:00:00Z'`, 'Update carries the access end')}
+      ${assert(`(${latest('access.updated')}->>'accessEndsAt')::timestamptz='2099-01-04T10:00:00Z'`, 'Update carries the access end')}
       ${assert(`(${latest('access.granted')}->>'accessEndsAt')::timestamptz='2026-12-04T10:00:00Z'`, 'Grant carries the access end')}`)).not.toThrow();
   });
 });
