@@ -134,8 +134,15 @@ export function searchOperations(ops: McpOperation[], query: string, limit = 20)
     .slice(0, limit);
 }
 
+/** An argument without a place in the request is refused: dropping it would run another request than the caller meant. */
+export function refuseUnknown(args: Json, known: readonly string[], hint = ''): void {
+  const unknown = Object.keys(args).find((name) => !known.includes(name));
+  if (unknown !== undefined) throw new Error(`Unknown argument: ${unknown}.${hint}`);
+}
+
 /** Map tool arguments onto the HTTP request the API documents. A missing path parameter is a caller error. */
 export function buildApiRequest(op: McpOperation, args: Json): { path: string; body?: string; headers?: Record<string, string> } {
+  refuseUnknown(args, Object.keys(op.inputSchema.properties as Json), op.hasBody ? ' Fields of the request go under `body`.' : '');
   let path = op.path;
   const query = new URLSearchParams();
   const headers: Record<string, string> = {};

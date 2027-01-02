@@ -42,6 +42,9 @@ offers the tool only to a key with both).
 `POST /api/mcp` reads its body with `readJsonBody` (1 MB) and refuses a batch of more than 20 messages before
 the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
 
+Tool arguments outside the input schema are refused before the API is called (`refuseUnknown`): a dropped
+`amount` would turn a partial refund into a full one (`tests/unit/api/mcp-route.test.ts`).
+
 ## Course routes and the product version
 
 `GET`/`PATCH /products/{id}/course` (`app/api/v1/products/[id]/course/route.ts`; shapes and save rules in

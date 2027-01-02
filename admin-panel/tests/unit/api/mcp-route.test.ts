@@ -94,6 +94,18 @@ describe('POST /api/mcp', () => {
     await client.close();
   });
 
+  it('calls nothing when an argument has no place in the request, in both modes', async () => {
+    auth.scopes = ['payments:refund'];
+    const refused = await (await connect()).callTool({ name: 'refund_payment', arguments: { id: 'p1', amount: 100 } });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('Unknown argument: amount');
+    const compact = await connect('?mode=compact');
+    for (const extra of [{ params: { id: 'p1', amount: 100 } }, { params: { id: 'p1' }, body: { amount: 100 } }]) {
+      expect((await compact.callTool({ name: 'call_operation', arguments: { operationId: 'refund_payment', ...extra } })).isError).toBe(true);
+    }
+    expect(apiCalls).toHaveLength(0);
+  });
+
   it('turns an API error status into isError and honours SELLF_INTERNAL_URL', async () => {
     process.env.SELLF_INTERNAL_URL = 'http://sellf-internal:8080/';
     const client = await connect();

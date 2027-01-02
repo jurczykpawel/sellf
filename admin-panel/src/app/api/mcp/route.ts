@@ -19,7 +19,7 @@ import { Server, WebStandardStreamableHTTPServerTransport, type CallToolResult, 
 import { ApiPayloadTooLargeError, readJsonBody } from '@/lib/api/body-limit';
 import { ApiAuthError, authenticateApiKeyPrincipal } from '@/lib/api/middleware';
 import { buildOpenApiSpec } from '@/lib/api/openapi/spec';
-import { buildApiRequest, COMPACT_TOOLS, mcpOperations, scopeAllows, searchOperations, type McpOperation, type OpenApiDocument } from '@/lib/mcp/operations';
+import { buildApiRequest, COMPACT_TOOLS, mcpOperations, refuseUnknown, scopeAllows, searchOperations, type McpOperation, type OpenApiDocument } from '@/lib/mcp/operations';
 import { APP_VERSION } from '@/lib/version';
 import type { NextRequest } from 'next/server';
 
@@ -126,7 +126,10 @@ export async function POST(request: NextRequest): Promise<Response> {
       }));
       return { content: [{ type: 'text', text: JSON.stringify(listing) }] };
     }
-    if (params.name === 'call_operation') return callApi(byName.get(String(args.operationId)), (args.params ?? {}) as Record<string, unknown>);
+    if (params.name === 'call_operation') {
+      try { refuseUnknown(args, ['operationId', 'params'], ' Arguments of the operation go under `params`.'); } catch (error) { return toolError((error as Error).message); }
+      return callApi(byName.get(String(args.operationId)), (args.params ?? {}) as Record<string, unknown>);
+    }
     return toolError(`Unknown tool: ${params.name}`);
   });
 
