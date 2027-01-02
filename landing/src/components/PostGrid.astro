@@ -1,0 +1,29 @@
+---
+/** Post cards: the newest large, older ones side by side. `heading` drops a level under a group heading. */
+import Cover from './Cover.astro';
+import PostMeta from './PostMeta.astro';
+import type { Post } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+  posts: Post[];
+  heading?: 'h2' | 'h3';
+}
+const { locale, posts, heading: Heading = 'h2' } = Astro.props;
+---
+
+<div class="post-grid">
+  {posts.map((post, i) => (
+    <article class:list={['post-card', { wide: i === 0 || posts.length === 2 }]}>
+      <Cover cover={post.cover} />
+      <div class="post-card-text">
+        <p class="topic"><a href={post.topic.url}>{post.topic.name}</a></p>
+        <Heading>
+          <a href={post.url}>{post.title}</a>
+        </Heading>
+        <p>{post.description}</p>
+        <PostMeta locale={locale} post={post} />
+      </div>
+    </article>
+  ))}
+</div>

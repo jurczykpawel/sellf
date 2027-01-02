@@ -1,0 +1,181 @@
+---
+import { copy, links, deployUrl, pageUrl } from '../content';
+import type { Locale } from '../content';
+import { filmShop } from '../blog';
+import Hero from './Hero.astro';
+import Catalogue from './Catalogue.astro';
+import Pricing from './Pricing.astro';
+import Deploy from './Deploy.astro';
+import Previews from './Previews.astro';
+import Details from './Details.astro';
+import Layout from './Layout.astro';
+interface Props {
+  locale: Locale;
+  privacy?: boolean;
+}
+const { locale, privacy = false } = Astro.props;
+const t = copy[locale];
+const pl = locale === 'pl';
+const home = pl ? '/' : '/en/';
+const asksConsent = import.meta.env.PUBLIC_ANALYTICS_ENABLED === 'true' && !!import.meta.env.PUBLIC_GTM_ID;
+const canonical = privacy ? `${pageUrl(locale)}privacy/` : pageUrl(locale);
+const title = privacy
+  ? pl
+    ? 'Prywatność | Sellf'
+    : 'Privacy | Sellf'
+  : `Sellf · ${t.hero.headlineTop} ${t.hero.headlineBottom}`;
+const description = privacy
+  ? pl
+    ? 'Jakie dane zbiera strona Sellf, po co je mamy i jakie masz prawa.'
+    : 'What data the Sellf website collects, why we need it and what rights you have.'
+  : t.hero.metaDescription;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': 'https://sellf.app/#organization',
+    name: 'Sellf',
+    url: 'https://sellf.app/',
+    logo: 'https://sellf.app/favicon.svg',
+    sameAs: [links.github],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Sellf',
+    url: 'https://sellf.app/',
+    inLanguage: ['pl', 'en'],
+    publisher: { '@id': 'https://sellf.app/#organization' },
+  },
+  ...(!privacy
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareApplication',
+          name: 'Sellf',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Linux, macOS, Windows',
+          description: t.hero.metaDescription,
+          url: canonical,
+          image: `https://sellf.app/og-${locale}.png`,
+          isAccessibleForFree: true,
+          license: `${links.github}/blob/main/LICENSE`,
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+            name: 'Free',
+            url: deployUrl(locale),
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          inLanguage: locale,
+          mainEntity: t.faq.items.map((item) => ({
+            '@type': 'Question',
+            name: item.q,
+            acceptedAnswer: { '@type': 'Answer', text: item.a },
+          })),
+        },
+      ]
+    : []),
+];
+---
+
+<Layout
+  locale={locale}
+  path={privacy ? 'privacy/' : ''}
+  title={title}
+  description={description}
+  jsonLd={jsonLd}
+>
+      {
+        privacy ? (
+          <article class="container narrow section privacy">
+            <>
+              <p class="eyebrow">SELLF.APP</p>
+              <h1>
+                {pl ? 'Prywatność na tej stronie' : 'Privacy on this website'}
+              </h1>
+            </>
+            <p>
+              {pl
+                ? 'Ta strona prezentuje Sellf. Nie obsługuje kont kupujących ani płatności. Linki do demo, dokumentacji i ofert prowadzą do osobnych usług z ich własnymi zasadami prywatności.'
+                : 'This website presents Sellf. It does not manage buyer accounts or payments. Demo, documentation and product links lead to separate services with their own privacy policies.'}
+            </p>
+            <>
+              <h2>{pl ? 'Kto odpowiada za dane' : 'Who is responsible for your data'}</h2>
+              <p>
+                {pl
+                  ? 'Administratorem danych jest Paweł Jurczyk. W sprawach prywatności napisz na hello@sellf.app.'
+                  : 'The data controller is Paweł Jurczyk. For anything about privacy, write to hello@sellf.app.'}
+              </p>
+            </>
+            <>
+              <h2>{pl ? 'Statystyki odwiedzin' : 'Visit statistics'}</h2>
+              <p>
+                {pl
+                  ? 'Liczymy odwiedziny, żeby wiedzieć, które strony są przydatne. Widzimy otwarte strony, kliknięte przyciski, stronę, z której ktoś przyszedł, kraj oraz rodzaj urządzenia i przeglądarki. Nie używamy do tego plików cookies i nie zapisujemy adresu IP. Statystyki prowadzimy sami i kasujemy je po 24 miesiącach. Podstawą jest nasz uzasadniony interes: rozwijanie strony.'
+                  : 'We count visits to learn which pages are useful. We see the pages opened, the buttons clicked, the site a visitor came from, the country, and the type of device and browser. This uses no cookies and we do not store IP addresses. We run the statistics ourselves and delete them after 24 months. The legal basis is our legitimate interest in improving the website.'}
+              </p>
+            </>
+            {asksConsent && (
+              <>
+                <h2>{pl ? 'Twój wybór' : 'Your choice'}</h2>
+                <p>
+                  {pl
+                    ? 'Narzędzia marketingowe uruchamiamy dopiero po Twojej zgodzie. Wybór zapisujemy w przeglądarce, a zmienisz go przyciskiem „Ustawienia cookies” na dole strony. Odmowa nie blokuje treści.'
+                    : 'Marketing tools only run after your consent. Your choice is stored in your browser and you can change it with “Cookie settings” at the bottom of the page. Refusing does not block any content.'}
+                </p>
+              </>
+            )}
+            {filmShop && (
+              <>
+                <h2>{pl ? 'Zapis po filmie' : 'Sign-up after a film'}</h2>
+                <p>
+                  {pl
+                    ? 'Adres e-mail z formularza po filmie trafia do naszego sklepu sellf.techskills.academy. Wysyłamy na niego link potwierdzający i dajemy Ci dostęp do darmowego PDF. Jeśli zaznaczysz zgodę, po potwierdzeniu będziemy też pisać o nowych wpisach na blogu. Zgodę wycofasz w każdej chwili linkiem w mailu albo pisząc do nas. Listę prowadzimy sami, a maile wysyłamy przez Amazon Web Services. Niepotwierdzone zgłoszenie wygasa po dobie.'
+                    : 'The email address from the form after a film goes to our shop, sellf.techskills.academy. We send it a confirmation link and give you access to the free PDF. If you tick the box, once you confirm we will also email you about new blog posts. You can withdraw your consent at any time with the link in an email or by writing to us. We run the list ourselves and send the emails through Amazon Web Services. An unconfirmed request expires after one day.'}
+                </p>
+              </>
+            )}
+            <>
+              <h2>{pl ? 'Kto pomaga nam prowadzić stronę' : 'Who helps us run the website'}</h2>
+              <p>
+                {pl
+                  ? 'Dane połączenia, w tym adres IP, przetwarza dostawca hostingu, bo bez tego strona się nie otworzy. Listy do nas trafiają do dostawcy skrzynki pocztowej. Firmy te mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym, w tym w USA, na podstawie decyzji Komisji Europejskiej albo standardowych klauzul umownych. Napisz do nas, jeśli chcesz poznać listę tych firm albo dostać kopię zabezpieczeń.'
+                  : 'Connection data, including your IP address, is processed by our hosting provider, because the page cannot open without it. Emails you send us reach our mailbox provider. These companies may process data outside the European Economic Area, including in the US, based on a European Commission adequacy decision or standard contractual clauses. Write to us if you want the list of these companies or a copy of the safeguards.'}
+              </p>
+            </>
+            <>
+              <h2>{pl ? 'Twoje prawa' : 'Your rights'}</h2>
+              <p>
+                {pl
+                  ? 'Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie albo ograniczenie przetwarzania. Możesz też sprzeciwić się statystykom i złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych.'
+                  : 'You can ask for access to your data, its correction or deletion, or a limit on how it is processed. You can also object to the statistics and lodge a complaint with your data protection authority; in Poland this is the President of the Personal Data Protection Office.'}
+              </p>
+            </>
+            <>
+              <p>
+                <a href="mailto:hello@sellf.app">hello@sellf.app</a>
+              </p>
+              <a class="button" href={home}>
+                {t.nav.home} →
+              </a>
+            </>
+          </article>
+        ) : (
+          <>
+            <>
+              <Hero t={t} locale={locale} />
+              <Catalogue t={t} locale={locale} />
+              <Pricing t={t} locale={locale} />
+              <Deploy t={t} locale={locale} />
+              <Previews t={t} locale={locale} />
+              <Details t={t} locale={locale} />
+            </>
+          </>
+        )
+      }
+</Layout>

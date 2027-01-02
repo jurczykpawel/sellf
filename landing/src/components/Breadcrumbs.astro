@@ -1,0 +1,21 @@
+---
+/** Blog → category → post; the last item is the page being read. */
+import { blogCopy, blogHome } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+  trail: { name: string; url: string }[];
+}
+const { locale, trail } = Astro.props;
+const items = [{ name: 'Blog', url: blogHome(locale) }, ...trail];
+---
+
+<nav class="breadcrumbs" aria-label={blogCopy[locale].crumbs}>
+  <ol>
+    {items.map((item, i) => (
+      <li>
+        <a href={item.url} aria-current={i === items.length - 1 ? 'page' : undefined}>{item.name}</a>
+      </li>
+    ))}
+  </ol>
+</nav>

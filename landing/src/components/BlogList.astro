@@ -1,0 +1,51 @@
+---
+/** Blog index: the categories, then every post; an empty shop window points at the features. */
+import Layout from './Layout.astro';
+import PostGrid from './PostGrid.astro';
+import { postsFor, blogCopy, blogHome, categoriesOf } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const c = blogCopy[locale];
+const posts = await postsFor(locale);
+const categories = categoriesOf(locale, posts);
+const home = locale === 'pl' ? '/' : '/en/';
+---
+
+<Layout
+  locale={locale}
+  path={blogHome(locale).replace(home, '')}
+  title={`${c.title} · ${locale === 'pl' ? 'lejki i produkty' : 'funnels and products'}`}
+  description={c.metaDescription}
+  noindex={!posts.some((post) => !post.draft)}
+>
+  <div class="blog">
+    <div class="container">
+      <header class="blog-head">
+        <h1>{c.title}</h1>
+        <p>{c.lead}</p>
+        {categories.length > 0 && (
+          <nav class="categories" aria-label={c.categories}>
+            <ul>
+              {categories.map(({ name, url }) => <li><a href={url}>{name}</a></li>)}
+            </ul>
+          </nav>
+        )}
+        <a class="feed-link" href={`${blogHome(locale)}rss.xml`}>{c.feed}</a>
+      </header>
+      {
+        posts.length ? (
+          <PostGrid locale={locale} posts={posts} />
+        ) : (
+          <div class="card blog-empty">
+            <h2>{c.empty}</h2>
+            <p>{c.emptyText}</p>
+            <a class="button primary" href={`${home}#features`}>{c.emptyCta}</a>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</Layout>

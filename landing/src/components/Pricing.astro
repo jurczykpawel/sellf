@@ -1,0 +1,193 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import { links, deployUrl } from '../content';
+import { estimateFees } from '../fees';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const pl = locale === 'pl';
+const tiers = ['free', 'registered', 'pro', 'business'] as const;
+const rows = [
+  'products',
+  'buyers',
+  'payments',
+  'apiKeys',
+  'webhooks',
+  'csvExport',
+  'watermark',
+  'themes',
+  'apiScopes',
+] as const;
+const hrefs = {
+  free: deployUrl(locale),
+  registered: links.registered,
+  pro: links.pro,
+  business: 'mailto:hello@sellf.app?subject=Sellf%20Business',
+};
+const money = (n: number) =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(n);
+---
+
+<section
+  class="section container"
+  id="fee-comparison"
+  data-section="fee-comparison"
+>
+  <SectionHeading
+    label={pl ? 'BEZ PROWIZJI PLATFORMY' : 'NO PLATFORM COMMISSION'}
+    title={pl ? 'Policz, ile zostaje u Ciebie' : 'See how much you keep'}
+    subtitle={pl
+      ? 'Porównaj orientacyjne opłaty przy swojej skali sprzedaży.'
+      : 'Compare illustrative fees at your sales volume.'}
+  />
+  <div class="calculator card" data-calculator data-locale={locale}>
+    <label for="revenue"
+      >{pl ? 'Miesięczny przychód (USD)' : 'Monthly revenue (USD)'}</label
+    >
+    <output id="revenue-output" for="revenue">{money(10000)}</output>
+    <input
+      id="revenue"
+      type="range"
+      min="1000"
+      max="100000"
+      step="1000"
+      value="10000"
+      aria-describedby="fee-assumptions"
+    />
+    <div class="grid four estimates">
+      {
+        estimateFees(10000).map((item, i) => (
+          <div class:list={['estimate', { best: i === 0 }]}>
+            <>
+              <h3>{item.label}</h3>
+              <p class="rate">
+                {i === 0
+                  ? pl
+                    ? 'Założenie Stripe: 3,4%'
+                    : 'Stripe assumption: 3.4%'
+                  : `${item.rate * 100}% + $0.50`}
+              </p>
+            </>
+            <>
+              <p>{pl ? 'Opłaty / mies.' : 'Fees / month'}</p>
+              <strong data-fee={item.key}>{money(item.fee)}</strong>
+            </>
+            <>
+              <p>
+                {pl
+                  ? 'Zostaje przed innymi kosztami'
+                  : 'Kept before other costs'}
+              </p>
+              <span data-kept={item.key}>{money(10000 - item.fee)}</span>
+            </>
+          </div>
+        ))
+      }
+    </div>
+    <p class="note" id="fee-assumptions">
+      {
+        pl
+          ? 'Przykład w USD: średnie zamówienie $50, Stripe 3,4% to założenie, nie oferta Stripe. Rzeczywiste opłaty zależą od kraju, karty i metody płatności. Gumroad: sprzedaż bezpośrednia (bez Discover). Paddle i Lemon Squeezy: stawki bazowe. Pomijamy hosting, podatki, zwroty i opłaty dodatkowe. Platformy Merchant of Record obejmują usługi podatkowe, których Sellf nie świadczy.'
+          : 'USD example: $50 average order. Stripe 3.4% is an assumption, not a Stripe quote. Actual fees depend on country, card and payment method. Gumroad: direct sales, excluding Discover. Paddle and Lemon Squeezy: base rates. Excludes hosting, taxes, refunds and additional fees. Merchant of Record platforms include tax services that Sellf does not provide.'
+      }
+    </p>
+    <p class="note">
+      {
+        pl
+          ? 'Źródła stawek bazowych, sprawdzone 28.10.2026:'
+          : 'Base-rate sources, checked 2026-10-28:'
+      }
+      <a href="https://gumroad.com/pricing">Gumroad</a> · <a
+        href="https://www.paddle.com/pricing">Paddle</a
+      > · <a href="https://www.lemonsqueezy.com/pricing">Lemon Squeezy</a> · <a
+        href="https://stripe.com/pricing">Stripe</a
+      >
+    </p>
+    <noscript
+      ><p>
+        {
+          pl
+            ? 'Przykład dla $10 000 miesięcznie. Włącz JavaScript, aby zmienić kwotę.'
+            : 'Example for $10,000 per month. Enable JavaScript to change the amount.'
+        }
+      </p></noscript
+    >
+  </div>
+</section>
+<section class="section tinted" id="pricing" data-section="pricing">
+  <div class="container">
+    <SectionHeading
+      label={t.licenseTier.categoryLabel}
+      title={t.licenseTier.title}
+      subtitle={t.licenseTier.subtitle}
+    />
+    <div class="grid four tiers">
+      {
+        tiers.map((tier, i) => (
+          <article class:list={['card', { highlighted: tier === 'pro' }]}>
+            <>
+              <h3>{t.licenseTier[tier].name}</h3>
+              <p class="price">{t.licenseTier[tier].price}</p>
+              <p class="note">{t.licenseTier[tier].priceNote}</p>
+              <p>{t.licenseTier[tier].tagline}</p>
+            </>
+            <ul>
+              {rows
+                .filter((_row, n) => n < 3 || (i > 0 && n < 6) || i > 1)
+                .map((row) => (
+                  <li>✓ {t.licenseTier.rows[row]}</li>
+                ))}
+            </ul>
+            <a
+              class:list={['button', { primary: tier === 'pro' }]}
+              href={hrefs[tier]}
+              data-cta={`tier-${tier}`}
+            >
+              {t.licenseTier[tier].cta} <span aria-hidden="true">→</span>
+            </a>
+          </article>
+        ))
+      }
+    </div>
+    <p class="note">
+      {
+        pl
+          ? 'Business: indywidualne ustalenia. Nie jest gotowym pakietem SSO ani RBAC. Szczegóły i aktualne warunki Pro znajdziesz na stronie oferty.'
+          : 'Business is negotiated individually, not a ready-made SSO or RBAC package. See the Pro offer for current terms.'
+      }
+    </p>
+  </div>
+</section>
+<script>
+  import { estimateFees } from '../fees';
+  const calc = document.querySelector<HTMLElement>('[data-calculator]');
+  const slider = document.querySelector<HTMLInputElement>('#revenue');
+  const output = document.querySelector<HTMLOutputElement>('#revenue-output');
+  if (calc && slider && output) {
+    const fmt = new Intl.NumberFormat(calc.dataset.locale, {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+    });
+    const update = (): void => {
+      const revenue = Number(slider.value);
+      output.value = fmt.format(revenue);
+      for (const item of estimateFees(revenue)) {
+        const fee = calc.querySelector(`[data-fee="${item.key}"]`);
+        const kept = calc.querySelector(`[data-kept="${item.key}"]`);
+        if (fee) fee.textContent = fmt.format(item.fee);
+        if (kept) kept.textContent = fmt.format(revenue - item.fee);
+      }
+    };
+    slider.addEventListener('input', update);
+    window.addEventListener('pageshow', update);
+    update();
+  }
+</script>

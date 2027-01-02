@@ -1,0 +1,175 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import { links, deployUrl } from '../content';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const pl = locale === 'pl';
+const stack = [
+  'nextjs',
+  'typescript',
+  'supabase',
+  'stripe',
+  'tailwind',
+  'docker',
+  'postgresql',
+  'bunny',
+  'mcp',
+  'bun',
+] as const;
+---
+
+<section class="section tinted" id="tax" data-section="tax">
+  <div class="container">
+    <SectionHeading
+      label={t.tax.categoryLabel}
+      title={t.tax.title}
+      subtitle={t.tax.subtitle}
+    />
+    <div class="grid three">
+      {
+        t.tax.steps.map((step) => (
+          <article class="card">
+            <>
+              <h3>{step.title}</h3>
+              <p>{step.desc}</p>
+            </>
+          </article>
+        ))
+      }
+    </div>
+    <a class="text-link" href={`${links.docs}/${pl ? 'pl/' : ''}taxes/`}
+      >{t.nav.docs} →</a
+    >
+  </div>
+</section>
+<section class="section container" id="self-hosted" data-section="self-hosted">
+  <div class="split">
+    <div>
+      <p class="eyebrow">{t.selfHosted.categoryLabel}</p><h2>
+        {t.selfHosted.title}
+      </h2><p>{t.selfHosted.subtitle}</p><a
+        class="button"
+        href={deployUrl(locale)}>{t.selfHosted.guideCta} →</a
+      >
+    </div>
+    <div class="grid two">
+      {
+        (['quickStart', 'production'] as const).map((key) => (
+          <article class="card">
+            <>
+              <h3>{t.selfHosted[key].title}</h3>
+              <p>{t.selfHosted[key].subtitle}</p>
+              <ul>
+                {(key === 'quickStart'
+                  ? [
+                      t.selfHosted.quickStart.pm2,
+                      t.selfHosted.quickStart.ssl,
+                      t.selfHosted.quickStart.supabase,
+                    ]
+                  : [
+                      t.selfHosted.production.pm2,
+                      t.selfHosted.production.db,
+                      t.selfHosted.production.deploy,
+                    ]
+                ).map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+<section class="section tinted" id="technology" data-section="technology">
+  <div class="container">
+    <SectionHeading
+      label={t.techStack.categoryLabel}
+      title={t.techStack.title}
+      subtitle={t.techStack.subtitle}
+    />
+    <ul class="stack grid five" role="list">
+      {
+        stack.map((key) => (
+          <li>
+            <>
+              <strong>{t.techStack[key].name}</strong>
+              <p>
+                {key === 'mcp'
+                  ? pl
+                    ? 'Integracja z agentami AI'
+                    : 'AI agent integration'
+                  : t.techStack[key].desc}
+              </p>
+            </>
+          </li>
+        ))
+      }
+    </ul>
+    <a class="text-link" href={links.github}>{t.techStack.viewStack} →</a>
+  </div>
+</section>
+<section
+  class="section container"
+  id="responsibilities"
+  data-section="responsibilities"
+>
+  <SectionHeading
+    label={t.objections.categoryLabel}
+    title={t.objections.title}
+    subtitle={t.objections.subtitle}
+  />
+  <div class="grid three">
+    {
+      t.objections.items.map((item) => (
+        <article class="card">
+          <>
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </>
+        </article>
+      ))
+    }
+  </div>
+</section>
+<section class="section tinted" id="faq" data-section="faq">
+  <div class="container narrow">
+    <SectionHeading label="FAQ" title={t.faq.title} />
+    {
+      t.faq.items.map((item) => (
+        <details class="faq">
+          <>
+            <summary>
+              {item.q}
+              <span aria-hidden="true">+</span>
+            </summary>
+            <p>{item.a}</p>
+          </>
+        </details>
+      ))
+    }
+    <a class="text-link" href={`${links.github}/issues`}>{t.faq.githubIssues}</a
+    >
+  </div>
+</section>
+<section
+  class="section final-cta container"
+  id="start"
+  data-section="final-cta"
+>
+  <p class="eyebrow">
+    {pl ? 'TWÓJ SKLEP. TWOJE ZASADY.' : 'YOUR SHOP. YOUR RULES.'}
+  </p><h2>{t.finalCta.title}</h2><p>{t.finalCta.subtitle}</p>
+  <div class="actions">
+    <a class="button primary" href={links.demo} data-cta="final-demo"
+      >{t.hero.ctaDemo} ↗</a
+    ><a class="button" href={deployUrl(locale)} data-cta="final-deploy"
+      >{t.hero.ctaDeploy} →</a
+    >
+  </div>
+</section>
