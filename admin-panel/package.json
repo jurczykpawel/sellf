@@ -1,6 +1,6 @@
 {
   "name": "admin-panel",
-  "version": "2026.12.7",
+  "version": "2027.1.0",
   "private": true,
   "packageManager": "bun@1.3.14",
   "engines": {
