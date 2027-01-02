@@ -417,9 +417,9 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 ```
 ├── Vitest unit/integration tests and Playwright E2E coverage
 ├── 150+ API routes (v1 REST API + admin + public)
-├── 102 database tables, all with Row Level Security
+├── 103 database tables, all with Row Level Security
 ├── 320+ RPC functions
-├── 183 RLS policies
+├── 184 RLS policies
 ├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```
