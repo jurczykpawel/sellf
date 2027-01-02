@@ -2818,5 +2818,6 @@
   "de8fdf9ab75cdefadb4483608c152fe85df1b0e1": ["custom-checkout.md"],
   "9451259699957342f4f5b303e5c9d539b18ebfaf": ["custom-checkout.md", "payment-mode.md"],
   "431a64d241466338fadf023e81218a3fb05b4eb4": ["custom-checkout.md"],
-  "ca24a8062fb577eef902f6b8e1a1eb5dddb43739": ["none — after the paid answer a return to checkout opens a new one, as the guide already states for repeat purchases; no documented step changes"]
+  "ca24a8062fb577eef902f6b8e1a1eb5dddb43739": ["none — after the paid answer a return to checkout opens a new one, as the guide already states for repeat purchases; no documented step changes"],
+  "0b37532ba934f8d813e6bc103b329fa286248941": ["connect-ai-agent.md"]
 }

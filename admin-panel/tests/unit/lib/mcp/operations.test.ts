@@ -80,7 +80,8 @@ describe('mcpOperations (sample spec)', () => {
 
   it('maps tool arguments onto the documented HTTP request', () => {
     expect(buildApiRequest(byName.delete_tag, { id: 'a/b' })).toEqual({ path: '/api/v1/tags/a%2Fb' });
-    expect(buildApiRequest(byName.list_tags, { limit: 5, ignored: 1 })).toEqual({ path: '/api/v1/tags?limit=5' });
+    expect(buildApiRequest(byName.list_tags, { limit: 5 })).toEqual({ path: '/api/v1/tags?limit=5' });
+    expect(() => buildApiRequest(byName.list_tags, { limit: 5, other: 1 })).toThrow('Unknown argument: other');
     expect(buildApiRequest(byName.list_tags, {})).toEqual({ path: '/api/v1/tags' });
     expect(buildApiRequest(byName.create_tag, { body: { name: 'x' } })).toEqual({ path: '/api/v1/tags', body: '{"name":"x"}' });
     expect(() => buildApiRequest(byName.delete_tag, {})).toThrow('Missing path parameter: id');
@@ -123,6 +124,8 @@ describe('mcpOperations (real API v1 document)', () => {
     const request = buildApiRequest(refund, { id: 'order-1', 'Idempotency-Key': 'retry-1', body: { amount: 100 } });
     expect(request).toEqual({ path: '/api/v1/payments/order-1/refund', body: '{"amount":100}', headers: { 'Idempotency-Key': 'retry-1' } });
     expect(buildApiRequest(refund, { id: 'order-1' })).toEqual({ path: '/api/v1/payments/order-1/refund' });
+    // An amount outside `body` must not turn into a full refund.
+    expect(() => buildApiRequest(refund, { id: 'order-1', amount: 100 })).toThrow('Unknown argument: amount. Fields of the request go under `body`.');
     expect(() => buildApiRequest(refund, { id: 'order-1', 'Idempotency-Key': 'a\r\nX: y' })).toThrow('Invalid header value');
   });
 });

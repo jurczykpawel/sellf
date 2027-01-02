@@ -5,7 +5,7 @@ description: Podłącz Claude Code, Claude Desktop, Codex lub Cursor do wbudowan
 
 Każda instalacja Sellf ma wbudowany endpoint MCP pod adresem **`https://TWOJ-SELLF/api/mcp`** (Streamable HTTP). Agent AI łączy się z nim kluczem API Sellf i może tworzyć szkice produktów, kupony albo odczytywać raporty sprzedaży. Po stronie Sellf niczego nie instalujesz.
 
-Narzędzia powstają z [opisu API](/pl/api/#opis-api-dla-agentów) (`/api/v1/openapi.json`): jedno narzędzie na operację API, nazwane jej `operationId` (np. `create_product`). Każde wywołanie to zwykłe zapytanie do `/api/v1` z Twoim kluczem, więc zakresy, limity zapytań i dziennik audytu działają tak samo jak w API; MCP niczego nie omija. Treść zapytania podajesz w argumencie `body`, parametry ścieżki i zapytania jako argumenty o tych nazwach.
+Narzędzia powstają z [opisu API](/pl/api/#opis-api-dla-agentów) (`/api/v1/openapi.json`): jedno narzędzie na operację API, nazwane jej `operationId` (np. `create_product`). Każde wywołanie to zwykłe zapytanie do `/api/v1` z Twoim kluczem, więc zakresy, limity zapytań i dziennik audytu działają tak samo jak w API; MCP niczego nie omija. Treść zapytania podajesz w argumencie `body`, parametry ścieżki i zapytania jako argumenty o tych nazwach. Argument, którego narzędzie nie ma, kończy się błędem i nic się nie wykonuje: zwrot części kwoty to `refund_payment` z `{"id":"UUID_PLATNOSCI","body":{"amount":1000}}`, a `amount` poza `body` jest błędem.
 
 ## Przygotuj klucz
 

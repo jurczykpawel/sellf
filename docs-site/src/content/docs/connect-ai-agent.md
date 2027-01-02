@@ -5,7 +5,7 @@ description: Connect Claude Code, Claude Desktop, Codex or Cursor to your Sellf'
 
 Every Sellf instance has a built-in MCP endpoint at **`https://YOUR-SELLF/api/mcp`** (Streamable HTTP). Your AI agent connects to it with a Sellf API key and can then draft products, create coupons or read sales reports. Nothing to install on the Sellf side.
 
-The tools are generated from the [API description](/api/#api-description-for-agents) (`/api/v1/openapi.json`): one tool per API operation, named after its `operationId` (for example `create_product`). Each call is an ordinary request to `/api/v1` with your key, so scopes, rate limits and the audit log apply exactly as for the API; MCP bypasses nothing. A request body goes under the `body` argument; path and query parameters are arguments by name.
+The tools are generated from the [API description](/api/#api-description-for-agents) (`/api/v1/openapi.json`): one tool per API operation, named after its `operationId` (for example `create_product`). Each call is an ordinary request to `/api/v1` with your key, so scopes, rate limits and the audit log apply exactly as for the API; MCP bypasses nothing. A request body goes under the `body` argument; path and query parameters are arguments by name. An argument the tool does not have is refused and nothing is run: a partial refund is `refund_payment` with `{"id":"PAYMENT_UUID","body":{"amount":1000}}`, and an `amount` outside `body` is an error.
 
 ## Prepare a key
 
